@@ -219,6 +219,34 @@ function syncPublicM03Package() {
   console.log(`[sync-snapshot] Synced public M03 v1 downloads: ${count} .sbean file(s) -> public/challenges/M03/v1/`);
 }
 
+function copyCorpusTree(src, dest) {
+  let count = 0;
+  mkdirSync(dest, { recursive: true });
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      count += copyCorpusTree(srcPath, destPath);
+    } else if (entry.isFile()) {
+      if (!entry.name.endsWith('.json') && !entry.name.endsWith('.tar')) continue;
+      copyFileSync(srcPath, destPath);
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function syncReleaseCorpus() {
+  const srcDir = path.join(engRepoRoot, 'challenges', 'corpus', 'release');
+  const destDir = path.join(SITE_ROOT, 'tests', 'fixtures', 'release-corpus');
+  if (!existsSync(srcDir)) {
+    console.warn(`[sync-snapshot] Skipping release corpus (not found at ${srcDir})`);
+    return;
+  }
+  const count = copyCorpusTree(srcDir, destDir);
+  console.log(`[sync-snapshot] Synced release conformance corpus: ${count} file(s) -> ${destDir}`);
+}
+
 try {
   syncOne({
     label: 'production',
@@ -237,6 +265,7 @@ try {
   }
 
   syncSbeanCorpus();
+  syncReleaseCorpus();
   syncPublicM03Package();
 } catch (err) {
   console.error(`[sync-snapshot] ERROR: ${err.message}`);

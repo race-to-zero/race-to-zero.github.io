@@ -33,6 +33,9 @@ These instructions apply throughout `/data/RaceToZero/repos/race-to-zero.github.
 8. **Security Takes Absolute Priority & Mandatory Stage 0–4 Release Gates** (see `../open-algorithm-agents/docs/ADR.md`, ADR-016):
    - Security supersedes **velocity, deadlines, convenience, performance, and feature completeness**.
    - Mandatory fail-closed **Stage 0–4 release gates** (`open-algorithm-agents/security/release_gates.py`), independent authority to **BLOCK**, **no self-approval**, unresolved critical/high findings block release, missing independent human review keeps affected features disabled, and explicit `SECURITY_READINESS_ASSESSMENT.md` required before any public launch (`deploy.yml`).
+9. **Founder Independence & Trusted-Software vs Competition-Data Separation** (see `../open-algorithm-agents/docs/ADR.md`, ADR-017; `../open-algorithm-agents/docs/FOUNDER_INDEPENDENCE.md`; `../open-algorithm-agents/docs/GOVERNANCE.md`):
+   - Separate **trusted software** (human multi-reviewer PRs) from **competition data** (least-privilege `BOT_INTAKE_SCREENER` / `BOT_VERIFIER_RUNNER` / `BOT_DATA_PUBLISHER`, `admin_bypass=False`).
+   - Zero LLM votes on records (**`worker agreement is NOT proof`**). Keep `AUTONOMOUS_PIPELINE_ENABLED=False` and existing human Stage 0–4 gates active until independently validated and authorised; any authorised `T4`/`T5` security maintainer may trigger immediate emergency suspension (quorum to resume).
 
 ## Two-repository architecture
 

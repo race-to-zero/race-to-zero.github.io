@@ -1,23 +1,28 @@
 # Copyright 2026 Race to Zero contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Manual, PR-approved GitHub Pages deployment workflow.
+# Manual, NON-REBUILDING GitHub Pages deployment workflow (resolves M-07).
 # Triggered ONLY via workflow_dispatch (never automatically on push/PR/issue).
-# Enforces authenticated GitHub PR approval verification against a bound
-# rtz-release-decision-v1 record and verifies 1-to-1 artifact.tar parity across
-# build, Sigstore attestation, and protected Pages deploy jobs.
+# Downloads an immutable release-candidate artifact from candidate_run_id,
+# verifies GitHub API attestation bundles + authenticated distinct-org human
+# PR approvals against a detached rtz-release-decision-v1 record, extracts the
+# verified pre-built artifact.tar WITHOUT rebuilding, and deploys it.
 
 name: Deploy GitHub Pages (Manual)
 
 on:
   workflow_dispatch:
     inputs:
+      candidate_run_id:
+        description: "Numeric GitHub Actions run ID of the immutable release-candidate.yml build to promote."
+        required: true
+        type: string
       release_pr_number:
-        description: "Numeric GitHub PR number carrying authenticated human security approval for this commit."
+        description: "Numeric GitHub PR number carrying authenticated distinct-org human approvals."
         required: true
         type: string
       release_decision_path:
-        description: "Repository-relative path to rtz-release-decision-v1 JSON file (no .., leading /, \\, or URLs)."
+        description: "Repository-relative path to detached rtz-release-decision-v1 JSON file (sibling test-evidence.json loaded alongside)."
         required: true
         default: "release/decision.json"
         type: string
@@ -31,25 +36,34 @@ concurrency:
 
 jobs:
   build:
-    name: Build, manifest, and verify release approval
+    name: Verify immutable candidate artifact, attestations, and release decision (NO rebuild)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
       pull-requests: read
+      attestations: read
     outputs:
-      dist_manifest_sha256: ${{ steps.manifest.outputs.dist_manifest_sha256 }}
-      snapshot_sha256: ${{ steps.snapshot_gate.outputs.snapshot_sha256 }}
+      pages_tar_sha256: ${{ steps.verify_candidate.outputs.pages_tar_sha256 }}
+      dist_manifest_sha256: ${{ steps.verify_candidate.outputs.dist_manifest_sha256 }}
+      snapshot_sha256: ${{ steps.verify_candidate.outputs.snapshot_sha256 }}
     steps:
       - name: Validate dispatch inputs (fail-closed, env-passed)
         env:
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
           RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
           RELEASE_DECISION_PATH: ${{ inputs.release_decision_path }}
         run: |
           node -e '
             const path = require("node:path");
+            const runId = (process.env.CANDIDATE_RUN_ID || "").trim();
             const prNum = (process.env.RELEASE_PR_NUMBER || "").trim();
             const rawPath = (process.env.RELEASE_DECISION_PATH || "").trim();
+            if (!/^[1-9][0-9]*$/.test(runId)) {
+              console.error("ERROR: candidate_run_id must be a positive base-10 integer.");
+              process.exit(1);
+            }
             if (!/^[1-9][0-9]*$/.test(prNum)) {
               console.error("ERROR: release_pr_number must be a positive base-10 integer.");
               process.exit(1);
@@ -74,7 +88,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Copy validated release decision inside repository bounds
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Copy validated detached release decision and test evidence
         env:
           RELEASE_DECISION_PATH: ${{ inputs.release_decision_path }}
         run: |
@@ -83,91 +102,59 @@ jobs:
             const path = require("node:path");
             const rel = (process.env.RELEASE_DECISION_PATH || "").trim();
             const repoRoot = fs.realpathSync(process.cwd());
-            const candidate = path.resolve(repoRoot, rel);
-            if (!candidate.startsWith(repoRoot + path.sep)) {
-              console.error("ERROR: release_decision_path escapes repository root.");
-              process.exit(1);
-            }
-            if (!fs.existsSync(candidate)) {
-              console.error("ERROR: release decision file does not exist:", rel);
-              process.exit(1);
-            }
-            const st = fs.lstatSync(candidate);
-            if (st.isSymbolicLink() || !st.isFile()) {
-              console.error("ERROR: release decision path must be a regular non-symlink file.");
-              process.exit(1);
-            }
-            const real = fs.realpathSync(candidate);
-            if (!real.startsWith(repoRoot + path.sep)) {
-              console.error("ERROR: resolved release decision path escapes repository root.");
-              process.exit(1);
-            }
+            const copyBounded = (relPath, dest) => {
+              const candidate = path.resolve(repoRoot, relPath);
+              if (!candidate.startsWith(repoRoot + path.sep)) {
+                console.error("ERROR: path escapes repository root:", relPath);
+                process.exit(1);
+              }
+              if (!fs.existsSync(candidate)) {
+                console.error("ERROR: required release file does not exist:", relPath);
+                process.exit(1);
+              }
+              const st = fs.lstatSync(candidate);
+              if (st.isSymbolicLink() || !st.isFile()) {
+                console.error("ERROR: release file must be a regular non-symlink file:", relPath);
+                process.exit(1);
+              }
+              const real = fs.realpathSync(candidate);
+              if (!real.startsWith(repoRoot + path.sep)) {
+                console.error("ERROR: resolved path escapes repository root:", relPath);
+                process.exit(1);
+              }
+              fs.copyFileSync(real, dest);
+            };
             fs.mkdirSync(".release-evidence", { recursive: true });
-            fs.copyFileSync(real, ".release-evidence/decision.json");
+            copyBounded(rel, ".release-evidence/decision.json");
+            const dir = path.posix.dirname(rel);
+            const testEvRel = dir === "." ? "test-evidence.json" : `${dir}/test-evidence.json`;
+            copyBounded(testEvRel, ".release-evidence/test-evidence.json");
           '
 
-      - name: Set up pinned Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: Download immutable release-candidate artifact from candidate_run_id
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          name: release-candidate
+          path: .release-candidate
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
-
-      - name: Install frozen dependencies
-        run: npm ci
-
-      - name: Enforce production-only snapshot before build
-        id: snapshot_gate
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const crypto = require("node:crypto");
-            const p = "src/data/snapshot.json";
-            if (!fs.existsSync(p)) {
-              console.error("ERROR: src/data/snapshot.json is missing.");
-              process.exit(1);
-            }
-            const raw = fs.readFileSync(p);
-            const data = JSON.parse(raw.toString("utf8"));
-            if (data.schema_version !== "rtz-snapshot-v1" || data.fixture_mode !== "production") {
-              console.error("ERROR: refusing to deploy non-production snapshot.");
-              process.exit(1);
-            }
-            if (!Array.isArray(data.open_races) || data.open_races.length !== 0) {
-              console.error("ERROR: refusing to deploy snapshot with open races under Stage 0 gate.");
-              process.exit(1);
-            }
-            if (fs.existsSync("src/data/dev-fixtures.json")) {
-              console.error("ERROR: src/data/dev-fixtures.json must not exist during release build.");
-              process.exit(1);
-            }
-            const sha = crypto.createHash("sha256").update(raw).digest("hex");
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `snapshot_sha256=${sha}\n`);
-          '
-
-      - name: Fetch authenticated PR and reviews from GitHub REST API
+      - name: Fetch authenticated PR, reviews, and GitHub attestation bundles
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
           RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
           node -e '
+            const crypto = require("node:crypto");
             const fs = require("node:fs");
             const repo = (process.env.GITHUB_REPOSITORY_SLUG || "").trim();
             const prNum = (process.env.RELEASE_PR_NUMBER || "").trim();
+            const runId = Number(process.env.CANDIDATE_RUN_ID);
             const token = process.env.GITHUB_TOKEN || "";
-            if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-              console.error("ERROR: invalid repository slug.");
-              process.exit(1);
-            }
-            if (!/^[1-9][0-9]*$/.test(prNum)) {
-              console.error("ERROR: invalid release_pr_number.");
-              process.exit(1);
-            }
-            if (!token) {
-              console.error("ERROR: missing GITHUB_TOKEN for authenticated review lookup.");
+            if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || !/^[1-9][0-9]*$/.test(prNum) || !Number.isSafeInteger(runId) || runId < 1 || !token) {
+              console.error("ERROR: invalid repository, PR number, run ID, or missing GITHUB_TOKEN.");
               process.exit(1);
             }
             const headers = {
@@ -176,6 +163,7 @@ jobs:
               "X-GitHub-Api-Version": "2022-11-28",
               "User-Agent": "race-to-zero-release-gate",
             };
+            const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
             (async () => {
               const prRes = await fetch(`https://api.github.com/repos/${repo}/pulls/${prNum}`, { headers });
               if (!prRes.ok) {
@@ -205,73 +193,142 @@ jobs:
                   process.exit(1);
                 }
               }
-              fs.mkdirSync(".release-evidence", { recursive: true });
+              // Verify live GitHub attestation bundles exist for all 3 candidate subjects.
+              const artEv = JSON.parse(fs.readFileSync(".release-candidate/artifact-evidence.json", "utf8"));
+              const subjects = [
+                ["artifact.tar", ".release-candidate/artifact.tar"],
+                ["dist-manifest.json", ".release-candidate/dist-manifest.json"],
+                ["snapshot.json", ".release-candidate/snapshot.json"],
+              ];
+              const apiAttestations = [];
+              for (const [name, filePath] of subjects) {
+                const digest = sha256File(filePath);
+                const attRes = await fetch(
+                  `https://api.github.com/repos/${repo}/attestations/sha256:${digest}`,
+                  { headers },
+                );
+                if (!attRes.ok) {
+                  console.error(`ERROR: attestation lookup failed for ${name} (sha256:${digest}): HTTP ${attRes.status}`);
+                  process.exit(1);
+                }
+                const attBody = await attRes.json();
+                const list = Array.isArray(attBody?.attestations) ? attBody.attestations : [];
+                if (list.length === 0) {
+                  console.error(`ERROR: zero GitHub attestations found for ${name} (sha256:${digest}).`);
+                  process.exit(1);
+                }
+                const expected = Array.isArray(artEv.attestations)
+                  ? artEv.attestations.find((a) => a.subject_name === name)
+                  : null;
+                if (!expected) {
+                  console.error(`ERROR: missing ${name} in artifact-evidence.json.`);
+                  process.exit(1);
+                }
+                const matched = list.some((entry) => {
+                  const bundle = entry?.bundle;
+                  const payloadB64 = bundle?.dsseEnvelope?.payload;
+                  if (typeof payloadB64 !== "string") return false;
+                  let stmt;
+                  try {
+                    stmt = JSON.parse(Buffer.from(payloadB64, "base64").toString("utf8"));
+                  } catch {
+                    return false;
+                  }
+                  const subjectsMatch =
+                    Array.isArray(stmt?.subject) &&
+                    stmt.subject.some((s) => s?.digest?.sha256 === digest);
+                  if (!subjectsMatch) return false;
+                  const stmtText = JSON.stringify(stmt);
+                  return (
+                    stmtText.includes(expected.commit_sha) &&
+                    stmtText.includes(String(runId))
+                  );
+                });
+                if (!matched) {
+                  console.error(`ERROR: no GitHub attestation bundle for ${name} matches commit ${expected.commit_sha} and run ${runId}.`);
+                  process.exit(1);
+                }
+                apiAttestations.push({ subject_name: name, digest, count: list.length });
+              }
               fs.writeFileSync(".release-evidence/pr.json", JSON.stringify(pr));
               fs.writeFileSync(".release-evidence/reviews.json", JSON.stringify(allReviews));
+              fs.writeFileSync(".release-evidence/api-attestations.json", JSON.stringify(apiAttestations, null, 2));
             })().catch((err) => {
               console.error("ERROR:", err);
               process.exit(1);
             });
           '
 
-      - name: Run Astro and TypeScript typecheck
-        run: npm run typecheck
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build static site and run verify-dist gate
-        run: npm run build
-
-      - name: Build deterministic dist-manifest.json
-        id: manifest
+      - name: Verify artifact.tar parity and detached release decision (NO rebuild)
+        id: verify_candidate
+        env:
+          DISPATCHER: ${{ github.actor }}
         run: |
           node -e '
             const { execFileSync } = require("node:child_process");
+            const crypto = require("node:crypto");
             const fs = require("node:fs");
-            const out = execFileSync(
+            const artEv = JSON.parse(fs.readFileSync(".release-candidate/artifact-evidence.json", "utf8"));
+            const tarOut = execFileSync(
               "node",
-              ["scripts/verify-release-approval.mjs", "--build-manifest", "dist", "--out", ".release-evidence/dist-manifest.json"],
+              ["scripts/verify-release-approval.mjs", "--verify-pages-tar", ".release-candidate/artifact.tar", "--manifest", ".release-candidate/dist-manifest.json"],
               { encoding: "utf8" },
             );
-            const parsed = JSON.parse(out);
-            if (!parsed.ok || !/^[0-9a-f]{64}$/.test(parsed.dist_manifest_sha256)) {
-              console.error("ERROR: invalid dist-manifest output.");
+            const tarParsed = JSON.parse(tarOut);
+            if (!tarParsed.ok || !/^[0-9a-f]{64}$/.test(tarParsed.pages_tar_sha256)) {
+              console.error("ERROR: invalid verify-pages-tar output.");
               process.exit(1);
             }
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `dist_manifest_sha256=${parsed.dist_manifest_sha256}\n`);
+            const decOut = execFileSync(
+              "node",
+              [
+                "scripts/verify-release-approval.mjs",
+                "--verify-decision",
+                "--decision", ".release-evidence/decision.json",
+                "--pr", ".release-evidence/pr.json",
+                "--reviews", ".release-evidence/reviews.json",
+                "--snapshot", ".release-candidate/snapshot.json",
+                "--manifest", ".release-candidate/dist-manifest.json",
+                "--artifact-evidence", ".release-candidate/artifact-evidence.json",
+                "--test-evidence", ".release-evidence/test-evidence.json",
+                "--site-sha", artEv.site_repo_commit_sha,
+                "--dispatcher", process.env.DISPATCHER,
+                "--pages-tar-sha", tarParsed.pages_tar_sha256,
+              ],
+              { encoding: "utf8" },
+            );
+            const dec = JSON.parse(decOut);
+            const snapSha = crypto.createHash("sha256").update(fs.readFileSync(".release-candidate/snapshot.json")).digest("hex");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `pages_tar_sha256=${tarParsed.pages_tar_sha256}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `dist_manifest_sha256=${dec.dist_manifest_sha256}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `snapshot_sha256=${snapSha}\n`);
           '
 
-      - name: Verify authenticated release decision before artifact upload
-        env:
-          SITE_SHA: ${{ github.sha }}
-          DISPATCHER: ${{ github.actor }}
+      - name: Extract pre-built verified artifact.tar (NO rebuild)
         run: |
-          node scripts/verify-release-approval.mjs \
-            --verify-decision \
-            --decision .release-evidence/decision.json \
-            --pr .release-evidence/pr.json \
-            --reviews .release-evidence/reviews.json \
-            --snapshot src/data/snapshot.json \
-            --manifest .release-evidence/dist-manifest.json \
-            --site-sha "$SITE_SHA" \
-            --dispatcher "$DISPATCHER"
+          mkdir -p .verified-dist
+          tar -xf .release-candidate/artifact.tar -C .verified-dist --no-same-owner --no-same-permissions
 
-      - name: Upload dist/ Pages artifact
+      - name: Upload pre-built verified Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: dist
+          path: .verified-dist
 
-      - name: Upload release evidence artifact
+      - name: Upload verified release bundle for attest and deploy
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-evidence
-          path: .release-evidence
+          name: verified-release-bundle
+          path: |
+            .release-candidate/artifact.tar
+            .release-candidate/dist-manifest.json
+            .release-candidate/snapshot.json
+            .release-candidate/artifact-evidence.json
+            .release-evidence/
           retention-days: 90
           if-no-files-found: error
 
   attest:
-    name: Verify artifact.tar parity and attest exact deployable bytes (Sigstore)
+    name: Re-verify exact deployable bytes and record release attestation (Sigstore)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -292,23 +349,22 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Download verified release bundle
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: verified-release-bundle
+          path: .verified-bundle
+
       - name: Download github-pages artifact
         uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
           name: github-pages
           path: .pages-artifact
 
-      - name: Download release-evidence artifact
-        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
-        with:
-          name: release-evidence
-          path: .release-evidence
-
-      - name: Verify artifact.tar 1-to-1 parity and bind decision hash
+      - name: Verify pre-built artifact.tar and Pages archive match dist-manifest.json
         id: verify_tar
         env:
-          SITE_SHA: ${{ github.sha }}
-          DISPATCHER: ${{ github.actor }}
+          EXPECTED_TAR_SHA: ${{ needs.build.outputs.pages_tar_sha256 }}
           EXPECTED_MANIFEST_SHA: ${{ needs.build.outputs.dist_manifest_sha256 }}
           EXPECTED_SNAPSHOT_SHA: ${{ needs.build.outputs.snapshot_sha256 }}
         run: |
@@ -316,62 +372,47 @@ jobs:
             const { execFileSync } = require("node:child_process");
             const crypto = require("node:crypto");
             const fs = require("node:fs");
-            const snapSha = crypto.createHash("sha256").update(fs.readFileSync("src/data/snapshot.json")).digest("hex");
-            const manSha = crypto.createHash("sha256").update(fs.readFileSync(".release-evidence/dist-manifest.json")).digest("hex");
-            if (snapSha !== process.env.EXPECTED_SNAPSHOT_SHA) {
-              console.error("ERROR: snapshot.json SHA-256 drifted between build and attest.");
+            const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+            const tarSha = sha256File(".verified-bundle/.release-candidate/artifact.tar");
+            const manSha = sha256File(".verified-bundle/.release-candidate/dist-manifest.json");
+            const snapSha = sha256File(".verified-bundle/.release-candidate/snapshot.json");
+            if (tarSha !== process.env.EXPECTED_TAR_SHA) {
+              console.error("ERROR: artifact.tar SHA-256 drifted between verify and attest.");
               process.exit(1);
             }
             if (manSha !== process.env.EXPECTED_MANIFEST_SHA) {
-              console.error("ERROR: dist-manifest.json SHA-256 drifted between build and attest.");
+              console.error("ERROR: dist-manifest.json SHA-256 drifted between verify and attest.");
               process.exit(1);
             }
-            const tarOut = execFileSync(
-              "node",
-              ["scripts/verify-release-approval.mjs", "--verify-pages-tar", ".pages-artifact/artifact.tar", "--manifest", ".release-evidence/dist-manifest.json"],
-              { encoding: "utf8" },
-            );
-            const tarParsed = JSON.parse(tarOut);
-            if (!tarParsed.ok || !/^[0-9a-f]{64}$/.test(tarParsed.pages_tar_sha256)) {
-              console.error("ERROR: invalid verify-pages-tar output.");
+            if (snapSha !== process.env.EXPECTED_SNAPSHOT_SHA) {
+              console.error("ERROR: snapshot.json SHA-256 drifted between verify and attest.");
               process.exit(1);
             }
             execFileSync(
               "node",
-              [
-                "scripts/verify-release-approval.mjs",
-                "--verify-decision",
-                "--decision", ".release-evidence/decision.json",
-                "--pr", ".release-evidence/pr.json",
-                "--reviews", ".release-evidence/reviews.json",
-                "--snapshot", "src/data/snapshot.json",
-                "--manifest", ".release-evidence/dist-manifest.json",
-                "--site-sha", process.env.SITE_SHA,
-                "--dispatcher", process.env.DISPATCHER,
-                "--pages-tar-sha", tarParsed.pages_tar_sha256,
-              ],
+              ["scripts/verify-release-approval.mjs", "--verify-pages-tar", ".pages-artifact/artifact.tar", "--manifest", ".verified-bundle/.release-candidate/dist-manifest.json"],
               { stdio: "inherit" },
             );
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `pages_tar_sha256=${tarParsed.pages_tar_sha256}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `pages_tar_sha256=${tarSha}\n`);
           '
 
       - name: Attest exact deployable artifact.tar (Sigstore)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: .pages-artifact/artifact.tar
+          subject-path: .verified-bundle/.release-candidate/artifact.tar
 
-      - name: Attest dist-manifest.json (Sigstore)
+      - name: Attest pure dist-manifest.json (Sigstore)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: .release-evidence/dist-manifest.json
+          subject-path: .verified-bundle/.release-candidate/dist-manifest.json
 
       - name: Attest verified production snapshot.json (Sigstore)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: src/data/snapshot.json
+          subject-path: .verified-bundle/.release-candidate/snapshot.json
 
   deploy:
-    name: Deploy to GitHub Pages
+    name: Deploy pre-built verified Pages artifact
     needs:
       - build
       - attest
@@ -384,13 +425,13 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Download github-pages artifact for pre-deploy hash verification
+      - name: Download verified release bundle for pre-deploy hash verification
         uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
-          name: github-pages
-          path: .pages-artifact
+          name: verified-release-bundle
+          path: .verified-bundle
 
-      - name: Verify artifact.tar SHA-256 matches attested hash
+      - name: Verify artifact.tar SHA-256 matches attested hash before deploy
         env:
           EXPECTED_PAGES_TAR_SHA: ${{ needs.attest.outputs.pages_tar_sha256 }}
         run: |
@@ -398,7 +439,7 @@ jobs:
             echo "ERROR: missing or invalid expected pages_tar_sha256."
             exit 1
           fi
-          ACTUAL_SHA="$(sha256sum .pages-artifact/artifact.tar | awk '{print $1}')"
+          ACTUAL_SHA="$(sha256sum .verified-bundle/.release-candidate/artifact.tar | awk '{print $1}')"
           if [ "$ACTUAL_SHA" != "$EXPECTED_PAGES_TAR_SHA" ]; then
             echo "ERROR: artifact.tar SHA-256 mismatch before deploy ($ACTUAL_SHA != $EXPECTED_PAGES_TAR_SHA)."
             exit 1
