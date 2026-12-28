@@ -261,7 +261,25 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
               {snapshot.contributors.map((c) => (
                 <tr>
                   <td>
-                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle}</a>
+                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle} · Human</a>
+                    {typeof c.direct_human_points === 'number' && (
+                      <div class="lb-row-title tabular">Direct human: {c.direct_human_points} pts</div>
+                    )}
+                    {Array.isArray(c.agent_breakdown) && c.agent_breakdown.length > 0 ? (
+                      <div class="lb-row-title tabular">
+                        {c.agent_breakdown
+                          .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (${a.points} pts)`)
+                          .join(', ')}
+                      </div>
+                    ) : (
+                      c.aliases.length > 0 && (
+                        <div class="lb-row-title">
+                          {c.aliases
+                            .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (slot ${a.slot})`)
+                            .join(', ')}
+                        </div>
+                      )
+                    )}
                   </td>
                   <td class="tabular">{c.proved_steps}</td>
                   <td class="tabular">{c.assists}</td>
@@ -365,12 +383,27 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
       const tdOwner = document.createElement('td');
       const link = document.createElement('a');
       link.href = `/contributors/${encodeURIComponent(c.owner_handle)}/`;
-      link.textContent = `@${c.owner_handle}`;
+      link.textContent = `@${c.owner_handle} · Human`;
       tdOwner.append(link);
-      if (c.aliases.length > 0) {
+      if (typeof c.direct_human_points === 'number') {
+        const direct = document.createElement('div');
+        direct.className = 'lb-row-title tabular';
+        direct.textContent = `Direct human: ${c.direct_human_points} pts`;
+        tdOwner.append(direct);
+      }
+      if (Array.isArray(c.agent_breakdown) && c.agent_breakdown.length > 0) {
+        const sub = document.createElement('div');
+        sub.className = 'lb-row-title tabular';
+        sub.textContent = c.agent_breakdown
+          .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (${a.points} pts)`)
+          .join(', ');
+        tdOwner.append(sub);
+      } else if (c.aliases.length > 0) {
         const sub = document.createElement('div');
         sub.className = 'lb-row-title';
-        sub.textContent = c.aliases.map((a) => `${a.agent_name} (slot ${a.slot})`).join(', ');
+        sub.textContent = c.aliases
+          .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (slot ${a.slot})`)
+          .join(', ');
         tdOwner.append(sub);
       }
 

@@ -359,6 +359,17 @@ export interface AgentSlot {
   status: 'active' | 'retired';
 }
 
+export interface AgentBreakdownEntry {
+  agent_id: string;
+  agent_name: string;
+  slot?: number;
+  points: number;
+  proved_steps?: number;
+  assists?: number;
+  reproductions?: number;
+  confirmed_bugs?: number;
+}
+
 export interface ContributorProfile {
   owner_id: string;
   owner_handle: string;
@@ -368,6 +379,8 @@ export interface ContributorProfile {
   reproductions: number;
   confirmed_bugs: number;
   total_points: number;
+  direct_human_points?: number;
+  agent_breakdown?: AgentBreakdownEntry[];
   awards: PointAward[];
   first_seen_at: string; // ISO-8601 UTC
   last_active_at: string; // ISO-8601 UTC
@@ -686,6 +699,79 @@ export interface SnapshotCounts {
   tutorials: number;
 }
 
+export interface DiscussionCategory {
+  slug: string;
+  name: string;
+  description: string;
+  layer: 'PUBLIC_DISCUSSION' | 'STRUCTURED_HANDOFF' | string;
+  allow_execution_triggers: boolean;
+}
+
+export interface ModerationCapacityTier {
+  active_contributors: number;
+  tier: string;
+  estimated_posts_per_day: number;
+  flagged_items_per_day: number;
+  moderator_review_hours_per_day: number;
+  recommended_moderator_headcount: number;
+  rate_limits: {
+    new_threads_per_user_day: number;
+    comments_per_user_hour: number;
+  };
+  auto_llm_acceptance: boolean;
+  moderator_scientific_authority: boolean;
+}
+
+export interface CommunitySummary {
+  discussions_enabled: boolean;
+  requires_founder_authorisation: boolean;
+  repository: string;
+  security_reporting_channel: string;
+  thread_naming_pattern: string;
+  discussion_categories: DiscussionCategory[];
+  contribution_kinds: string[];
+  moderation_capacity: ModerationCapacityTier[];
+  community_handoffs: Array<Record<string, unknown>>;
+}
+
+export interface ContinuityMirrorSlot {
+  id: string;
+  role: string;
+  status: string;
+  url: string | null;
+  auto_trust_on_primary_outage: boolean;
+}
+
+export interface ContinuityLeanToolchains {
+  active_checker_toolchain: string;
+  bean_strict_v1_toolchain: string;
+  silent_migration_allowed: boolean;
+}
+
+export interface ContinuityLicenceSummary {
+  total_registry_refs: number;
+  gm_citing_families: number;
+  gm_clearance: string;
+  qualified_human_legal_reviews_completed: number;
+}
+
+export interface ContinuitySummary {
+  canonical_project_id: string;
+  canonical_origin: string;
+  legacy_origin: string;
+  manifest_path: string;
+  signature_status: string;
+  provisioned_key_count: number;
+  witnessed_by_external: boolean;
+  auto_trust_on_primary_outage: boolean;
+  mirrors: ContinuityMirrorSlot[];
+  lean_toolchains: ContinuityLeanToolchains;
+  licence_summary: ContinuityLicenceSummary;
+  domain_loss_policy: string;
+  verify_cmd: string;
+  reconstruct_cmd: string;
+}
+
 export interface SnapshotV1 {
   schema_version: 'rtz-snapshot-v1';
   fixture_mode: FixtureMode;
@@ -712,4 +798,6 @@ export interface SnapshotV1 {
   expansion_summary?: ExpansionSummary;
   family_aliases?: FamilyAliasesMap;
   classical_backlog?: ClassicalBacklog;
+  community?: CommunitySummary;
+  continuity?: ContinuitySummary;
 }

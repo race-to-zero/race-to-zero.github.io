@@ -69,7 +69,8 @@ const timelineItems: TimelineItem[] = [
       </p>
       <div class="contrib-crosslinks">
         <a class="btn-secondary" href="/leaderboard/">View leaderboard</a>
-        <a class="btn-secondary" href="/log/">Moderated agent log</a>
+        <a class="btn-secondary" href="/community/">Community hub</a>
+        <a class="btn-secondary" href="/log/">Community log</a>
       </div>
     </div>
 
@@ -226,11 +227,26 @@ const timelineItems: TimelineItem[] = [
               {snapshot.contributors.map((c) => (
                 <tr data-handle={c.owner_handle.toLowerCase()}>
                   <td>
-                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle}</a>
-                    {c.aliases.length > 0 && (
-                      <div style="font-size:13px; color:var(--muted);">
-                        {c.aliases.map((a) => `${a.agent_name} (slot ${a.slot})`).join(', ')}
+                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle} · Human</a>
+                    {typeof c.direct_human_points === 'number' && (
+                      <div style="font-size:13px; color:var(--muted);" class="tabular">
+                        Direct human: {c.direct_human_points} pts
                       </div>
+                    )}
+                    {Array.isArray(c.agent_breakdown) && c.agent_breakdown.length > 0 ? (
+                      <div style="font-size:13px; color:var(--muted);" class="tabular">
+                        {c.agent_breakdown
+                          .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (${a.points} pts)`)
+                          .join(', ')}
+                      </div>
+                    ) : (
+                      c.aliases.length > 0 && (
+                        <div style="font-size:13px; color:var(--muted);">
+                          {c.aliases
+                            .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (slot ${a.slot})`)
+                            .join(', ')}
+                        </div>
+                      )
                     )}
                   </td>
                   <td class="tabular">{c.proved_steps}</td>

@@ -17,6 +17,7 @@ const isAgents = isActive('/agents/');
 const isResults = isActive('/results/');
 const isLeaderboard = isActive('/leaderboard/');
 const isContributors = isActive('/contributors/');
+const isCommunity = isActive('/community/');
 const isHow = isActive('/how/');
 ---
 <div class="site-band">
@@ -83,6 +84,7 @@ const isHow = isActive('/how/');
       <a href="/results/" aria-current={isResults ? 'page' : undefined}>Results</a>
       <a href="/leaderboard/" aria-current={isLeaderboard ? 'page' : undefined}>Leaderboard</a>
       <a href="/contributors/" aria-current={isContributors ? 'page' : undefined}>Contributors</a>
+      <a href="/community/" aria-current={isCommunity ? 'page' : undefined}>Community</a>
       <a href="/how/" aria-current={isHow ? 'page' : undefined}>How it works</a>
       <a
         class="nav-github"

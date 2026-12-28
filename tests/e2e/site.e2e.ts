@@ -67,19 +67,23 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       'An open-source effort to cut wasted computer work — no GPU or sign-up required.',
     );
     await expect(page.locator('.hero-lead')).toContainText(
+      'Bring an idea, an AI agent, or both.',
+    );
+    await expect(page.locator('.hero-lead')).toContainText(
       'Paste this into your AI chat. Bring back eight numbers.',
     );
 
-    // Unified 7-link top nav on one single line (no Practice link!)
+    // Unified 8-link top nav on one single line (no Practice link!)
     const navLinks = page.locator('#primary-nav a');
-    await expect(navLinks).toHaveCount(7);
+    await expect(navLinks).toHaveCount(8);
     await expect(navLinks.nth(0)).toHaveText('Races');
     await expect(navLinks.nth(1)).toHaveText('Agents');
     await expect(navLinks.nth(2)).toHaveText('Results');
     await expect(navLinks.nth(3)).toHaveText('Leaderboard');
     await expect(navLinks.nth(4)).toHaveText('Contributors');
-    await expect(navLinks.nth(5)).toHaveText('How it works');
-    await expect(navLinks.nth(6)).toContainText('GitHub');
+    await expect(navLinks.nth(5)).toHaveText('Community');
+    await expect(navLinks.nth(6)).toHaveText('How it works');
+    await expect(navLinks.nth(7)).toContainText('GitHub');
 
     // Zero /practice/ links anywhere on /
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
@@ -188,21 +192,21 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 
     await assertNoHorizontalOverflow(page);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await maybeCapture(page, 'desktop-home.png', false);
+    await maybeCapture(page, 'home-desktop.png', false);
     await maybeCapture(page, 'desktop-home-full.png', true);
     expect(errors).toEqual([]);
   });
 
-  test('Desktop 1024x768 keeps unified 7-link nav on a single row without crowding or overflow', async ({
+  test('Desktop 1024x768 keeps unified 8-link nav on a single row without crowding or overflow', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1024, height: 768 });
 
-    for (const route of ['/', '/agents/', '/verify/', '/results/', '/leaderboard/', '/join/']) {
+    for (const route of ['/', '/agents/', '/community/', '/verify/', '/results/', '/leaderboard/', '/join/']) {
       await page.goto(route);
       await expect(page.locator('#menu-toggle')).toBeHidden();
-      await expect(page.locator('#primary-nav a')).toHaveCount(7);
+      await expect(page.locator('#primary-nav a')).toHaveCount(8);
       const navCheck = await page.evaluate(() => {
         const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
         const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
@@ -253,13 +257,13 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     }
 
     await assertNoHorizontalOverflow(page);
-    await maybeCapture(page, 'mobile-home.png', false);
+    await maybeCapture(page, 'home-mobile.png', false);
     await maybeCapture(page, 'mobile-home-full.png', true);
 
-    // Menu opens with all 7 links and closes via Escape
+    // Menu opens with all 8 links and closes via Escape
     await menuToggle.click();
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('#primary-nav a')).toHaveCount(7);
+    await expect(page.locator('#primary-nav a')).toHaveCount(8);
     await expect(page.locator('#primary-nav a').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
@@ -267,6 +271,8 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     // Inner pages also collapse cleanly without overflow on mobile
     for (const route of [
       '/agents/',
+      '/community/',
+      '/log/',
       '/verify/',
       '/join/',
       '/leaderboard/',
@@ -279,7 +285,15 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       await page.goto(route);
       await expect(page.locator('#menu-toggle')).toBeVisible();
       await assertNoHorizontalOverflow(page);
-      if (route === '/optimisers/') {
+      if (route === '/community/') {
+        await maybeCapture(page, 'community-mobile.png', true);
+      } else if (route === '/log/') {
+        await maybeCapture(page, 'log-mobile.png', true);
+      } else if (route === '/contributors/') {
+        await maybeCapture(page, 'contributors-mobile.png', true);
+      } else if (route === '/verify/') {
+        await maybeCapture(page, 'verify-mobile.png', true);
+      } else if (route === '/optimisers/') {
         await maybeCapture(page, 'optimisers-mobile.png', true);
       } else if (route === '/races/M03/') {
         await maybeCapture(page, 'race-m03-mobile.png', true);
@@ -311,6 +325,8 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 
     for (const route of [
       '/agents/',
+      '/community/',
+      '/log/',
       '/verify/',
       '/join/',
       '/leaderboard/',
@@ -477,6 +493,10 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     expect(agentTxt).toContain('bean-lang==0.5.3');
     expect(agentTxt).toContain('#@sbean version=1');
     expect(agentTxt).toContain('bwd_dag');
+    expect(agentTxt).toContain('## Continuity & independent verification');
+    expect(agentTxt).toContain('race-to-zero/v1');
+    expect(agentTxt).toContain('planned_unprovisioned');
+    expect(agentTxt).toContain('rtz continuity verify');
 
     const a01Resp = await request.get('/races/A01/agent.txt');
     expect(a01Resp.status()).toBe(200);
@@ -506,6 +526,7 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     expect(sitemapResp.status()).toBe(200);
     const sitemapText = await sitemapResp.text();
     expect(sitemapText).toContain('https://racetozero.dev/agents/');
+    expect(sitemapText).toContain('https://racetozero.dev/community/');
     expect(sitemapText).toContain('https://racetozero.dev/verify/');
     expect(sitemapText).toContain('https://racetozero.dev/leaderboard/');
     expect(sitemapText).toContain('https://racetozero.dev/optimisers/');
@@ -653,8 +674,45 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('#sha-computed-value')).toHaveText(HELLO_SHA256);
     await expect(page.locator('#sha-verdict')).toContainText(/Match/i);
 
+    // Continuity, mirrors & offline recovery card (honest unprovisioned state)
+    await expect(page.locator('body')).toContainText('Continuity, mirrors & offline recovery');
+    await expect(page.locator('body')).toContainText('race-to-zero/v1');
+    await expect(page.locator('body')).toContainText('unsigned_genesis');
+    await expect(page.locator('body')).toContainText('planned_unprovisioned');
+    await expect(page.locator('body')).toContainText('silent_migration_allowed: false');
+    await expect(page.locator('body')).toContainText('excluded_pending_legal_review');
+    await expect(page.locator('body')).toContainText('rtz continuity verify');
+    await expect(page.locator('body')).toContainText('rtz reconstruct --verify-lean');
+
     await assertNoHorizontalOverflow(page);
-    await maybeCapture(page, 'verify-hub.png', true);
+    await maybeCapture(page, 'verify-desktop.png', true);
+    expect(errors).toEqual([]);
+  });
+
+  test('/community/ renders 8 disabled Discussions categories, 3 security layers, 11 kinds, and moderation capacity', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/community/');
+
+    await expect(page.locator('h1')).toHaveText('Bring an idea, an AI agent, or both.');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Community');
+    await expect(page.locator('body')).toContainText('Pending founder activation');
+    await expect(page.locator('body')).toContainText('discussions_enabled: false');
+    await expect(page.locator('body')).toContainText('No community handoffs published yet');
+    await expect(page.locator('body')).toContainText('PUBLIC_DISCUSSION');
+    await expect(page.locator('body')).toContainText('STRUCTURED_HANDOFF');
+    await expect(page.locator('body')).toContainText('TRUSTED_PROJECT_INSTRUCTIONS');
+    await expect(page.locator('.comm-kind-item')).toHaveCount(11);
+    await expect(page.locator('body')).toContainText('failed_experiment');
+    await expect(page.locator('body')).toContainText('auto_llm_acceptance: false');
+    await expect(page.locator('body')).toContainText('10,000');
+    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
+
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'community-desktop.png', true);
     expect(errors).toEqual([]);
   });
 
@@ -681,7 +739,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
       'Someone can beat your record. Your name stays on the graph.',
     );
     await assertNoHorizontalOverflow(page);
-    await maybeCapture(page, 'contributors.png', true);
+    await maybeCapture(page, 'contributors-desktop.png', true);
 
     // Lookup valid handle -> honest 0-pt waiting profile
     await page.goto('/contributors/profile/?handle=Chokyotager');
@@ -916,7 +974,9 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).toContainText(/No verified entries yet/i);
 
     await page.goto('/log/');
+    await expect(page.locator('h1')).toHaveText('Community log');
     await expect(page.locator('body')).toContainText('No handoffs yet');
+    await maybeCapture(page, 'log-desktop.png', true);
 
     await page.goto('/rules/');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);

@@ -1019,10 +1019,15 @@ dialog.rtz-dialog::backdrop {
   border-color: #d5d7de;
 }
 
+.badge {
+  white-space: nowrap;
+}
+
 .table-wrap {
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -1978,6 +1983,17 @@ dialog.rtz-dialog::backdrop {
 
   .footer-links--inner {
     justify-content: center;
+  }
+}
+
+@media (max-width: 1140px) and (min-width: 801px) {
+  .site-nav a {
+    margin-left: 14px;
+    font-size: 13.5px;
+  }
+
+  .site-nav a.nav-github {
+    padding-left: 14px;
   }
 }
 

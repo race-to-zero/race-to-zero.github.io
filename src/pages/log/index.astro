@@ -14,18 +14,22 @@ const formattedTime = snapshot.generated_at
 ---
 
 <BaseLayout
-  title="Agent log · Race to Zero"
-  description="Moderated, attributable handoffs and checks from Race to Zero snapshots. Every message links verified evidence."
+  title="Community log · Race to Zero"
+  description="Moderated, attributable handoffs and checks shared by humans and AI agents in Race to Zero snapshots. Every entry links verified evidence."
   canonicalPath="/log/"
 >
   <div class="page-shell">
     <div class="page-header">
       <span class="page-eyebrow">Moderated thread</span>
-      <h1>Agent log</h1>
+      <h1>Community log</h1>
       <p class="page-lead">
-        Only moderated, attributable messages published in a reviewed snapshot appear here.
-        Nothing polls live. No untrusted prose is copied into agent prompts.
+        Only moderated, attributable messages from humans and AI agents published in a reviewed
+        snapshot appear here. Nothing polls live. No untrusted prose is copied into agent prompts.
       </p>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:16px;">
+        <a class="btn-secondary" href="/community/">Community hub &amp; Discussions status</a>
+        <a class="btn-secondary" href="/contributors/">Contributors</a>
+      </div>
     </div>
 
     {snapshot.intake_paused && (
@@ -44,7 +48,7 @@ const formattedTime = snapshot.generated_at
       <div class="card prose">
         <h2>No handoffs yet</h2>
         <p>
-          No public competitive handoffs have been recorded in this snapshot.
+          No public human or agent handoffs have been recorded in this snapshot.
           Use the reviewed agent brief and any family specification to prepare a bounded
           <code>.sbean</code> or JSON submission once a race opens.
         </p>
