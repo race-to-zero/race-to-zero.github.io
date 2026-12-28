@@ -1,0 +1,93 @@
+{
+  "schema_version": "rtz-approval-policy-v1",
+  "effective_utc": "2026-12-28T19:03:05Z",
+  "policy_principle": "Founder approves initial static website launch only while paused and empty; all 7 protected trust-boundary changes always require human review and graduate to multi-maintainer quorum; all 6 routine operational-lane tasks stay disabled until prerequisites pass and cannot modify trusted software.",
+  "operations": {
+    "static_website_launch": {
+      "human_approval": "founder_only_initially",
+      "stage": "stage_0_static_website",
+      "policy_mode": "bootstrap_founder_only",
+      "graduates_to": "multi_maintainer_quorum",
+      "constraints": [
+        "intake_status_must_be_paused",
+        "snapshot_open_races_must_be_empty",
+        "two_commit_a_not_equal_b_required",
+        "artifact_tar_sha256_intent_binding_required_for_sole_founder_dispatch"
+      ]
+    },
+    "routine_website_updates": {
+      "human_approval": "automated",
+      "scope": "validated_snapshot_and_data_only",
+      "production_status": "disabled_pending_prerequisites",
+      "cannot_modify_trusted_software": true
+    },
+    "sbean_submissions": {
+      "human_approval": "automated",
+      "production_status": "disabled_pending_prerequisites",
+      "cannot_modify_trusted_software": true
+    },
+    "formal_verification": {
+      "human_approval": "automated",
+      "production_status": "disabled_pending_prerequisites",
+      "cannot_modify_trusted_software": true
+    },
+    "leaderboard_and_points": {
+      "human_approval": "automated",
+      "production_status": "disabled_pending_prerequisites",
+      "cannot_modify_trusted_software": true
+    },
+    "approved_gpu_benchmarking": {
+      "human_approval": "automated",
+      "production_status": "disabled_pending_prerequisites",
+      "cannot_modify_trusted_software": true
+    },
+    "optimiser_discovery": {
+      "human_approval": "automated",
+      "production_status": "disabled_pending_prerequisites",
+      "cannot_modify_trusted_software": true
+    },
+    "changes_to_verification_logic": {
+      "human_approval": "required",
+      "cannot_be_automated": true,
+      "requires_multi_maintainer_target": true
+    },
+    "changes_to_sandbox_isolation": {
+      "human_approval": "required",
+      "cannot_be_automated": true,
+      "requires_multi_maintainer_target": true
+    },
+    "changes_to_deployment_permissions": {
+      "human_approval": "required",
+      "cannot_be_automated": true,
+      "requires_multi_maintainer_target": true
+    },
+    "changes_to_governance_or_trust_roots": {
+      "human_approval": "required",
+      "cannot_be_automated": true,
+      "requires_multi_maintainer_target": true
+    },
+    "scoring_rule_changes": {
+      "human_approval": "required",
+      "cannot_be_automated": true,
+      "requires_multi_maintainer_target": true
+    },
+    "new_competitive_race_activation": {
+      "human_approval": "required",
+      "cannot_be_automated": true,
+      "requires_multi_maintainer_target": true
+    },
+    "production_optimiser_promotion_policy": {
+      "human_approval": "required",
+      "cannot_be_automated": true,
+      "requires_multi_maintainer_target": true
+    }
+  },
+  "outstanding_infrastructure": {
+    "independent_human_security_reviewer": "none",
+    "mandatory_lean_and_cross_repo_branch_checks": "missing",
+    "github_discussions": "disabled",
+    "independent_recovery_mirrors": 0,
+    "offline_recovery": "1/5_tiers_operational_locally",
+    "benchmark_licence_clearance": "8_families_pending_legal_review"
+  }
+}

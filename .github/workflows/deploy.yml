@@ -31,6 +31,10 @@ on:
         required: true
         default: "release/decision.json"
         type: string
+      expected_artifact_tar_sha256:
+        description: "Exact 64-char lowercase hex SHA-256 of the immutable artifact.tar the operator intends to promote (required for sole-founder launch intent binding)."
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -59,18 +63,24 @@ jobs:
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
           RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
           RELEASE_DECISION_PATH: ${{ inputs.release_decision_path }}
+          EXPECTED_ARTIFACT_TAR_SHA256: ${{ inputs.expected_artifact_tar_sha256 }}
         run: |
           node -e '
             const path = require("node:path");
             const runId = (process.env.CANDIDATE_RUN_ID || "").trim();
             const prNum = (process.env.RELEASE_PR_NUMBER || "").trim();
             const rawPath = (process.env.RELEASE_DECISION_PATH || "").trim();
+            const expectedTar = (process.env.EXPECTED_ARTIFACT_TAR_SHA256 || "").trim();
             if (!/^[1-9][0-9]*$/.test(runId)) {
               console.error("ERROR: candidate_run_id must be a positive base-10 integer.");
               process.exit(1);
             }
             if (!/^[1-9][0-9]*$/.test(prNum)) {
               console.error("ERROR: release_pr_number must be a positive base-10 integer.");
+              process.exit(1);
+            }
+            if (!/^[0-9a-f]{64}$/.test(expectedTar)) {
+              console.error("ERROR: expected_artifact_tar_sha256 must be a 64-char lowercase hex SHA-256.");
               process.exit(1);
             }
             if (
@@ -326,6 +336,8 @@ jobs:
         id: verify_candidate
         env:
           DISPATCHER: ${{ github.actor }}
+          DISPATCHER_USER_ID: ${{ github.actor_id }}
+          EXPECTED_ARTIFACT_TAR_SHA256: ${{ inputs.expected_artifact_tar_sha256 }}
         run: |
           node -e '
             const { execFileSync } = require("node:child_process");
@@ -340,6 +352,11 @@ jobs:
             const tarParsed = JSON.parse(tarOut);
             if (!tarParsed.ok || !/^[0-9a-f]{64}$/.test(tarParsed.pages_tar_sha256)) {
               console.error("ERROR: invalid verify-pages-tar output.");
+              process.exit(1);
+            }
+            const actorId = Number(process.env.DISPATCHER_USER_ID);
+            if (!Number.isSafeInteger(actorId) || actorId < 1) {
+              console.error("ERROR: invalid github.actor_id.");
               process.exit(1);
             }
             const decOut = execFileSync(
@@ -357,9 +374,12 @@ jobs:
                 "--reviewer-registry", ".trusted-eng-gov/security/reviewers.json",
                 "--reviewer-registry-source", "trusted_eng_repo",
                 "--current-governance-registry", ".current-eng-gov/security/reviewers.json",
+                "--approval-policy", ".current-eng-gov/security/approval_policy.json",
                 "--licence-provenance", ".current-eng-gov/challenges/provenance/licence_provenance.json",
                 "--site-sha", artEv.site_repo_commit_sha,
                 "--dispatcher", process.env.DISPATCHER,
+                "--dispatcher-user-id", String(actorId),
+                "--expected-artifact-tar-sha256", (process.env.EXPECTED_ARTIFACT_TAR_SHA256 || "").trim(),
                 "--pages-tar-sha", tarParsed.pages_tar_sha256,
               ],
               { encoding: "utf8" },

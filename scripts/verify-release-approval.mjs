@@ -18,8 +18,10 @@
  *     --snapshot <file> --manifest <file> --artifact-evidence <file>
  *     --test-evidence <file> --reviewer-registry <file>
  *     [--reviewer-registry-source trusted_eng_repo|governed_registry]
- *     [--current-governance-registry <file>] [--licence-provenance <file>]
+ *     [--current-governance-registry <file>] [--approval-policy <file>]
+ *     [--licence-provenance <file>]
  *     --site-sha <sha> --dispatcher <login>
+ *     [--dispatcher-user-id <int>] [--expected-artifact-tar-sha256 <sha64>]
  *     [--pages-tar-sha <sha>] [--now <iso-utc>]
  */
 
@@ -98,7 +100,22 @@ const DECISION_REQUIRED_KEYS = [
   'created_utc',
   'expires_utc',
 ];
-const DECISION_ALLOWED_KEYS = new Set([...DECISION_REQUIRED_KEYS, 'notes']);
+const DECISION_ALLOWED_KEYS = new Set([...DECISION_REQUIRED_KEYS, 'authorization_mode', 'notes']);
+const ALLOWED_AUTH_MODES = new Set(['pr_review_approval', 'sole_founder_dispatch_and_commit']);
+const POLICY_STRICTNESS_RANK = new Map([
+  ['bootstrap_founder_only', 1],
+  ['bootstrap_founder_plus_security', 2],
+  ['multi_maintainer_quorum', 3],
+]);
+const PROTECTED_HUMAN_OPS = [
+  'changes_to_verification_logic',
+  'changes_to_sandbox_isolation',
+  'changes_to_deployment_permissions',
+  'changes_to_governance_or_trust_roots',
+  'scoring_rule_changes',
+  'new_competitive_race_activation',
+  'production_optimiser_promotion_policy',
+];
 const REVIEWER_REQUIRED_KEYS = ['github_login', 'github_user_id', 'org_id'];
 const REVIEWER_ALLOWED_KEYS = new Set(REVIEWER_REQUIRED_KEYS);
 
@@ -941,6 +958,48 @@ function validateReviewerRegistryStrict(registryObj, nowMs) {
   return { policy: pol, byUserId };
 }
 
+function validateApprovalPolicyConsistent(policyObj, regMode, decMode, stage, strictExactMode) {
+  if (!policyObj || typeof policyObj !== 'object' || Array.isArray(policyObj)) {
+    fail('approval_policy_mismatch: approval_policy must be a JSON object.');
+  }
+  if (policyObj.schema_version !== 'rtz-approval-policy-v1') {
+    fail(`approval_policy_mismatch: invalid schema_version "${policyObj.schema_version}".`);
+  }
+  const ops = policyObj.operations;
+  if (!ops || typeof ops !== 'object' || Array.isArray(ops)) {
+    fail('approval_policy_mismatch: missing operations map.');
+  }
+  const launch = ops.static_website_launch;
+  if (!launch || typeof launch !== 'object' || !ALLOWED_POLICY_MODES.has(launch.policy_mode)) {
+    fail('approval_policy_mismatch: invalid operations.static_website_launch.policy_mode.');
+  }
+  for (const opName of PROTECTED_HUMAN_OPS) {
+    const spec = ops[opName];
+    if (!spec || spec.human_approval !== 'required' || spec.cannot_be_automated !== true) {
+      fail(`approval_policy_mismatch: protected op "${opName}" must require human approval and cannot_be_automated=true.`);
+    }
+  }
+  const polMode = launch.policy_mode;
+  const polRank = POLICY_STRICTNESS_RANK.get(polMode) ?? 99;
+  if (decMode !== regMode) {
+    fail(`approval_policy_mismatch: decision (${decMode}) != registry (${regMode}).`);
+  }
+  if (strictExactMode) {
+    if (decMode !== polMode) fail(`approval_policy_mismatch: decision (${decMode}) != policy (${polMode}).`);
+    if (regMode !== polMode) fail(`approval_policy_mismatch: registry (${regMode}) != policy (${polMode}).`);
+  } else {
+    if ((POLICY_STRICTNESS_RANK.get(decMode) ?? 0) < polRank) {
+      fail(`approval_policy_mismatch: decision (${decMode}) weaker than policy (${polMode}).`);
+    }
+    if ((POLICY_STRICTNESS_RANK.get(regMode) ?? 0) < polRank) {
+      fail(`approval_policy_mismatch: registry (${regMode}) weaker than policy (${polMode}).`);
+    }
+  }
+  if (stage !== 'stage_0_static_website' && (decMode === 'bootstrap_founder_only' || regMode === 'bootstrap_founder_only')) {
+    fail(`approval_policy_mismatch: bootstrap_founder_only_forbidden_for_stage:${stage}`);
+  }
+}
+
 /**
  * @param {{
  *   decisionPath: string,
@@ -953,9 +1012,12 @@ function validateReviewerRegistryStrict(registryObj, nowMs) {
  *   reviewerRegistryPath: string,
  *   reviewerRegistrySource?: string,
  *   currentGovernanceRegistryPath?: string | null,
+ *   approvalPolicyPath?: string | null,
  *   licenceProvenancePath?: string | null,
  *   siteSha: string,
  *   dispatcher: string,
+ *   dispatcherUserId?: number | null,
+ *   expectedArtifactTarSha256?: string | null,
  *   pagesTarSha?: string | null,
  *   nowIso?: string | null,
  * }} opts
@@ -971,9 +1033,12 @@ export function verifyDecision({
   reviewerRegistryPath,
   reviewerRegistrySource = 'trusted_eng_repo',
   currentGovernanceRegistryPath = null,
+  approvalPolicyPath = null,
   licenceProvenancePath = null,
   siteSha,
   dispatcher,
+  dispatcherUserId = null,
+  expectedArtifactTarSha256 = null,
   pagesTarSha = null,
   nowIso = null,
 }) {
@@ -1022,6 +1087,25 @@ export function verifyDecision({
     );
   }
 
+  let approvalPolicyObj = null;
+  let strictExactPolicy = false;
+  if (approvalPolicyPath !== null) {
+    assertRegularFile(approvalPolicyPath, 'approvalPolicy');
+    approvalPolicyObj = parseJsonStrict(
+      readFileSync(approvalPolicyPath),
+      'approval_policy',
+      MAX_DECISION_BYTES,
+      24,
+    );
+    strictExactPolicy = true;
+  } else {
+    const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+    const defaultPolicy = path.resolve(scriptDir, '..', '..', 'open-algorithm-agents', 'security', 'approval_policy.json');
+    if (existsSync(defaultPolicy)) {
+      approvalPolicyObj = parseJsonStrict(readFileSync(defaultPolicy), 'approval_policy', MAX_DECISION_BYTES, 24);
+    }
+  }
+
   const decision = parseJsonStrict(readFileSync(decisionPath), 'decision', MAX_DECISION_BYTES, 32);
   const pr = parseJsonStrict(readFileSync(prPath), 'pr', MAX_API_JSON_BYTES, 64);
   const reviews = parseJsonStrict(readFileSync(reviewsPath), 'reviews', MAX_API_JSON_BYTES, 64);
@@ -1056,6 +1140,13 @@ export function verifyDecision({
   if (!ALLOWED_POLICY_MODES.has(decision.policy_mode)) {
     fail(`invalid decision.policy_mode: ${JSON.stringify(decision.policy_mode)}.`);
   }
+  const authMode = decision.authorization_mode ?? 'pr_review_approval';
+  if (typeof authMode !== 'string' || !ALLOWED_AUTH_MODES.has(authMode)) {
+    fail(`invalid_authorization_mode:${JSON.stringify(authMode)}`);
+  }
+  if (authMode === 'sole_founder_dispatch_and_commit' && decision.policy_mode !== 'bootstrap_founder_only') {
+    fail('sole_founder_mode_only_allowed_in_bootstrap_founder_only');
+  }
   if (decision.policy_mode === 'bootstrap_founder_only' && decision.stage !== 'stage_0_static_website') {
     fail(`bootstrap_founder_only_forbidden_for_stage:${decision.stage}`);
   }
@@ -1065,6 +1156,15 @@ export function verifyDecision({
   if (decision.policy_mode !== regPolicy.stage_0_policy_mode) {
     fail(
       `policy_mode_mismatch: decision (${decision.policy_mode}) != registry (${regPolicy.stage_0_policy_mode}).`,
+    );
+  }
+  if (approvalPolicyObj !== null) {
+    validateApprovalPolicyConsistent(
+      approvalPolicyObj,
+      regPolicy.stage_0_policy_mode,
+      decision.policy_mode,
+      decision.stage,
+      strictExactPolicy,
     );
   }
   if (decision.policy_mode === 'bootstrap_founder_only' && decision.intake_status !== 'paused') {
@@ -1162,6 +1262,9 @@ export function verifyDecision({
           targets.push([String(user.login ?? ''), user.id]);
         }
       }
+    }
+    if (authMode === 'sole_founder_dispatch_and_commit' && pr && typeof pr === 'object' && pr.user && Number.isSafeInteger(pr.user.id)) {
+      targets.push([String(pr.user.login ?? ''), pr.user.id]);
     }
     const seenTargets = new Set();
     for (const [login, uid] of targets) {
@@ -1571,7 +1674,7 @@ export function verifyDecision({
       rejectionReasons.push(`pr_author_self_approval:${user.login}`);
       continue;
     }
-    if (user.login.toLowerCase() === dispatcherLower) {
+    if (user.login.toLowerCase() === dispatcherLower && decision.policy_mode !== 'bootstrap_founder_only') {
       rejectionReasons.push(`dispatcher_self_approval:${user.login}`);
       continue;
     }
@@ -1604,6 +1707,13 @@ export function verifyDecision({
   }
 
   // P0 #3 — Explicit role enforcement (NOT raw reviewer count!).
+  // Cleanly separate all 5+1 evidence fields — founder approval NEVER sets
+  // independent_human_security_approval_verified or increments independent_human_security_approvals!
+  let founderAuthorizationVerified = false;
+  let independentHumanSecurityApprovalVerified = false;
+  let independentHumanSecurityApprovals = 0;
+  let multiMaintainerQuorumVerified = false;
+
   if (decision.policy_mode === 'bootstrap_founder_only') {
     if (decision.stage !== 'stage_0_static_website') {
       fail(`bootstrap_founder_only_forbidden_for_stage:${decision.stage}`);
@@ -1614,12 +1724,66 @@ export function verifyDecision({
     if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
       fail('bootstrap_founder_only_requires_no_open_races');
     }
-    const founders = qualifying.filter((q) => q.roles.includes('founder'));
-    if (founders.length < 1) {
-      rejectionReasons.push('missing_required_role:founder');
-      const detail = rejectionReasons.length > 0 ? ` Details: ${rejectionReasons.join('; ')}` : '';
-      fail(`bootstrap_founder_only_not_satisfied.${detail}`);
+    if (authMode === 'sole_founder_dispatch_and_commit') {
+      const prUserType = pr.user?.type;
+      const prUserLogin = typeof pr.user?.login === 'string' ? pr.user.login : '';
+      const founderEntry = authorizedByUserId.get(prAuthorId);
+      if (
+        prUserType !== 'User' ||
+        !founderEntry ||
+        founderEntry.github_login.toLowerCase() !== prUserLogin.toLowerCase() ||
+        !founderEntry.roles.includes('founder')
+      ) {
+        fail('sole_founder_pr_author_must_be_active_founder');
+      }
+      if (!isValidHumanLogin(founderEntry.github_login)) {
+        fail(`bot_or_ai_login:${founderEntry.github_login}`);
+      }
+      if (dispatcher.toLowerCase() !== founderEntry.github_login.toLowerCase()) {
+        fail('sole_founder_dispatcher_login_mismatch');
+      }
+      if (
+        !Number.isSafeInteger(dispatcherUserId) ||
+        dispatcherUserId !== founderEntry.github_user_id
+      ) {
+        fail('sole_founder_dispatcher_user_id_mismatch');
+      }
+      if (
+        typeof expectedArtifactTarSha256 !== 'string' ||
+        !SHA64_RE.test(expectedArtifactTarSha256)
+      ) {
+        fail('missing_expected_artifact_tar_sha256');
+      }
+      if (expectedArtifactTarSha256 !== decision.artifact_tar_sha256) {
+        fail('expected_artifact_tar_sha256_mismatch');
+      }
+      if (pagesTarSha !== null && expectedArtifactTarSha256 !== pagesTarSha) {
+        fail('expected_artifact_tar_sha256_mismatch');
+      }
+      founderAuthorizationVerified = true;
+      if (qualifying.length === 0) {
+        qualifying.push({
+          github_login: founderEntry.github_login,
+          github_user_id: founderEntry.github_user_id,
+          org_id: founderEntry.org_id,
+          operator_id: founderEntry.operator_id,
+          roles: [...founderEntry.roles],
+          commit_id: approvalShaB,
+          authorization_mode: 'sole_founder_dispatch_and_commit',
+        });
+      }
+    } else {
+      const founders = qualifying.filter((q) => q.roles.includes('founder'));
+      if (founders.length < 1) {
+        rejectionReasons.push('missing_required_role:founder');
+        const detail = rejectionReasons.length > 0 ? ` Details: ${rejectionReasons.join('; ')}` : '';
+        fail(`bootstrap_founder_only_not_satisfied.${detail}`);
+      }
+      founderAuthorizationVerified = true;
     }
+    independentHumanSecurityApprovalVerified = false;
+    independentHumanSecurityApprovals = 0;
+    multiMaintainerQuorumVerified = false;
   } else if (decision.policy_mode === 'bootstrap_founder_plus_security') {
     const founders = qualifying.filter((q) => q.roles.includes('founder'));
     const secReviewers = qualifying.filter((q) => q.roles.includes('security_reviewer'));
@@ -1641,6 +1805,10 @@ export function verifyDecision({
       const detail = rejectionReasons.length > 0 ? ` Details: ${rejectionReasons.join('; ')}` : '';
       fail(`bootstrap_founder_plus_security_not_satisfied.${detail}`);
     }
+    founderAuthorizationVerified = true;
+    independentHumanSecurityApprovalVerified = true;
+    independentHumanSecurityApprovals = secReviewers.length;
+    multiMaintainerQuorumVerified = false;
   } else {
     const maintainers = qualifying.filter(
       (q) => q.roles.includes('security_reviewer') || q.roles.includes('release_maintainer'),
@@ -1651,14 +1819,25 @@ export function verifyDecision({
         `multi_maintainer_quorum_not_satisfied (found ${maintainers.length}/${regPolicy.min_distinct_orgs}).${detail}`,
       );
     }
+    founderAuthorizationVerified = true;
+    independentHumanSecurityApprovalVerified = maintainers.length >= 1;
+    independentHumanSecurityApprovals = maintainers.length;
+    multiMaintainerQuorumVerified = true;
   }
 
   return {
     ok: true,
     detached: true,
     policy_mode: decision.policy_mode,
+    authorization_mode: authMode,
     stage: decision.stage,
     intake_status: decision.intake_status,
+    founder_authorization_verified: founderAuthorizationVerified,
+    independent_human_security_approval_verified: independentHumanSecurityApprovalVerified,
+    independent_human_security_approvals: independentHumanSecurityApprovals,
+    automated_verification_passed: true,
+    ai_assisted_review_present: testEvidence.ai_security_review_status !== 'not_run',
+    multi_maintainer_quorum_verified: multiMaintainerQuorumVerified,
     candidate_run_id: decision.candidate_run_id,
     candidate_commit_a: siteSha,
     approval_pr_head_b: approvalShaB,
@@ -1733,6 +1912,14 @@ function main(argv) {
       expectedDigest: requireFlag(flags, 'digest'),
     });
   } else {
+    let dispatcherUserId = null;
+    if (flags.has('dispatcher-user-id')) {
+      const parsedId = Number(requireFlag(flags, 'dispatcher-user-id'));
+      if (!Number.isSafeInteger(parsedId) || parsedId < 1) {
+        fail('Invalid --dispatcher-user-id (expected positive integer).');
+      }
+      dispatcherUserId = parsedId;
+    }
     result = verifyDecision({
       decisionPath: requireFlag(flags, 'decision'),
       prPath: requireFlag(flags, 'pr'),
@@ -1748,11 +1935,18 @@ function main(argv) {
       currentGovernanceRegistryPath: flags.has('current-governance-registry')
         ? requireFlag(flags, 'current-governance-registry')
         : null,
+      approvalPolicyPath: flags.has('approval-policy')
+        ? requireFlag(flags, 'approval-policy')
+        : null,
       licenceProvenancePath: flags.has('licence-provenance')
         ? requireFlag(flags, 'licence-provenance')
         : null,
       siteSha: requireFlag(flags, 'site-sha'),
       dispatcher: requireFlag(flags, 'dispatcher'),
+      dispatcherUserId,
+      expectedArtifactTarSha256: flags.has('expected-artifact-tar-sha256')
+        ? requireFlag(flags, 'expected-artifact-tar-sha256')
+        : null,
       pagesTarSha: flags.has('pages-tar-sha') ? requireFlag(flags, 'pages-tar-sha') : null,
       nowIso: flags.has('now') ? requireFlag(flags, 'now') : null,
     });

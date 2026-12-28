@@ -68,12 +68,25 @@ const formattedTime = snapshot.generated_at
                 <th>Race</th>
                 <th>Contributor</th>
                 <th>Decision</th>
+                <th>Status</th>
                 <th>Work cost</th>
                 <th>Recorded</th>
               </tr>
             </thead>
             <tbody>
-              {snapshot.entries.map((entry) => (
+              {snapshot.entries.map((entry) => {
+                const statusClass =
+                  entry.status === 'withdrawn' ||
+                  entry.status === 'suspended' ||
+                  entry.status === 'rejected' ||
+                  entry.status === 'failed_check'
+                    ? 'badge-retired'
+                    : entry.status === 'verified'
+                      ? 'badge-open'
+                      : entry.status === 'pending_gpu'
+                        ? 'badge-review'
+                        : 'badge-draft';
+                return (
                 <tr>
                   <td class="tabular">
                     <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
@@ -81,10 +94,14 @@ const formattedTime = snapshot.generated_at
                   <td class="tabular">{entry.race_id} v{entry.spec_version}</td>
                   <td>{formatAttribution(entry)}</td>
                   <td>{entry.decision.replace(/_/g, ' ')}</td>
+                  <td>
+                    <span class={`badge ${statusClass}`}>{entry.status.replace(/_/g, ' ')}</span>
+                  </td>
                   <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
                   <td class="tabular"><time datetime={entry.recorded_at}>{entry.recorded_at.slice(0, 10)}</time></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

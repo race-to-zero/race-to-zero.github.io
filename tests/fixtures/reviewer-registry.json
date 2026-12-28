@@ -4,7 +4,7 @@
   "updated_utc": "2026-12-28T18:38:24Z",
   "expires_utc": "2027-03-28T18:38:24Z",
   "governance_source_repo": "race-to-zero/open-algorithm-agents",
-  "governance_commit_sha": "d86072d598f5739847c02a72b42950bde87ff5bd",
+  "governance_commit_sha": "6fc8025af6b9961b5b417e9b443601eb8e7b053c",
   "governance_policy": {
     "stage_0_policy_mode": "bootstrap_founder_only",
     "min_distinct_orgs": 1,

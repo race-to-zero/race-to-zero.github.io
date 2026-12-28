@@ -235,6 +235,18 @@ function syncReviewerRegistryFixture() {
   console.log(`[sync-snapshot] Synced reviewer registry fixture -> ${destFile}`);
 }
 
+function syncApprovalPolicyFixture() {
+  const srcFile = path.join(engRepoRoot, 'security', 'approval_policy.json');
+  const destFile = path.join(SITE_ROOT, 'tests', 'fixtures', 'approval-policy.json');
+  if (!existsSync(srcFile)) {
+    console.warn(`[sync-snapshot] Skipping approval policy fixture (not found at ${srcFile})`);
+    return;
+  }
+  mkdirSync(path.dirname(destFile), { recursive: true });
+  copyFileSync(srcFile, destFile);
+  console.log(`[sync-snapshot] Synced approval policy fixture -> ${destFile}`);
+}
+
 function syncSbeanCorpus() {
   const srcDir = path.join(engRepoRoot, 'challenges', 'corpus', 'sbean');
   const destDir = path.join(SITE_ROOT, 'tests', 'fixtures', 'sbean-corpus');
@@ -327,6 +339,7 @@ try {
   syncExpansionCatalogue(prodSnapshot);
   syncContractsRaces();
   syncReviewerRegistryFixture();
+  syncApprovalPolicyFixture();
   syncSbeanCorpus();
   syncReleaseCorpus();
   syncPublicM03Package();

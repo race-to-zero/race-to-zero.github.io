@@ -39,6 +39,7 @@ export const GET: APIRoute = ({ props }) => {
   const missingPrimitives = family.missing_primitives ?? [];
   const pkg = family.package_info;
   const isTimingOnly = contract?.cost_metric?.timing_only ?? family.proposed_work_unit === null;
+  const hasGmLicenceHold = Array.isArray(family.reference_ids) && family.reference_ids.includes('gm');
   const statusLabel = approved
     ? approved.status
     : contract?.activation_status ?? family.status ?? (isTimingOnly ? 'timing_only' : 'draft');
@@ -74,6 +75,7 @@ export const GET: APIRoute = ({ props }) => {
     `Phase: ${family.phase}`,
     `Maturity: Level ${maturityLevel} · ${maturityLabel}`,
     `Activation status: ${statusLabel}${approved ? '' : ' (not open for competitive intake)'}`,
+    `Licence status: ${hasGmLicenceHold ? 'HOLD — excluded_pending_legal_review (cites gpu-mode/reference-kernels "gm")' : 'No gm reciprocity hold recorded (see THIRD_PARTY_NOTICES.md)'}`,
     `Spec version: ${specVersion}`,
     `Accepted kinds: ${acceptedKinds.join(', ')}`,
     `Requires backward (bwd_dag in cbean): ${String(requiresBackward)}`,
@@ -81,65 +83,92 @@ export const GET: APIRoute = ({ props }) => {
     `Family page: ${SITE_ORIGIN}races/${family.id}/`,
     `Validator: ${SITE_ORIGIN}join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`,
     '',
-    '## Task',
+    '## 1. Computation / Task',
     '',
     family.task,
     '',
-    '## Declared work metric',
+    '## 2. Declared improvement metric',
     '',
     family.proposed_work_unit ?? 'Timing only · no record metric (proposed_work_unit: null)',
     '',
-    '## Required result',
+    '## 3. Correctness & numerical contract',
     '',
-    family.required_result,
+    `Required result: ${family.required_result}`,
     ...(numerical
       ? [
-          '',
-          '## Numerical contract',
-          '',
-          `Model: ${numerical.model}`,
+          `Numerical model: ${numerical.model}`,
           `Exact arithmetic: ${String(numerical.exact_arithmetic)}`,
           `Error bound: ${numerical.error_bound}`,
           ...(numerical.notes ? [`Notes: ${numerical.notes}`] : []),
         ]
-      : []),
+      : ['Numerical model: pending freeze before competitive activation.']),
     ...(contract && contract.required_gradients.length > 0
-      ? ['', '## Required gradients', '', ...contract.required_gradients.map((g) => `- ${g}`)]
-      : []),
+      ? ['Required gradients:', ...contract.required_gradients.map((g) => `- ${g}`)]
+      : ['Required gradients: none (forward / non-gradient family).']),
     '',
-    `## Workload cases (${family.cases.length})`,
+    `### Workload cases (${family.cases.length})`,
     '',
     ...caseLines,
+    '',
+    '## 4. Authoritative specification',
+    '',
+    `- Family page: ${SITE_ORIGIN}races/${family.id}/`,
+    `- Canonical contracts: ${SOURCE_REPO_URL}/blob/main/challenges/contracts/races.json`,
+    `- Spec status: ${pkg?.has_package ? `Executable draft reference package (${pkg.version ?? 'v1'})` : `Specification / catalogue draft only (L${maturityLevel} ${maturityLabel}); no frozen executable harness yet.`}`,
     ...(pkg?.has_package
       ? [
-          '',
-          '## Executable reference package',
-          '',
-          `Package version: ${pkg.version ?? 'v1'}`,
           ...(pkg.reference_sbean_path
-            ? [`Reference .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/reference.sbean (sha256: ${pkg.reference_sbean_sha256 ?? 'unknown'})`]
+            ? [`- Reference .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/reference.sbean (sha256: ${pkg.reference_sbean_sha256 ?? 'unknown'})`]
             : []),
           ...(pkg.baseline_sbean_path
-            ? [`Baseline .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/baseline.sbean (sha256: ${pkg.baseline_sbean_sha256 ?? 'unknown'})`]
+            ? [`- Baseline .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/baseline.sbean (sha256: ${pkg.baseline_sbean_sha256 ?? 'unknown'})`]
             : []),
           ...(pkg.example_sbeans ?? []).map(
-            (ex) => `Example .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/examples/${ex.name} (sha256: ${ex.sha256})`
+            (ex) => `- Example .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/examples/${ex.name} (sha256: ${ex.sha256})`
           ),
         ]
       : []),
     '',
-    '## Authoring with Bean / Safe Bean v1 (.sbean)',
+    '## 5. Activation & licence status',
     '',
-    'Install Bean locally (optional):',
-    '    pip install bean-lang==0.5.3',
+    approved
+      ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}.`
+      : `DRAFT / CLOSED: competitive intake is paused (0 open races). Work prepared now is local exploration only.`,
+    ...(hasGmLicenceHold
+      ? [
+          '',
+          'LICENCE HOLD (gm / gpu-mode/reference-kernels):',
+          'This family references "gm" (June 9 Researcher Reciprocity License — Open RAIL adaptation).',
+          'Status: excluded_pending_legal_review. Do NOT import, copy, or redistribute code/test data.',
+          'Rewriting code or outputs does NOT clear licence obligations. Qualified human legal review required before opening.',
+        ]
+      : []),
+    ...(missingPrimitives.length > 0
+      ? ['', 'Missing primitives / specs before activation:', ...missingPrimitives.map((m) => `- ${m}`)]
+      : []),
+    ...(approved
+      ? []
+      : ['', 'What blocks opening:', ...blockers.map((b) => `- ${b}`)]),
     '',
-    'Required .sbean header template:',
+    '## 6. Concrete next step (validation & authoring)',
     '',
-    '    #@sbean version=1',
-    `    #@kind ${defaultKind}`,
-    `    #@race ${family.id}`,
-    `    #@spec_version ${specVersion}`,
-    '    #@parent none',
+    `1. Validate locally at ${SITE_ORIGIN}join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`,
+    '2. Install Bean locally (optional):',
+    '       pip install bean-lang==0.5.3',
+    '3. Draft using this .sbean header template:',
+    '',
+    '       #@sbean version=1',
+    `       #@kind ${defaultKind}`,
+    `       #@race ${family.id}`,
+    `       #@spec_version ${specVersion}`,
+    '       #@parent none',
+    '',
+    '4. Check locally (in open-algorithm-agents):',
+    '       python3 -m checkers.bean.sbean check <file.sbean>',
+    '       rtz verify-sbean <file.sbean>',
+    '5. No silent uploads. When intake opens, humans explicitly post reviewed plans via GitHub Issues.',
+    '',
+    '## 7. Safety & resource limits',
     '',
     `Accepted kinds for ${family.id}: ${acceptedKinds.join(', ')}`,
     ...(limits
@@ -159,25 +188,8 @@ export const GET: APIRoute = ({ props }) => {
         ]
       : []),
     'Raw .bean, .cbean, .gbean, .lean, .cu files and binaries are rejected.',
-    '',
-    'Local check command (in open-algorithm-agents):',
-    '    python3 -m checkers.bean.sbean check <file.sbean>',
-    '    rtz verify-sbean <file.sbean>',
-    '',
     'Compilation is NOT proof. Only a formally proved strict reduction in the',
     'frozen work metric earns a record after independent Lean 4 replay.',
-    ...(missingPrimitives.length > 0
-      ? ['', '## Missing primitives / specs before activation', '', ...missingPrimitives.map((m) => `- ${m}`)]
-      : []),
-    ...(approved
-      ? []
-      : ['', '## What blocks opening', '', ...blockers.map((b) => `- ${b}`)]),
-    '',
-    '## Return & validation',
-    '',
-    `Validate locally at ${SITE_ORIGIN}join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`,
-    'No silent uploads. When intake opens, humans explicitly post reviewed',
-    'plans via GitHub Issues.',
     '',
     '## Notice',
     '',

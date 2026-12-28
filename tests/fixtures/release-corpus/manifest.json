@@ -1,7 +1,7 @@
 {
   "schema_version": "rtz-release-corpus-v1",
-  "description": "28 deterministic two-commit (A vs B) cross-repo release-gate conformance cases (synthetic, zero secrets).",
-  "case_count": 28,
+  "description": "30 deterministic two-commit (A vs B) cross-repo release-gate conformance cases (synthetic, zero secrets).",
+  "case_count": 30,
   "cases": [
     {
       "case_id": "01_valid_release",
@@ -20,8 +20,11 @@
         "reviewer_registry": "cases/01_valid_release/reviewer-registry.json",
         "snapshot": "cases/01_valid_release/snapshot.json",
         "artifact_tar": "cases/01_valid_release/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "02_missing_artifact_evidence",
@@ -40,8 +43,11 @@
         "reviewer_registry": "cases/02_missing_artifact_evidence/reviewer-registry.json",
         "snapshot": "cases/02_missing_artifact_evidence/snapshot.json",
         "artifact_tar": "cases/02_missing_artifact_evidence/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "03_tampered_dist_manifest",
@@ -60,8 +66,11 @@
         "reviewer_registry": "cases/03_tampered_dist_manifest/reviewer-registry.json",
         "snapshot": "cases/03_tampered_dist_manifest/snapshot.json",
         "artifact_tar": "cases/03_tampered_dist_manifest/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "04_tampered_artifact_tar",
@@ -80,8 +89,11 @@
         "reviewer_registry": "cases/04_tampered_artifact_tar/reviewer-registry.json",
         "snapshot": "cases/04_tampered_artifact_tar/snapshot.json",
         "artifact_tar": "cases/04_tampered_artifact_tar/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "05_mismatched_candidate_run_id",
@@ -100,8 +112,11 @@
         "reviewer_registry": "cases/05_mismatched_candidate_run_id/reviewer-registry.json",
         "snapshot": "cases/05_mismatched_candidate_run_id/snapshot.json",
         "artifact_tar": "cases/05_mismatched_candidate_run_id/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "06_self_declared_attestation_boolean",
@@ -120,8 +135,11 @@
         "reviewer_registry": "cases/06_self_declared_attestation_boolean/reviewer-registry.json",
         "snapshot": "cases/06_self_declared_attestation_boolean/snapshot.json",
         "artifact_tar": "cases/06_self_declared_attestation_boolean/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "07_stale_review_commit",
@@ -140,8 +158,11 @@
         "reviewer_registry": "cases/07_stale_review_commit/reviewer-registry.json",
         "snapshot": "cases/07_stale_review_commit/snapshot.json",
         "artifact_tar": "cases/07_stale_review_commit/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "08_pr_author_self_approval",
@@ -160,8 +181,11 @@
         "reviewer_registry": "cases/08_pr_author_self_approval/reviewer-registry.json",
         "snapshot": "cases/08_pr_author_self_approval/snapshot.json",
         "artifact_tar": "cases/08_pr_author_self_approval/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "09_dispatcher_self_approval",
@@ -180,8 +204,11 @@
         "reviewer_registry": "cases/09_dispatcher_self_approval/reviewer-registry.json",
         "snapshot": "cases/09_dispatcher_self_approval/snapshot.json",
         "artifact_tar": "cases/09_dispatcher_self_approval/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "10_single_or_same_org_reviewer",
@@ -200,8 +227,11 @@
         "reviewer_registry": "cases/10_single_or_same_org_reviewer/reviewer-registry.json",
         "snapshot": "cases/10_single_or_same_org_reviewer/snapshot.json",
         "artifact_tar": "cases/10_single_or_same_org_reviewer/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "11_revoked_review_changes_requested",
@@ -220,8 +250,11 @@
         "reviewer_registry": "cases/11_revoked_review_changes_requested/reviewer-registry.json",
         "snapshot": "cases/11_revoked_review_changes_requested/snapshot.json",
         "artifact_tar": "cases/11_revoked_review_changes_requested/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "12_non_paused_intake_stage0",
@@ -240,8 +273,11 @@
         "reviewer_registry": "cases/12_non_paused_intake_stage0/reviewer-registry.json",
         "snapshot": "cases/12_non_paused_intake_stage0/snapshot.json",
         "artifact_tar": "cases/12_non_paused_intake_stage0/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "13_missing_mandatory_stage0_check",
@@ -260,8 +296,11 @@
         "reviewer_registry": "cases/13_missing_mandatory_stage0_check/reviewer-registry.json",
         "snapshot": "cases/13_missing_mandatory_stage0_check/snapshot.json",
         "artifact_tar": "cases/13_missing_mandatory_stage0_check/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "14_false_mandatory_stage0_check",
@@ -280,8 +319,11 @@
         "reviewer_registry": "cases/14_false_mandatory_stage0_check/reviewer-registry.json",
         "snapshot": "cases/14_false_mandatory_stage0_check/snapshot.json",
         "artifact_tar": "cases/14_false_mandatory_stage0_check/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "15_untrusted_attestation_workflow",
@@ -300,8 +342,11 @@
         "reviewer_registry": "cases/15_untrusted_attestation_workflow/reviewer-registry.json",
         "snapshot": "cases/15_untrusted_attestation_workflow/snapshot.json",
         "artifact_tar": "cases/15_untrusted_attestation_workflow/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "16_unresolved_high_finding",
@@ -320,8 +365,11 @@
         "reviewer_registry": "cases/16_unresolved_high_finding/reviewer-registry.json",
         "snapshot": "cases/16_unresolved_high_finding/snapshot.json",
         "artifact_tar": "cases/16_unresolved_high_finding/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "17_unregistered_or_revoked_reviewer",
@@ -340,8 +388,11 @@
         "reviewer_registry": "cases/17_unregistered_or_revoked_reviewer/reviewer-registry.json",
         "snapshot": "cases/17_unregistered_or_revoked_reviewer/snapshot.json",
         "artifact_tar": "cases/17_unregistered_or_revoked_reviewer/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "18_detached_false_or_circular_commit",
@@ -360,8 +411,11 @@
         "reviewer_registry": "cases/18_detached_false_or_circular_commit/reviewer-registry.json",
         "snapshot": "cases/18_detached_false_or_circular_commit/snapshot.json",
         "artifact_tar": "cases/18_detached_false_or_circular_commit/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "19_circular_pr_head_equals_candidate_a",
@@ -380,8 +434,11 @@
         "reviewer_registry": "cases/19_circular_pr_head_equals_candidate_a/reviewer-registry.json",
         "snapshot": "cases/19_circular_pr_head_equals_candidate_a/snapshot.json",
         "artifact_tar": "cases/19_circular_pr_head_equals_candidate_a/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "20_renewed_approval_required_after_b_changes",
@@ -400,8 +457,11 @@
         "reviewer_registry": "cases/20_renewed_approval_required_after_b_changes/reviewer-registry.json",
         "snapshot": "cases/20_renewed_approval_required_after_b_changes/snapshot.json",
         "artifact_tar": "cases/20_renewed_approval_required_after_b_changes/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "21_two_reviewers_missing_founder_role",
@@ -420,8 +480,11 @@
         "reviewer_registry": "cases/21_two_reviewers_missing_founder_role/reviewer-registry.json",
         "snapshot": "cases/21_two_reviewers_missing_founder_role/snapshot.json",
         "artifact_tar": "cases/21_two_reviewers_missing_founder_role/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "22_two_reviewers_missing_security_role",
@@ -440,8 +503,11 @@
         "reviewer_registry": "cases/22_two_reviewers_missing_security_role/reviewer-registry.json",
         "snapshot": "cases/22_two_reviewers_missing_security_role/snapshot.json",
         "artifact_tar": "cases/22_two_reviewers_missing_security_role/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "23_expired_or_self_appointed_registry",
@@ -460,8 +526,11 @@
         "reviewer_registry": "cases/23_expired_or_self_appointed_registry/reviewer-registry.json",
         "snapshot": "cases/23_expired_or_self_appointed_registry/snapshot.json",
         "artifact_tar": "cases/23_expired_or_self_appointed_registry/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "24_cross_repo_provenance_drift",
@@ -480,8 +549,11 @@
         "reviewer_registry": "cases/24_cross_repo_provenance_drift/reviewer-registry.json",
         "snapshot": "cases/24_cross_repo_provenance_drift/snapshot.json",
         "artifact_tar": "cases/24_cross_repo_provenance_drift/artifact.tar",
-        "current_governance_registry": null
-      }
+        "current_governance_registry": null,
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "25_revoked_in_current_governance",
@@ -500,8 +572,11 @@
         "reviewer_registry": "cases/25_revoked_in_current_governance/reviewer-registry.json",
         "current_governance_registry": "cases/25_revoked_in_current_governance/current-governance-registry.json",
         "snapshot": "cases/25_revoked_in_current_governance/snapshot.json",
-        "artifact_tar": "cases/25_revoked_in_current_governance/artifact.tar"
-      }
+        "artifact_tar": "cases/25_revoked_in_current_governance/artifact.tar",
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "26_uncleared_licence_open_race",
@@ -520,8 +595,11 @@
         "reviewer_registry": "cases/26_uncleared_licence_open_race/reviewer-registry.json",
         "current_governance_registry": null,
         "snapshot": "cases/26_uncleared_licence_open_race/snapshot.json",
-        "artifact_tar": "cases/26_uncleared_licence_open_race/artifact.tar"
-      }
+        "artifact_tar": "cases/26_uncleared_licence_open_race/artifact.tar",
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "27_bootstrap_founder_only_stage0_valid",
@@ -540,8 +618,11 @@
         "reviewer_registry": "cases/27_bootstrap_founder_only_stage0_valid/reviewer-registry.json",
         "current_governance_registry": null,
         "snapshot": "cases/27_bootstrap_founder_only_stage0_valid/snapshot.json",
-        "artifact_tar": "cases/27_bootstrap_founder_only_stage0_valid/artifact.tar"
-      }
+        "artifact_tar": "cases/27_bootstrap_founder_only_stage0_valid/artifact.tar",
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
     },
     {
       "case_id": "28_bootstrap_founder_only_missing_founder",
@@ -560,7 +641,56 @@
         "reviewer_registry": "cases/28_bootstrap_founder_only_missing_founder/reviewer-registry.json",
         "current_governance_registry": null,
         "snapshot": "cases/28_bootstrap_founder_only_missing_founder/snapshot.json",
-        "artifact_tar": "cases/28_bootstrap_founder_only_missing_founder/artifact.tar"
+        "artifact_tar": "cases/28_bootstrap_founder_only_missing_founder/artifact.tar",
+        "approval_policy": null
+      },
+      "dispatcher_user_id": null,
+      "expected_artifact_tar_sha256": null
+    },
+    {
+      "case_id": "29_sole_founder_author_and_dispatcher_valid",
+      "stage": "stage_0_static_website",
+      "dispatcher": "Chokyotager",
+      "dispatcher_user_id": 39216971,
+      "expected_artifact_tar_sha256": "6eaa1d29c1161560ffa5400b20db4e46b16a96a53b2b156e0ab94469e84568a8",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "PASS",
+      "expected_reason_substring": "",
+      "files": {
+        "decision": "cases/29_sole_founder_author_and_dispatcher_valid/decision.json",
+        "pr": "cases/29_sole_founder_author_and_dispatcher_valid/pr.json",
+        "reviews": "cases/29_sole_founder_author_and_dispatcher_valid/reviews.json",
+        "test_evidence": "cases/29_sole_founder_author_and_dispatcher_valid/test-evidence.json",
+        "dist_manifest": "cases/29_sole_founder_author_and_dispatcher_valid/dist-manifest.json",
+        "artifact_evidence": "cases/29_sole_founder_author_and_dispatcher_valid/artifact-evidence.json",
+        "reviewer_registry": "cases/29_sole_founder_author_and_dispatcher_valid/reviewer-registry.json",
+        "current_governance_registry": null,
+        "approval_policy": null,
+        "snapshot": "cases/29_sole_founder_author_and_dispatcher_valid/snapshot.json",
+        "artifact_tar": "cases/29_sole_founder_author_and_dispatcher_valid/artifact.tar"
+      }
+    },
+    {
+      "case_id": "30_sole_founder_mismatched_artifact_intent",
+      "stage": "stage_0_static_website",
+      "dispatcher": "Chokyotager",
+      "dispatcher_user_id": 39216971,
+      "expected_artifact_tar_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "expected_artifact_tar_sha256_mismatch",
+      "files": {
+        "decision": "cases/30_sole_founder_mismatched_artifact_intent/decision.json",
+        "pr": "cases/30_sole_founder_mismatched_artifact_intent/pr.json",
+        "reviews": "cases/30_sole_founder_mismatched_artifact_intent/reviews.json",
+        "test_evidence": "cases/30_sole_founder_mismatched_artifact_intent/test-evidence.json",
+        "dist_manifest": "cases/30_sole_founder_mismatched_artifact_intent/dist-manifest.json",
+        "artifact_evidence": "cases/30_sole_founder_mismatched_artifact_intent/artifact-evidence.json",
+        "reviewer_registry": "cases/30_sole_founder_mismatched_artifact_intent/reviewer-registry.json",
+        "current_governance_registry": null,
+        "approval_policy": null,
+        "snapshot": "cases/30_sole_founder_mismatched_artifact_intent/snapshot.json",
+        "artifact_tar": "cases/30_sole_founder_mismatched_artifact_intent/artifact.tar"
       }
     }
   ]
