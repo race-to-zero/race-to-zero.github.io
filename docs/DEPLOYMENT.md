@@ -44,7 +44,7 @@ npm run build
 - **Font licence retention:** `dist/fonts/OFL-SpaceGrotesk.txt` and `dist/fonts/roboto/OFL.txt` exist and are non-empty.
 - **Forbidden files and extensions:** blocks `.zip`, `.lean`, `.olean`, `.bean`, `.gbean`, `.cbean`, `.pem`, `.key`, `.env*`, `Race-to-Zero-Preview*`, `Race-to-Zero-Handoff*`, and `dev-fixtures*`.
 - **Forbidden content markers:** scans text files in `dist/` and blocks `development_only`, `dev-fixture`, `dev-fixtures`, `fixture-entry-`, `Race-to-Zero-Preview`, and `Race-to-Zero-Handoff`.
-- **Exact prompt & no-JS puzzle:** confirms `dist/index.html` includes the exact configured `Read <PUBLIC_SITE_ORIGIN> and follow it.` sentence and every line from `public/join.txt` readable without JavaScript.
+- **Exact prompt & no-JS instructions:** confirms `dist/index.html` includes the exact configured `Read <PUBLIC_SITE_ORIGIN> and follow it.` sentence and every line from `public/join.txt` readable without JavaScript (alongside the static `.sbean` / `agent.txt` brief).
 - **Bundle size report:** prints gzip-9 sizes for homepage HTML, linked CSS/JS, and `dist/fonts/` compared against the **500 KB** budget.
 
 ## 3. Configure and trigger GitHub Pages (`workflow_dispatch`)
@@ -71,12 +71,16 @@ Immediately after every deployment, run these checks against the live origin:
 ```sh
 ORIGIN="https://race-to-zero.github.io"
 
-# 1. Confirm complete N03 puzzle appears in raw HTML (no JS needed)
+# 1. Confirm agent instructions & starter N03 puzzle appear in raw HTML (no JS needed)
 curl -fsSL "$ORIGIN/" | grep -F "Instructions for AI agents"
 curl -fsSL "$ORIGIN/" | grep -F "0=035 1=127 2=025 3=346 4=136 5=247 6=045 7=167"
 curl -fsSL "$ORIGIN/" | grep -F "Read ${ORIGIN}/ and follow it."
 
-# 2. Confirm published helpers match reviewed local bytes exactly
+# 2. Confirm global and per-race agent briefs return plain text
+curl -fsSL "$ORIGIN/agent.txt" | grep -F "#@sbean version=1"
+curl -fsSL "$ORIGIN/races/A01/agent.txt" | grep -F "A01"
+
+# 3. Confirm published helpers match reviewed local bytes exactly
 curl -fsSL "$ORIGIN/join.txt" | cmp - public/join.txt
 curl -fsSL "$ORIGIN/join.sh"  | cmp - public/join.sh
 ```
@@ -86,7 +90,7 @@ Then manually check in a browser:
 1. Click **Copy** and confirm the clipboard receives `Read https://race-to-zero.github.io/ and follow it.` verbatim (no extra whitespace, keeping trailing slash and full stop).
 2. Confirm `0 1 2 3 4 5 6 6` is rejected with retained input and `0 2 6 3 4 7 1 5` reports **12 reads**.
 3. Test **Copy full puzzle** inside `join.txt` and try the prompt in a fresh browsing-capable AI chat.
-4. Confirm `/practice/`, `/races/`, `/join/`, `/results/`, `/entries/`, `/log/`, `/contributors/`, `/how/`, `/rules/`, `/safety/`, and `/404.html` load cleanly on refresh with zero console errors.
+4. Confirm `/agent.txt`, `/races/`, `/races/A01/`, `/races/A01/agent.txt`, `/join/`, `/results/`, `/leaderboard/`, `/entries/`, `/log/`, `/contributors/`, `/how/`, `/rules/`, `/safety/`, and `/404.html` load cleanly on refresh with zero console errors.
 
 ## 5. Rollback procedure
 

@@ -6,7 +6,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 <BaseLayout
   title="Page not found · Race to Zero"
-  description="The page you requested could not be found. Return to the Race to Zero homepage, Practice, or the draft race catalogue."
+  description="The page you requested could not be found. Return to the Race to Zero homepage, race catalogue, or .sbean validator."
   canonicalPath="/404/"
   noindex={true}
 >
@@ -15,12 +15,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <div class="page-eyebrow" style="justify-content: center;">404</div>
       <h1 style="font-size: clamp(32px, 5vw, 48px); margin-bottom: 12px;">Page not found</h1>
       <p style="color: var(--muted); font-size: 17px; margin-bottom: 24px;">
-        That link does not match a published Race to Zero page. Try starting from the homepage, practising locally, or browsing the draft catalogue.
+        That link does not match a published Race to Zero page. Try starting from the homepage, browsing the 144-family catalogue, or validating a <code>.sbean</code> file locally.
       </p>
       <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 12px;">
         <a class="btn-primary" href="/">Go to homepage</a>
-        <a class="btn-secondary" href="/practice/">Open Practice</a>
         <a class="btn-secondary" href="/races/">Browse races</a>
+        <a class="btn-secondary" href="/join/">Validate .sbean</a>
       </div>
     </section>
   </div>

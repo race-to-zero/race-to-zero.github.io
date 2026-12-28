@@ -4,6 +4,9 @@
 
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ShareCard from '../../../components/ShareCard.astro';
+import VerifyDrawer from '../../../components/VerifyDrawer.astro';
+import VerificationDimensions from '../../../components/VerificationDimensions.astro';
+import PerformanceEvidenceCard from '../../../components/PerformanceEvidenceCard.astro';
 import rawSnapshot from '../../../data/snapshot.json';
 import type { EvidenceEntry, SnapshotV1 } from '../../../types/snapshot';
 import { safeHref } from '../../../lib/escape';
@@ -69,6 +72,13 @@ const gpuSummary = timing
       <span class={`badge ${decisionBadgeClass}`}>{entry.decision.replace(/_/g, ' ')}</span>
       <h1 style="margin-top:10px;">{entry.race_id} v{entry.spec_version} · {entry.id}</h1>
       <p class="page-lead">{entry.summary}</p>
+      <div style="margin-top:14px;">
+        <VerifyDrawer
+          discoveryId={entry.id}
+          contentSha256={entry.plan_digest}
+          leanReplayCmd={entry.replay_command ?? null}
+        />
+      </div>
     </div>
 
     <div class="stat-strip">
@@ -183,6 +193,12 @@ const gpuSummary = timing
         <p>GPU timing pending or not yet measured for this entry. A verified proof may have no GPU result.</p>
       )}
     </div>
+
+    <VerificationDimensions raceId={entry.race_id} />
+    <PerformanceEvidenceCard
+      evidence={(snapshot as unknown as { performance_evidence?: Record<string, unknown> }).performance_evidence ?? null}
+      raceId={entry.race_id}
+    />
 
     {entryCorrections.length > 0 && (
       <div class="card prose">

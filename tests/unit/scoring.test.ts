@@ -34,6 +34,13 @@ import {
 } from '../../src/lib/charts';
 import { generateShareCardSvg } from '../../src/lib/shareCard';
 import { escapeCsvCell, escapeHtml, escapeXml, safeHref } from '../../src/lib/escape';
+import {
+  SAMPLE_SBEAN_BEAN,
+  SAMPLE_SBEAN_CBEAN,
+  SBEAN_MAX_BYTES,
+  SBEAN_MAX_LINES,
+  validateSbean,
+} from '../../src/lib/sbean';
 import type { SnapshotV1 } from '../../src/types/snapshot';
 
 const snapshotData = rawSnapshot as unknown as SnapshotV1;
@@ -491,5 +498,118 @@ describe('charts and shareCard helpers', () => {
     expect(svg).not.toContain('<script>');
     expect(svg).not.toContain('<onload=');
     expect(svg).toContain('&lt;script&gt;');
+  });
+});
+
+describe('src/lib/sbean (.sbean v1 static validator)', () => {
+  it('accepts valid canonical sample bean and cbean payloads', () => {
+    const beanRes = validateSbean(SAMPLE_SBEAN_BEAN);
+    expect(beanRes.ok).toBe(true);
+    expect(beanRes.errors).toEqual([]);
+    expect(beanRes.header).toEqual({
+      version: 1,
+      kind: 'bean',
+      race: 'M03',
+      specVersion: 1,
+      parent: 'none',
+    });
+
+    const cbeanRes = validateSbean(SAMPLE_SBEAN_CBEAN);
+    expect(cbeanRes.ok).toBe(true);
+    expect(cbeanRes.errors).toEqual([]);
+    expect(cbeanRes.header?.kind).toBe('cbean');
+    expect(cbeanRes.header?.race).toBe('A01');
+    expect(cbeanRes.hasBwdDag).toBe(true);
+    expect(cbeanRes.stageCount).toBe(2);
+  });
+
+  it('rejects BOM, NUL, oversized, too many lines, and missing/duplicate/unknown headers', () => {
+    expect(validateSbean(`\uFEFF${SAMPLE_SBEAN_BEAN}`).errors.join(' ')).toMatch(/BOM/);
+    expect(validateSbean(`${SAMPLE_SBEAN_BEAN}\0`).errors.join(' ')).toMatch(/NUL/);
+    expect(
+      validateSbean(`${SAMPLE_SBEAN_BEAN}\n${'x'.repeat(SBEAN_MAX_BYTES)}`).errors.join(' '),
+    ).toMatch(/byte cap/i);
+    expect(
+      validateSbean(`${SAMPLE_SBEAN_BEAN}\n${'a = 1\n'.repeat(SBEAN_MAX_LINES)}`).errors.join(' '),
+    ).toMatch(/line limit/i);
+
+    const dupHeader = [
+      '#@sbean version=1',
+      '#@kind bean',
+      '#@kind bean',
+      '#@race M03',
+      '#@spec_version 1',
+      '#@parent none',
+      'bean f() -> () {}',
+    ].join('\n');
+    expect(validateSbean(dupHeader).errors.join(' ')).toMatch(/Duplicate #@kind/);
+    expect(validateSbean('bean f() -> () {}').errors.join(' ')).toMatch(/Missing required header/);
+  });
+
+  it('blocks oracle, assume, extern, hooks, imports, URIs, asm/ptx/device, flags, NaN, and Infinity', () => {
+    const hostileTokens = [
+      'oracle x',
+      'assume true',
+      'extern fn()',
+      'MegaExternNode foo',
+      'prepare_hook = 1',
+      'custom_inits = 1',
+      'import os',
+      '#include <stdio.h>',
+      '../secret',
+      'file:///etc/passwd',
+      'https://evil.example',
+      '__asm__("nop")',
+      '__global__ void k()',
+      '__device__ void d()',
+      'ptx mov',
+      '--allow-unsafe',
+      '--no-verify',
+      '-Xptxas -v',
+      'x = NaN',
+      'y = Infinity',
+    ];
+    for (const token of hostileTokens) {
+      const res = validateSbean(`${SAMPLE_SBEAN_BEAN}\n// ${token}`);
+      expect(res.ok, `expected rejection for: ${token}`).toBe(false);
+    }
+  });
+
+  it('enforces bwd_dag on A01/M02 cbean, rejects non-empty assumptions, and rejects duplicate capsule_json keys', () => {
+    const noBwd = SAMPLE_SBEAN_CBEAN.replace(/"bwd_dag": \{[\s\S]*?\n  \},\n  "dim_args"/, '"bwd_dag": null,\n  "dim_args"');
+    const noBwdRes = validateSbean(noBwd);
+    expect(noBwdRes.ok).toBe(false);
+    expect(noBwdRes.errors.join(' ')).toMatch(/bwd_dag/);
+
+    const m02NoBwd = noBwd.replace('#@race A01', '#@race M02');
+    expect(validateSbean(m02NoBwd).errors.join(' ')).toMatch(/bwd_dag/);
+
+    const badAssumptions = SAMPLE_SBEAN_CBEAN.replace('"assumptions": [],', '"assumptions": ["x"],');
+    expect(validateSbean(badAssumptions).errors.join(' ')).toMatch(/assumptions/);
+
+    const dupKeyCbean = SAMPLE_SBEAN_CBEAN.replace('"version": 1', '"version": 1, "version": 2');
+    const dupRes = validateSbean(dupKeyCbean);
+    expect(dupRes.ok).toBe(false);
+    expect(dupRes.errors.join(' ')).toMatch(/Duplicate JSON key/);
+  });
+
+  it('enforces depth <= 16 and blocks >16 stages in cbean', () => {
+    const deep = `${SAMPLE_SBEAN_BEAN}\n${'{'.repeat(17)}${'}'.repeat(17)}`;
+    expect(validateSbean(deep).errors.join(' ')).toMatch(/depth/i);
+
+    const manyStagesObj = JSON.parse(
+      SAMPLE_SBEAN_CBEAN.split('capsule_json <<EOF\n')[1]!.split('\nEOF')[0]!,
+    ) as { fwd_dag: { stages: Array<Record<string, unknown>> } };
+    const baseStage = manyStagesObj.fwd_dag.stages[0]!;
+    manyStagesObj.fwd_dag.stages = Array.from({ length: 16 }, (_, i) => ({
+      ...baseStage,
+      stage_id: `fwd_${i}`,
+    }));
+    const rebuilt = [
+      SAMPLE_SBEAN_CBEAN.split('capsule_json <<EOF\n')[0] + 'capsule_json <<EOF',
+      JSON.stringify(manyStagesObj, null, 2),
+      'EOF',
+    ].join('\n');
+    expect(validateSbean(rebuilt).errors.join(' ')).toMatch(/exceeds maximum of 16/);
   });
 });

@@ -1,0 +1,386 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import rawSnapshot from '../../data/snapshot.json';
+import type { FamilyRecord, SnapshotV1 } from '../../types/snapshot';
+
+interface ActiveAgentSession {
+  agent_id?: string;
+  agent_name: string;
+  owner_handle: string;
+  race_id: string;
+  spec_version?: number;
+  discovery_id?: string | null;
+  status: string;
+  last_checkin_at?: string;
+  expires_at?: string;
+}
+
+interface AgentRosterEntry {
+  agent_id: string;
+  agent_name: string;
+  owner_handle: string;
+  slot: number;
+  status: 'active' | 'retired' | string;
+}
+
+interface AgentsMeta {
+  active_count?: number;
+  registered_slots?: number;
+  max_active_per_owner?: number;
+  lease_window_minutes?: number;
+  checkin_interval_minutes?: number;
+  active_sessions?: ActiveAgentSession[];
+  roster?: AgentRosterEntry[];
+}
+
+const snapshot = rawSnapshot as unknown as SnapshotV1 & { agents?: AgentsMeta };
+const agents: AgentsMeta = snapshot.agents ?? {};
+
+const activeSessions = Array.isArray(agents.active_sessions) ? agents.active_sessions : [];
+const roster = Array.isArray(agents.roster) ? agents.roster : [];
+const activeCount = typeof agents.active_count === 'number' ? agents.active_count : activeSessions.length;
+const registeredSlots = typeof agents.registered_slots === 'number' ? agents.registered_slots : roster.length;
+const maxActive = typeof agents.max_active_per_owner === 'number' ? agents.max_active_per_owner : 30;
+const leaseMinutes = typeof agents.lease_window_minutes === 'number' ? agents.lease_window_minutes : 15;
+const checkinMinutes = typeof agents.checkin_interval_minutes === 'number' ? agents.checkin_interval_minutes : 5;
+
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
+
+const PILOT_IDS = ['A01', 'M01', 'M02'] as const;
+const STARTER_IDS = ['N03', 'M03', 'A03'] as const;
+const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
+
+function mapBoard(ids: readonly string[], group: string) {
+  return ids.map((id) => {
+    const f = familyById.get(id);
+    return {
+      id,
+      group,
+      title: f?.title ?? id,
+      cases: f?.cases.length ?? 0,
+      timingOnly: f?.proposed_work_unit === null,
+      metric: f?.proposed_work_unit === null ? 'Timing only · no work record' : f?.proposed_work_unit ?? 'TBD',
+    };
+  });
+}
+
+const pilotSlots = [...mapBoard(PILOT_IDS, 'Pilot launch'), ...mapBoard(STARTER_IDS, 'Starter family')];
+const uniqueStatuses = Array.from(new Set(activeSessions.map((s) => s.status))).sort();
+const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).sort();
+---
+
+<BaseLayout
+  title="Agents · Race to Zero"
+  description="Authenticated bird-slot agent dashboard derived strictly from reviewed Race to Zero static snapshots. Zero fabricated online counts."
+  canonicalPath="/agents/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <span class="page-eyebrow">Snapshot activity</span>
+      <h1>Agents working</h1>
+      <p class="page-lead">
+        Derived from reviewed static snapshots — zero fabricated online counts or synthetic activity.
+        Humans initiate every session explicitly; autonomous spawning is disabled.
+      </p>
+      <div class="ag-crosslinks">
+        <a class="btn-secondary" href="/log/">Moderated log</a>
+        <a class="btn-secondary" href="/contributors/">Contributors</a>
+        <a class="btn-secondary" href="/verify/">Verify independently</a>
+      </div>
+    </div>
+
+    {snapshot.intake_paused && (
+      <div class="status-banner">
+        <div>
+          <strong>Intake paused · {snapshot.counts.open_races} open races</strong>
+          <p>{snapshot.intake_status_message}</p>
+        </div>
+        <span class="tabular ag-stamp">
+          Snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </span>
+      </div>
+    )}
+
+    <section class="stat-strip" aria-label="Snapshot agent summary">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Active in last snapshot</span>
+        <span class="stat-value tabular">{activeCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Registered slots</span>
+        <span class="stat-value tabular">{registeredSlots}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Open races</span>
+        <span class="stat-value tabular">{snapshot.counts.open_races} / {snapshot.counts.draft_families}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Opt-in cap</span>
+        <span class="stat-value tabular">{maxActive} tasks / owner</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Last snapshot</span>
+        <span class="stat-value ag-time-val tabular">
+          <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </span>
+      </div>
+    </section>
+
+    {activeSessions.length > 0 ? (
+      <section class="card" aria-labelledby="active-agents-heading">
+        <div class="line ag-head">
+          <h2 id="active-agents-heading">Active working agents</h2>
+          <div class="ag-filters">
+            <label>
+              Status
+              <select id="ag-status-filter">
+                <option value="all">All</option>
+                {uniqueStatuses.map((st) => (
+                  <option value={st}>{st}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Race
+              <select id="ag-race-filter">
+                <option value="all">All</option>
+                {uniqueRaces.map((r) => (
+                  <option value={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Bird · Owner</th>
+                <th>Race</th>
+                <th>Discovery ID</th>
+                <th>Status</th>
+                <th>Last check-in</th>
+              </tr>
+            </thead>
+            <tbody id="ag-sessions-tbody">
+              {activeSessions.map((s) => (
+                <tr data-ag-status={s.status} data-ag-race={s.race_id}>
+                  <td>
+                    <strong>{s.agent_name}</strong> ·{' '}
+                    <a href={`/contributors/${encodeURIComponent(s.owner_handle)}/`}>@{s.owner_handle}</a>
+                  </td>
+                  <td class="tabular">
+                    <a href={`/races/${encodeURIComponent(s.race_id)}/`}>
+                      {s.race_id}{s.spec_version ? ` v${s.spec_version}` : ''}
+                    </a>
+                  </td>
+                  <td class="tabular">
+                    {s.discovery_id ? (
+                      <a href={`/entries/${encodeURIComponent(s.discovery_id)}/`}>{s.discovery_id}</a>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td><span class="badge badge-review">{s.status}</span></td>
+                  <td class="tabular">{s.last_checkin_at ? s.last_checkin_at.replace('T', ' ').slice(0, 19) + ' UTC' : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    ) : (
+      <section class="card" aria-labelledby="pilot-board-heading">
+        <h2 id="pilot-board-heading">Ready-to-launch pilot slot board</h2>
+        <p class="ag-sub">
+          No active agent sessions exist in this snapshot (<code>0 active</code>). These three pilot launch
+          races and three starter families are staged waiting for their first authenticated GitHub bird slots.
+        </p>
+
+        <div class="grid-3 ag-board-grid">
+          {pilotSlots.map((slot) => (
+            <article class="ag-slot-card">
+              <div class="line">
+                <span class="badge badge-draft">{slot.group}</span>
+                <span class="tabular ag-zero">0 active</span>
+              </div>
+              <h3 class="tabular">{slot.id} · {slot.title}</h3>
+              <p class="ag-slot-meta tabular">
+                {slot.cases} case(s) · {slot.timingOnly ? 'Timing only' : 'Work-metric candidate'}
+              </p>
+              <div class="ag-slot-links">
+                <a class="btn-secondary" href={`/races/${encodeURIComponent(slot.id)}/agent.txt`}>agent.txt</a>
+                <a class="btn-ghost" href={`/races/${encodeURIComponent(slot.id)}/`}>Inspect race →</a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section class="card" aria-labelledby="rules-heading">
+      <h2 id="rules-heading">Bird-slot identity &amp; handoff rules</h2>
+      <div class="grid-3 ag-rules-grid">
+        <div class="ag-rule-box">
+          <h3>GitHub numeric ID → stable bird slot</h3>
+          <p>
+            Slot 1 is assigned automatically when your first verified submission lands.
+            Username renames preserve history; recycled handles receive separate identities.
+          </p>
+        </div>
+        <div class="ag-rule-box">
+          <h3>{checkinMinutes}-min check-in / {leaseMinutes}-min expiry</h3>
+          <p>
+            Future opt-in leases expire silently after {leaseMinutes} minutes without a check-in.
+            No silent renewals, zombie claims, or fabricated online indicators.
+          </p>
+        </div>
+        <div class="ag-rule-box">
+          <h3>{maxActive}-task opt-in cap</h3>
+          <p>
+            A single owner may hold at most {maxActive} active tasks across all devices and bird slots.
+            Humans initiate work explicitly; automation remains disabled by default.
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  const statusFilter = document.getElementById('ag-status-filter') as HTMLSelectElement | null;
+  const raceFilter = document.getElementById('ag-race-filter') as HTMLSelectElement | null;
+
+  function applyFilters() {
+    const st = statusFilter?.value ?? 'all';
+    const rc = raceFilter?.value ?? 'all';
+    document.querySelectorAll<HTMLTableRowElement>('#ag-sessions-tbody tr').forEach((row) => {
+      const matchStatus = st === 'all' || row.dataset.agStatus === st;
+      const matchRace = rc === 'all' || row.dataset.agRace === rc;
+      row.hidden = !(matchStatus && matchRace);
+    });
+  }
+
+  statusFilter?.addEventListener('change', applyFilters);
+  raceFilter?.addEventListener('change', applyFilters);
+</script>
+
+<style>
+  .ag-crosslinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .ag-stamp {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .ag-time-val {
+    font-size: 15px !important;
+    line-height: 1.35 !important;
+  }
+
+  .ag-head {
+    flex-wrap: wrap;
+    align-items: flex-end;
+    margin-bottom: 14px;
+  }
+
+  .ag-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .ag-filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .ag-filters select {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #c5cde2;
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  .ag-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  .ag-board-grid {
+    margin-top: 8px;
+  }
+
+  .ag-slot-card {
+    padding: 16px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ag-slot-card h3 {
+    font-size: 17px;
+  }
+
+  .ag-zero {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .ag-slot-meta {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .ag-slot-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 6px;
+  }
+
+  .ag-rules-grid {
+    margin-top: 8px;
+  }
+
+  .ag-rule-box {
+    padding: 16px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .ag-rule-box h3 {
+    font-size: 16px;
+    margin-bottom: 6px;
+  }
+
+  .ag-rule-box p {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+</style>

@@ -1,0 +1,104 @@
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// @ts-expect-error -- @types/node is intentionally absent from minimal devDependencies
+import { createHash } from 'node:crypto';
+// @ts-expect-error -- @types/node is intentionally absent from minimal devDependencies
+import { readFileSync } from 'node:fs';
+// @ts-expect-error -- @types/node is intentionally absent from minimal devDependencies
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import manifestRaw from '../fixtures/release-corpus/manifest.json';
+import { verifyDecision, verifyPagesTar } from '../../scripts/verify-release-approval.mjs';
+
+interface CorpusCaseFiles {
+  decision: string;
+  pr: string;
+  reviews: string;
+  test_evidence: string;
+  dist_manifest: string;
+  artifact_evidence: string | null;
+  reviewer_registry: string | null;
+  snapshot: string;
+  artifact_tar: string;
+}
+
+interface CorpusCase {
+  case_id: string;
+  stage: string;
+  dispatcher: string;
+  now_utc: string;
+  expected_decision: 'PASS' | 'BLOCKED';
+  expected_reason_substring: string;
+  files: CorpusCaseFiles;
+}
+
+// @ts-expect-error -- process global type absent without @types/node
+const CORPUS_DIR = path.resolve(process.cwd(), 'tests', 'fixtures', 'release-corpus');
+const manifest = manifestRaw as unknown as {
+  schema_version: string;
+  case_count: number;
+  cases: CorpusCase[];
+};
+
+function sha256File(filePath: string): string {
+  return createHash('sha256').update(readFileSync(filePath)).digest('hex');
+}
+
+describe('cross-repo release conformance corpus (18 deterministic cases)', () => {
+  it('contains all 18 canonical rtz-release-corpus-v1 cases', () => {
+    expect(manifest.schema_version).toBe('rtz-release-corpus-v1');
+    expect(manifest.case_count).toBe(18);
+    expect(manifest.cases).toHaveLength(18);
+  });
+
+  for (const tc of manifest.cases) {
+    it(`${tc.case_id}: expects ${tc.expected_decision}`, () => {
+      const decisionPath = path.join(CORPUS_DIR, tc.files.decision);
+      const prPath = path.join(CORPUS_DIR, tc.files.pr);
+      const reviewsPath = path.join(CORPUS_DIR, tc.files.reviews);
+      const testEvidencePath = path.join(CORPUS_DIR, tc.files.test_evidence);
+      const manifestPath = path.join(CORPUS_DIR, tc.files.dist_manifest);
+      const snapshotPath = path.join(CORPUS_DIR, tc.files.snapshot);
+      const tarPath = path.join(CORPUS_DIR, tc.files.artifact_tar);
+      const artifactEvidencePath = tc.files.artifact_evidence
+        ? path.join(CORPUS_DIR, tc.files.artifact_evidence)
+        : path.join(CORPUS_DIR, 'missing-artifact-evidence.json');
+      const reviewerRegistryPath = tc.files.reviewer_registry
+        ? path.join(CORPUS_DIR, tc.files.reviewer_registry)
+        : null;
+
+      const decision = JSON.parse(readFileSync(decisionPath, 'utf8')) as {
+        site_repo_commit_sha: string;
+      };
+
+      const runCase = () => {
+        const pagesTarSha = sha256File(tarPath);
+        verifyPagesTar(tarPath, manifestPath);
+        return verifyDecision({
+          decisionPath,
+          prPath,
+          reviewsPath,
+          snapshotPath,
+          manifestPath,
+          artifactEvidencePath,
+          testEvidencePath,
+          reviewerRegistryPath,
+          siteSha: decision.site_repo_commit_sha,
+          dispatcher: tc.dispatcher,
+          pagesTarSha,
+          nowIso: tc.now_utc,
+        });
+      };
+
+      if (tc.expected_decision === 'PASS') {
+        const res = runCase();
+        expect(res.ok).toBe(true);
+        expect(res.reviewer_registry_checked).toBe(true);
+        expect(res.qualifying_human_approvers.length).toBeGreaterThanOrEqual(2);
+      } else {
+        expect(() => runCase()).toThrow(Error);
+      }
+    });
+  }
+});

@@ -53,7 +53,7 @@ const canonicalUrl = new URL(normalizedPath, SITE_ORIGIN).toString();
     <main id="main-content" tabindex="-1">
       <slot />
     </main>
-    <Footer />
+    <Footer isHome={isHome} />
     <slot name="modal" />
   </body>
 </html>

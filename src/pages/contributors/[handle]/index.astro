@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ShareCard from '../../../components/ShareCard.astro';
 import { PARTICIPATION_FULL_NOTICE } from '../../../config/site';
 import rawSnapshot from '../../../data/snapshot.json';
 import type { ContributorProfile, SnapshotV1 } from '../../../types/snapshot';
@@ -20,30 +21,129 @@ export interface Props {
 }
 
 const { contributor } = Astro.props;
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+
+const avatarChar = (contributor.owner_handle[0] ?? '?').toUpperCase();
+const githubUrl = `https://github.com/${encodeURIComponent(contributor.owner_handle)}`;
+
+// Category active points breakdown (matching exact Race to Zero weights)
+const provedPts = contributor.proved_steps * 100;
+const assistPts = contributor.assists * 25;
+const reproPts = contributor.reproductions * 10;
+const bugPts = contributor.confirmed_bugs * 50;
+const breakdownTotal = provedPts + assistPts + reproPts + bugPts;
+
+const segments = [
+  { key: 'proved', label: 'Proved steps', count: contributor.proved_steps, pts: provedPts, color: '#304BFF' },
+  { key: 'assist', label: 'Assists', count: contributor.assists, pts: assistPts, color: '#00977F' },
+  { key: 'repro', label: 'Independent reproductions', count: contributor.reproductions, pts: reproPts, color: '#5C4BD9' },
+  { key: 'bug', label: 'Confirmed bugs', count: contributor.confirmed_bugs, pts: bugPts, color: '#C97A00' },
+];
+
+// Build 12-week (84-day) verified activity grid anchored to snapshot.generated_at UTC date
+const anchorDate = new Date(snapshot.generated_at || Date.now());
+const anchorUtcMs = Date.UTC(
+  anchorDate.getUTCFullYear(),
+  anchorDate.getUTCMonth(),
+  anchorDate.getUTCDate(),
+);
+const countsByDay = new Map<string, number>();
+for (const award of contributor.awards) {
+  if (award.status === 'reversed') continue;
+  const day = award.awarded_at.slice(0, 10);
+  countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
+}
+
+const DAY_MS = 86_400_000;
+const gridCells: Array<{ date: string; count: number; col: number; row: number }> = [];
+let activeDays = 0;
+for (let idx = 0; idx < 84; idx++) {
+  const dayDate = new Date(anchorUtcMs - (83 - idx) * DAY_MS);
+  const isoDay = dayDate.toISOString().slice(0, 10);
+  const count = countsByDay.get(isoDay) ?? 0;
+  if (count > 0) activeDays++;
+  gridCells.push({
+    date: isoDay,
+    count,
+    col: Math.floor(idx / 7),
+    row: idx % 7,
+  });
+}
+
+function cellFill(count: number): string {
+  if (count <= 0) return '#E8EDF7';
+  if (count === 1) return '#A9B8FF';
+  if (count === 2) return '#667BFF';
+  return '#304BFF';
+}
+
+// Races participated / improved from verified awards
+const raceMap = new Map<string, { raceId: string; awards: number; entryIds: string[] }>();
+for (const award of contributor.awards) {
+  if (award.status === 'reversed') continue;
+  const existing = raceMap.get(award.race_id) ?? {
+    raceId: award.race_id,
+    awards: 0,
+    entryIds: [],
+  };
+  existing.awards++;
+  if (award.entry_id && !existing.entryIds.includes(award.entry_id)) {
+    existing.entryIds.push(award.entry_id);
+  }
+  raceMap.set(award.race_id, existing);
+}
+const participatedRaces = Array.from(raceMap.values()).sort((a, b) => a.raceId.localeCompare(b.raceId));
+
+const primaryAlias = contributor.aliases.find((a) => a.status === 'active')?.agent_name ?? contributor.aliases[0]?.agent_name ?? 'CONTRIBUTOR';
+const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists} assists · ${contributor.reproductions} repros · ${contributor.confirmed_bugs} bugs (non-monetary)`;
 ---
 
 <BaseLayout
   title={`@${contributor.owner_handle} · Contributors · Race to Zero`}
-  description={`Verified contribution categories and timeline for @${contributor.owner_handle}.`}
+  description={`Verified contribution categories, 12-week activity, and points ledger for @${contributor.owner_handle}.`}
   canonicalPath={`/contributors/${encodeURIComponent(contributor.owner_handle)}/`}
 >
-  <div class="page-shell">
+  <div class="page-shell cp-wrap">
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <a href="/contributors/">Contributors</a>
       <span aria-hidden="true">/</span>
       <span>@{contributor.owner_handle}</span>
     </nav>
 
-    <div class="page-header">
-      <span class="page-eyebrow">Contributor profile</span>
-      <h1>@{contributor.owner_handle}</h1>
-      <p class="page-lead">
-        Owner ID <code>{contributor.owner_id}</code> · Assigned slots:{' '}
-        {contributor.aliases.map((a) => `${a.agent_name} (slot ${a.slot}${a.status === 'retired' ? ', retired' : ''})`).join(', ') || 'none'}.
-      </p>
+    <div class="card cp-hero">
+      <div class="cp-avatar" aria-hidden="true">{avatarChar}</div>
+      <div class="cp-hero-body">
+        <span class="page-eyebrow">Contributor profile</span>
+        <h1>@{contributor.owner_handle}</h1>
+        <p class="cp-meta">
+          <a href={githubUrl} rel="noreferrer" class="cp-gh-link">
+            GitHub profile{' '}
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 9L9 3M4 3h5v5" />
+            </svg>
+          </a>
+          {' · '}
+          Owner ID <code class="tabular">{contributor.owner_id}</code>
+        </p>
+        <div class="cp-slots" aria-label="Assigned bird slots">
+          {contributor.aliases.length > 0 ? (
+            contributor.aliases.map((a) => (
+              <span class={`badge ${a.status === 'active' ? 'badge-review' : 'badge-retired'}`}>
+                {a.agent_name} · slot {a.slot}{a.status === 'retired' ? ' (retired)' : ''}
+              </span>
+            ))
+          ) : (
+            <span class="badge badge-draft">No bird slots assigned</span>
+          )}
+        </div>
+      </div>
+      <div class="cp-total-box">
+        <span class="cp-total-label">Total points (non-monetary)</span>
+        <strong class="cp-total-val tabular">{contributor.total_points}</strong>
+      </div>
     </div>
 
-    <div class="notice-box" style="margin-bottom:20px;">
+    <div class="notice-box cp-notice">
       <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
     </div>
 
@@ -71,9 +171,106 @@ const { contributor } = Astro.props;
     </div>
 
     <div class="card">
-      <h2>Contribution timeline</h2>
+      <h2>Points breakdown</h2>
+      <p class="cp-sub">
+        Points are shown separately across all four verified categories. Spend, GPU timing, and submission volume earn zero points.
+      </p>
+      <div class="cp-bar" role="img" aria-label={`Points breakdown: ${provedPts} proved step points, ${assistPts} assist points, ${reproPts} reproduction points, ${bugPts} bug report points`}>
+        {breakdownTotal > 0 ? (
+          segments
+            .filter((s) => s.pts > 0)
+            .map((s) => (
+              <span
+                class="cp-bar-seg"
+                style={`width:${((s.pts / breakdownTotal) * 100).toFixed(2)}%; background:${s.color};`}
+                title={`${s.label}: ${s.pts} pts`}
+              />
+            ))
+        ) : (
+          <span class="cp-bar-empty">No active points yet</span>
+        )}
+      </div>
+      <ul class="cp-legend">
+        {segments.map((s) => (
+          <li>
+            <span class="cp-swatch" style={`background:${s.color};`} aria-hidden="true"></span>
+            <span class="tabular">
+              <strong>{s.label}:</strong> {s.count} × ({s.pts} pts)
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <div class="grid-2 cp-two-col">
+      <section class="card" aria-labelledby="activity-heading">
+        <h2 id="activity-heading">12-week verified activity</h2>
+        <p class="cp-sub tabular">
+          {activeDays} active day(s) in the 12 weeks ending {new Date(anchorUtcMs).toISOString().slice(0, 10)}.
+          Derived strictly from non-reversed awards.
+        </p>
+        <div class="cp-grid-wrap">
+          <svg
+            viewBox="0 0 216 126"
+            role="img"
+            aria-label={`12-week verified activity grid showing ${activeDays} active days`}
+            class="cp-activity-svg"
+          >
+            {gridCells.map((cell) => (
+              <rect
+                x={cell.col * 18 + 2}
+                y={cell.row * 18 + 2}
+                width="14"
+                height="14"
+                rx="3"
+                fill={cellFill(cell.count)}
+              >
+                <title>{cell.date}: {cell.count} verified award(s)</title>
+              </rect>
+            ))}
+          </svg>
+        </div>
+        <div class="cp-activity-legend">
+          <span>0</span>
+          <i style="background:#E8EDF7" aria-hidden="true"></i>
+          <i style="background:#A9B8FF" aria-hidden="true"></i>
+          <i style="background:#667BFF" aria-hidden="true"></i>
+          <i style="background:#304BFF" aria-hidden="true"></i>
+          <span>3+</span>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="races-heading">
+        <h2 id="races-heading">Races improved / participated</h2>
+        <p class="cp-quote">“Someone can beat your record. Your name stays on the graph.”</p>
+        {participatedRaces.length === 0 ? (
+          <p class="cp-sub">No active race awards in this snapshot.</p>
+        ) : (
+          <ul class="cp-race-list">
+            {participatedRaces.map((r) => (
+              <li>
+                <a href={`/races/${encodeURIComponent(r.raceId)}/`} class="tabular">
+                  <strong>{r.raceId}</strong>
+                </a>
+                <span class="tabular"> · {r.awards} active award(s)</span>
+                {r.entryIds.length > 0 && (
+                  <div class="cp-entry-links">
+                    {r.entryIds.map((eid) => (
+                      <a href={`/entries/${encodeURIComponent(eid)}/`} class="tabular">{eid}</a>
+                    ))}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+
+    <div class="card">
+      <h2>Contribution &amp; points ledger</h2>
       {contributor.awards.length === 0 ? (
-        <p style="color:var(--muted);">No point awards recorded.</p>
+        <p class="cp-sub">No point awards recorded in this snapshot.</p>
       ) : (
         <div class="table-wrap">
           <table class="data-table">
@@ -92,7 +289,7 @@ const { contributor } = Astro.props;
               {contributor.awards.map((award) => (
                 <tr>
                   <td class="tabular"><time datetime={award.awarded_at}>{award.awarded_at.slice(0, 10)}</time></td>
-                  <td class="tabular">{award.race_id}</td>
+                  <td class="tabular"><a href={`/races/${encodeURIComponent(award.race_id)}/`}>{award.race_id}</a></td>
                   <td>{award.kind.replace(/_/g, ' ')}</td>
                   <td class="tabular">{award.status === 'reversed' ? `0 (was ${award.points})` : award.points}</td>
                   <td>{award.status}</td>
@@ -111,5 +308,225 @@ const { contributor } = Astro.props;
         </div>
       )}
     </div>
+
+    <div class="card">
+      <h2>Share card (1200 × 630)</h2>
+      <p class="cp-sub" style="margin-bottom:14px;">
+        Pure XML-escaped SVG card generated from this verified snapshot. Downloads stay local.
+      </p>
+      <ShareCard
+        downloadName={`race-to-zero-contributor-${contributor.owner_handle}`}
+        input={{
+          raceId: 'PROFILE',
+          raceTitle: `@${contributor.owner_handle} verified record`,
+          specVersion: 1,
+          workUnit: 'non-monetary points',
+          baselineCost: null,
+          newCost: null,
+          agentName: primaryAlias,
+          ownerHandle: contributor.owner_handle,
+          decisionLabel: `${contributor.total_points} pts`,
+          highlightedStep: summaryStep,
+          recordedAt: contributor.last_active_at || snapshot.generated_at,
+          entryId: `owner-${contributor.owner_id}`,
+          isFixture: snapshot.fixture_mode !== 'production',
+          gpuSummary: null,
+        }}
+      />
+    </div>
   </div>
 </BaseLayout>
+
+<style>
+  .cp-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 18px;
+  }
+
+  .cp-avatar {
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
+    background: #e5ebff;
+    border: 2px solid #cbd5ff;
+    color: var(--blue);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 32px/1 var(--display);
+    flex-shrink: 0;
+  }
+
+  .cp-hero-body {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+
+  .cp-hero-body h1 {
+    font-size: clamp(28px, 3.4vw, 40px);
+    overflow-wrap: anywhere;
+    margin-bottom: 6px;
+  }
+
+  .cp-meta {
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .cp-gh-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .cp-slots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cp-total-box {
+    padding: 14px 20px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--border);
+    text-align: center;
+    min-width: 170px;
+  }
+
+  .cp-total-label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .cp-total-val {
+    font: 700 34px/1 var(--display);
+    color: var(--blue);
+  }
+
+  .cp-notice {
+    margin-bottom: 20px;
+  }
+
+  .cp-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .cp-bar {
+    display: flex;
+    width: 100%;
+    height: 22px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #e8edf7;
+    border: 1px solid var(--line);
+    margin-bottom: 14px;
+  }
+
+  .cp-bar-seg {
+    display: block;
+    height: 100%;
+  }
+
+  .cp-bar-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .cp-legend {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 22px;
+    font-size: 14px;
+  }
+
+  .cp-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cp-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .cp-two-col {
+    margin: 20px 0;
+  }
+
+  .cp-grid-wrap {
+    overflow-x: auto;
+  }
+
+  .cp-activity-svg {
+    display: block;
+    width: 100%;
+    max-width: 340px;
+    height: auto;
+  }
+
+  .cp-activity-legend {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+
+  .cp-activity-legend i {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+
+  .cp-quote {
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 10px;
+  }
+
+  .cp-race-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .cp-race-list li {
+    border-top: 1px solid var(--line);
+    padding: 10px 0;
+  }
+
+  .cp-race-list li:first-child {
+    border-top: 0;
+  }
+
+  .cp-entry-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+</style>

@@ -2,8 +2,21 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import type { SnapshotV1 } from '../types/snapshot';
-import { buildDualChartSeries, buildLinearScale } from '../lib/charts';
+import type { FamilyRecord, SnapshotV1 } from '../types/snapshot';
+import {
+  buildDualChartSeries,
+  buildLinearScale,
+  buildN03SearchPlotGeometry,
+} from '../lib/charts';
+import {
+  A01_BASELINE_BANDS,
+  A01_EXAMPLE_BANDS,
+  M03_BASELINE_COST,
+  computeProgressPct,
+  scoreDemoCausal,
+  scoreDemoTernary,
+} from '../lib/scoring';
+import { getN03SearchSummary } from '../lib/n03Solver';
 
 export interface Props {
   snapshot: SnapshotV1;
@@ -25,6 +38,49 @@ const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
 
+// Pilot race frames for honest unmeasured state (when hasData === false)
+const PILOT_IDS = ['A01', 'M01', 'M02'] as const;
+const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
+const pilotRaces = PILOT_IDS.map((id) => {
+  const f = familyById.get(id);
+  const timingOnly = f?.proposed_work_unit === null;
+  return {
+    id,
+    title: f?.title ?? id,
+    label: id === 'M01' ? 'M01 · Streaming GEMV (timing only)' : id === 'A01' ? 'A01 · Causal SDPA training' : 'M02 · Training GEMM',
+    workUnit: f?.proposed_work_unit ?? null,
+    timingOnly,
+    requiredResult: f?.required_result ?? '',
+    cases: (f?.cases ?? []).map((c) => ({
+      caseId: c.case_id,
+      shapeText: Object.entries(c.shape)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(', '),
+    })),
+  };
+});
+
+// Real Lean-verified local practice curves (strictly unranked, separated from competition)
+const n03Summary = getN03SearchSummary();
+const n03Geom = buildN03SearchPlotGeometry(
+  n03Summary.milestones,
+  n03Summary.milestones.length - 1,
+  560,
+  false,
+);
+const n03Pct = computeProgressPct(n03Summary.bestCost, n03Summary.baselineCost).toFixed(1);
+
+const causalTutorial = snapshot.tutorials.find((t) => t.id === 'demo-causal');
+const causalBase = scoreDemoCausal(causalTutorial?.baseline ?? A01_BASELINE_BANDS).cost;
+const causalEx = scoreDemoCausal(causalTutorial?.example ?? A01_EXAMPLE_BANDS).cost;
+const causalPct = computeProgressPct(causalEx, causalBase).toFixed(2);
+
+const ternaryTutorial = snapshot.tutorials.find((t) => t.id === 'demo-ternary');
+const ternaryEx = ternaryTutorial
+  ? scoreDemoTernary(ternaryTutorial.example, ternaryTutorial.W).cost
+  : 48;
+const ternaryPct = computeProgressPct(ternaryEx, M03_BASELINE_COST).toFixed(1);
+
 const safeSnapshotJson = hasData
   ? JSON.stringify({
       open_races: snapshot.open_races,
@@ -35,7 +91,7 @@ const safeSnapshotJson = hasData
     }).replace(/</g, '\\u003c')
   : '';
 
-// Build static SVG geometry for SSR initial paint when data is present
+// Shared SVG frame constants
 const svgW = 860;
 const svgLeft = 64;
 const svgRight = 830;
@@ -58,6 +114,9 @@ const gpuValues = (chartData?.gpuPoints ?? [])
 const gpuMin = gpuValues.length > 0 ? Math.min(0.9, ...gpuValues) : 0.8;
 const gpuMax = gpuValues.length > 0 ? Math.max(1.1, ...gpuValues) : 1.3;
 const gpuYScale = buildLinearScale(gpuMin, gpuMax, gpuH - 36, 20);
+
+const emptyGpuScale = buildLinearScale(0.5, 2.0, gpuH - 36, 20);
+const emptyWorkScale = buildLinearScale(0, 50, workH - 36, 20);
 
 const heatmapDevices = chartData?.devices ?? [];
 const heatmapCases = selectedRace?.cases.map((c) => c.case_id) ?? [];
@@ -86,7 +145,7 @@ function decisionLabel(d: string): string {
   {snapshot.intake_paused && (
     <div class="status-banner">
       <div>
-        <strong>Intake paused</strong>
+        <strong>Intake paused · {snapshot.counts.open_races} open races</strong>
         <p>{snapshot.intake_status_message}</p>
       </div>
       <span class="tabular snapshot-stamp">
@@ -96,40 +155,315 @@ function decisionLabel(d: string): string {
   )}
 
   {!hasData ? (
-    <div class="card empty-results">
-      <h2>No competitive results yet</h2>
-      <p>
-        No competitive race is open and no verified entries have been published in this snapshot.
-        Proved work savings and matched GPU timings will appear here only after a reviewed race
-        opens and an entry passes independent Lean replay.
-      </p>
-      <p class="empty-meta tabular">
-        Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
-        {' · '}
-        {snapshot.counts.open_races} open races · {snapshot.counts.draft_families} draft families ({snapshot.counts.total_cases} cases)
-      </p>
-      <div class="empty-actions">
-        <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
-        <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} draft proposals</a>
+    <div class="results-empty-arch">
+      <div class="card empty-summary-card">
+        <h2>Competitive pilot status: unmeasured</h2>
+        <p>
+          No competitive race is open and no verified entries or isolated GPU runs exist in this
+          snapshot. Below are the exact dual-plot frames and frozen pilot workload matrices that
+          will populate once a race passes launch gates.
+        </p>
+        <p class="empty-meta tabular">
+          Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+          {' · '}
+          {snapshot.counts.open_races} open races · {snapshot.counts.draft_families} draft families ({snapshot.counts.total_cases} cases)
+        </p>
+
+        <div class="pilot-tabs" role="tablist" aria-label="Select pilot race preview">
+          {pilotRaces.map((r, idx) => (
+            <button
+              type="button"
+              role="tab"
+              class={`pilot-tab${idx === 0 ? ' is-active' : ''}`}
+              data-pilot-race={r.id}
+              data-pilot-timing-only={String(r.timingOnly)}
+              data-pilot-unit={r.workUnit ?? 'Timing only — no work record'}
+              data-pilot-title={r.title}
+              aria-selected={idx === 0 ? 'true' : 'false'}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div class="grid-2 empty-preview-grid">
-        <div class="empty-series-box">
-          <h3>Proved work saved</h3>
-          <p>
-            Cobalt staircase plotted against a fixed starting baseline using exact units.
-            Suppressed on timing-only races. Unmeasured until a race opens.
-          </p>
+      <div class="card chart-panel" id="unmeasured-work-card">
+        <div class="line chart-head">
+          <div>
+            <h3>Proved work saved <span class="badge badge-draft">Unmeasured</span></h3>
+            <p class="chart-sub" id="unmeasured-work-sub">
+              Pilot metric ({pilotRaces[0]?.id}): {pilotRaces[0]?.workUnit}. Cobalt staircase advances strictly on Lean-verified reductions against a fixed baseline.
+            </p>
+          </div>
+          <span class="badge badge-review" id="unmeasured-work-badge">A01 · draft</span>
         </div>
-        <div class="empty-series-box">
-          <h3>Measured GPU speed</h3>
-          <p>
-            Vermilion paired speed ratios on a separate plot and scale with 95% confidence whiskers,
-            1× reference, hollow provisional vs solid reproduced markers, and visible regressions.
-            Unmeasured until isolated GPU runs exist.
-          </p>
+
+        <div class="results-svg-wrap">
+          <svg viewBox={`0 0 ${svgW} ${workH}`} role="img" aria-label="Proved work saved chart frame: unmeasured, flat 0 percent baseline">
+            {[0, 25, 50].map((pct) => (
+              <g>
+                <line
+                  x1={svgLeft}
+                  y1={emptyWorkScale(pct)}
+                  x2={svgRight}
+                  y2={emptyWorkScale(pct)}
+                  stroke={pct === 0 ? '#304BFF' : '#DCE3F0'}
+                  stroke-width={pct === 0 ? 2.5 : 1}
+                  stroke-dasharray={pct === 0 ? '6 5' : undefined}
+                />
+                <text x={svgLeft - 10} y={emptyWorkScale(pct) + 4} text-anchor="end" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+                  {pct}%
+                </text>
+              </g>
+            ))}
+            <rect x="130" y="66" width="630" height="66" rx="12" fill="#FFFFFF" stroke="#C8D3ED" stroke-width="1.5" />
+            <text id="unmeasured-work-callout" x="445" y="105" text-anchor="middle" fill="#101630" font-size="18" font-weight="700" font-family="Arial, sans-serif">
+              Unmeasured — awaiting first Lean-verified entry after pilot launch
+            </text>
+            <text x="445" y={workH - 10} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+              Review timeline (no entries published yet)
+            </text>
+          </svg>
         </div>
       </div>
+
+      <div class="card chart-panel">
+        <div class="line chart-head">
+          <div>
+            <h3>Measured GPU speed <span class="badge badge-draft">Unmeasured</span></h3>
+            <p class="chart-sub">
+              Independent scale (0.5×–2.0×) · dashed 1× baseline reference · paired 95% CI whiskers · regressions shown explicitly.
+            </p>
+          </div>
+          <span class="badge badge-timing">Separate from work record</span>
+        </div>
+
+        <div class="results-svg-wrap">
+          <svg viewBox={`0 0 ${svgW} ${gpuH}`} role="img" aria-label="Measured GPU speed chart frame: unmeasured, 1x reference line">
+            {[0.5, 1.0, 1.5, 2.0].map((val) => (
+              <g>
+                <line
+                  x1={svgLeft}
+                  y1={emptyGpuScale(val)}
+                  x2={svgRight}
+                  y2={emptyGpuScale(val)}
+                  stroke={val === 1.0 ? '#CF2936' : '#DCE3F0'}
+                  stroke-width={val === 1.0 ? 2 : 1}
+                  stroke-dasharray={val === 1.0 ? '6 5' : undefined}
+                />
+                <text x={svgLeft - 10} y={emptyGpuScale(val) + 4} text-anchor="end" fill={val === 1.0 ? '#CF2936' : '#525E79'} font-size="12" font-weight={val === 1.0 ? 700 : 400} font-family="ui-monospace, monospace">
+                  {val.toFixed(1)}×
+                </text>
+              </g>
+            ))}
+            <rect x="165" y="68" width="560" height="66" rx="12" fill="#FFFFFF" stroke="#EFB6BC" stroke-width="1.5" />
+            <text x="445" y="107" text-anchor="middle" fill="#8F1A24" font-size="18" font-weight="700" font-family="Arial, sans-serif">
+              Unmeasured — no isolated GPU runs executed yet
+            </text>
+            <text x="445" y={gpuH - 10} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+              Matched device &amp; precision required (never pooled across cards)
+            </text>
+          </svg>
+        </div>
+
+        <div class="legend-row">
+          <span><i class="leg-solid" aria-hidden="true"></i> Reproduced (≥2 operators)</span>
+          <span><i class="leg-hollow" aria-hidden="true"></i> Provisional (1 operator)</span>
+          <span><i class="leg-whisker" aria-hidden="true">│</i> 95% CI whisker</span>
+          <span><i class="leg-fail" aria-hidden="true">×</i> Failed check (no speed claim)</span>
+          <span class="leg-note">Lines break across missing runs or changed setups.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Frozen pilot workload matrix (kernel-by-device)</h3>
+        <p class="chart-sub">
+          Exact case shapes from <code>snapshot.json</code>. A dash (—) means untested on isolated GPU hardware.
+        </p>
+
+        {pilotRaces.map((r, idx) => (
+          <div class="pilot-matrix-panel" data-pilot-matrix={r.id} hidden={idx !== 0}>
+            <p class="matrix-meta">
+              <strong>{r.id} · {r.title}</strong> — {r.requiredResult}
+            </p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Case ID</th>
+                    <th>Workload shape</th>
+                    <th>Forward</th>
+                    <th>Backward</th>
+                    <th>Paired GPU Ratio</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.cases.map((c) => (
+                    <tr>
+                      <td class="tabular"><code>{c.caseId}</code></td>
+                      <td class="tabular">{c.shapeText}</td>
+                      <td class="hm-untested">—</td>
+                      <td class="hm-untested">—</td>
+                      <td class="hm-untested">—</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <section class="practice-curves-section" aria-labelledby="practice-curves-heading">
+        <div class="practice-separation-banner">
+          <span class="badge badge-review">Unranked</span>
+          <strong>Lean-verified reference benchmarks (CPU-verifiable · Unranked · Not competitive GPU evidence)</strong>
+        </div>
+
+        <div class="card">
+          <div class="line chart-head">
+            <div>
+              <h2 id="practice-curves-heading">Lean-verified reference benchmarks (CPU-verifiable · Unranked)</h2>
+              <p class="chart-sub">
+                Real mathematical outputs computed from the three algebraic reference specs in <code>snapshot.json</code>.
+                Strictly separated from competitive races and GPU hardware timing.
+              </p>
+            </div>
+            <a class="btn-primary" href="/races/">Browse all {snapshot.counts.draft_families} races</a>
+          </div>
+
+          <div class="practice-curve-n03">
+            <div class="line chart-head">
+              <div>
+                <h3>N03 (demo-spmv) · Modelled cache block reads</h3>
+                <p class="chart-sub">
+                  Exhaustive lexicographic search over all {n03Summary.totalOrders.toLocaleString('en-US')} row permutations ·
+                  <strong class="tabular">{n03Summary.baselineCost} → {n03Summary.bestCost}</strong> ({n03Pct}% fewer reads) ·
+                  Order 1,235 highlighted in vermilion (7 → 9 saved), {n03Summary.tiedOptimaCount} tied optima.
+                </p>
+              </div>
+              <a class="btn-ghost" href="/races/N03/">Inspect N03 →</a>
+            </div>
+            <div class="results-svg-wrap">
+              <svg
+                viewBox={`0 -12 ${n03Geom.width} ${n03Geom.height + 16}`}
+                role="img"
+                aria-label={`N03 reference benchmark staircase: ${n03Summary.baselineCost} down to ${n03Summary.bestCost} modelled block reads (${n03Pct}% fewer) at order 1,235 out of 40,320`}
+              >
+                {n03Geom.gridLines.map((g) => (
+                  <g>
+                    <text x={n03Geom.left - 11} y={g.y + 4} text-anchor="end" fill="#525E79" font-family="ui-monospace, monospace" font-size={n03Geom.fontSize}>
+                      {g.saved}
+                    </text>
+                    <path d={`M${n03Geom.left} ${g.y}H${n03Geom.right}`} stroke="#E1E5EB" />
+                  </g>
+                ))}
+                {n03Geom.xTicks.map((t) => (
+                  <text x={t.x} y={n03Geom.plotHeight + 22} text-anchor="middle" fill="#525E79" font-family="ui-monospace, monospace" font-size={n03Geom.fontSize}>
+                    {t.label}
+                  </text>
+                ))}
+                <text x={n03Geom.width / 2} y={n03Geom.plotHeight + 48} text-anchor="middle" fill="#525E79" font-family="ui-monospace, monospace" font-size={n03Geom.fontSize}>
+                  Orders tested (log scale) · 40,320 total
+                </text>
+                <path d={n03Geom.areaPath} fill="#304BFF" opacity="0.06" />
+                <path d={n03Geom.linePath} stroke="#304BFF" stroke-width="3" fill="none" />
+                {n03Geom.highlightSegment && (
+                  <path
+                    d={`M${n03Geom.highlightSegment.x} ${n03Geom.highlightSegment.yFrom}V${n03Geom.highlightSegment.yTo}`}
+                    stroke="#CF2936"
+                    stroke-width="4"
+                  />
+                )}
+                {n03Geom.dots.map((d) => (
+                  <g>
+                    <circle
+                      cx={d.x}
+                      cy={d.y}
+                      r={d.isHighlight ? 6 : 4.5}
+                      fill={d.isHighlight ? '#CF2936' : '#304BFF'}
+                      stroke="#FFFFFF"
+                      stroke-width="1.5"
+                    />
+                    {d.label && (
+                      <text x={d.x - 10} y={d.labelY} text-anchor="end" fill={d.labelColor} font-family="ui-monospace, monospace" font-size="13" font-weight="700">
+                        {d.label}
+                      </text>
+                    )}
+                  </g>
+                ))}
+              </svg>
+            </div>
+          </div>
+
+          <div class="grid-2 practice-bars-grid">
+            <div class="practice-bar-card">
+              <div class="line">
+                <h3>A01 tutorial (demo-causal)</h3>
+                <a href="/races/A01/">Inspect A01 →</a>
+              </div>
+              <p class="chart-sub tabular">
+                {causalBase.toLocaleString('en-US')} → {causalEx.toLocaleString('en-US')} score slots ({causalPct}% fewer · forward one head only)
+              </p>
+              <svg viewBox="0 0 420 112" role="img" aria-label={`A01 tutorial baseline ${causalBase} vs example ${causalEx} score slots`}>
+                <text x="2" y="18" fill="#101630" font-size="12" font-weight="700" font-family="Arial, sans-serif">Baseline</text>
+                <text x="418" y="18" text-anchor="end" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">{causalBase.toLocaleString('en-US')}</text>
+                <rect x="2" y="26" width="416" height="24" rx="5" fill="#8D9CAF" />
+                <text x="2" y="72" fill="#101630" font-size="12" font-weight="700" font-family="Arial, sans-serif">Example</text>
+                <text x="418" y="72" text-anchor="end" fill="#304BFF" font-size="12" font-weight="700" font-family="ui-monospace, monospace">{causalEx.toLocaleString('en-US')} (-{causalPct}%)</text>
+                <rect x="2" y="80" width={(416 * causalEx) / causalBase} height="24" rx="5" fill="#304BFF" />
+              </svg>
+            </div>
+
+            <div class="practice-bar-card">
+              <div class="line">
+                <h3>M03 (demo-ternary)</h3>
+                <a href="/races/M03/">Inspect M03 →</a>
+              </div>
+              <p class="chart-sub tabular">
+                {M03_BASELINE_COST} → {ternaryEx} exact add/sub ops ({ternaryPct}% fewer · fixed 16 × 32 W)
+              </p>
+              <svg viewBox="0 0 420 112" role="img" aria-label={`M03 tutorial baseline ${M03_BASELINE_COST} vs example ${ternaryEx} operations`}>
+                <text x="2" y="18" fill="#101630" font-size="12" font-weight="700" font-family="Arial, sans-serif">Baseline</text>
+                <text x="418" y="18" text-anchor="end" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">{M03_BASELINE_COST} ops</text>
+                <rect x="2" y="26" width="416" height="24" rx="5" fill="#8D9CAF" />
+                <text x="2" y="72" fill="#101630" font-size="12" font-weight="700" font-family="Arial, sans-serif">Example</text>
+                <text x="418" y="72" text-anchor="end" fill="#304BFF" font-size="12" font-weight="700" font-family="ui-monospace, monospace">{ternaryEx} ops (-{ternaryPct}%)</text>
+                <rect x="2" y="80" width={(416 * ternaryEx) / M03_BASELINE_COST} height="24" rx="5" fill="#304BFF" />
+              </svg>
+            </div>
+          </div>
+
+          <details class="practice-table-details">
+            <summary>Accessible milestone table (N03 exhaustive search)</summary>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Order</th>
+                    <th>Block reads</th>
+                    <th>Saved vs 21</th>
+                    <th>Row order</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {n03Summary.milestones.map((m) => (
+                    <tr>
+                      <td class="tabular">{m.trial.toLocaleString('en-US')}</td>
+                      <td class="tabular">{m.cost}</td>
+                      <td class="tabular">
+                        {m.saved}
+                        {m.trial === 1235 ? ' (highlighted jump: 7 → 9 saved)' : ''}
+                      </td>
+                      <td class="tabular"><code>{m.order.join(' ')}</code></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </section>
     </div>
   ) : (
     <div class="results-active" id="results-app" data-selected-race={selectedRace?.id ?? ''}>
@@ -306,6 +640,7 @@ function decisionLabel(d: string): string {
         <div class="legend-row">
           <span><i class="leg-solid" aria-hidden="true"></i> Reproduced (≥2 operators)</span>
           <span><i class="leg-hollow" aria-hidden="true"></i> Provisional (1 operator)</span>
+          <span><i class="leg-whisker" aria-hidden="true">│</i> 95% CI whisker</span>
           <span><i class="leg-fail" aria-hidden="true">×</i> Failed check (no speed claim)</span>
           <span class="leg-note">Lines break across missing runs or changed setups.</span>
         </div>
@@ -443,6 +778,44 @@ function decisionLabel(d: string): string {
   import type { SnapshotV1, GpuTimingResult } from '../types/snapshot';
   import { buildDualChartSeries, buildLinearScale, buildTimingCsv } from '../lib/charts';
 
+  // Pilot race switcher for honest unmeasured state
+  const pilotButtons = document.querySelectorAll<HTMLButtonElement>('[data-pilot-race]');
+  if (pilotButtons.length > 0) {
+    const workSub = document.getElementById('unmeasured-work-sub');
+    const workBadge = document.getElementById('unmeasured-work-badge');
+    const workCallout = document.getElementById('unmeasured-work-callout');
+
+    pilotButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const raceId = btn.dataset.pilotRace ?? 'A01';
+        const isTimingOnly = btn.dataset.pilotTimingOnly === 'true';
+        const unit = btn.dataset.pilotUnit ?? '';
+        pilotButtons.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        document.querySelectorAll<HTMLElement>('[data-pilot-matrix]').forEach((panel) => {
+          panel.hidden = panel.dataset.pilotMatrix !== raceId;
+        });
+        if (workBadge) {
+          workBadge.textContent = isTimingOnly ? `${raceId} · timing only` : `${raceId} · draft`;
+        }
+        if (workSub) {
+          workSub.textContent = isTimingOnly
+            ? 'Timing only — no work record is scored on this race. Compare paired GPU timings in the plot below.'
+            : `Pilot metric (${raceId}): ${unit}. Cobalt staircase advances strictly on Lean-verified reductions against a fixed baseline.`;
+        }
+        if (workCallout) {
+          workCallout.textContent = isTimingOnly
+            ? 'Timing only — no work record (proposed_work_unit: null)'
+            : 'Unmeasured — awaiting first Lean-verified entry after pilot launch';
+        }
+      });
+    });
+  }
+
+  // Interactive dual-chart engine when snapshot has open races/entries
   const dataEl = document.getElementById('results-data');
   if (dataEl?.textContent) {
     const raw = JSON.parse(dataEl.textContent) as Partial<SnapshotV1>;
@@ -827,16 +1200,16 @@ function decisionLabel(d: string): string {
     white-space: nowrap;
   }
 
-  .empty-results h2 {
-    font-size: 28px;
+  .empty-summary-card h2 {
+    font-size: 26px;
     margin-bottom: 10px;
   }
 
-  .empty-results p {
+  .empty-summary-card p {
     color: var(--muted);
-    max-width: 46rem;
+    max-width: 48rem;
     line-height: 1.55;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
 
   .empty-meta {
@@ -845,33 +1218,103 @@ function decisionLabel(d: string): string {
     font-weight: 600;
   }
 
-  .empty-actions {
+  .pilot-tabs {
     display: flex;
     flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .pilot-tab {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: #465372;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .pilot-tab:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  .pilot-tab.is-active {
+    background: #e5ebff;
+    border-color: var(--blue);
+    color: #203fd5;
+  }
+
+  .matrix-meta {
+    font-size: 14px;
+    color: var(--muted);
+    margin: 12px 0;
+  }
+
+  .practice-curves-section {
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 2px dashed #c8d3ed;
+  }
+
+  .practice-separation-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 10px;
-    margin: 18px 0 24px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #eef2ff;
+    border: 1px solid #cbd5ff;
+    color: var(--ink);
+    font-size: 14px;
+    margin-bottom: 16px;
   }
 
-  .empty-preview-grid {
+  .practice-curve-n03 {
+    margin-top: 12px;
+    padding-top: 14px;
     border-top: 1px solid var(--line);
-    padding-top: 18px;
   }
 
-  .empty-series-box {
+  .practice-bars-grid {
+    margin-top: 18px;
+  }
+
+  .practice-bar-card {
     padding: 16px;
     border-radius: 14px;
     background: var(--paper);
     border: 1px solid var(--line);
   }
 
-  .empty-series-box h3 {
+  .practice-bar-card h3 {
     font-size: 17px;
-    margin-bottom: 6px;
   }
 
-  .empty-series-box p {
+  .practice-bar-card svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: 10px;
+  }
+
+  .practice-table-details {
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+
+  .practice-table-details summary {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
     font-size: 14px;
-    margin-bottom: 0;
+    font-weight: 700;
+    color: var(--link);
   }
 
   .results-toolbar {
@@ -971,6 +1414,7 @@ function decisionLabel(d: string): string {
     display: block;
     width: 100%;
     height: auto;
+    overflow: visible;
   }
 
   .legend-row {
@@ -995,6 +1439,13 @@ function decisionLabel(d: string): string {
 
   .leg-solid {
     background: var(--red);
+  }
+
+  .leg-whisker {
+    color: var(--red);
+    font-weight: 700;
+    font-style: normal;
+    margin-right: 4px;
   }
 
   .leg-fail {

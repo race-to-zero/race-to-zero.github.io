@@ -1,0 +1,233 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import OptimiserConvergenceAndLineage from '../../components/OptimiserConvergenceAndLineage.astro';
+import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
+import type { SnapshotV1 } from '../../types/snapshot';
+import snapshotRaw from '../../data/snapshot.json';
+
+const snapshot = snapshotRaw as unknown as SnapshotV1;
+const opt = snapshot.optimiser_discovery;
+const levels = opt?.levels ?? [
+  {
+    level: 0,
+    name: 'Implementation',
+    artifact_kind: 'schedule / .sbean cbean',
+    record_rule: 'Empirical timing only (T0–T3); never earns a formal work record.',
+  },
+  {
+    level: 1,
+    name: 'Algorithm',
+    artifact_kind: '.sbean bean/cbean or bounded JSON plan',
+    record_rule: 'Formally proved strict reduction via pinned Lean kernel earns a record.',
+  },
+  {
+    level: 2,
+    name: 'Optimiser',
+    artifact_kind: '.obean v1 (MetaBean profile)',
+    record_rule: 'Separate empirical NAUC tracks (eval-count vs wall-clock); never conflated with Level 1 records.',
+  },
+];
+const refOptimisers = opt?.reference_optimisers ?? [];
+const availCount = refOptimisers.filter((o) => o.availability === 'available').length;
+const discoveryCount = opt?.discoveries?.length ?? 0;
+---
+<BaseLayout
+  title="RSI@home · Race to Zero"
+  description="Help computers get better at getting better. Bounded recursive self-improvement (MetaBean / .obean v1) where optimisers evolve search strategies without ever rewriting evaluation rules."
+  canonicalPath="/rsi-at-home/"
+>
+  <div class="page-shell">
+    <header class="rsi-hero">
+      <div class="page-eyebrow">Bounded Recursive Self-Improvement · MetaBean / .obean v1</div>
+      <h1>RSI@home</h1>
+      <p class="rsi-mission">
+        <span class="blue">Help computers get better at getting better.</span>
+      </p>
+      <blockquote class="rsi-principle">
+        The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.
+      </blockquote>
+      <p class="page-lead">
+        Contributors run bounded <code>.obean</code> v1 search strategies (Level 2 MetaBean) to discover better implementations (Level 0), algorithms (Level 1), and future search strategies (Level 2) — all scored against immutable, externally verified benchmarks in a research archive.
+      </p>
+      <div class="rsi-actions">
+        <a class="btn-primary" href="/optimisers/">Explore Optimiser Discovery</a>
+        <a class="btn-secondary" href="/races/">Browse 144 families</a>
+        <a class="btn-secondary" href="/join/">Validate .sbean</a>
+        <a class="btn-ghost" href="/how/">How it works</a>
+      </div>
+    </header>
+
+    <div class="safety-boundary" role="note" aria-label="Safety and trust boundary">
+      <div class="page-eyebrow" style="color: #92400e;">Safety &amp; trust boundary · Research archive only</div>
+      <h2>Hard guardrails that optimisers can never touch</h2>
+      <ul>
+        <li>
+          <strong>Research-archive-only:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment of evolved optimisers into production runners, checkers, or scoring paths.
+        </li>
+        <li>
+          <strong>Immutable rules:</strong> evolved <code>.obean</code> strategies cannot modify evaluators, Lean verifiers, cost metrics, resource ceilings, hardware harnesses, or security policies.
+        </li>
+        <li>
+          <strong>Separate tracks:</strong> empirical NAUC tracks (<em>evaluation-count</em> vs <em>wall-clock</em>) are strictly separate from Level 1 formal Lean proof records and Level 0 GPU timing evidence (<code>T0</code>–<code>T3</code>).
+        </li>
+        <li>
+          <strong>Honest empty states:</strong> {discoveryCount === 0
+            ? 'No accepted Level 2 optimiser discoveries are recorded in the production snapshot yet.'
+            : `${discoveryCount} accepted Level 2 optimiser discovery entries recorded in snapshot.`}
+        </li>
+      </ul>
+    </div>
+
+    <section class="grid-3" style="margin-bottom: 20px;" aria-label="Three levels targeted by RSI@home">
+      {levels.map((lvl) => (
+        <article class="card prose">
+          <div class="page-eyebrow">Level {lvl.level}</div>
+          <h2>{lvl.name}</h2>
+          <p style="font-size: 14px;"><strong>Artifact:</strong> <code>{lvl.artifact_kind}</code></p>
+          <p style="font-size: 14px; color: var(--muted);">{lvl.record_rule}</p>
+        </article>
+      ))}
+    </section>
+
+    <section class="stat-strip" aria-label="Live production optimiser snapshot counts">
+      <div class="stat-tile">
+        <span class="stat-label">Accepted discoveries</span>
+        <span class="stat-value">{discoveryCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Reference optimisers</span>
+        <span class="stat-value">{refOptimisers.length}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Available on CPU</span>
+        <span class="stat-value">{availCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Auto-promotion</span>
+        <span class="stat-value" style="font-size: 20px;">Disabled</span>
+      </div>
+    </section>
+
+    <section style="margin-bottom: 20px;">
+      <OptimiserConvergenceAndLineage data={(opt ?? null) as unknown as Record<string, unknown> | null} />
+    </section>
+
+    <div class="grid-2" style="margin-bottom: 20px;">
+      <section class="card prose">
+        <h2>How bounded recursive self-improvement works</h2>
+        <ol>
+          <li>Start from an immutable problem contract (<code>rtz-snapshot-v1</code>) and frozen evaluation suite.</li>
+          <li>Propose a bounded <code>.obean</code> v1 search strategy using local CPU compute (no hidden host hooks, no network, no arbitrary code execution).</li>
+          <li>Benchmark candidate optimisers on frozen evaluation-count and wall-clock budgets — invalid or <code>NaN</code> proposals always consume budget.</li>
+          <li>Every candidate discovery (whether a better algorithm, schedule, or search strategy) preserves full ancestor lineage with zero circular credit.</li>
+        </ol>
+      </section>
+
+      <section class="card prose">
+        <h2>Founding maxim</h2>
+        <div class="maxim-inline" role="note" aria-label="Founding maxim">
+          <p><strong>Contributors provide discoveries.</strong></p>
+          <p><strong>Independent operators establish performance.</strong></p>
+          <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
+        </div>
+        <p style="font-size: 14px; color: var(--muted); margin-top: 12px;">
+          {opt?.disclaimer ?? 'Level 2 optimiser benchmarks measure empirical search efficiency on frozen suites. They never earn Level 1 formal work records or Level 0 GPU speed claims.'}
+        </p>
+      </section>
+    </div>
+
+    <section class="card prose">
+      <h2>Unpaid participation notice</h2>
+      <blockquote class="notice-box" style="margin: 8px 0 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .rsi-hero {
+    padding: 28px 0 22px;
+    max-width: 78ch;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .rsi-hero code,
+  .safety-boundary code,
+  .rsi-principle {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .rsi-hero h1 {
+    font-size: clamp(36px, 5vw, 54px);
+    letter-spacing: -0.03em;
+    margin: 6px 0 8px;
+  }
+
+  .rsi-mission {
+    font: 700 clamp(22px, 3.2vw, 34px)/1.18 var(--font-display);
+    margin: 0 0 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .rsi-mission .blue {
+    color: var(--blue);
+  }
+
+  .rsi-principle {
+    margin: 0 0 16px;
+    padding: 14px 18px;
+    border-left: 4px solid var(--blue);
+    background: #eef2ff;
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.5;
+    border-radius: 0 12px 12px 0;
+  }
+
+  .rsi-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .safety-boundary {
+    margin: 10px 0 22px;
+    padding: 18px 22px;
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    border-radius: 16px;
+    color: #451a03;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .safety-boundary h2 {
+    font-size: 20px;
+    margin: 4px 0 10px;
+    color: #451a03;
+  }
+
+  .safety-boundary ul {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 600px) {
+    .rsi-principle,
+    .safety-boundary {
+      padding: 14px 16px;
+    }
+  }
+</style>

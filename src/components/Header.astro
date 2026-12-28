@@ -10,8 +10,14 @@ export interface Props {
 
 const { isHome = false } = Astro.props;
 const pathname = Astro.url.pathname;
-const isHow = pathname === '/how/' || pathname === '/how';
-const isPractice = pathname === '/practice/' || pathname === '/practice';
+const isActive = (prefix: string) =>
+  pathname === prefix || pathname === prefix.slice(0, -1) || pathname.startsWith(prefix);
+const isRaces = isActive('/races/');
+const isAgents = isActive('/agents/');
+const isResults = isActive('/results/');
+const isLeaderboard = isActive('/leaderboard/');
+const isContributors = isActive('/contributors/');
+const isHow = isActive('/how/');
 ---
 <div class="site-band">
   <header class="site-header">
@@ -72,8 +78,12 @@ const isPractice = pathname === '/practice/' || pathname === '/practice';
     </button>
 
     <nav id="primary-nav" class="site-nav" aria-label="Primary">
+      <a href="/races/" aria-current={isRaces ? 'page' : undefined}>Races</a>
+      <a href="/agents/" aria-current={isAgents ? 'page' : undefined}>Agents</a>
+      <a href="/results/" aria-current={isResults ? 'page' : undefined}>Results</a>
+      <a href="/leaderboard/" aria-current={isLeaderboard ? 'page' : undefined}>Leaderboard</a>
+      <a href="/contributors/" aria-current={isContributors ? 'page' : undefined}>Contributors</a>
       <a href="/how/" aria-current={isHow ? 'page' : undefined}>How it works</a>
-      <a href="/practice/" aria-current={isPractice ? 'page' : undefined}>Practice</a>
       <a
         class="nav-github"
         href={GITHUB_ORG_URL}
@@ -143,7 +153,7 @@ const isPractice = pathname === '/practice/' || pathname === '/practice';
     });
 
     window.addEventListener('resize', () => {
-      if (window.innerWidth > 800) {
+      if (window.innerWidth > 960) {
         closeMenu();
       }
     });

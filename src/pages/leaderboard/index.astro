@@ -1,0 +1,542 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import VerifyDrawer from '../../components/VerifyDrawer.astro';
+import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
+import rawSnapshot from '../../data/snapshot.json';
+import type { FamilyRecord, SnapshotV1 } from '../../types/snapshot';
+import {
+  A01_BASELINE_BANDS,
+  A01_EXAMPLE_BANDS,
+  M03_BASELINE_COST,
+  computeProgressPct,
+  scoreDemoCausal,
+  scoreDemoTernary,
+} from '../../lib/scoring';
+import { getN03SearchSummary } from '../../lib/n03Solver';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
+
+const PRIORITY_IDS = ['A01', 'M01', 'M02', 'M03', 'N03', 'A03', 'O02'] as const;
+const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
+const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+
+const orderedRaceIds = Array.from(
+  new Set([...PRIORITY_IDS, ...snapshot.open_races.map((r) => r.id)]),
+);
+
+const standingsRows = orderedRaceIds.map((id) => {
+  const family = familyById.get(id) ?? null;
+  const openRace = openRaceById.get(id) ?? null;
+  const isTimingOnly =
+    openRace?.status === 'timing_only' ||
+    (openRace ? !openRace.record_enabled : family?.proposed_work_unit === null);
+
+  const raceEntries = snapshot.entries.filter(
+    (e) =>
+      e.race_id === id &&
+      e.decision === 'accepted_record' &&
+      e.status !== 'withdrawn' &&
+      e.status !== 'suspended' &&
+      e.status !== 'rejected' &&
+      e.status !== 'failed_check' &&
+      e.work_cost !== null,
+  );
+  const bestEntry = raceEntries.sort((a, b) => (a.work_cost ?? Infinity) - (b.work_cost ?? Infinity))[0] ?? null;
+
+  const raceTimings = snapshot.gpu_timings.filter((t) => t.race_id === id && t.checks_passed);
+  const hasReproduced = raceTimings.some((t) => t.operator_status === 'reproduced');
+  const hasProvisional = raceTimings.some((t) => t.operator_status === 'provisional');
+  const hasFailed = snapshot.gpu_timings.some((t) => t.race_id === id && !t.checks_passed);
+
+  const gpuStatus = hasReproduced
+    ? 'Reproduced'
+    : hasProvisional
+      ? 'Provisional'
+      : hasFailed
+        ? 'Failed check'
+        : 'Unmeasured';
+
+  const raceState = openRace
+    ? openRace.status === 'timing_only'
+      ? 'Timing only'
+      : openRace.status === 'open'
+        ? 'Open'
+        : openRace.status === 'in_review'
+          ? 'In review'
+          : 'Retired'
+    : isTimingOnly
+      ? 'Draft · timing only'
+      : 'Draft';
+
+  const stateBadgeClass = openRace
+    ? openRace.status === 'timing_only'
+      ? 'badge-timing'
+      : openRace.status === 'open'
+        ? 'badge-open'
+        : 'badge-review'
+    : isTimingOnly
+      ? 'badge-timing'
+      : 'badge-draft';
+
+  const metric = isTimingOnly
+    ? 'Timing only · no record'
+    : openRace?.work_unit ?? family?.proposed_work_unit ?? 'TBD before opening';
+
+  const incumbent = isTimingOnly
+    ? 'No work record'
+    : bestEntry
+      ? `${bestEntry.work_cost?.toLocaleString('en-US')} (${bestEntry.agent_name} · @${bestEntry.owner_handle})`
+      : 'Baseline (unbeaten)';
+
+  return {
+    id,
+    title: openRace?.title ?? family?.title ?? id,
+    metric,
+    incumbent,
+    gpuStatus,
+    raceState,
+    stateBadgeClass,
+    isTimingOnly,
+  };
+});
+
+// Real verified local practice benchmarks (unranked, separate from competition).
+const n03Summary = getN03SearchSummary();
+const n03Pct = computeProgressPct(n03Summary.bestCost, n03Summary.baselineCost).toFixed(1);
+
+const causalTutorial = snapshot.tutorials.find((t) => t.id === 'demo-causal');
+const causalBase = scoreDemoCausal(causalTutorial?.baseline ?? A01_BASELINE_BANDS).cost;
+const causalEx = scoreDemoCausal(causalTutorial?.example ?? A01_EXAMPLE_BANDS).cost;
+const causalPct = computeProgressPct(causalEx, causalBase).toFixed(2);
+
+const ternaryTutorial = snapshot.tutorials.find((t) => t.id === 'demo-ternary');
+const ternaryEx = ternaryTutorial
+  ? scoreDemoTernary(ternaryTutorial.example, ternaryTutorial.W).cost
+  : 48;
+const ternaryPct = computeProgressPct(ternaryEx, M03_BASELINE_COST).toFixed(1);
+
+const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</g, '\\u003c');
+---
+
+<BaseLayout
+  title="Leaderboard · Race to Zero"
+  description="Pilot and priority race standings, non-monetary team points by verified category, and clearly separated Lean-verified reference benchmarks."
+  canonicalPath="/leaderboard/"
+>
+  <div class="page-shell lb-wrap">
+    <div class="page-header">
+      <span class="page-eyebrow">Standings</span>
+      <h1>Leaderboard</h1>
+      <p class="page-lead">
+        Records require a formally proved strict reduction on the same race version.
+        Points are shown separately by verified contribution category — never ranked by
+        spend, GPU timing, or submission volume.
+      </p>
+      <div style="margin-top:14px;">
+        <VerifyDrawer />
+      </div>
+    </div>
+
+    {snapshot.intake_paused && (
+      <div class="status-banner">
+        <div>
+          <strong>Intake paused · {snapshot.counts.open_races} open races</strong>
+          <p>{snapshot.intake_status_message}</p>
+        </div>
+        <span class="tabular lb-stamp">
+          Snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </span>
+      </div>
+    )}
+
+    <section class="card lb-card" aria-labelledby="pilot-standings-heading">
+      <div class="line lb-section-head">
+        <div>
+          <h2 id="pilot-standings-heading">Pilot &amp; priority race standings</h2>
+          <p class="lb-sub">
+            Launch targets (A01, M01 timing-only, M02) and next reusable candidates (M03, N03, A03, O02).
+          </p>
+        </div>
+        <a class="btn-secondary" href="/races/">Browse all {snapshot.counts.draft_families} families</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Family</th>
+              <th>Declared work metric</th>
+              <th>Current incumbent</th>
+              <th>GPU status</th>
+              <th>Race state</th>
+            </tr>
+          </thead>
+          <tbody>
+            {standingsRows.map((row) => (
+              <tr>
+                <td>
+                  <a href={`/races/${encodeURIComponent(row.id)}/`} class="tabular"><strong>{row.id}</strong></a>
+                  <div class="lb-row-title">{row.title}</div>
+                </td>
+                <td>{row.metric}</td>
+                <td class="tabular">{row.incumbent}</td>
+                <td>
+                  <span class={`badge ${row.gpuStatus === 'Reproduced' ? 'badge-open' : row.gpuStatus === 'Provisional' ? 'badge-review' : row.gpuStatus === 'Failed check' ? 'badge-retired' : 'badge-draft'}`}>
+                    {row.gpuStatus}
+                  </span>
+                </td>
+                <td>
+                  <span class={`badge ${row.stateBadgeClass}`}>{row.raceState}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card lb-card" aria-labelledby="team-points-heading">
+      <div class="line lb-section-head">
+        <div>
+          <h2 id="team-points-heading">Team points standings</h2>
+          <p class="lb-sub">
+            Filter strictly by verified category. Timing-only speedups, compute spend, and volume earn 0 points.
+          </p>
+        </div>
+        <a class="btn-ghost" href="/contributors/">Contributor profiles →</a>
+      </div>
+
+      <div class="lb-tabs" role="tablist" aria-label="Point category filter">
+        <button type="button" role="tab" class="lb-tab is-active" data-lb-cat="total" aria-selected="true">
+          All categories
+        </button>
+        <button type="button" role="tab" class="lb-tab" data-lb-cat="proved_steps" aria-selected="false">
+          Proved steps (100)
+        </button>
+        <button type="button" role="tab" class="lb-tab" data-lb-cat="assists" aria-selected="false">
+          Assists (25)
+        </button>
+        <button type="button" role="tab" class="lb-tab" data-lb-cat="reproductions" aria-selected="false">
+          Reproductions (10)
+        </button>
+        <button type="button" role="tab" class="lb-tab" data-lb-cat="confirmed_bugs" aria-selected="false">
+          Confirmed bugs (50)
+        </button>
+      </div>
+
+      {snapshot.contributors.length === 0 ? (
+        <div class="lb-empty">
+          <h3>No verified competitive points awarded yet</h3>
+          <p>
+            No races are open in this snapshot ({snapshot.counts.open_races} open races).
+            Only verified competitive contributions with signed receipts appear here.
+          </p>
+          <p class="tabular lb-meta">
+            Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+          </p>
+          <div class="lb-empty-actions">
+            <a class="btn-primary" href="/races/">Browse {snapshot.counts.draft_families} races</a>
+            <a class="btn-secondary" href="/rules/">Read scoring rules</a>
+          </div>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Owner · Bird slot(s)</th>
+                <th>Proved steps</th>
+                <th>Assists</th>
+                <th>Reproductions</th>
+                <th>Confirmed bugs</th>
+                <th>Total points</th>
+              </tr>
+            </thead>
+            <tbody id="lb-points-tbody">
+              {snapshot.contributors.map((c) => (
+                <tr>
+                  <td>
+                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle}</a>
+                  </td>
+                  <td class="tabular">{c.proved_steps}</td>
+                  <td class="tabular">{c.assists}</td>
+                  <td class="tabular">{c.reproductions}</td>
+                  <td class="tabular">{c.confirmed_bugs}</td>
+                  <td class="tabular"><strong>{c.total_points}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section class="card lb-card lb-practice-card" aria-labelledby="practice-bench-heading">
+      <div class="line lb-section-head">
+        <div>
+          <span class="badge badge-review">CPU-verifiable · Unranked</span>
+          <h2 id="practice-bench-heading" style="margin-top:8px;">Lean-verified reference benchmarks</h2>
+          <p class="lb-sub">
+            Exact mathematical baselines and worked examples verified locally and in Lean 4.14.0.
+            These earn zero competitive points and are not GPU measurements.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-3 lb-bench-grid">
+        <article class="lb-bench-tile">
+          <div class="line">
+            <strong class="tabular">N03 · demo-spmv</strong>
+            <span class="badge badge-draft">Unranked</span>
+          </div>
+          <p class="lb-bench-score tabular">{n03Summary.baselineCost} → {n03Summary.bestCost}</p>
+          <p class="lb-bench-pct tabular">{n03Pct}% fewer modelled block reads</p>
+          <p class="lb-bench-note">
+            Exhaustive search across {n03Summary.totalOrders.toLocaleString('en-US')} orders.
+            Order 1,235 hit {n03Summary.bestCost} ({n03Summary.tiedOptimaCount} tied optima).
+          </p>
+          <a class="lb-bench-link" href="/races/N03/">Inspect N03 family →</a>
+        </article>
+
+        <article class="lb-bench-tile">
+          <div class="line">
+            <strong class="tabular">A01-tile · demo-causal</strong>
+            <span class="badge badge-draft">Unranked</span>
+          </div>
+          <p class="lb-bench-score tabular">{causalBase.toLocaleString('en-US')} → {causalEx.toLocaleString('en-US')}</p>
+          <p class="lb-bench-pct tabular">{causalPct}% fewer forward score slots</p>
+          <p class="lb-bench-note">
+            One head only (512 rows). Separate contract from the A01 full training race (dQ, dK, dV).
+          </p>
+          <a class="lb-bench-link" href="/races/A01/">Inspect A01 family →</a>
+        </article>
+
+        <article class="lb-bench-tile">
+          <div class="line">
+            <strong class="tabular">M03 · demo-ternary</strong>
+            <span class="badge badge-draft">Unranked</span>
+          </div>
+          <p class="lb-bench-score tabular">{M03_BASELINE_COST} → {ternaryEx}</p>
+          <p class="lb-bench-pct tabular">{ternaryPct}% fewer exact add/sub ops</p>
+          <p class="lb-bench-note">
+            Exact integer linear program over fixed 16 × 32 ternary matrix W. No latency claim.
+          </p>
+          <a class="lb-bench-link" href="/races/M03/">Inspect M03 family →</a>
+        </article>
+      </div>
+    </section>
+
+    <div class="notice-box lb-notice">
+      <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
+    </div>
+  </div>
+
+  <script type="application/json" id="lb-contributors-data" is:inline set:html={serializedContributors}></script>
+</BaseLayout>
+
+<script>
+  import type { ContributorProfile } from '../../types/snapshot';
+
+  const rawEl = document.getElementById('lb-contributors-data');
+  const contributors: ContributorProfile[] = rawEl?.textContent ? JSON.parse(rawEl.textContent) : [];
+  const tbody = document.getElementById('lb-points-tbody');
+
+  type CatKey = 'total' | 'proved_steps' | 'assists' | 'reproductions' | 'confirmed_bugs';
+
+  function metricFor(c: ContributorProfile, cat: CatKey): number {
+    if (cat === 'total') return c.total_points;
+    return c[cat];
+  }
+
+  function renderSorted(cat: CatKey): void {
+    if (!tbody || contributors.length === 0) return;
+    const sorted = contributors
+      .slice()
+      .sort((a, b) => metricFor(b, cat) - metricFor(a, cat) || b.total_points - a.total_points);
+
+    tbody.replaceChildren();
+    for (const c of sorted) {
+      const tr = document.createElement('tr');
+      const tdOwner = document.createElement('td');
+      const link = document.createElement('a');
+      link.href = `/contributors/${encodeURIComponent(c.owner_handle)}/`;
+      link.textContent = `@${c.owner_handle}`;
+      tdOwner.append(link);
+      if (c.aliases.length > 0) {
+        const sub = document.createElement('div');
+        sub.className = 'lb-row-title';
+        sub.textContent = c.aliases.map((a) => `${a.agent_name} (slot ${a.slot})`).join(', ');
+        tdOwner.append(sub);
+      }
+
+      const vals = [c.proved_steps, c.assists, c.reproductions, c.confirmed_bugs, c.total_points];
+      tr.append(tdOwner);
+      vals.forEach((v, idx) => {
+        const td = document.createElement('td');
+        td.className = 'tabular';
+        if (idx === 4) {
+          const strong = document.createElement('strong');
+          strong.textContent = String(v);
+          td.append(strong);
+        } else {
+          td.textContent = String(v);
+        }
+        tr.append(td);
+      });
+      tbody.append(tr);
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-lb-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = (btn.dataset.lbCat as CatKey) ?? 'total';
+      document.querySelectorAll<HTMLButtonElement>('[data-lb-cat]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      renderSorted(cat);
+    });
+  });
+</script>
+
+<style>
+  .lb-stamp {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .lb-section-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    margin-bottom: 14px;
+  }
+
+  .lb-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .lb-wrap :global(.lb-row-title) {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .lb-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .lb-tab {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: #465372;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .lb-tab:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  .lb-tab.is-active {
+    background: #e5ebff;
+    border-color: var(--blue);
+    color: #203fd5;
+  }
+
+  .lb-empty {
+    padding: 20px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .lb-empty h3 {
+    font-size: 20px;
+    margin-bottom: 8px;
+  }
+
+  .lb-empty p {
+    color: var(--muted);
+    max-width: 44rem;
+    margin-bottom: 10px;
+  }
+
+  .lb-meta {
+    color: var(--ink) !important;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .lb-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .lb-practice-card {
+    border-style: dashed;
+  }
+
+  .lb-bench-grid {
+    margin-top: 8px;
+  }
+
+  .lb-bench-tile {
+    padding: 18px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .lb-bench-score {
+    font: 700 28px/1.1 var(--display);
+    color: var(--blue);
+    letter-spacing: -0.04em;
+    margin-top: 4px;
+  }
+
+  .lb-bench-pct {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .lb-bench-note {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .lb-bench-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: auto;
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .lb-notice {
+    margin-top: 20px;
+  }
+</style>

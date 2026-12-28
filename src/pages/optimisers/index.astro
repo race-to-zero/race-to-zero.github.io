@@ -1,0 +1,146 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import OptimiserConvergenceAndLineage from '../../components/OptimiserConvergenceAndLineage.astro';
+import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
+import type { SnapshotV1 } from '../../types/snapshot';
+import snapshotRaw from '../../data/snapshot.json';
+
+const snapshot = snapshotRaw as unknown as SnapshotV1;
+const opt = snapshot.optimiser_discovery;
+const levels = opt?.levels ?? [
+  { level: 0, name: 'Implementation', artifact_kind: 'schedule / .sbean cbean', record_rule: 'Empirical timing only (T0–T3); never earns a formal work record.' },
+  { level: 1, name: 'Algorithm', artifact_kind: '.sbean bean/cbean or bounded JSON plan', record_rule: 'Formally proved strict reduction via pinned Lean kernel earns a record.' },
+  { level: 2, name: 'Optimiser', artifact_kind: '.obean v1 (MetaBean profile)', record_rule: 'Separate empirical NAUC tracks (eval-count vs wall-clock); never conflated with Level 1 records.' },
+];
+const refOptimisers = opt?.reference_optimisers ?? [];
+const availableCount = refOptimisers.filter((o) => o.availability === 'available').length;
+---
+<BaseLayout
+  title="Optimiser Discovery · Race to Zero"
+  description="Discover better ways to discover. Level 2 optimiser discovery (.obean v1 / MetaBean), 17 reference optimisers, benchmark suites, and anti-circular lineage."
+  canonicalPath="/optimisers/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <div class="page-eyebrow">Level 2 · MetaBean</div>
+      <h1>Optimiser Discovery</h1>
+      <p class="page-lead">
+        <strong>Discover better ways to discover.</strong> Level 2 lets contributors propose bounded <code>.obean</code> v1 search strategies (a compatible restricted Bean profile — not a new host language) benchmarked empirically on frozen suites with separate eval-count and wall-clock tracks.
+      </p>
+      <p style="font-size: 14.5px; color: var(--ink); margin-top: 10px;">
+        <strong>RSI@home principle:</strong> The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.{' '}
+        <a href="/rsi-at-home/">Visit RSI@home →</a>
+      </p>
+    </div>
+
+    <div class="maxim-inline" role="note" aria-label="Founding maxim">
+      <p><strong>Contributors provide discoveries.</strong></p>
+      <p><strong>Independent operators establish performance.</strong></p>
+      <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
+    </div>
+
+    <div class="status-banner" role="status">
+      <div>
+        <strong>Research-archive-only · Zero auto-deployment</strong>
+        <div style="font-size: 14px; margin-top: 2px;">
+          {opt?.disclaimer ?? 'Level 2 optimiser benchmarks measure empirical search efficiency on frozen suites. They never earn Level 1 formal work records or Level 0 GPU speed claims.'}
+        </div>
+      </div>
+      <a class="btn-secondary" href="/races/">Browse 144 families</a>
+    </div>
+
+    <section class="grid-3" style="margin-bottom: 20px;" aria-label="Three levels of discovery">
+      {levels.map((lvl) => (
+        <article class="card prose">
+          <div class="page-eyebrow">Level {lvl.level}</div>
+          <h2>{lvl.name}</h2>
+          <p style="font-size: 14px;"><strong>Artifact:</strong> <code>{lvl.artifact_kind}</code></p>
+          <p style="font-size: 14px; color: var(--muted);">{lvl.record_rule}</p>
+        </article>
+      ))}
+    </section>
+
+    <section style="margin-bottom: 20px;">
+      <OptimiserConvergenceAndLineage data={(opt ?? null) as unknown as Record<string, unknown> | null} />
+    </section>
+
+    <section class="card" style="margin-bottom: 20px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+        <div>
+          <div class="page-eyebrow">Reference library</div>
+          <h2 style="margin: 0;">Reference optimisers (<span class="tabular">{refOptimisers.length}</span>)</h2>
+        </div>
+        <span class="badge badge-draft tabular">
+          {availableCount} available on CPU · {refOptimisers.length - availableCount} unavailable / optional
+        </span>
+      </div>
+      <p style="font-size: 14px; color: var(--muted); margin-bottom: 14px;">
+        Every fallback and unavailable dependency (such as <code>pt_emc_probe</code> when CuBeans is not installed) is reported honestly — never relabelled as PT-EMC.
+      </p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Optimiser</th>
+              <th scope="col">Family</th>
+              <th scope="col">Spaces</th>
+              <th scope="col">Status</th>
+              <th scope="col">Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {refOptimisers.map((o) => {
+              const isAvail = o.availability === 'available';
+              return (
+                <tr>
+                  <td><code>{o.name}</code>{o.is_fallback ? ' (fallback)' : ''}</td>
+                  <td>{o.family}</td>
+                  <td>{o.supported_spaces.join(', ')}</td>
+                  <td>
+                    <span class={isAvail ? 'badge badge-open' : 'badge badge-timing'}>
+                      <span aria-hidden="true">{isAvail ? '●' : '○'}</span> {o.availability}
+                    </span>
+                  </td>
+                  <td style="font-size: 13px; color: var(--muted);">{o.compute_notes}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid-2" style="margin-bottom: 20px;">
+      <section class="card prose">
+        <h2>Frozen benchmark suite categories</h2>
+        <ul>
+          <li><strong>Continuous &amp; noisy functions:</strong> bounded scalar objectives with hidden optima inside isolated evaluator closures.</li>
+          <li><strong>Discrete &amp; combinatorial:</strong> permutations, partitions, and cache-reuse ordering (such as <code>N03</code>).</li>
+          <li><strong>Arithmetic graphs &amp; schedules:</strong> signed addition graphs (<code>M03</code>) and tile partitions (<code>A01-1</code>).</li>
+          <li><strong>Separate scoring tracks:</strong> frozen NAUC under <em>evaluation-count</em> budget vs <em>wall-clock</em> budget; invalid/<code>NaN</code> proposals always consume budget.</li>
+        </ul>
+      </section>
+
+      <section class="card prose">
+        <h2>CLI &amp; anti-circular lineage rules</h2>
+        <pre class="code-block">rtz optimise
+rtz discover-optimiser
+rtz benchmark-optimiser
+rtz compare-optimisers
+rtz evolve-optimiser</pre>
+        <ul>
+          <li><strong>Bounded self-improvement:</strong> research-archive-only; <code>auto_deployed_to_production=false</code>, <code>modified_evaluator=false</code>, <code>modified_limits=false</code>.</li>
+          <li><strong>Non-monetary attribution:</strong> downstream discoveries preserve ancestor lineage with no circular credit and no unbounded recursive points.</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="card prose">
+      <h2>Unpaid participation notice</h2>
+      <blockquote class="notice-box" style="margin: 8px 0 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
+    </section>
+  </div>
+</BaseLayout>

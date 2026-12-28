@@ -3,18 +3,65 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import type { FamilyRecord, FamilyStatus, SnapshotV1 } from '../../types/snapshot';
+import {
+  beanExpressibilityLabel,
+  buildClassicalSearchText,
+  buildExpansionSearchText,
+  buildFamilySearchText,
+  coverageStatusMeta,
+  dispositionLabel,
+  evaluationTrackMeta,
+  getClassicalBacklog,
+  getClassicalProposals,
+  getExpansionProposals,
+  getFamilyAlias,
+  phaseLabel,
+  priorityLabel,
+} from '../../lib/snapshot';
+import type { ExpansionCatalogue, FamilyRecord, FamilyStatus, SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
+import expansionRaw from '../../data/expansion-catalogue.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
-
+const expansion = expansionRaw as unknown as ExpansionCatalogue;
+const expansionProposals = getExpansionProposals(expansion);
+const expansionDedupPairs = expansion.proposal_map?.deduplication_pairs ?? [];
+const expansionTotalIds = expansion.proposal_map?.total_proposal_ids ?? expansionProposals.length;
+const expansionUniqueCount =
+  expansion.proposal_map?.unique_canonical_count ??
+  expansionProposals.filter((p) => !p.duplicate_of).length;
+const expansionDupCount =
+  expansion.proposal_map?.duplicate_count ??
+  expansionProposals.filter((p) => Boolean(p.duplicate_of)).length;
+const expansionPilotCount = expansion.proposal_map?.pilot_canonical_ids?.length ?? 0;
+const coverageMatrix = expansion.coverage_audit?.model_family_matrix ?? [];
+const coveragePhases = expansion.coverage_audit?.phases ?? [
+  'forward',
+  'backward',
+  'inference',
+  'state_update',
+  'distributed',
+];
+const orientationGaps = expansion.coverage_audit?.orientation_gaps;
+const expansionDomains = [...new Set(expansionProposals.map((p) => p.domain))].sort();
+const expansionPriorities = [...new Set(expansionProposals.map((p) => p.priority))].sort();
+const expansionDispositions = [...new Set(expansionProposals.map((p) => p.disposition))].sort();
+const expansionTracks = [...new Set(expansionProposals.map((p) => p.evaluation_track))].sort();
+const expansionMaturities = [...new Set(expansionProposals.map((p) => p.maturity_level))].sort(
+  (a, b) => a - b,
+);
 const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+const cov = snapshot.coverage_summary;
+const byLevel = cov?.by_level ?? {};
+const backwardCount =
+  cov?.counts?.requires_backward ??
+  snapshot.families.filter((f) => Boolean(f.contract?.requires_backward)).length;
 
-const PRACTICE_LINKS: Record<string, { href: string; label: string }> = {
-  A01: { href: '/practice/#task=demo-causal', label: 'Practice tutorial' },
-  M03: { href: '/practice/#task=demo-ternary', label: 'Practice tutorial' },
-  N03: { href: '/practice/#task=demo-spmv', label: 'Practice tutorial' },
-};
+const classicalBacklog = getClassicalBacklog(snapshot);
+const classicalProposals = getClassicalProposals(snapshot);
+const classicalAreas = classicalBacklog?.areas ?? [];
+const pilotCount = classicalProposals.filter((p) => p.pilot).length;
+const researchCount = classicalProposals.filter((p) => p.research_queue).length;
 
 function resolveStatus(fam: FamilyRecord): FamilyStatus {
   const approved = openRaceById.get(fam.id);
@@ -44,6 +91,16 @@ function statusMeta(status: FamilyStatus): { label: string; symbol: string; cls:
   }
 }
 
+function maturityBadge(level: number, label?: string): { text: string; cls: string } {
+  const name =
+    label ??
+    (['CATALOGUED', 'SPECIFIED', 'EXECUTABLE', 'FORMALISED', 'BENCHMARKED', 'OPEN'][level] ??
+      'CATALOGUED');
+  if (level >= 3) return { text: `L${level} · ${name}`, cls: 'badge badge-open' };
+  if (level >= 1) return { text: `L${level} · ${name}`, cls: 'badge badge-review' };
+  return { text: `L${level} · ${name}`, cls: 'badge badge-draft' };
+}
+
 const collections = [...new Set(snapshot.families.map((f) => f.family))].sort((a, b) =>
   a.localeCompare(b)
 );
@@ -51,6 +108,7 @@ const domains = [...new Set(snapshot.families.map((f) => f.domain))].sort((a, b)
   a.localeCompare(b)
 );
 const statuses: FamilyStatus[] = ['open', 'timing_only', 'in_review', 'draft', 'retired'];
+const classicalTracks = ['exact_proved_work', 'approximate_proved_bound', 'quality_at_fixed_budget', 'timing_only'];
 
 const generatedDisplay = snapshot.generated_at
   ? snapshot.generated_at.replace('T', ' ').replace(/:\d\d(?:\.\d+)?Z$/, ' UTC')
@@ -58,7 +116,7 @@ const generatedDisplay = snapshot.generated_at
 ---
 <BaseLayout
   title="Races & Catalogue · Race to Zero"
-  description="Browse open Race to Zero races separately from all proposed problem families, collections, and workload cases."
+  description="Browse open Race to Zero races separately from all 144 proposed problem families (433 cases) and the 42 curated classical algorithms draft proposals."
   canonicalPath="/races/"
 >
   <div class="page-shell">
@@ -66,7 +124,7 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Catalogue</div>
       <h1>Races &amp; catalogue</h1>
       <p class="page-lead">
-        Explore proposed computational families and benchmark cases. Drafts accept no competitive submissions and earn no points—bookmark them locally or try the linked Practice tutorials.
+        Explore all proposed computational families with honest Maturity Levels (<code>L0</code>–<code>L5</code>) kept separate from operational activation status, plus a clearly separated curated classical algorithms draft backlog. Fetch any family’s <code>agent.txt</code> brief to author a safe <code>.sbean</code> kernel with <code>bean-lang==0.5.3</code>.
       </p>
     </div>
 
@@ -78,7 +136,11 @@ const generatedDisplay = snapshot.generated_at
             {snapshot.intake_status_message} Snapshot: <span class="tabular">{generatedDisplay}</span>.
           </div>
         </div>
-        <a class="btn-secondary" href="/practice/">Try Practice</a>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <a class="btn-secondary" href="/agent.txt">agent.txt</a>
+          <a class="btn-secondary" href="/optimisers/">Optimisers</a>
+          <a class="btn-primary" href="/join/">Validate .sbean</a>
+        </div>
       </div>
     )}
 
@@ -92,16 +154,20 @@ const generatedDisplay = snapshot.generated_at
         <span class="stat-value">{snapshot.counts.draft_families}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">ML families</span>
-        <span class="stat-value">{snapshot.counts.ml_families}</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">General computing</span>
-        <span class="stat-value">{snapshot.counts.general_families}</span>
-      </div>
-      <div class="stat-tile">
         <span class="stat-label">Workload cases</span>
         <span class="stat-value">{snapshot.counts.total_cases}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">L3 Formalised</span>
+        <span class="stat-value">{byLevel['3'] ?? 0}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">L1 Specified</span>
+        <span class="stat-value">{byLevel['1'] ?? 0}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">L0 Catalogued</span>
+        <span class="stat-value">{byLevel['0'] ?? 0}</span>
       </div>
     </section>
 
@@ -110,19 +176,32 @@ const generatedDisplay = snapshot.generated_at
       {snapshot.counts.draft_families} proposed families across {snapshot.counts.collections} collections ·
       {snapshot.counts.ml_families} ML ·
       {snapshot.counts.general_families} general computing ·
+      {backwardCount} requiring backward (<code>bwd_dag</code>) ·
       {snapshot.counts.total_cases} cases ·
-      {snapshot.counts.tutorials} local tutorials
+      L3={byLevel['3'] ?? 0} (<code>M03</code>), L1={byLevel['1'] ?? 0}, L0={byLevel['0'] ?? 0}
+      {expansionProposals.length > 0 && (
+        <span>
+          {' '}· Expansion map:{' '}
+          <a href="#expansion-catalogue">{expansionTotalIds} IDs → {expansionUniqueCount} canonical ({expansionDupCount} deduplicated)</a>
+        </span>
+      )}
+      {classicalProposals.length > 0 && (
+        <span>
+          {' '}· Separate draft queue:{' '}
+          <a href="#classical-backlog">{classicalProposals.length} classical algorithms draft proposals</a>
+        </span>
+      )}
     </p>
 
     <section class="card" aria-label="Filter catalogue" style="margin-bottom: 20px;">
       <form id="catalogue-filters" class="catalogue-controls" onsubmit="return false;">
         <div class="filter-field filter-search">
-          <label for="race-search">Search goal, name, or ID</label>
+          <label for="race-search">Search goal, alias, method, or ID</label>
           <input
             type="search"
             id="race-search"
             name="q"
-            placeholder="e.g. attention, A01, matrix, cache"
+            placeholder="e.g. A*, Dijkstra, Floyd, Elkan, SMO, MoE, Mamba, DLRM, CLIP, E-Means"
             autocomplete="off"
           />
         </div>
@@ -148,6 +227,17 @@ const generatedDisplay = snapshot.generated_at
         </div>
 
         <div class="filter-field">
+          <label for="race-maturity">Maturity</label>
+          <select id="race-maturity" name="maturity">
+            <option value="">All levels</option>
+            <option value="3">L3 · Formalised ({byLevel['3'] ?? 0})</option>
+            <option value="2">L2 · Executable ({byLevel['2'] ?? 0})</option>
+            <option value="1">L1 · Specified ({byLevel['1'] ?? 0})</option>
+            <option value="0">L0 · Catalogued ({byLevel['0'] ?? 0})</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
           <label for="race-status">Status</label>
           <select id="race-status" name="status">
             <option value="">All statuses</option>
@@ -167,6 +257,7 @@ const generatedDisplay = snapshot.generated_at
       </form>
       <p id="filter-status" class="filter-status tabular" role="status" aria-live="polite">
         Showing {snapshot.families.length} of {snapshot.families.length} families
+        {classicalProposals.length > 0 && ` · ${classicalProposals.length} of ${classicalProposals.length} classical draft proposals`}
       </p>
     </section>
 
@@ -174,21 +265,31 @@ const generatedDisplay = snapshot.generated_at
       {snapshot.families.map((fam) => {
         const status = resolveStatus(fam);
         const meta = statusMeta(status);
+        const level = fam.maturity_level ?? 0;
+        const mBadge = maturityBadge(level, fam.maturity_label);
         const approved = openRaceById.get(fam.id);
         const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
-        const practiceLink = PRACTICE_LINKS[fam.id];
-        const searchBlob = `${fam.id} ${fam.title} ${fam.family} ${fam.domain} ${fam.task} ${fam.required_result} ${fam.proposed_work_unit ?? ''}`.toLowerCase();
+        const requiresBwd = Boolean(fam.contract?.requires_backward);
+        const alias = getFamilyAlias(snapshot, fam.id);
+        const searchBlob = buildFamilySearchText(snapshot, fam, expansion);
         return (
           <article
             class="race-card"
             data-id={fam.id}
             data-collection={fam.family}
             data-domain={fam.domain}
+            data-maturity={String(level)}
             data-status={status}
             data-search={searchBlob}
           >
             <div class="race-card-top">
-              <span class="race-id tabular">{fam.id}</span>
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;">
+                <span class="race-id tabular">{fam.id}</span>
+                <span class={mBadge.cls}>{mBadge.text}</span>
+                {alias?.scope_label === 'partial' && (
+                  <span class="badge badge-timing">Partial scope</span>
+                )}
+              </div>
               <span class={meta.cls}>
                 <span aria-hidden="true">{meta.symbol}</span> {meta.label}
               </span>
@@ -200,14 +301,40 @@ const generatedDisplay = snapshot.generated_at
 
             <p class="race-summary">{fam.task}</p>
 
+            {alias && alias.display_aliases.length > 0 && (
+              <div class="alias-block">
+                <span class="alias-label">Aliases:</span>
+                {alias.display_aliases.map((name) => (
+                  <span class="alias-chip">{name}</span>
+                ))}
+              </div>
+            )}
+
+            {alias?.scope_label === 'partial' && alias.partial_note && (
+              <p class="partial-note">
+                <strong>Scope note:</strong> {alias.partial_note}
+                {alias.related_classical_ids.length > 0 && (
+                  <span>
+                    {' '}See{' '}
+                    {alias.related_classical_ids.map((cid, idx) => (
+                      <>
+                        {idx > 0 && ', '}
+                        <a href={`#classical-${cid}`}>{cid}</a>
+                      </>
+                    ))}.
+                  </span>
+                )}
+              </p>
+            )}
+
             <dl class="race-meta tabular">
               <div>
                 <dt>Collection</dt>
                 <dd>{fam.family}</dd>
               </div>
               <div>
-                <dt>Domain</dt>
-                <dd>{fam.domain}</dd>
+                <dt>Gradients</dt>
+                <dd>{requiresBwd ? 'bwd_dag req.' : 'Forward / non-grad'}</dd>
               </div>
               <div>
                 <dt>Cases</dt>
@@ -225,9 +352,7 @@ const generatedDisplay = snapshot.generated_at
                   Join
                 </a>
               )}
-              {!canJoin && practiceLink && (
-                <a class="btn-ghost" href={practiceLink.href}>{practiceLink.label}</a>
-              )}
+              <a class="btn-ghost" href={`/races/${fam.id}/agent.txt`}>agent.txt</a>
               <button
                 type="button"
                 class="btn-ghost bookmark-btn"
@@ -245,20 +370,443 @@ const generatedDisplay = snapshot.generated_at
     </div>
 
     <div id="catalogue-empty" class="card" hidden style="text-align: center; padding: 36px 24px; margin-top: 20px;">
-      <h2>No matching families</h2>
+      <h2>No matching existing families</h2>
       <p style="color: var(--muted); margin: 8px 0 18px;">
-        Try clearing your search or switching collection, domain, or status filters.
+        Check the classical draft backlog below, or reset your filters.
       </p>
       <button type="button" id="empty-reset-btn" class="btn-secondary">Reset filters</button>
     </div>
+
+    {expansionProposals.length > 0 && (
+      <section id="expansion-catalogue" class="classical-section" aria-labelledby="expansion-heading">
+        <div class="classical-header">
+          <div class="page-eyebrow">Unified expansion map · Drafts only · Zero active races</div>
+          <h2 id="expansion-heading">Unified expansion catalogue ({expansionTotalIds} IDs → {expansionUniqueCount} canonical)</h2>
+          <p class="classical-lead">
+            Combines classical algorithms, classical ML, and modern ML drafts with explicit deduplication of{' '}
+            <strong>{expansionDupCount} overlapping IDs</strong> — tracked strictly separately from the{' '}
+            {snapshot.counts.draft_families} existing families and {snapshot.counts.total_cases} workload cases above.
+            Every proposal stays <code>draft</code> (<code>record_enabled: false</code>, <code>dispatch_enabled: false</code>).
+          </p>
+        </div>
+
+        <section class="stat-strip" aria-label="Expansion catalogue counts">
+          <div class="stat-tile">
+            <span class="stat-label">Proposal IDs</span>
+            <span class="stat-value">{expansionTotalIds}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Unique canonical</span>
+            <span class="stat-value">{expansionUniqueCount}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Deduplicated</span>
+            <span class="stat-value">{expansionDupCount}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Pilot prototypes</span>
+            <span class="stat-value">{expansionPilotCount}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Active races</span>
+            <span class="stat-value">0</span>
+          </div>
+        </section>
+
+        {expansionDedupPairs.length > 0 && (
+          <div class="card" style="margin-bottom: 16px;">
+            <div class="page-eyebrow">Deduplicated overlaps ({expansionDedupPairs.length})</div>
+            <div class="alias-block" style="margin-top: 6px;">
+              {expansionDedupPairs.map((pair) => (
+                <span class="alias-chip tabular">
+                  <strong>{pair.canonical_id}</strong> ↔ {pair.duplicate_id}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div class="card classical-controls-card" aria-label="Filter unified expansion catalogue">
+          <div class="expansion-controls">
+            <div class="filter-field">
+              <label for="exp-domain">Domain</label>
+              <select id="exp-domain">
+                <option value="">All domains</option>
+                {expansionDomains.map((dom) => (
+                  <option value={dom}>{dom}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-phase">Phase</label>
+              <select id="exp-phase">
+                <option value="">All phases</option>
+                {coveragePhases.map((ph) => (
+                  <option value={ph}>{phaseLabel(ph)}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-maturity">Maturity</label>
+              <select id="exp-maturity">
+                <option value="">All levels</option>
+                {expansionMaturities.map((lvl) => (
+                  <option value={String(lvl)}>Level {lvl}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-track">Evaluation track</label>
+              <select id="exp-track">
+                <option value="">All tracks</option>
+                {expansionTracks.map((tr) => (
+                  <option value={tr}>{evaluationTrackMeta(tr).label}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-priority">Priority</label>
+              <select id="exp-priority">
+                <option value="">All priorities</option>
+                {expansionPriorities.map((pr) => (
+                  <option value={pr}>{priorityLabel(pr)}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-disposition">Disposition</label>
+              <select id="exp-disposition">
+                <option value="">All dispositions</option>
+                {expansionDispositions.map((dp) => (
+                  <option value={dp}>{dispositionLabel(dp)}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div class="filter-actions" style="margin-top: 10px;">
+            <label class="bookmark-toggle" for="exp-hide-dups">
+              <input type="checkbox" id="exp-hide-dups" />
+              <span>Hide deduplicated aliases (show {expansionUniqueCount} canonical)</span>
+            </label>
+            <button type="button" id="exp-reset-btn" class="btn-secondary">Reset expansion filters</button>
+          </div>
+          <p id="expansion-status" class="filter-status tabular" role="status" aria-live="polite">
+            Showing {expansionProposals.length} of {expansionProposals.length} proposal IDs
+          </p>
+        </div>
+
+        <div id="expansion-list" class="race-grid">
+          {expansionProposals.map((ep) => {
+            const tr = evaluationTrackMeta(ep.evaluation_track);
+            const mCls = ep.maturity_level >= 1 ? 'badge badge-review' : 'badge badge-draft';
+            const searchBlob = buildExpansionSearchText(ep);
+            return (
+              <article
+                class:list={['race-card', 'classical-card', ep.priority === 'pilot' && 'classical-pilot', ep.duplicate_of && 'exp-dup-card']}
+                data-exp-id={ep.proposal_id}
+                data-domain={ep.domain}
+                data-phases={(ep.phases ?? []).join(',')}
+                data-maturity={String(ep.maturity_level)}
+                data-track={ep.evaluation_track}
+                data-priority={ep.priority}
+                data-disposition={ep.disposition}
+                data-duplicate={ep.duplicate_of ? 'true' : 'false'}
+                data-search={searchBlob}
+              >
+                <div class="race-card-top">
+                  <div class="classical-badges">
+                    <span class="race-id tabular">{ep.proposal_id}</span>
+                    <span class={mCls}>L{ep.maturity_level}</span>
+                    <span class="badge badge-draft">{priorityLabel(ep.priority)}</span>
+                    {ep.duplicate_of && (
+                      <span class="badge badge-timing">Duplicate of {ep.duplicate_of}</span>
+                    )}
+                  </div>
+                  <span class={tr.cls}>{tr.label}</span>
+                </div>
+
+                <h3 class="classical-title">{ep.title}</h3>
+                <p class="classical-area-label">
+                  {ep.domain} · {ep.area} · {dispositionLabel(ep.disposition)}
+                </p>
+
+                <p class="race-summary">{ep.rationale}</p>
+
+                <div class="alias-block">
+                  <span class="alias-label">Phases:</span>
+                  {ep.phases.map((ph) => (
+                    <span class="alias-chip">{phaseLabel(ph)}</span>
+                  ))}
+                </div>
+
+                {ep.aliases.length > 0 && (
+                  <div class="alias-block">
+                    <span class="alias-label">Aliases:</span>
+                    {ep.aliases.slice(0, 6).map((a) => (
+                      <span class="alias-chip">{a}</span>
+                    ))}
+                  </div>
+                )}
+
+                <dl class="classical-dl">
+                  <div>
+                    <dt>Canonical key</dt>
+                    <dd><code>{ep.canonical_key}</code></dd>
+                  </div>
+                  <div>
+                    <dt>Bean / .sbean status</dt>
+                    <dd>{beanExpressibilityLabel(ep.bean_expressibility)}</dd>
+                  </div>
+                </dl>
+
+                {ep.related_existing_ids.length > 0 && (
+                  <div class="alias-block">
+                    <span class="alias-label">Related:</span>
+                    {ep.related_existing_ids.map((rid) => (
+                      <a href={`/races/${rid}/`} class="prim-chip tabular">{rid}</a>
+                    ))}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+
+        <div id="expansion-empty" class="card" hidden style="text-align: center; padding: 32px 24px; margin-top: 20px;">
+          <h3>No matching expansion proposals</h3>
+          <p style="color: var(--muted); margin: 8px 0 16px;">
+            Try clearing your search query or expansion filter controls.
+          </p>
+          <button type="button" id="exp-empty-reset-btn" class="btn-secondary">Reset filters</button>
+        </div>
+
+        {coverageMatrix.length > 0 && (
+          <div class="card" style="margin-top: 28px;" id="ml-coverage-audit">
+            <div class="page-eyebrow">ML Coverage Audit · 10 representative model families × 5 phases</div>
+            <h3 style="margin: 4px 0 8px;">Model-family coverage matrix</h3>
+            <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 12px;">
+              Statuses reflect verified coverage across <code>forward</code>, <code>backward</code>, <code>inference</code>, <code>state_update</code>, and <code>distributed</code>. No circular claims — missing capabilities remain marked missing.
+            </p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Model family</th>
+                    {coveragePhases.map((ph) => (
+                      <th scope="col">{phaseLabel(ph)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {coverageMatrix.map((row) => (
+                    <tr>
+                      <td><strong>{row.model_family}</strong></td>
+                      {coveragePhases.map((ph) => {
+                        const cell = row.phases[ph];
+                        const meta = coverageStatusMeta(cell?.status ?? 'missing');
+                        return (
+                          <td style="min-width: 125px; vertical-align: top;">
+                            <span class={meta.cls}>{meta.label}</span>
+                            {cell?.linked_ids && cell.linked_ids.length > 0 && (
+                              <div style="font-size: 11px; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere;">
+                                {cell.linked_ids.slice(0, 6).join(', ')}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {orientationGaps && orientationGaps.areas.length > 0 && (
+          <div class="card" style="margin-top: 18px;" id="orientation-gaps">
+            <div class="page-eyebrow">Orientation only — no quotas</div>
+            <h3 style="margin: 4px 0 8px;">{orientationGaps.target_orientation_total}-family landscape orientation</h3>
+            <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 12px;">
+              These figures are <strong>orientation only — no quotas</strong> or padding targets. Every race opens strictly when its spec, verifier, baseline, and approvals are complete.
+            </p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Area</th>
+                    <th scope="col">Orientation</th>
+                    <th scope="col">Current existing / proposed</th>
+                    <th scope="col">Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orientationGaps.areas.map((area) => (
+                    <tr>
+                      <td><strong>{area.area}</strong></td>
+                      <td class="tabular">{area.orientation_count}</td>
+                      <td>{area.current_existing_or_proposed}</td>
+                      <td style="font-size: 13px; color: var(--muted);">{area.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+    )}
+
+    {classicalProposals.length > 0 && (
+      <section id="classical-backlog" class="classical-section" aria-labelledby="classical-heading">
+        <div class="classical-header">
+          <div class="page-eyebrow">Separate draft queue · Not counted in 144 existing families</div>
+          <h2 id="classical-heading">Classical algorithms · Curated draft backlog</h2>
+          <p class="classical-lead">
+            <strong>{classicalProposals.length} curated draft proposals</strong> across{' '}
+            <strong>{classicalAreas.length} areas</strong>, tracked separately from the{' '}
+            {snapshot.counts.draft_families} proposed ML/general families and {snapshot.counts.total_cases} workload cases above.
+            Every proposal carries <code>official_race_id: null</code>, <code>record_enabled: false</code>, and{' '}
+            <code>dispatch_enabled: false</code> until its mathematical specification, verifier, and baseline are formally approved.
+          </p>
+        </div>
+
+        <div class="card classical-controls-card" aria-label="Filter classical draft backlog">
+          <div class="classical-controls">
+            <div class="filter-field">
+              <label for="classical-area">Area ({classicalAreas.length})</label>
+              <select id="classical-area">
+                <option value="">All 7 areas</option>
+                {classicalAreas.map((area) => (
+                  <option value={area.area_id}>{area.area_id} · {area.name} ({area.proposal_ids.length})</option>
+                ))}
+              </select>
+            </div>
+
+            <div class="filter-field">
+              <label for="classical-track">Evaluation track</label>
+              <select id="classical-track">
+                <option value="">All tracks</option>
+                {classicalTracks.map((tr) => (
+                  <option value={tr}>{evaluationTrackMeta(tr).label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div class="classical-toggles">
+              <label class="bookmark-toggle" for="only-pilots">
+                <input type="checkbox" id="only-pilots" />
+                <span>Pilot drafts ({pilotCount})</span>
+              </label>
+              <label class="bookmark-toggle" for="only-research">
+                <input type="checkbox" id="only-research" />
+                <span>Research queue ({researchCount})</span>
+              </label>
+            </div>
+          </div>
+          <p id="classical-status" class="filter-status tabular" role="status" aria-live="polite">
+            Showing {classicalProposals.length} of {classicalProposals.length} classical draft proposals
+          </p>
+        </div>
+
+        <div id="classical-list" class="race-grid">
+          {classicalProposals.map((prop) => {
+            const track = evaluationTrackMeta(prop.evaluation_track);
+            const searchBlob = buildClassicalSearchText(prop);
+            return (
+              <article
+                id={`classical-${prop.id}`}
+                class:list={['race-card', 'classical-card', prop.pilot && 'classical-pilot', prop.research_queue && 'classical-research']}
+                data-classical-id={prop.id}
+                data-area={prop.area_id}
+                data-track={prop.evaluation_track}
+                data-pilot={String(prop.pilot)}
+                data-research={String(prop.research_queue)}
+                data-search={searchBlob}
+              >
+                <div class="race-card-top">
+                  <div class="classical-badges">
+                    <span class="race-id tabular">{prop.id}</span>
+                    <span class="badge badge-draft">Draft · No official race ID</span>
+                    {prop.pilot && <span class="badge badge-open">Pilot draft</span>}
+                    {prop.research_queue && (
+                      <span class="badge badge-review">Research queue · Pending objective agreement</span>
+                    )}
+                  </div>
+                  <span class={track.cls}>{track.label}</span>
+                </div>
+
+                <h3 class="classical-title">{prop.title}</h3>
+                <p class="classical-area-label">{prop.area_id} · {prop.area}</p>
+
+                <p class="race-summary">{prop.check_summary}</p>
+
+                {prop.starting_methods.length > 0 && (
+                  <div class="alias-block">
+                    <span class="alias-label">Starting methods:</span>
+                    {prop.starting_methods.map((method) => (
+                      <span class="alias-chip">{method}</span>
+                    ))}
+                  </div>
+                )}
+
+                <dl class="classical-dl">
+                  <div>
+                    <dt>Proposed work unit</dt>
+                    <dd>{prop.proposed_work_unit ?? 'Pending objective agreement'}</dd>
+                  </div>
+                  <div>
+                    <dt>Bean / .sbean status</dt>
+                    <dd>{beanExpressibilityLabel(prop.bean_expressibility)}</dd>
+                  </div>
+                </dl>
+
+                {prop.missing_bean_primitives.length > 0 && (
+                  <div class="alias-block">
+                    <span class="alias-label">Missing primitives:</span>
+                    {prop.missing_bean_primitives.map((prim) => (
+                      <code class="prim-chip">{prim}</code>
+                    ))}
+                  </div>
+                )}
+
+                {prop.overlaps_existing_families.length > 0 && (
+                  <div class="overlap-box">
+                    <span class="alias-label">Related existing families:</span>
+                    {prop.overlaps_existing_families.map((ov) => (
+                      <p class="overlap-line">
+                        <a href={`/races/${ov.family_id}/`} class="tabular"><strong>{ov.family_id}</strong></a>{' '}
+                        <span class="overlap-rel">({ov.relationship.replaceAll('_', ' ')})</span> — {ov.note}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {prop.notes && (
+                  <p class="classical-note">{prop.notes}</p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+
+        <div id="classical-empty" class="card" hidden style="text-align: center; padding: 32px 24px; margin-top: 20px;">
+          <h3>No matching classical draft proposals</h3>
+          <p style="color: var(--muted); margin: 8px 0 16px;">
+            Clear the search query or area/track filters to view all {classicalProposals.length} curated proposals.
+          </p>
+          <button type="button" id="classical-reset-btn" class="btn-secondary">Reset filters</button>
+        </div>
+      </section>
+    )}
   </div>
 </BaseLayout>
 
 <style>
   .catalogue-controls {
     display: grid;
-    grid-template-columns: 2fr 1.2fr 1fr 1fr;
-    gap: 14px;
+    grid-template-columns: 1.8fr 1.1fr 0.9fr 1fr 0.9fr;
+    gap: 12px;
     align-items: end;
   }
 
@@ -329,18 +877,23 @@ const generatedDisplay = snapshot.generated_at
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
+    max-width: 100%;
     padding: 20px 22px;
     background: var(--white);
     border: 1px solid var(--card-border);
     border-radius: 18px;
     box-shadow: 0 4px 12px #152c7205;
+    overflow-wrap: anywhere;
   }
 
   .race-card-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
+    min-width: 0;
   }
 
   .race-id {
@@ -372,11 +925,65 @@ const generatedDisplay = snapshot.generated_at
     font-size: 14px;
     line-height: 1.5;
     flex: 1 0 auto;
+    margin: 0;
+  }
+
+  .alias-block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    min-width: 0;
+  }
+
+  .alias-label {
+    font-weight: 700;
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .alias-chip {
+    background: #f2f5fd;
+    color: #2c3a67;
+    border: 1px solid #d9e1f6;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .prim-chip {
+    font: 600 11px/1.3 var(--mono);
+    background: #f6f8ff;
+    color: #3c486b;
+    border: 1px dashed #c8d2ec;
+    border-radius: 6px;
+    padding: 2px 6px;
+    overflow-wrap: anywhere;
+  }
+
+  .partial-note {
+    margin: 0;
+    padding: 8px 10px;
+    border-left: 3px solid #d97706;
+    background: #fffbeb;
+    color: #5f370e;
+    font-size: 12.5px;
+    line-height: 1.45;
+    border-radius: 0 8px 8px 0;
+  }
+
+  .partial-note a {
+    color: #1e3a8a;
+    font-weight: 700;
   }
 
   .race-meta {
     display: grid;
-    grid-template-columns: 1.3fr 1fr 0.5fr;
+    grid-template-columns: 1.2fr 1fr 0.45fr;
     gap: 10px;
     margin: 4px 0 0;
     padding: 10px 0 0;
@@ -413,8 +1020,153 @@ const generatedDisplay = snapshot.generated_at
     padding-inline: 10px;
   }
 
-  @media (max-width: 960px) {
-    .catalogue-controls {
+  .classical-section {
+    margin-top: 44px;
+    padding-top: 28px;
+    border-top: 2px solid #d5ddf3;
+  }
+
+  .classical-header {
+    margin-bottom: 18px;
+  }
+
+  .classical-header h2 {
+    font-size: clamp(24px, 3vw, 32px);
+    margin: 6px 0 8px;
+  }
+
+  .classical-lead {
+    color: #465372;
+    font-size: 15px;
+    line-height: 1.55;
+    max-width: 78ch;
+  }
+
+  .classical-controls-card {
+    margin-bottom: 18px;
+  }
+
+  .classical-controls {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr auto;
+    gap: 12px;
+    align-items: end;
+  }
+
+  .expansion-controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+
+  .exp-dup-card {
+    opacity: 0.9;
+    background: #fcfcfd;
+  }
+
+  .classical-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .classical-card {
+    background: #fbfcff;
+    border-style: dashed;
+    border-color: #c5d0ec;
+  }
+
+  .classical-pilot {
+    border-style: solid;
+    border-color: #93b4fb;
+    background: #f8faff;
+  }
+
+  .classical-research {
+    border-style: solid;
+    border-color: #eab308;
+    background: #fffdf5;
+  }
+
+  .classical-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .classical-title {
+    font-size: 19px;
+    line-height: 1.25;
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .classical-area-label {
+    margin: -4px 0 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .classical-dl {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 10px;
+    margin: 2px 0 0;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  .classical-dl dt {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 700;
+  }
+
+  .classical-dl dd {
+    margin: 2px 0 0;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .overlap-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #f1f4fc;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .overlap-line {
+    margin: 0;
+    color: #364366;
+  }
+
+  .overlap-rel {
+    color: var(--muted);
+  }
+
+  .classical-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  @media (max-width: 1020px) {
+    .catalogue-controls,
+    .classical-controls,
+    .expansion-controls {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
@@ -424,12 +1176,25 @@ const generatedDisplay = snapshot.generated_at
   }
 
   @media (max-width: 600px) {
-    .catalogue-controls {
+    .catalogue-controls,
+    .classical-controls,
+    .expansion-controls,
+    .classical-dl {
       grid-template-columns: 1fr;
     }
 
     .race-meta {
       grid-template-columns: 1fr 1fr;
+    }
+
+    .race-card {
+      padding: 16px;
+    }
+
+    .badge {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      max-width: 100%;
     }
   }
 </style>
@@ -460,6 +1225,7 @@ const generatedDisplay = snapshot.generated_at
   const searchInput = document.getElementById('race-search') as HTMLInputElement | null;
   const colSelect = document.getElementById('race-collection') as HTMLSelectElement | null;
   const domSelect = document.getElementById('race-domain') as HTMLSelectElement | null;
+  const matSelect = document.getElementById('race-maturity') as HTMLSelectElement | null;
   const statusSelect = document.getElementById('race-status') as HTMLSelectElement | null;
   const onlyBookmarked = document.getElementById('only-bookmarked') as HTMLInputElement | null;
   const resetBtn = document.getElementById('reset-filters');
@@ -469,12 +1235,32 @@ const generatedDisplay = snapshot.generated_at
   const emptyEl = document.getElementById('catalogue-empty');
   const cards = [...document.querySelectorAll<HTMLElement>('#catalogue-list .race-card')];
 
+  const classicalAreaSelect = document.getElementById('classical-area') as HTMLSelectElement | null;
+  const classicalTrackSelect = document.getElementById('classical-track') as HTMLSelectElement | null;
+  const onlyPilots = document.getElementById('only-pilots') as HTMLInputElement | null;
+  const onlyResearch = document.getElementById('only-research') as HTMLInputElement | null;
+  const classicalStatusEl = document.getElementById('classical-status');
+  const classicalEmptyEl = document.getElementById('classical-empty');
+  const classicalResetBtn = document.getElementById('classical-reset-btn');
+  const classicalCards = [...document.querySelectorAll<HTMLElement>('#classical-list .classical-card')];
+
+  const expDomainSelect = document.getElementById('exp-domain') as HTMLSelectElement | null;
+  const expPhaseSelect = document.getElementById('exp-phase') as HTMLSelectElement | null;
+  const expMaturitySelect = document.getElementById('exp-maturity') as HTMLSelectElement | null;
+  const expTrackSelect = document.getElementById('exp-track') as HTMLSelectElement | null;
+  const expPrioritySelect = document.getElementById('exp-priority') as HTMLSelectElement | null;
+  const expDispositionSelect = document.getElementById('exp-disposition') as HTMLSelectElement | null;
+  const expHideDups = document.getElementById('exp-hide-dups') as HTMLInputElement | null;
+  const expStatusEl = document.getElementById('expansion-status');
+  const expEmptyEl = document.getElementById('expansion-empty');
+  const expResetBtn = document.getElementById('exp-reset-btn');
+  const expEmptyResetBtn = document.getElementById('exp-empty-reset-btn');
+  const expCards = [...document.querySelectorAll<HTMLElement>('#expansion-list article')];
+
   const bookmarks = loadBookmarks();
 
   function syncBookmarkUI(): void {
-    if (bmCountEl) {
-      bmCountEl.textContent = String(bookmarks.size);
-    }
+    if (bmCountEl) bmCountEl.textContent = String(bookmarks.size);
     for (const btn of document.querySelectorAll<HTMLButtonElement>('.bookmark-btn')) {
       const id = btn.dataset.bookmarkId ?? '';
       const active = bookmarks.has(id);
@@ -490,6 +1276,7 @@ const generatedDisplay = snapshot.generated_at
     const query = (searchInput?.value ?? '').trim().toLowerCase();
     const col = colSelect?.value ?? '';
     const dom = domSelect?.value ?? '';
+    const mat = matSelect?.value ?? '';
     const st = statusSelect?.value ?? '';
     const bmOnly = Boolean(onlyBookmarked?.checked);
 
@@ -499,27 +1286,100 @@ const generatedDisplay = snapshot.generated_at
       const matchesQuery = !query || (card.dataset.search ?? '').includes(query);
       const matchesCol = !col || card.dataset.collection === col;
       const matchesDom = !dom || card.dataset.domain === dom;
+      const matchesMat = !mat || card.dataset.maturity === mat;
       const matchesStatus = !st || card.dataset.status === st;
       const matchesBm = !bmOnly || bookmarks.has(id);
-      const visible = matchesQuery && matchesCol && matchesDom && matchesStatus && matchesBm;
+      const visible =
+        matchesQuery && matchesCol && matchesDom && matchesMat && matchesStatus && matchesBm;
       card.hidden = !visible;
       if (visible) shown += 1;
     }
 
+    const cArea = classicalAreaSelect?.value ?? '';
+    const cTrack = classicalTrackSelect?.value ?? '';
+    const cPilot = Boolean(onlyPilots?.checked);
+    const cResearch = Boolean(onlyResearch?.checked);
+
+    let cShown = 0;
+    for (const cCard of classicalCards) {
+      const matchesQuery = !query || (cCard.dataset.search ?? '').includes(query);
+      const matchesArea = !cArea || cCard.dataset.area === cArea;
+      const matchesTrack = !cTrack || cCard.dataset.track === cTrack;
+      const matchesPilot = !cPilot || cCard.dataset.pilot === 'true';
+      const matchesResearch = !cResearch || cCard.dataset.research === 'true';
+      const visible =
+        matchesQuery && matchesArea && matchesTrack && matchesPilot && matchesResearch;
+      cCard.hidden = !visible;
+      if (visible) cShown += 1;
+    }
+
+    const eDom = expDomainSelect?.value ?? '';
+    const ePhase = expPhaseSelect?.value ?? '';
+    const eMat = expMaturitySelect?.value ?? '';
+    const eTrack = expTrackSelect?.value ?? '';
+    const ePrio = expPrioritySelect?.value ?? '';
+    const eDisp = expDispositionSelect?.value ?? '';
+    const eHideDup = Boolean(expHideDups?.checked);
+
+    let eShown = 0;
+    for (const eCard of expCards) {
+      const phases = (eCard.dataset.phases ?? '').split(',').filter(Boolean);
+      const matchesQuery = !query || (eCard.dataset.search ?? '').includes(query);
+      const matchesDom = !eDom || eCard.dataset.domain === eDom;
+      const matchesPhase = !ePhase || phases.includes(ePhase);
+      const matchesMat = !eMat || eCard.dataset.maturity === eMat;
+      const matchesTrack = !eTrack || eCard.dataset.track === eTrack;
+      const matchesPrio = !ePrio || eCard.dataset.priority === ePrio;
+      const matchesDisp = !eDisp || eCard.dataset.disposition === eDisp;
+      const matchesDup = !eHideDup || eCard.dataset.duplicate !== 'true';
+      const visible =
+        matchesQuery &&
+        matchesDom &&
+        matchesPhase &&
+        matchesMat &&
+        matchesTrack &&
+        matchesPrio &&
+        matchesDisp &&
+        matchesDup;
+      eCard.hidden = !visible;
+      if (visible) eShown += 1;
+    }
+
     if (statusEl) {
-      statusEl.textContent = `Showing ${shown} of ${cards.length} families`;
+      const parts = [`Showing ${shown} of ${cards.length} families`];
+      if (expCards.length > 0) parts.push(`${eShown} of ${expCards.length} expansion IDs`);
+      if (classicalCards.length > 0) parts.push(`${cShown} of ${classicalCards.length} classical drafts`);
+      statusEl.textContent = parts.join(' · ');
     }
-    if (emptyEl) {
-      emptyEl.hidden = shown > 0;
+    if (emptyEl) emptyEl.hidden = shown > 0;
+    if (expStatusEl) {
+      expStatusEl.textContent = `Showing ${eShown} of ${expCards.length} proposal IDs`;
     }
+    if (expEmptyEl) expEmptyEl.hidden = eShown > 0;
+    if (classicalStatusEl) {
+      classicalStatusEl.textContent = `Showing ${cShown} of ${classicalCards.length} classical draft proposals`;
+    }
+    if (classicalEmptyEl) classicalEmptyEl.hidden = cShown > 0;
   }
 
   function resetAll(): void {
     if (searchInput) searchInput.value = '';
     if (colSelect) colSelect.value = '';
     if (domSelect) domSelect.value = '';
+    if (matSelect) matSelect.value = '';
     if (statusSelect) statusSelect.value = '';
     if (onlyBookmarked) onlyBookmarked.checked = false;
+    if (classicalAreaSelect) classicalAreaSelect.value = '';
+    if (classicalTrackSelect) classicalTrackSelect.value = '';
+    if (onlyPilots) onlyPilots.checked = false;
+    if (onlyResearch) onlyResearch.checked = false;
+    if (expDomainSelect) expDomainSelect.value = '';
+    if (expPhaseSelect) expPhaseSelect.value = '';
+    if (expMaturitySelect) expMaturitySelect.value = '';
+    if (expTrackSelect) expTrackSelect.value = '';
+    if (expPrioritySelect) expPrioritySelect.value = '';
+    if (expDispositionSelect) expDispositionSelect.value = '';
+    if (expHideDups) expHideDups.checked = false;
     applyFilters();
   }
 
@@ -530,11 +1390,8 @@ const generatedDisplay = snapshot.generated_at
     if (!(btn instanceof HTMLButtonElement)) return;
     const id = btn.dataset.bookmarkId;
     if (!id) return;
-    if (bookmarks.has(id)) {
-      bookmarks.delete(id);
-    } else {
-      bookmarks.add(id);
-    }
+    if (bookmarks.has(id)) bookmarks.delete(id);
+    else bookmarks.add(id);
     saveBookmarks(bookmarks);
     syncBookmarkUI();
     applyFilters();
@@ -543,10 +1400,25 @@ const generatedDisplay = snapshot.generated_at
   searchInput?.addEventListener('input', applyFilters);
   colSelect?.addEventListener('change', applyFilters);
   domSelect?.addEventListener('change', applyFilters);
+  matSelect?.addEventListener('change', applyFilters);
   statusSelect?.addEventListener('change', applyFilters);
   onlyBookmarked?.addEventListener('change', applyFilters);
+  classicalAreaSelect?.addEventListener('change', applyFilters);
+  classicalTrackSelect?.addEventListener('change', applyFilters);
+  onlyPilots?.addEventListener('change', applyFilters);
+  onlyResearch?.addEventListener('change', applyFilters);
+  expDomainSelect?.addEventListener('change', applyFilters);
+  expPhaseSelect?.addEventListener('change', applyFilters);
+  expMaturitySelect?.addEventListener('change', applyFilters);
+  expTrackSelect?.addEventListener('change', applyFilters);
+  expPrioritySelect?.addEventListener('change', applyFilters);
+  expDispositionSelect?.addEventListener('change', applyFilters);
+  expHideDups?.addEventListener('change', applyFilters);
   resetBtn?.addEventListener('click', resetAll);
   emptyResetBtn?.addEventListener('click', resetAll);
+  classicalResetBtn?.addEventListener('click', resetAll);
+  expResetBtn?.addEventListener('click', resetAll);
+  expEmptyResetBtn?.addEventListener('click', resetAll);
 
   syncBookmarkUI();
   applyFilters();

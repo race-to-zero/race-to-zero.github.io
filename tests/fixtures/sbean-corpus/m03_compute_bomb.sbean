@@ -1,0 +1,17 @@
+#@sbean version=1
+#@kind bean
+#@race M03
+#@spec_version 1
+#@parent none
+bean m03_compute_bomb(x: i32[B, 32]) -> (y: i32[B, 16]) {
+  par p in 0..B {
+    for i in 0..1024 {
+      for j in 0..1024 {
+        for k in 0..1024 {
+          let t = x[p, 0] + x[p, 1]
+          y[p, 0] := t
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,224 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+export interface Props {
+  evidence?: Record<string, unknown> | null;
+  raceId?: string;
+}
+
+const { evidence = null, raceId } = Astro.props;
+
+const VERBATIM_DISCLAIMER =
+  'An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.';
+
+const ev = evidence ?? {};
+const isNonProd = typeof ev['fixture_mode'] === 'string' && ev['fixture_mode'] !== 'production';
+const banner = typeof ev['banner'] === 'string' ? ev['banner'] : null;
+const disclaimer =
+  typeof ev['disclaimer'] === 'string' ? ev['disclaimer'] : VERBATIM_DISCLAIMER;
+const entries = Array.isArray(ev['entries'])
+  ? (ev['entries'] as Array<Record<string, unknown>>)
+  : [];
+const boards = Array.isArray(ev['hardware_boards'])
+  ? (ev['hardware_boards'] as Array<Record<string, unknown>>)
+  : [];
+
+const TIERS = [
+  { level: 'T0', label: 'Unmeasured / Pending / Disputed', note: 'No verified independent operator measurement yet.' },
+  { level: 'T1', label: 'Single Independent Operator', note: 'One approved independent organisation passed checks on a pinned hardware config.' },
+  { level: 'T2', label: 'Two-Operator Replicated', note: 'Two distinct approved organisations agree on the same hardware configuration.' },
+  { level: 'T3', label: 'Multi-Org Replicated (3+)', note: 'Three or more distinct approved organisations agree with matching 95% CIs.' },
+];
+
+const filteredEntries = raceId
+  ? entries.filter((e) => !e['race_id'] || e['race_id'] === raceId)
+  : entries;
+
+const hasMeasurements = filteredEntries.length > 0 || boards.length > 0;
+---
+
+<section class="pe-card" aria-label={`Performance evidence${raceId ? ` for ${raceId}` : ''}`}>
+  {isNonProd && (
+    <div class="pe-warning" role="alert">
+      <strong>Synthetic non-production preview:</strong> {banner ?? 'Not real GPU hardware evidence.'}
+    </div>
+  )}
+
+  <div class="pe-head">
+    <div>
+      <h3>Performance evidence (T0–T3 federated protocol)</h3>
+      <p class="pe-sub">
+        Hardware-config-keyed measurements only. Never pooled across GPUs, drivers, or precisions.
+      </p>
+    </div>
+    <span class={`badge ${hasMeasurements ? 'badge-review' : 'badge-draft'}`}>
+      {hasMeasurements ? `${filteredEntries.length} scenario(s)` : 'T0 — GPU pending'}
+    </span>
+  </div>
+
+  <div class="pe-disclaimer">
+    <strong>Benchmark integrity disclaimer:</strong> <em>“{disclaimer}”</em>
+  </div>
+
+  {!hasMeasurements ? (
+    <div class="pe-empty">
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr><th>Mathematically verified</th><td>Separate Lean 4 record (see 10 dimensions)</td></tr>
+            <tr><th>Independent GPU operators</th><td class="tabular">0 qualifying organisations</td></tr>
+            <tr><th>Reproduced speedup</th><td>— (T0 — GPU pending)</td></tr>
+            <tr><th>Hardware</th><td>— (unmeasured)</td></tr>
+            <tr><th>Confidence interval</th><td>— (unmeasured)</td></tr>
+            <tr><th>Calibration</th><td>Supplementary only (unmeasured)</td></tr>
+            <tr><th>Hardware attestation</th><td>Optional; never proves elapsed-time integrity or replaces replication</td></tr>
+            <tr><th>Dispute / correction history</th><td>None recorded</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  ) : (
+    <>
+      {boards.length > 0 && (
+        <div class="table-wrap" style="margin-bottom:14px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Hardware config</th>
+                <th>Tier</th>
+                <th>Outcome</th>
+                <th>Work record awarded?</th>
+              </tr>
+            </thead>
+            <tbody>
+              {boards.map((b) => (
+                <tr>
+                  <td><strong>{String(b['hardware_config'] ?? '—')}</strong></td>
+                  <td class="tabular"><span class="badge badge-review">{String(b['evidence_level'] ?? 'T0')}</span></td>
+                  <td>{String(b['outcome'] ?? 'unmeasured').replace(/_/g, ' ')}</td>
+                  <td>{b['work_record_awarded'] === true ? 'Yes (separate Lean proof)' : 'No (timing only)'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {filteredEntries.length > 0 && (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Scenario / Run</th>
+                <th>Tier</th>
+                <th>Qualifying orgs</th>
+                <th>Confidence</th>
+                <th>Outcome</th>
+                <th>Work record</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredEntries.map((e) => (
+                <tr>
+                  <td class="tabular"><code>{String(e['scenario_id'] ?? e['id'] ?? '—')}</code></td>
+                  <td class="tabular"><span class="badge badge-draft">{String(e['evidence_level'] ?? 'T0')}</span></td>
+                  <td class="tabular">{String(e['qualifying_orgs'] ?? 0)}</td>
+                  <td>{e['statistical_confidence'] === true ? '✓ CI confirmed' : '○ Pending / inconclusive'}</td>
+                  <td>{String(e['outcome'] ?? 'unmeasured').replace(/_/g, ' ')}</td>
+                  <td>{e['work_record_awarded'] === true ? 'Yes' : 'No'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  )}
+
+  <details class="pe-tiers">
+    <summary>T0–T3 evidence level definitions &amp; attestation boundary</summary>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>Tier</th><th>Label</th><th>Meaning</th></tr>
+        </thead>
+        <tbody>
+          {TIERS.map((t) => (
+            <tr>
+              <td class="tabular"><strong>{t.level}</strong></td>
+              <td>{t.label}</td>
+              <td>{t.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<style>
+  .pe-card {
+    margin-top: 14px;
+    padding: 18px 20px;
+    border-radius: 16px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+  }
+
+  .pe-warning {
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 2px solid var(--red);
+    background: var(--err-bg);
+    color: var(--err-ink);
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+
+  .pe-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .pe-head h3 {
+    font-size: 18px;
+    margin: 0 0 4px;
+  }
+
+  .pe-sub {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .pe-disclaimer {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--warn-border);
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+    font-size: 13px;
+    line-height: 1.5;
+    margin-bottom: 14px;
+  }
+
+  .pe-tiers {
+    margin-top: 12px;
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+
+  .pe-tiers summary {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--link);
+  }
+</style>

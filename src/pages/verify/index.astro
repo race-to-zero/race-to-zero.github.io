@@ -1,0 +1,442 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import VerificationDimensions from '../../components/VerificationDimensions.astro';
+import PerformanceEvidenceCard from '../../components/PerformanceEvidenceCard.astro';
+import rawSnapshot from '../../data/snapshot.json';
+import { safeHref } from '../../lib/escape';
+import type { SnapshotV1 } from '../../types/snapshot';
+
+interface TransparencyMeta {
+  tree_size?: number;
+  merkle_root_sha256?: string;
+  head_event_sha256?: string | null;
+  checkpoint_format?: string;
+  checkpoint_url?: string;
+  keyring_url?: string;
+  attestation_verify_cmd?: string;
+  reconstruct_cmd?: string;
+  benchmark_disclaimer?: string;
+  signature_status?: string;
+}
+
+const snapshot = rawSnapshot as unknown as SnapshotV1 & { transparency?: TransparencyMeta };
+const t: TransparencyMeta = snapshot.transparency ?? {};
+
+const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+const treeSize = typeof t.tree_size === 'number' ? t.tree_size : 0;
+const merkleRoot = t.merkle_root_sha256 ?? EMPTY_SHA256;
+const headEvent = t.head_event_sha256 ?? null;
+const checkpointFormat = t.checkpoint_format ?? 'c2sp-tlog-checkpoint-v1';
+const checkpointUrl = safeHref(
+  t.checkpoint_url ??
+    'https://github.com/race-to-zero/open-algorithm-agents/blob/main/transparency/checkpoints/latest.checkpoint',
+);
+const keyringUrl = safeHref(
+  t.keyring_url ??
+    'https://github.com/race-to-zero/open-algorithm-agents/blob/main/transparency/keyring.json',
+);
+const attestationCmd =
+  t.attestation_verify_cmd ??
+  'gh attestation verify snapshot.json --repo race-to-zero/open-algorithm-agents';
+const reconstructCmd = t.reconstruct_cmd ?? 'rtz reconstruct --verify-lean';
+const benchmarkDisclaimer =
+  t.benchmark_disclaimer ??
+  'An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.';
+const signatureStatus = t.signature_status ?? 'unsigned-genesis (0 events)';
+
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
+---
+
+<BaseLayout
+  title="Verify independently · Race to Zero"
+  description="Don't trust us. Verify every discovery yourself using SHA-256 digests, RFC 6962 Merkle roots, Lean 4 replay, and Sigstore attestations."
+  canonicalPath="/verify/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <span class="page-eyebrow">Public transparency layer</span>
+      <h1>Don’t trust us. Verify every discovery yourself.</h1>
+      <p class="page-lead">
+        Every artifact, event, checkpoint, and Lean receipt is designed for independent verification
+        with standard cryptography and pinned open-source tools.
+        <strong>Zero blockchain, cryptocurrency, tokens, or wallets.</strong>
+      </p>
+    </div>
+
+    <section class="card" aria-labelledby="live-root-heading">
+      <div class="line" style="flex-wrap:wrap; margin-bottom:12px;">
+        <div>
+          <h2 id="live-root-heading" style="margin:0;">Live snapshot Merkle state</h2>
+          <p class="verify-sub tabular">
+            Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+            {' · '}fixture_mode: <code>{snapshot.fixture_mode}</code>
+          </p>
+        </div>
+        <span class="badge badge-draft">{signatureStatus}</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr>
+              <th><code>tree_size</code></th>
+              <td class="tabular"><strong>{treeSize}</strong> {treeSize === 0 ? '(empty 0-event genesis log)' : 'logged event(s)'}</td>
+            </tr>
+            <tr>
+              <th><code>merkle_root_sha256</code></th>
+              <td class="tabular"><code class="hash-wrap">{merkleRoot}</code></td>
+            </tr>
+            <tr>
+              <th><code>head_event_sha256</code></th>
+              <td class="tabular"><code class="hash-wrap">{headEvent ?? 'null (empty genesis)'}</code></td>
+            </tr>
+            <tr>
+              <th><code>checkpoint_format</code></th>
+              <td><code>{checkpointFormat}</code></td>
+            </tr>
+            <tr>
+              <th>Public artifacts</th>
+              <td>
+                {checkpointUrl && <a href={checkpointUrl} rel="noreferrer">Checkpoint file</a>}
+                {checkpointUrl && keyringUrl && ' · '}
+                {keyringUrl && <a href={keyringUrl} rel="noreferrer">Public keyring</a>}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="dimensions-heading">
+      <h2 id="dimensions-heading">Four strictly distinct verification dimensions</h2>
+      <p class="verify-sub">
+        We never collapse correctness, integrity, provenance, and hardware timing into a single badge.
+      </p>
+      <div class="grid-2 dim-grid">
+        <article class="dim-card">
+          <span class="badge badge-review">1 · Mathematical Correctness</span>
+          <h3>Lean 4 kernel replay</h3>
+          <p>
+            Pinned Lean 4.14.0 replays the exact instance and audits axioms
+            (<code>0</code> <code>sorry</code>, <code>0</code> <code>native_decide</code>, no custom axioms).
+            Bean compilation or static <code>.sbean</code> validation never counts as proof.
+          </p>
+        </article>
+        <article class="dim-card">
+          <span class="badge badge-open">2 · Artifact Integrity</span>
+          <h3>Content-addressed digests &amp; Merkle tree</h3>
+          <p>
+            Canonical SHA-256 content-addressed store, sequential <code>RTZ-NNNNNN</code> discovery IDs,
+            hash-linked JSONL event ledger, and RFC 6962 append-only Merkle tree root.
+          </p>
+        </article>
+        <article class="dim-card">
+          <span class="badge badge-draft">3 · Provenance</span>
+          <h3>Hybrid PQ signatures &amp; checkpoints</h3>
+          <p>
+            Recommended default <strong>Hybrid Ed25519 + ML-DSA-65 (NIST FIPS 204)</strong> signatures
+            (both required; OpenSSL &ge; 3.5 required for PQ verification; <code>ML-KEM</code> FIPS 203 is
+            for future key encapsulation, not signatures), Sigstore / GitHub Artifact Attestations, and
+            signed C2SP tlog checkpoints verifiable offline.
+          </p>
+        </article>
+        <article class="dim-card dim-gpu">
+          <span class="badge badge-timing">4 · Empirical GPU Performance</span>
+          <h3>Separate benchmark disclaimer</h3>
+          <p>
+            <em>“{benchmarkDisclaimer}”</em>
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <VerificationDimensions />
+    <PerformanceEvidenceCard
+      evidence={(snapshot as unknown as { performance_evidence?: Record<string, unknown> }).performance_evidence ?? null}
+    />
+
+    <section class="card" aria-labelledby="sha-tool-heading">
+      <h2 id="sha-tool-heading">In-browser SHA-256 digest verifier</h2>
+      <p class="verify-sub">
+        Pure client-side Web Crypto (<code>crypto.subtle.digest('SHA-256', ...)</code>). Nothing is uploaded or logged.
+      </p>
+
+      <div class="sha-tool">
+        <label for="sha-file-input">Choose a local file (optional)</label>
+        <input id="sha-file-input" type="file" class="sha-file-input" />
+
+        <label for="sha-text-input">Or paste canonical text (UTF-8)</label>
+        <textarea
+          id="sha-text-input"
+          rows="5"
+          placeholder="Paste snapshot.json, .sbean, or any artifact text to compute its SHA-256 digest locally."
+        ></textarea>
+
+        <label for="sha-expected-input">Expected SHA-256 hex digest (optional comparison)</label>
+        <input
+          id="sha-expected-input"
+          type="text"
+          maxlength="64"
+          placeholder={EMPTY_SHA256}
+          spellcheck="false"
+        />
+
+        <div class="sha-actions">
+          <button type="button" class="btn-primary" id="sha-compute-btn">Compute SHA-256 locally</button>
+          <button type="button" class="btn-secondary" id="sha-clear-btn">Clear</button>
+        </div>
+
+        <div id="sha-output" class="sha-output" role="status" aria-live="polite" hidden>
+          <p class="sha-computed-label">Computed SHA-256:</p>
+          <code id="sha-computed-value" class="hash-wrap"></code>
+          <p id="sha-verdict" class="sha-verdict"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card prose" aria-labelledby="splitview-heading">
+      <h2 id="splitview-heading">External checkpoint witnessing &amp; split-view defense</h2>
+      <p>
+        An append-only hash chain alone lets a repository operator rewrite history if nobody remembers
+        the previous root. Publishing <code>c2sp-tlog-checkpoint-v1</code> roots in Git commits,
+        GitHub Artifact Attestations, and independent mirrors allows any auditor to verify RFC 6962
+        consistency proofs between an older saved checkpoint and a newer root — catching equivocation
+        or silent rollback immediately, with zero blockchain or token incentives.
+      </p>
+    </section>
+
+    <section class="card" aria-labelledby="cli-ref-heading">
+      <h2 id="cli-ref-heading">Independent CLI reference</h2>
+      <p class="verify-sub">Run these commands locally against a clean clone of <code>open-algorithm-agents</code>.</p>
+      <div class="cli-grid">
+        <div>
+          <h3>Verify a discovery &amp; replay Lean</h3>
+          <pre class="code-block">rtz verify RTZ-000001 --replay-lean</pre>
+        </div>
+        <div>
+          <h3>Verify the hash-linked log &amp; Merkle root</h3>
+          <pre class="code-block">rtz log verify</pre>
+        </div>
+        <div>
+          <h3>Reconstruct state from raw events</h3>
+          <pre class="code-block">{reconstructCmd}</pre>
+        </div>
+        <div>
+          <h3>Verify GitHub / Sigstore build attestation</h3>
+          <pre class="code-block">{attestationCmd}</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  const fileInput = document.getElementById('sha-file-input') as HTMLInputElement | null;
+  const textInput = document.getElementById('sha-text-input') as HTMLTextAreaElement | null;
+  const expectedInput = document.getElementById('sha-expected-input') as HTMLInputElement | null;
+  const computeBtn = document.getElementById('sha-compute-btn');
+  const clearBtn = document.getElementById('sha-clear-btn');
+  const outputBox = document.getElementById('sha-output');
+  const computedEl = document.getElementById('sha-computed-value');
+  const verdictEl = document.getElementById('sha-verdict');
+
+  function toHex(buf: ArrayBuffer): string {
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  async function runDigest(): Promise<void> {
+    if (!outputBox || !computedEl || !verdictEl) return;
+    if (!window.crypto?.subtle) {
+      outputBox.hidden = false;
+      computedEl.textContent = 'Web Crypto unavailable in this browser context.';
+      verdictEl.textContent = '';
+      return;
+    }
+
+    const file = fileInput?.files?.[0];
+    let bytes: ArrayBuffer;
+    if (file) {
+      bytes = await file.arrayBuffer();
+    } else {
+      const text = textInput?.value ?? '';
+      bytes = new TextEncoder().encode(text).buffer;
+    }
+
+    const digestBuf = await window.crypto.subtle.digest('SHA-256', bytes);
+    const hex = toHex(digestBuf);
+    computedEl.textContent = hex;
+    outputBox.hidden = false;
+
+    const expected = (expectedInput?.value ?? '').trim().toLowerCase();
+    if (!expected) {
+      verdictEl.className = 'sha-verdict';
+      verdictEl.textContent = file
+        ? `Hashed local file "${file.name}" (${bytes.byteLength.toLocaleString('en-US')} bytes). Zero upload.`
+        : `Hashed UTF-8 text (${bytes.byteLength.toLocaleString('en-US')} bytes). Zero upload.`;
+      return;
+    }
+    if (!/^[0-9a-f]{64}$/.test(expected)) {
+      verdictEl.className = 'sha-verdict is-bad';
+      verdictEl.textContent = 'Expected digest must be 64 hexadecimal characters.';
+      return;
+    }
+    if (hex === expected) {
+      verdictEl.className = 'sha-verdict is-ok';
+      verdictEl.textContent = 'MATCH — Computed SHA-256 equals the expected digest byte-for-byte.';
+    } else {
+      verdictEl.className = 'sha-verdict is-bad';
+      verdictEl.textContent = 'MISMATCH — Computed SHA-256 does NOT match the expected digest.';
+    }
+  }
+
+  computeBtn?.addEventListener('click', () => {
+    void runDigest();
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    if (fileInput) fileInput.value = '';
+    if (textInput) textInput.value = '';
+    if (expectedInput) expectedInput.value = '';
+    if (outputBox) outputBox.hidden = true;
+    if (computedEl) computedEl.textContent = '';
+    if (verdictEl) verdictEl.textContent = '';
+  });
+</script>
+
+<style>
+  .verify-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+
+  .hash-wrap {
+    overflow-wrap: anywhere;
+    word-break: break-all;
+    font-size: 13px;
+  }
+
+  .dim-grid {
+    margin-top: 8px;
+  }
+
+  .dim-card {
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+
+  .dim-card h3 {
+    font-size: 17px;
+    margin: 8px 0 6px;
+  }
+
+  .dim-card p {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .dim-gpu {
+    border-color: var(--warn-border);
+    background: var(--warn-bg);
+  }
+
+  .dim-gpu p {
+    color: var(--warn-ink);
+  }
+
+  .sha-tool {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sha-tool label {
+    font-size: 14px;
+    font-weight: 700;
+    margin-top: 4px;
+  }
+
+  .sha-file-input,
+  .sha-tool input[type='text'],
+  .sha-tool textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid #89929d;
+    background: var(--white);
+    font: 14px/1.5 var(--mono);
+  }
+
+  .sha-file-input {
+    min-height: 44px;
+    font-family: var(--sans);
+  }
+
+  .sha-tool input[type='text'] {
+    min-height: 44px;
+  }
+
+  .sha-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .sha-output {
+    margin-top: 10px;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+  }
+
+  .sha-computed-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .sha-verdict {
+    margin-top: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sha-verdict.is-ok {
+    color: var(--ok-ink);
+  }
+
+  .sha-verdict.is-bad {
+    color: var(--err-ink);
+  }
+
+  .cli-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .cli-grid h3 {
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+
+  @media (max-width: 820px) {
+    .cli-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

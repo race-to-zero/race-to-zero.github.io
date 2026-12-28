@@ -113,6 +113,11 @@ for (const rel of ['fonts/OFL-SpaceGrotesk.txt', 'fonts/roboto/OFL.txt']) {
   }
 }
 
+// 2b. Verify removed /practice/ silo is absent from dist/.
+if (existsSync(path.join(DIST_DIR, 'practice'))) {
+  fail('Removed /practice/ silo must not be emitted in dist/practice');
+}
+
 // 3. Scan every file in dist/ for forbidden filenames, extensions, and dev-fixture markers.
 const allDistFiles = walkFiles(DIST_DIR);
 const FORBIDDEN_EXTENSIONS = new Set([
@@ -124,6 +129,7 @@ const FORBIDDEN_EXTENSIONS = new Set([
   '.cbean',
   '.pem',
   '.key',
+  '.sk',
 ]);
 const FORBIDDEN_NAME_PATTERNS = [
   /Race-to-Zero-Preview/i,
@@ -141,7 +147,7 @@ const TEXT_EXTENSIONS = new Set([
   '.xml',
   '.svg',
 ]);
-// Note: @demo-a and @demo-b intentionally appear inside the labelled /practice/ EXAMPLE agent log.
+// Note: @demo-a and @demo-b are reserved example labels and are not treated as dev-fixture leaks.
 const FORBIDDEN_CONTENT_PATTERNS = [
   { label: 'development_only marker', regex: /development_only/ },
   { label: 'fixture_mode development_only', regex: /"fixture_mode"\s*:\s*"development_only"/ },
@@ -159,6 +165,12 @@ for (const filePath of allDistFiles) {
 
   if (FORBIDDEN_EXTENSIONS.has(ext) || base.toLowerCase().endsWith('.env')) {
     fail(`Forbidden file type in dist/: ${rel}`);
+  }
+  if (ext === '.sbean') {
+    const normalizedRel = rel.split(path.sep).join('/');
+    if (!normalizedRel.startsWith('challenges/')) {
+      fail(`Reviewed .sbean downloads are allowed only under dist/challenges/, found: ${normalizedRel}`);
+    }
   }
   for (const pat of FORBIDDEN_NAME_PATTERNS) {
     if (pat.test(base) || pat.test(rel)) {

@@ -1,0 +1,234 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Manual immutable release-candidate builder (resolves M-07).
+# Triggered ONLY via workflow_dispatch (never automatically on push/PR/issue).
+# Builds dist/, emits pure rtz-dist-manifest-v1, packs deterministic artifact.tar,
+# Sigstore-attests all three subjects, writes rtz-artifact-evidence-v1, and
+# uploads the release-candidate artifact. NEVER deploys and NEVER mutates git.
+
+name: Build Release Candidate (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      eng_repo_commit_sha:
+        description: "Exact 40-char lowercase hex commit SHA of race-to-zero/open-algorithm-agents bound to this candidate."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-candidate:
+    name: Build, pack deterministic artifact.tar, and attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Validate dispatch input (fail-closed, env-passed)
+        env:
+          ENG_REPO_COMMIT_SHA: ${{ inputs.eng_repo_commit_sha }}
+        run: |
+          if ! printf '%s' "$ENG_REPO_COMMIT_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "ERROR: eng_repo_commit_sha must be a 40-char lowercase hex commit SHA."
+            exit 1
+          fi
+
+      - name: Checkout reviewed revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install frozen dependencies
+        run: npm ci
+
+      - name: Enforce production-only snapshot before build
+        id: snapshot_gate
+        run: |
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const p = "src/data/snapshot.json";
+            if (!fs.existsSync(p)) {
+              console.error("ERROR: src/data/snapshot.json is missing.");
+              process.exit(1);
+            }
+            const raw = fs.readFileSync(p);
+            const data = JSON.parse(raw.toString("utf8"));
+            if (data.schema_version !== "rtz-snapshot-v1" || data.fixture_mode !== "production") {
+              console.error("ERROR: refusing to build candidate with non-production snapshot.");
+              process.exit(1);
+            }
+            if (data.intake_paused !== true) {
+              console.error("ERROR: snapshot.intake_paused must be true for Stage 0 candidate.");
+              process.exit(1);
+            }
+            if (!Array.isArray(data.open_races) || data.open_races.length !== 0) {
+              console.error("ERROR: snapshot.open_races must be empty for Stage 0 candidate.");
+              process.exit(1);
+            }
+            if (fs.existsSync("src/data/dev-fixtures.json")) {
+              console.error("ERROR: src/data/dev-fixtures.json must not exist during candidate build.");
+              process.exit(1);
+            }
+            const sha = crypto.createHash("sha256").update(raw).digest("hex");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `snapshot_sha256=${sha}\n`);
+          '
+
+      - name: Run Astro and TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build static site and run verify-dist gate
+        run: npm run build
+
+      - name: Emit dist-manifest.json, deterministic artifact.tar, and verify parity
+        id: pack
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const fs = require("node:fs");
+            fs.mkdirSync(".release-candidate", { recursive: true });
+            fs.copyFileSync("src/data/snapshot.json", ".release-candidate/snapshot.json");
+            const manOut = execFileSync(
+              "node",
+              ["scripts/verify-release-approval.mjs", "--build-manifest", "dist", "--out", ".release-candidate/dist-manifest.json"],
+              { encoding: "utf8" },
+            );
+            const man = JSON.parse(manOut);
+            if (!man.ok || !/^[0-9a-f]{64}$/.test(man.dist_manifest_sha256)) {
+              console.error("ERROR: invalid dist-manifest result.");
+              process.exit(1);
+            }
+            const tarOut = execFileSync(
+              "node",
+              ["scripts/verify-release-approval.mjs", "--pack-deterministic-tar", "dist", "--out", ".release-candidate/artifact.tar"],
+              { encoding: "utf8" },
+            );
+            const tar = JSON.parse(tarOut);
+            if (!tar.ok || !/^[0-9a-f]{64}$/.test(tar.artifact_tar_sha256)) {
+              console.error("ERROR: invalid deterministic tar result.");
+              process.exit(1);
+            }
+            execFileSync(
+              "node",
+              ["scripts/verify-release-approval.mjs", "--verify-pages-tar", ".release-candidate/artifact.tar", "--manifest", ".release-candidate/dist-manifest.json"],
+              { stdio: "inherit" },
+            );
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `dist_manifest_sha256=${man.dist_manifest_sha256}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `artifact_tar_sha256=${tar.artifact_tar_sha256}\n`);
+          '
+
+      - name: Attest deterministic artifact.tar (Sigstore)
+        id: attest_tar
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: .release-candidate/artifact.tar
+
+      - name: Attest pure dist-manifest.json (Sigstore)
+        id: attest_manifest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: .release-candidate/dist-manifest.json
+
+      - name: Attest production snapshot.json (Sigstore)
+        id: attest_snapshot
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: .release-candidate/snapshot.json
+
+      - name: Write rtz-artifact-evidence-v1 metadata
+        env:
+          ENG_REPO_COMMIT_SHA: ${{ inputs.eng_repo_commit_sha }}
+          SITE_REPO_COMMIT_SHA: ${{ github.sha }}
+          CANDIDATE_RUN_ID: ${{ github.run_id }}
+          CANDIDATE_REPOSITORY: ${{ github.repository }}
+          CANDIDATE_WORKFLOW: ${{ github.workflow_ref }}
+          SNAPSHOT_SHA256: ${{ steps.snapshot_gate.outputs.snapshot_sha256 }}
+          DIST_MANIFEST_SHA256: ${{ steps.pack.outputs.dist_manifest_sha256 }}
+          ARTIFACT_TAR_SHA256: ${{ steps.pack.outputs.artifact_tar_sha256 }}
+          BUNDLE_TAR_PATH: ${{ steps.attest_tar.outputs.bundle-path }}
+          BUNDLE_MANIFEST_PATH: ${{ steps.attest_manifest.outputs.bundle-path }}
+          BUNDLE_SNAPSHOT_PATH: ${{ steps.attest_snapshot.outputs.bundle-path }}
+        run: |
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const runId = Number(process.env.CANDIDATE_RUN_ID);
+            if (!Number.isSafeInteger(runId) || runId < 1) {
+              console.error("ERROR: invalid CANDIDATE_RUN_ID.");
+              process.exit(1);
+            }
+            const readBundleMeta = (bundlePath, subjectName, expectedDigest) => {
+              if (!bundlePath || !fs.existsSync(bundlePath)) {
+                console.error(`ERROR: missing Sigstore bundle for ${subjectName}: ${bundlePath}`);
+                process.exit(1);
+              }
+              const raw = fs.readFileSync(bundlePath);
+              const bundleSha = crypto.createHash("sha256").update(raw).digest("hex");
+              let predicateType = "https://slsa.dev/provenance/v1";
+              try {
+                const bundle = JSON.parse(raw.toString("utf8"));
+                const payloadB64 = bundle?.dsseEnvelope?.payload;
+                if (typeof payloadB64 === "string") {
+                  const stmt = JSON.parse(Buffer.from(payloadB64, "base64").toString("utf8"));
+                  if (typeof stmt?.predicateType === "string" && stmt.predicateType.length > 0) {
+                    predicateType = stmt.predicateType;
+                  }
+                }
+              } catch (err) {
+                console.error(`ERROR: failed to parse Sigstore bundle for ${subjectName}: ${err.message}`);
+                process.exit(1);
+              }
+              return {
+                subject_name: subjectName,
+                subject_digest_sha256: expectedDigest,
+                bundle_sha256: bundleSha,
+                predicate_type: predicateType,
+                workflow_ref: process.env.CANDIDATE_WORKFLOW,
+                commit_sha: process.env.SITE_REPO_COMMIT_SHA,
+                run_id: runId,
+                verified_by: "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8",
+              };
+            };
+            const evidence = {
+              schema_version: "rtz-artifact-evidence-v1",
+              eng_repo_commit_sha: process.env.ENG_REPO_COMMIT_SHA,
+              site_repo_commit_sha: process.env.SITE_REPO_COMMIT_SHA,
+              snapshot_sha256: process.env.SNAPSHOT_SHA256,
+              dist_manifest_sha256: process.env.DIST_MANIFEST_SHA256,
+              artifact_tar_sha256: process.env.ARTIFACT_TAR_SHA256,
+              candidate_run_id: runId,
+              candidate_workflow: process.env.CANDIDATE_WORKFLOW,
+              candidate_repository: process.env.CANDIDATE_REPOSITORY,
+              deterministic_tar: true,
+              created_utc: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+              attestations: [
+                readBundleMeta(process.env.BUNDLE_TAR_PATH, "artifact.tar", process.env.ARTIFACT_TAR_SHA256),
+                readBundleMeta(process.env.BUNDLE_MANIFEST_PATH, "dist-manifest.json", process.env.DIST_MANIFEST_SHA256),
+                readBundleMeta(process.env.BUNDLE_SNAPSHOT_PATH, "snapshot.json", process.env.SNAPSHOT_SHA256),
+              ],
+            };
+            fs.writeFileSync(".release-candidate/artifact-evidence.json", JSON.stringify(evidence, null, 2));
+          '
+
+      - name: Upload immutable release-candidate artifact (no deploy)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-candidate
+          path: .release-candidate
+          retention-days: 90
+          if-no-files-found: error

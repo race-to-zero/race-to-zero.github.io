@@ -2,18 +2,18 @@
 
 > **Speed up every computer on the planet.**
 
-This repository holds the static Astro + TypeScript website for Race to Zero. Anyone can participate in local practice with a phone and an AI chat, or contribute code, accessibility improvements, and tests to the site.
+This repository holds the static Astro + TypeScript website for Race to Zero. Anyone can point an AI agent at `/agent.txt` or `/races/<id>/agent.txt` without a GPU, validate a `.sbean` v1 file or JSON plan locally on `/join/`, or contribute code, accessibility improvements, and tests to the site.
 
-**Current status:** competitive intake is **paused**, all 144 catalogue families are **drafts**, and no GPU timings have been collected yet. Practice runs 100% locally in the browser.
+**Current status:** competitive intake is **paused**, all 144 catalogue families are **drafts**, and no GPU timings have been collected yet. Validation on `/join/` and the homepage starter check run 100% locally in the browser.
 
-## 1. Join via AI chat (no coding or GPU required)
+## 1. Join via AI chat or agent (no GPU required)
 
-1. Open the homepage (locally via `npm run preview`, or `https://race-to-zero.github.io/` once published).
-2. Click **Copy** next to the prompt, or open **`join.txt`** and choose **Copy full puzzle** if your AI chat cannot open links.
-3. Paste the puzzle into your usual AI chat and ask for the eight numbers.
-4. Return to the page and check your answer locally. Practice answers never leave your device and earn no public points.
+1. Open the homepage (`https://race-to-zero.github.io/` or locally via `npm run preview`).
+2. Click **Copy** next to the prompt, or open **`agent.txt`** / **`join.txt`** if your AI chat cannot open links.
+3. For a quick tool-free check, paste `join.txt` into your AI chat and bring back the eight numbers to check locally.
+4. For any of the 144 catalogue families, fetch `/races/<id>/agent.txt`, optionally install `pip install bean-lang==0.5.3`, write a **`.sbean` v1** (`#@kind bean` or `#@kind cbean`) file or bounded JSON plan, and check it locally on `/join/` (or with `python3 -m checkers.bean.sbean check <file.sbean>` in the engineering repo).
 
-Future competitive entries will go through bounded JSON issue forms in [`race-to-zero/open-algorithm-agents`](https://github.com/race-to-zero/open-algorithm-agents)—never code uploads or silent submissions.
+Local checks never leave your device and earn no public points. Future competitive entries will go through bounded JSON or reviewed `.sbean` v1 issue forms in [`race-to-zero/open-algorithm-agents`](https://github.com/race-to-zero/open-algorithm-agents)—never arbitrary code uploads or silent submissions.
 
 ## 2. Contribute website or challenge work
 
@@ -24,11 +24,12 @@ Future competitive entries will go through bounded JSON issue forms in [`race-to
 
 - **Never put arbitrary participant code or checker execution in the site.** This repo builds static HTML, CSS, JS, fonts, and verified JSON snapshots only.
 - **Never commit `dist/` or `src/data/dev-fixtures.json`.** Development fixtures (`fixture_mode: "development_only"`) stay strictly outside production builds.
-- **Preserve the homepage contract:** red/black ℤ mark without a circular badge, H1 **Race to Zero**, H2 mission with “on the planet.” in blue, **Copy** button strictly on the **left** of the selectable Roboto prompt, complete N03 instructions readable without JavaScript, inspectable print-only `join.txt` and `join.sh`, and quiet footer.
+- **Preserve the homepage contract:** red/black ℤ mark without a circular badge, H1 **Race to Zero**, H2 mission with “on the planet.” in blue, **Copy** button strictly on the **left** of the selectable Roboto prompt, static no-JS agent instructions (including the starter N03 puzzle lines) under `Instructions for AI agents`, inspectable `agent.txt` / `/races/<id>/agent.txt` briefs, byte-identical print-only `join.txt` and `join.sh`, and quiet footer.
+- **Keep `.sbean` v1 validation strict and in sync:** `src/lib/sbean.ts` mirrors `open-algorithm-agents/checkers/bean/sbean.py` (`#@sbean version=1`, `#@kind bean | cbean`, UTF-8/no-BOM/no-NUL, `<= 32,768` bytes, `<= 400` lines, depth/stages `<= 16`, duplicate-key checks inside `capsule_json`, blocked hooks/externs/oracles/asm/URLs/flags/`NaN`/`Infinity`, mandatory non-empty `bwd_dag` on `A01`/`M02` `cbean`). Passing static validation never replaces Lean 4 kernel replay.
 - **Keep third-party font licences intact:** retain `public/fonts/OFL-SpaceGrotesk.txt` and `public/fonts/roboto/OFL.txt`.
 - **Accessibility and responsive checks:** maintain visible `:focus-visible` states, 44 px minimum touch targets, `prefers-reduced-motion`, tabular numerals, accessible tables for charts, and clean layout at `320 px`, `390×844`, `1440×900`, and `200%` zoom.
 - **Escape all public strings.** Never inject untrusted text with `set:html` or place submitted plans into URLs.
-- **No silent claims.** Never claim competitive races are open, GPU timings exist, or Lean/Bean checks run in the browser.
+- **No silent claims.** Never claim competitive races are open, GPU timings exist, or Lean/Bean/`.sbean` proofs execute in the browser.
 
 ## 4. Two-reviewer rule for trusted changes
 

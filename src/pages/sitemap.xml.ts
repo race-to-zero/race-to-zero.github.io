@@ -17,11 +17,15 @@ function escapeXml(value: string): string {
 
 const STATIC_PATHS = [
   '',
+  'agent.txt',
   'how/',
-  'practice/',
   'races/',
+  'optimisers/',
+  'agents/',
   'join/',
+  'verify/',
   'results/',
+  'leaderboard/',
   'entries/',
   'log/',
   'contributors/',

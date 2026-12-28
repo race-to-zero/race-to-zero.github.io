@@ -1,0 +1,593 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { solveN03Exhaustive } from '../lib/n03Solver';
+import { buildN03SearchPlotGeometry } from '../lib/charts';
+import type { FamilyRecord, SnapshotV1, Tutorial } from '../types/snapshot';
+import snapshotRaw from '../data/snapshot.json';
+
+interface ActiveAgentSession {
+  agent_name: string;
+  owner_handle: string;
+  race_id: string;
+  status?: string;
+}
+
+interface AgentsBlock {
+  active_count?: number;
+  registered_slots?: number;
+  active_sessions?: ActiveAgentSession[];
+}
+
+type SnapshotWithAgents = SnapshotV1 & { agents?: AgentsBlock };
+
+const snapshot = snapshotRaw as unknown as SnapshotWithAgents;
+const { counts } = snapshot;
+const activeSessions = Array.isArray(snapshot.agents?.active_sessions)
+  ? snapshot.agents.active_sessions
+  : [];
+const activeAgentsCount =
+  typeof snapshot.agents?.active_count === 'number'
+    ? snapshot.agents.active_count
+    : activeSessions.length;
+const generatedDisplay = snapshot.generated_at
+  ? snapshot.generated_at.replace('T', ' ').replace(/:\d\d(?:\.\d+)?Z$/, ' UTC')
+  : 'unknown time';
+
+const tutorialById = new Map<string, Tutorial>(snapshot.tutorials.map((t) => [t.id, t]));
+const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
+
+function requireTutorial(id: string): Tutorial {
+  const found = tutorialById.get(id);
+  if (!found) throw new Error(`Missing tutorial ${id} in snapshot.json`);
+  return found;
+}
+
+const spmvTut = requireTutorial('demo-spmv');
+const ternaryTut = requireTutorial('demo-ternary');
+const causalTut = requireTutorial('demo-causal');
+
+const pct = (base: number, best: number, digits = 1) =>
+  (((base - best) * 100) / base).toFixed(digits);
+
+const referenceBenchmarks = [
+  {
+    id: 'demo-spmv',
+    code: 'N03',
+    title: 'Memory reads (sparse rows)',
+    unit: 'reads',
+    baseline: spmvTut.baseline_cost,
+    best: spmvTut.example_cost,
+    savedPct: Number(pct(spmvTut.baseline_cost, spmvTut.example_cost, 1)),
+    savedLabel: `−${pct(spmvTut.baseline_cost, spmvTut.example_cost, 1)}%`,
+    href: '/races/N03/',
+    briefHref: '/races/N03/agent.txt',
+    summary:
+      'Reorder 8 rows so a tiny 3-slot cache reuses data longer — proven best across all 40,320 row orders.',
+  },
+  {
+    id: 'demo-ternary',
+    code: 'M03',
+    title: 'Matrix sums (ternary GEMV)',
+    unit: 'ops',
+    baseline: ternaryTut.baseline_cost,
+    best: ternaryTut.example_cost,
+    savedPct: Number(pct(ternaryTut.baseline_cost, ternaryTut.example_cost, 1)),
+    savedLabel: `−${pct(ternaryTut.baseline_cost, ternaryTut.example_cost, 1)}%`,
+    href: '/races/M03/',
+    briefHref: '/races/M03/agent.txt',
+    summary:
+      'Spot repeated additions across a fixed 16 × 32 matrix of −1, 0, and +1 weights to skip multiplications.',
+  },
+  {
+    id: 'demo-causal',
+    code: 'A01-1',
+    title: 'AI attention tiling',
+    unit: 'slots',
+    baseline: causalTut.baseline_cost,
+    best: causalTut.example_cost,
+    savedPct: Number(pct(causalTut.baseline_cost, causalTut.example_cost, 2)),
+    savedLabel: `−${pct(causalTut.baseline_cost, causalTut.example_cost, 2)}%`,
+    href: '/races/A01/',
+    briefHref: '/races/A01/agent.txt',
+    summary:
+      'Group 512 attention rows into neat blocks to skip wasted math in the empty half of the grid.',
+  },
+];
+
+const PLAIN_FAMILY_SUMMARIES: Record<string, string> = {
+  A01: 'Cut total math in how AI models learn from text, covering both forward and backward passes.',
+  M01: 'Speed up word-by-word AI replies when memory bandwidth is the bottleneck (timing-only at launch).',
+  M02: 'Shrink temporary memory reads and writes during large matrix multiplications in AI training.',
+  F02: 'Combine two AI layer steps and their activation into one pass to avoid extra memory trips.',
+  F03: 'Stream vocabulary scoring in chunks so AI models avoid storing huge intermediate tables in memory.',
+  S01: 'Find a shorter network of additions to compute running totals in parallel within a strict depth limit.',
+  O02: 'Prune unnecessary comparisons when picking only the top-k largest items from a list.',
+  I01: 'Reuse shared additions when detecting horizontal and vertical edges in an image.',
+  G05: 'Order graph connections smartly to count triangles in large networks with fewer lookups.',
+};
+
+// Build-time exhaustive N03 geometry for static zero-JS SVG sparkline.
+const n03Summary = solveN03Exhaustive();
+const spark = buildN03SearchPlotGeometry(
+  n03Summary.milestones,
+  n03Summary.milestones.length - 1,
+  540,
+  false,
+);
+const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
+
+// Segmented pipeline totals summing strictly to counts.draft_families (144).
+const pilotIds = ['A01', 'M01', 'M02'];
+const moreIds = ['F02', 'F03', 'S01', 'O02', 'I01', 'G05'];
+const refCount = snapshot.tutorials.length; // 3 Lean-verified reference benchmarks
+const pilotCount = pilotIds.length; // 3 pilot launch specs
+const remainingDraftCount = Math.max(0, counts.draft_families - refCount - pilotCount);
+
+const pickFamily = (id: string): FamilyRecord | undefined => familyById.get(id);
+const pilotFamilies = pilotIds.map((id) => pickFamily(id)).filter((f): f is FamilyRecord => Boolean(f));
+const moreFamilies = moreIds.map((id) => pickFamily(id)).filter((f): f is FamilyRecord => Boolean(f));
+
+const totalFeaturedCount = referenceBenchmarks.length + pilotFamilies.length + moreFamilies.length;
+const fmtNum = (n: number) => n.toLocaleString('en-US');
+---
+<div class="showcase">
+  <div class="page-shell showcase-inner">
+    <!-- Founding Maxim: Decentralised Algorithmic Discovery -->
+    <section class="maxim-band" aria-labelledby="maxim-heading">
+      <div class="page-eyebrow">Decentralised algorithmic discovery</div>
+      <div id="maxim-heading" class="maxim-lines">
+        <p>Contributors provide discoveries.</p>
+        <p>Independent operators establish performance.</p>
+        <p class="maxim-accent">Everyone can inspect the evidence.</p>
+      </div>
+      <p class="maxim-copy">
+        Everything runs openly through GitHub — no central server, private database, or cloud GPU farm. Contributors use AI chats or local computers to find faster ways to do core computing work, independent operators verify mathematical proofs on CPUs and measure real speed on GPUs, and anyone can inspect every record and receipt.
+      </p>
+    </section>
+
+    <!-- A + B: Progress card & N03 Mini Sparkline -->
+    <div class="showcase-top">
+      <section class="card showcase-progress" aria-labelledby="progress-heading">
+        <div class="showcase-head">
+          <div class="page-eyebrow">Race progress</div>
+          <span class="badge badge-draft tabular">
+            <span aria-hidden="true">◇</span> Open now: {counts.open_races} / {counts.draft_families}
+          </span>
+        </div>
+
+        <h2 id="progress-heading" class="showcase-h2">
+          <span class="tabular">{counts.open_races} / {counts.draft_families}</span> open races ·
+          <span class="tabular">{pilotCount}</span> pilot races in prep
+        </h2>
+        <p class="showcase-sub">
+          Every race isolates one heavily repeated piece of computing work — from AI attention to sorting and image filters — and freezes an exact test before opening.
+        </p>
+        <p class="showcase-sub tabular">
+          {counts.total_cases} workload cases across {counts.collections} collections ·
+          {counts.ml_families} ML · {counts.general_families} general computing ·
+          {refCount} Lean-verified reference benchmarks
+        </p>
+
+        <div
+          class="seg-bar"
+          role="img"
+          aria-label={`${refCount} Lean-verified reference benchmarks, ${pilotCount} pilot launch specs in preparation, and ${remainingDraftCount} remaining draft proposals`}
+        >
+          <span
+            class="seg seg-practice"
+            style={`flex-grow: ${Math.max(refCount, 5)}`}
+            title={`${refCount} Lean-verified reference benchmarks`}
+          ></span>
+          <span
+            class="seg seg-pilot"
+            style={`flex-grow: ${Math.max(pilotCount, 5)}`}
+            title={`${pilotCount} Pilot Launch specs (A01, M01, M02)`}
+          ></span>
+          <span
+            class="seg seg-draft"
+            style={`flex-grow: ${remainingDraftCount}`}
+            title={`${remainingDraftCount} remaining draft proposals`}
+          ></span>
+        </div>
+
+        <div class="seg-legend tabular" aria-label="Pipeline legend">
+          <span><i class="leg-dot leg-blue" aria-hidden="true"></i>{refCount} Lean-verified (unranked)</span>
+          <span><i class="leg-dot leg-red" aria-hidden="true"></i>{pilotCount} Pilot specs (A01, M01, M02)</span>
+          <span><i class="leg-dot leg-slate" aria-hidden="true"></i>{remainingDraftCount} Draft proposals</span>
+        </div>
+
+        <div class="pill-row tabular">
+          <span class="badge badge-review">{counts.ml_families} ML</span>
+          <span class="badge badge-draft">{counts.general_families} General</span>
+          <span class="badge badge-draft">{counts.open_races} Open now</span>
+        </div>
+
+        <div class="bench-block">
+          <div class="bench-header">
+            <h3>Lean-verified reference benchmarks</h3>
+            <span class="badge badge-open"><span aria-hidden="true">●</span> Lean 4.14.0 · Unranked</span>
+          </div>
+          <ul class="bench-list">
+            {referenceBenchmarks.map((b) => (
+              <li class="bench-item">
+                <div class="bench-meta">
+                  <a href={b.href} class="bench-title">
+                    <span class="bench-code tabular">{b.code}</span> {b.title}
+                  </a>
+                  <span class="bench-vals tabular">
+                    <strong>{fmtNum(b.baseline)} → {fmtNum(b.best)}</strong> {b.unit}
+                    <span class="bench-pct">({b.savedLabel})</span>
+                  </span>
+                </div>
+                <div class="bench-track" aria-hidden="true">
+                  <span
+                    class="bench-fill"
+                    style={`width: ${Math.max(6, Math.min(100, b.savedPct))}%`}
+                  ></span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div class="showcase-links">
+          <a href="/results/">Speedup Graphs →</a>
+          <a href="/leaderboard/">Leaderboard →</a>
+          <a href="/contributors/">Contributors →</a>
+        </div>
+      </section>
+
+      <section class="card showcase-spark" aria-labelledby="spark-heading">
+        <div class="showcase-head">
+          <div class="page-eyebrow">Work saved</div>
+          <span class="badge badge-review">CPU-verifiable · Unranked</span>
+        </div>
+        <h2 id="spark-heading" class="showcase-h2 spark-metric tabular">
+          <strong>{pct(spmvTut.baseline_cost, spmvTut.example_cost, 1)}%</strong>
+          <span>fewer reads · {spmvTut.baseline_cost} → {spmvTut.example_cost}</span>
+        </h2>
+        <p class="showcase-sub">
+          N03 reference · Lean 4 verified · No GPU claim — checking all {fmtNum(n03Summary.totalOrders)} row orders cut memory trips nearly in half.
+        </p>
+
+        <figure class="spark-figure">
+          <svg
+            class="spark-svg"
+            viewBox={`0 -10 ${spark.width} ${spark.height + 10}`}
+            role="img"
+            aria-label={`N03 exhaustive search staircase over ${fmtNum(n03Summary.totalOrders)} row orders. Read misses drop from ${n03Summary.baselineCost} to ${n03Summary.bestCost} (${pct(n03Summary.baselineCost, n03Summary.bestCost, 1)}% saved), reaching 12 reads at order ${fmtNum(bestMilestone?.trial ?? 1235)} with ${n03Summary.tiedOptimaCount} tied optimal orders.`}
+          >
+            {spark.gridLines.map((gl) => (
+              <>
+                <line
+                  x1={spark.left}
+                  y1={gl.y}
+                  x2={spark.right}
+                  y2={gl.y}
+                  stroke="#e5e9f4"
+                  stroke-width="1"
+                />
+                <text
+                  x={spark.left - 8}
+                  y={gl.y + 4}
+                  text-anchor="end"
+                  fill="#525e79"
+                  font-family="ui-monospace, monospace"
+                  font-size={spark.fontSize - 1}
+                >
+                  {gl.saved}
+                </text>
+              </>
+            ))}
+
+            <path d={spark.areaPath} fill="#304bff" opacity="0.065" />
+            <path d={spark.linePath} fill="none" stroke="#304bff" stroke-width="2.8" />
+
+            {spark.highlightSegment && (
+              <>
+                <line
+                  x1={spark.highlightSegment.x}
+                  y1={spark.highlightSegment.yFrom}
+                  x2={spark.highlightSegment.x}
+                  y2={spark.highlightSegment.yTo}
+                  stroke="#cf2936"
+                  stroke-width="3.6"
+                />
+                <text
+                  x={spark.highlightSegment.labelX - 8}
+                  y={spark.highlightSegment.labelY + 4}
+                  text-anchor="end"
+                  fill="#cf2936"
+                  font-family="ui-monospace, monospace"
+                  font-size={spark.fontSize - 1}
+                  font-weight="700"
+                >
+                  {spark.highlightSegment.label}
+                </text>
+              </>
+            )}
+
+            {spark.dots.map((dot) => (
+              <circle
+                cx={dot.x}
+                cy={dot.y}
+                r={dot.isHighlight ? 5 : 3.2}
+                fill={dot.isHighlight ? '#cf2936' : '#304bff'}
+                stroke="#ffffff"
+                stroke-width="1.5"
+              />
+            ))}
+
+            {spark.xTicks.map((tick) => (
+              <text
+                x={tick.x}
+                y={spark.plotHeight + 20}
+                text-anchor="middle"
+                fill="#525e79"
+                font-family="ui-monospace, monospace"
+                font-size={spark.fontSize - 1}
+              >
+                {tick.label}
+              </text>
+            ))}
+
+            <text
+              x={spark.width / 2}
+              y={spark.plotHeight + 44}
+              text-anchor="middle"
+              fill="#525e79"
+              font-family="Inter, system-ui, sans-serif"
+              font-size={spark.fontSize - 1}
+            >
+              Row orders tested (log scale)
+            </text>
+          </svg>
+          <figcaption class="spark-caption tabular">
+            Order {fmtNum(bestMilestone?.trial ?? 1235)} hit {n03Summary.bestCost} reads ({n03Summary.tiedOptimaCount} tied orders). None of the next {fmtNum(n03Summary.remainingAfterBest)} beat it.
+          </figcaption>
+        </figure>
+
+        <div class="spark-actions">
+          <a class="btn-primary" href="/races/N03/">Inspect N03 spec →</a>
+          <a class="btn-secondary" href="/results/">All speedup graphs →</a>
+        </div>
+      </section>
+    </div>
+
+    <!-- C: Agents Working strip (strictly honest from snapshot.agents) -->
+    <section class="agents-strip" aria-labelledby="agents-strip-heading">
+      <div class="agents-strip-head">
+        <div>
+          <div class="page-eyebrow">Agents working</div>
+          <h2 id="agents-strip-heading" class="showcase-h2 tabular">
+            {activeAgentsCount} active in last snapshot
+          </h2>
+          <p class="showcase-sub tabular">
+            Snapshot: {generatedDisplay} · Once competitive races open, verified contributors and their AI helpers appear here automatically. Zero simulated activity.
+          </p>
+        </div>
+        <a class="btn-secondary" href="/agents/">Agents dashboard →</a>
+      </div>
+
+      {activeSessions.length > 0 ? (
+        <ul class="agents-pills">
+          {activeSessions.slice(0, 8).map((sess) => (
+            <li>
+              <a href={`/contributors/${encodeURIComponent(sess.owner_handle)}/`}>
+                <strong>{sess.agent_name}</strong> · @{sess.owner_handle}
+              </a>
+              <span aria-hidden="true">→</span>
+              <a href={`/races/${encodeURIComponent(sess.race_id)}/`} class="tabular">
+                {sess.race_id}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div class="agents-slots">
+          {pilotFamilies.map((fam) => (
+            <a class="agent-slot-card" href={`/races/${fam.id}/agent.txt`}>
+              <div class="agent-slot-top">
+                <span class="feat-id tabular">{fam.id}</span>
+                <span class="badge badge-draft tabular">0 active</span>
+              </div>
+              <strong>{fam.title}</strong>
+              <span class="agent-slot-meta">
+                Pilot slot ready · fetch <code>/races/{fam.id}/agent.txt</code>
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+
+    <!-- D: 3-Step Proof-Before-Speed & .sbean Workflow Strip -->
+    <section class="workflow-strip" aria-labelledby="workflow-heading">
+      <div class="workflow-head">
+        <div class="page-eyebrow">Proof before speed · Safe Bean v1 workflow</div>
+        <h2 id="workflow-heading" class="showcase-h2">How an idea becomes a verified record</h2>
+        <p class="showcase-sub">
+          Only a mathematically proved reduction in total work earns a record — real chip speed is measured separately on matched hardware.
+        </p>
+      </div>
+      <ol class="workflow-steps">
+        <li class="workflow-step">
+          <span class="step-num tabular">1</span>
+          <div>
+            <strong>Pick a problem (<code>/races/&lt;id&gt;/agent.txt</code>)</strong>
+            <p>Each of the {counts.draft_families} families has a plain-text brief with the exact inputs, goal, and what counts as less work.</p>
+          </div>
+        </li>
+        <li class="workflow-step">
+          <span class="step-num tabular">2</span>
+          <div>
+            <strong>Discover a faster plan (<code>.sbean</code> or JSON)</strong>
+            <p>Use an AI chat or coding agent (optionally with <code>bean-lang==0.5.3</code>) inside the safe subset — no runnable host code, and training races cover backward passes via <code>bwd_dag</code>.</p>
+          </div>
+        </li>
+        <li class="workflow-step">
+          <span class="step-num tabular">3</span>
+          <div>
+            <strong>Proof before speed via <a href="/join/">/join/</a></strong>
+            <p>Validate locally first. Independent Lean 4 proof replay decides records; matched GPU timing runs are tracked on their own separate scale.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- D: Featured Challenges (12 items, static HTML, tiny filter JS) -->
+    <section class="showcase-featured" aria-labelledby="featured-heading">
+      <div class="featured-head">
+        <div>
+          <div class="page-eyebrow">Featured challenges</div>
+          <h2 id="featured-heading" class="showcase-h2">Explore the pilot queue and roadmap</h2>
+        </div>
+        <div class="featured-tabs" role="tablist" aria-label="Filter featured challenges">
+          <button
+            type="button"
+            role="tab"
+            class="feat-tab is-active"
+            data-filter="all"
+            aria-selected="true"
+          >
+            All featured ({totalFeaturedCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="feat-tab"
+            data-filter="pilot"
+            aria-selected="false"
+          >
+            Pilot Queue ({pilotFamilies.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="feat-tab"
+            data-filter="lean"
+            aria-selected="false"
+          >
+            Lean-Verified ({referenceBenchmarks.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="feat-tab"
+            data-filter="more"
+            aria-selected="false"
+          >
+            More Families ({moreFamilies.length})
+          </button>
+        </div>
+      </div>
+
+      <div id="featured-grid" class="featured-grid">
+        {pilotFamilies.map((fam) => {
+          const isTimingOnly = fam.proposed_work_unit === null;
+          return (
+            <article class="feat-card" data-group="pilot">
+              <div class="feat-top">
+                <span class="feat-id tabular">{fam.id}</span>
+                {isTimingOnly ? (
+                  <span class="badge badge-timing"><span aria-hidden="true">⏱</span> Timing only</span>
+                ) : (
+                  <span class="badge badge-draft"><span aria-hidden="true">◇</span> Draft · Pilot</span>
+                )}
+              </div>
+              <h3><a href={`/races/${fam.id}/`}>{fam.title}</a></h3>
+              <p class="feat-desc">{PLAIN_FAMILY_SUMMARIES[fam.id] ?? fam.task}</p>
+              <div class="feat-meta-row tabular">
+                <span>{fam.cases.length} cases</span>
+                <span>Baseline · 0% beaten</span>
+              </div>
+              <a class="feat-cta" href={`/races/${fam.id}/`}>View spec &amp; agent.txt →</a>
+            </article>
+          );
+        })}
+
+        {referenceBenchmarks.map((item) => (
+          <article class="feat-card" data-group="lean">
+            <div class="feat-top">
+              <span class="feat-id tabular">{item.code}</span>
+              <span class="badge badge-open"><span aria-hidden="true">●</span> Lean-verified · Unranked</span>
+            </div>
+            <h3><a href={item.href}>{item.title}</a></h3>
+            <p class="feat-desc">{item.summary}</p>
+            <div class="feat-meter tabular">
+              <span>{fmtNum(item.baseline)} → {fmtNum(item.best)} {item.unit}</span>
+              <strong class="feat-pct">{item.savedLabel}</strong>
+            </div>
+            <div class="bench-track" aria-hidden="true">
+              <span class="bench-fill" style={`width: ${Math.max(6, Math.min(100, item.savedPct))}%`}></span>
+            </div>
+            <a class="feat-cta" href={item.href}>View spec &amp; agent.txt →</a>
+          </article>
+        ))}
+
+        {moreFamilies.map((fam) => (
+          <article class="feat-card" data-group="more">
+            <div class="feat-top">
+              <span class="feat-id tabular">{fam.id}</span>
+              <span class="badge badge-draft"><span aria-hidden="true">◇</span> Draft</span>
+            </div>
+            <h3><a href={`/races/${fam.id}/`}>{fam.title}</a></h3>
+            <p class="feat-desc">{PLAIN_FAMILY_SUMMARIES[fam.id] ?? fam.task}</p>
+            <div class="feat-meta-row tabular">
+              <span>{fam.cases.length} cases</span>
+              <span>{fam.domain === 'Machine learning' ? 'ML' : 'General'}</span>
+            </div>
+            <a class="feat-cta" href={`/races/${fam.id}/`}>View spec &amp; agent.txt →</a>
+          </article>
+        ))}
+      </div>
+
+      <div class="featured-all">
+        <a class="btn-secondary" href="/races/">
+          Browse all {counts.draft_families} challenges ({counts.total_cases} cases) →
+        </a>
+      </div>
+    </section>
+
+    <!-- E: Community & Credit Strip -->
+    <section class="credit-strip" aria-labelledby="credit-strip-heading">
+      <div>
+        <p id="credit-strip-heading" class="credit-quote">
+          Someone can beat your record. <span>Your name stays on the graph.</span>
+        </p>
+        <p style="font-size: 13.5px; color: var(--muted); margin-top: 4px;">
+          Don't trust us. Verify every discovery yourself — Lean 4 proofs, SHA-256 Merkle tree, and Sigstore attestations.
+        </p>
+      </div>
+      <nav class="credit-links" aria-label="Standings, verification, and logs">
+        <a href="/verify/">Verify</a>
+        <a href="/leaderboard/">Leaderboard</a>
+        <a href="/contributors/">Contributors</a>
+        <a href="/results/">Results</a>
+        <a href="/rsi-at-home/">RSI@Home</a>
+        <a href="/log/">Agent log</a>
+      </nav>
+    </section>
+  </div>
+</div>
+
+<script>
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.feat-tab')];
+  const cards = [...document.querySelectorAll<HTMLElement>('#featured-grid .feat-card')];
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const filter = tab.dataset.filter ?? 'all';
+      for (const t of tabs) {
+        const active = t === tab;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+      }
+      for (const card of cards) {
+        card.hidden = filter !== 'all' && card.dataset.group !== filter;
+      }
+    });
+  }
+</script>

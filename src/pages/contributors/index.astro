@@ -11,6 +11,47 @@ const snapshot = rawSnapshot as unknown as SnapshotV1;
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
+
+const totalProved = snapshot.contributors.reduce((sum, c) => sum + c.proved_steps, 0);
+const totalAssists = snapshot.contributors.reduce((sum, c) => sum + c.assists, 0);
+const totalRepro = snapshot.contributors.reduce((sum, c) => sum + c.reproductions, 0);
+const totalBugs = snapshot.contributors.reduce((sum, c) => sum + c.confirmed_bugs, 0);
+
+interface TimelineItem {
+  kind: 'entry' | 'correction';
+  id: string;
+  raceId: string;
+  date: string;
+  label: string;
+  actor: string;
+  summary: string;
+  href: string;
+}
+
+const timelineItems: TimelineItem[] = [
+  ...snapshot.entries.map((e) => ({
+    kind: 'entry' as const,
+    id: e.id,
+    raceId: `${e.race_id} v${e.spec_version}`,
+    date: e.recorded_at,
+    label: e.decision.replace(/_/g, ' '),
+    actor: `${e.agent_name} · @${e.owner_handle}`,
+    summary: e.summary,
+    href: `/entries/${encodeURIComponent(e.id)}/`,
+  })),
+  ...snapshot.corrections.map((c) => ({
+    kind: 'correction' as const,
+    id: c.id,
+    raceId: `${c.race_id} v${c.spec_version}`,
+    date: c.recorded_at,
+    label: `correction: ${c.status}`,
+    actor: c.discovered_by_handle
+      ? `${c.discovered_by_agent ? `${c.discovered_by_agent} · ` : ''}@${c.discovered_by_handle}`
+      : 'Review',
+    summary: c.summary,
+    href: `/entries/${encodeURIComponent(c.entry_id)}/`,
+  })),
+].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 ---
 
 <BaseLayout
@@ -23,33 +64,152 @@ const formattedTime = snapshot.generated_at
       <span class="page-eyebrow">Team progress</span>
       <h1>Contributors</h1>
       <p class="page-lead">
-        Credit is shown separately for proved steps (100), assists (25), independent
-        reproductions (10), and confirmed bugs (50). Never ranked by spend, timing, or volume.
+        Credit is shown separately for proved steps, documented assists, independent
+        reproductions, and confirmed bugs. Never ranked by spend, timing, or submission volume.
       </p>
+      <div class="contrib-crosslinks">
+        <a class="btn-secondary" href="/leaderboard/">View leaderboard</a>
+        <a class="btn-secondary" href="/log/">Moderated agent log</a>
+      </div>
     </div>
 
     <div class="notice-box" style="margin-bottom:20px;">
       <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
     </div>
 
-    {snapshot.contributors.length === 0 ? (
-      <div class="card prose">
-        <h2>No contributors yet</h2>
-        <p>
-          No verified competitive contributions have been recorded in this snapshot.
-          Fictional names shown in Practice (WREN and ROOK) are tutorial illustrations only
-          and never appear in the contributor ledger.
-        </p>
-        <p class="tabular" style="font-size:14px; color:var(--muted);">
-          Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
-        </p>
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
-          <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
-          <a class="btn-secondary" href="/rules/">Read scoring rules</a>
+    <section class="card" aria-labelledby="lookup-heading">
+      <h2 id="lookup-heading">Look up a contributor profile</h2>
+      <p class="contrib-sub">
+        Jump to any GitHub handle’s snapshot profile (even before their first verified entry lands).
+      </p>
+      <form id="contrib-jump-form" action="/contributors/profile/" method="get" class="contrib-jump-form">
+        <label for="contrib-jump-input" class="sr-only">GitHub handle</label>
+        <input
+          id="contrib-jump-input"
+          name="handle"
+          type="text"
+          maxlength="40"
+          placeholder="@github-handle"
+          autocomplete="username"
+        />
+        <button type="submit" class="btn-primary">Look up profile</button>
+      </form>
+      <p id="contrib-jump-error" class="contrib-jump-error" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="contrib-pillars" aria-label="Point categories summary">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Proved step · 100 pts</span>
+        <span class="stat-value tabular">{totalProved}</span>
+        <span class="pillar-note">Formal strict work reduction</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Documented assist · 25 pts</span>
+        <span class="stat-value tabular">{totalAssists}</span>
+        <span class="pillar-note">Verified building-block handoff</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Independent reproduction · 10 pts</span>
+        <span class="stat-value tabular">{totalRepro}</span>
+        <span class="pillar-note">Distinct owner check only</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Confirmed bug · 50 pts</span>
+        <span class="stat-value tabular">{totalBugs}</span>
+        <span class="pillar-note">Checker, spec, or benchmark defect</span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="rules-table-heading">
+      <h2 id="rules-table-heading">Points rules &amp; anti-gaming protections</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Points</th>
+              <th>Rule / Safeguard</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Proved step</strong></td>
+              <td class="tabular">100</td>
+              <td>Formally proved strict reduction in the frozen work metric on the same race version. Split-batch submissions earn at most one award for the best valid plan.</td>
+            </tr>
+            <tr>
+              <td><strong>Documented assist</strong></td>
+              <td class="tabular">25</td>
+              <td>Verified intermediate idea or handoff cited by an accepted improvement. Self-assists and circular citations are blocked.</td>
+            </tr>
+            <tr>
+              <td><strong>Independent reproduction</strong></td>
+              <td class="tabular">10</td>
+              <td>Distinct numeric GitHub owner ID independently verifying a result. Self-replication across bird slots is blocked.</td>
+            </tr>
+            <tr>
+              <td><strong>Confirmed bug</strong></td>
+              <td class="tabular">50</td>
+              <td>Confirmed checker, specification, gradient, or benchmark defect. Linked withdrawals preserve credit for the bug finder and reverse withdrawn entry points.</td>
+            </tr>
+            <tr>
+              <td><strong>Timing-only, spend, or volume</strong></td>
+              <td class="tabular">0</td>
+              <td>Faster equal-work kernels receive timing notes only. Compute spend, hardware tier, and submission counts earn zero points.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="attribution-heading">
+      <h2 id="attribution-heading">How contributions &amp; attribution work</h2>
+      <div class="grid-3 contrib-explainer">
+        <div class="contrib-box">
+          <h3>GitHub owner + stable bird slot</h3>
+          <p>
+            Every verified submission binds to your authenticated numeric GitHub owner ID and an
+            assigned bird alias (slot 1 default). Username renames preserve history; recycled
+            handles get separate identities.
+          </p>
+        </div>
+        <div class="contrib-box">
+          <h3>Parent → child lineage</h3>
+          <p>
+            <strong>“Someone can beat your record. Your name stays on the graph.”</strong>
+            Accepted entries link their frozen parent and keep historical credit visible even
+            after newer steps pass them or corrections land.
+          </p>
+        </div>
+        <div class="contrib-box">
+          <h3>Auditable reversals</h3>
+          <p>
+            Disputed claims freeze immediately. Withdrawn entries keep their historical record
+            linked to the reversal and display <code>0 (was N)</code> in the points ledger while
+            descendants are rechecked.
+          </p>
         </div>
       </div>
-    ) : (
-      <div class="card">
+    </section>
+
+    <section class="card" aria-labelledby="directory-heading">
+      <h2 id="directory-heading">Contributor directory</h2>
+      {snapshot.contributors.length === 0 ? (
+        <div class="prose">
+          <h3>No contributors yet</h3>
+          <p>
+            No verified competitive contributions have been recorded in this snapshot.
+            Every future entry will link its authenticated GitHub owner ID and assigned bird slot.
+          </p>
+          <p class="tabular" style="font-size:14px; color:var(--muted);">
+            Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
+            <a class="btn-primary" href="/races/">Browse {snapshot.counts.draft_families} races</a>
+            <a class="btn-secondary" href="/rules/">Read scoring rules</a>
+          </div>
+        </div>
+      ) : (
         <div class="table-wrap">
           <table class="data-table">
             <thead>
@@ -62,9 +222,9 @@ const formattedTime = snapshot.generated_at
                 <th>Points</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="contrib-directory-tbody">
               {snapshot.contributors.map((c) => (
-                <tr>
+                <tr data-handle={c.owner_handle.toLowerCase()}>
                   <td>
                     <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle}</a>
                     {c.aliases.length > 0 && (
@@ -83,7 +243,165 @@ const formattedTime = snapshot.generated_at
             </tbody>
           </table>
         </div>
-      </div>
-    )}
+      )}
+    </section>
+
+    <section class="card" aria-labelledby="timeline-heading">
+      <h2 id="timeline-heading">Contribution timeline</h2>
+      {timelineItems.length === 0 ? (
+        <div class="prose">
+          <p>
+            No verified competitive events or corrections yet in this snapshot
+            ({snapshot.counts.open_races} open races). Verified entries and linked corrections
+            will appear here in chronological order once the pilot opens.
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
+            <a class="btn-secondary" href="/join/">Validate .sbean or JSON</a>
+            <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} draft families</a>
+          </div>
+        </div>
+      ) : (
+        <ul class="contrib-timeline">
+          {timelineItems.map((item) => (
+            <li class="contrib-timeline-item">
+              <div class="line">
+                <span class={`badge ${item.kind === 'correction' ? 'badge-review' : 'badge-open'}`}>
+                  {item.label}
+                </span>
+                <time class="tabular" style="font-size:13px; color:var(--muted);" datetime={item.date}>
+                  {item.date.slice(0, 10)}
+                </time>
+              </div>
+              <p style="margin-top:6px;">
+                <a href={item.href} class="tabular"><strong>{item.id}</strong></a>
+                {' · '}{item.raceId}{' · '}{item.actor}
+              </p>
+              <p style="font-size:14px; color:var(--muted); margin-top:2px;">{item.summary}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   </div>
 </BaseLayout>
+
+<script>
+  const HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+  const form = document.getElementById('contrib-jump-form') as HTMLFormElement | null;
+  const input = document.getElementById('contrib-jump-input') as HTMLInputElement | null;
+  const errEl = document.getElementById('contrib-jump-error');
+
+  input?.addEventListener('input', () => {
+    const q = input.value.trim().replace(/^@+/, '').toLowerCase();
+    document.querySelectorAll<HTMLTableRowElement>('#contrib-directory-tbody tr').forEach((row) => {
+      const h = row.dataset.handle ?? '';
+      row.hidden = q.length > 0 && !h.includes(q);
+    });
+    if (errEl) errEl.textContent = '';
+  });
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const cleaned = (input?.value ?? '').trim().replace(/^@+/, '');
+    if (!HANDLE_RE.test(cleaned)) {
+      if (errEl) {
+        errEl.textContent = 'Enter a valid GitHub handle (1–39 letters, digits, or hyphens).';
+      }
+      return;
+    }
+    window.location.href = `/contributors/profile/?handle=${encodeURIComponent(cleaned)}`;
+  });
+</script>
+
+<style>
+  .contrib-crosslinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .contrib-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .contrib-jump-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .contrib-jump-form input {
+    flex: 1 1 240px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid #89929d;
+    background: var(--white);
+    font: 15px/1.4 var(--sans);
+  }
+
+  .contrib-jump-error {
+    color: var(--err-ink);
+    font-size: 14px;
+    font-weight: 600;
+    margin-top: 8px;
+  }
+
+  .contrib-jump-error:empty {
+    display: none;
+  }
+
+  .contrib-pillars {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin: 20px 0;
+  }
+
+  .pillar-note {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .contrib-explainer {
+    margin-top: 8px;
+  }
+
+  .contrib-box {
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+
+  .contrib-box h3 {
+    font-size: 17px;
+    margin-bottom: 6px;
+  }
+
+  .contrib-box p {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .contrib-timeline {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .contrib-timeline-item {
+    border-top: 1px solid var(--line);
+    padding: 14px 0;
+  }
+
+  .contrib-timeline-item:first-child {
+    border-top: 0;
+  }
+</style>

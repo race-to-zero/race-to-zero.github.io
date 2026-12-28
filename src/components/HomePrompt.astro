@@ -9,6 +9,19 @@ import {
   PROMPT_SENTENCE,
   SITE_ORIGIN,
 } from '../config/site';
+
+const AGENT_INLINE_BRIEF = [
+  'Install Bean (optional): pip install bean-lang==0.5.3',
+  `Fetch any family brief: ${SITE_ORIGIN}races/<ID>/agent.txt (full guide: ${SITE_ORIGIN}agent.txt)`,
+  'Author a Safe Bean v1 (.sbean) file (#@kind bean or #@kind cbean) or a bounded JSON plan.',
+  'Headers: #@sbean version=1 | #@kind bean|cbean | #@race <ID> | #@spec_version <INT> | #@parent none|<ENTRY_ID>',
+  'Bounds: UTF-8, no BOM/NUL, <= 32,768 bytes, <= 400 lines, depth <= 16, stages <= 16. Training races (A01, M02) in cbean mode require non-empty bwd_dag.',
+  'Blocked: oracle, assume, extern, MegaExternNode, prepare_hook, custom_inits, import, #include, .., URIs, __asm__/asm/__global__/ptx, --allow-/--no-verify/-Xptxas, NaN, Infinity, duplicate capsule_json keys.',
+  `Validate locally at ${SITE_ORIGIN}join/ (compilation is not proof; Lean 4 replay decides records). No silent submissions.`,
+  '',
+  'Tool-free N03 starter puzzle (unranked, return 8 row numbers only):',
+  PRACTICE_PUZZLE_TEXT,
+].join('\n');
 ---
 <section class="hero" aria-labelledby="hero-mission">
   <div class="hero-inner">
@@ -18,8 +31,8 @@ import {
         <span class="hero-blue">on the planet.</span>
       </h2>
       <p class="hero-lead">
-        Try a 1-minute open-source puzzle to cut wasted computer work — no coding or sign-up.
-        <span class="hero-lead-action">Paste this into your AI chat and bring back eight numbers.</span>
+        An open-source effort to cut wasted computer work — no GPU or sign-up required.
+        <span class="hero-lead-action">Paste this into your AI chat or coding agent to try a starter puzzle or build a verified plan.</span>
       </p>
 
       <div class="prompt-box">
@@ -57,16 +70,16 @@ import {
           Have eight numbers? Check them →
         </button>
         <span class="hero-sep" aria-hidden="true">·</span>
-        <a href="/practice/" id="play-here-link" class="hero-play-link">
-          No AI handy? Play here →
+        <a href="/races/" id="explore-races-link" class="hero-explore-link">
+          Explore all 144 races →
         </a>
       </div>
 
       <div class="hero-files">
         <span>See what your AI will read:</span>
         <details id="puzzle-details">
-          <summary id="text-link" aria-label="Read the exact puzzle in join.txt">
-            Read the puzzle (join.txt)
+          <summary id="agent-link" aria-label="Read the full agent guide in agent.txt">
+            Agent guide (agent.txt)
           </summary>
           <section
             id="agent-instructions"
@@ -74,11 +87,17 @@ import {
             aria-labelledby="agent-instructions-heading"
           >
             <strong id="agent-instructions-heading">Instructions for AI agents</strong>
-            <pre>{PRACTICE_PUZZLE_TEXT}</pre>
-            <a href="/join.txt">Plain text</a>
+            <pre>{AGENT_INLINE_BRIEF}</pre>
+            <div class="agent-inst-links">
+              <a href="/agent.txt">Plain text agent.txt</a>
+              <a href="/join.txt">join.txt</a>
+              <a href="/join/">Validate .sbean</a>
+            </div>
           </section>
         </details>
-        <span class="hero-sep" aria-hidden="true">·</span>
+        <a href="/join.txt" id="text-link" aria-label="Read the starter puzzle in join.txt">
+          Starter puzzle (join.txt)
+        </a>
         <a href="/join.sh" id="shell-link" aria-label="Inspect optional terminal script join.sh">
           Terminal script (join.sh)
         </a>
@@ -121,9 +140,7 @@ import {
     let misses = 0;
     for (const rowIdx of order) {
       const blocks = N03_ROWS[rowIdx];
-      if (!blocks) {
-        throw new Error('Invalid row index.');
-      }
+      if (!blocks) throw new Error('Invalid row index.');
       for (const block of blocks) {
         const hitPos = cache.indexOf(block);
         if (hitPos !== -1) {
@@ -132,9 +149,7 @@ import {
         } else {
           misses += 1;
           cache.unshift(block);
-          if (cache.length > 3) {
-            cache.pop();
-          }
+          if (cache.length > 3) cache.pop();
         }
       }
     }
@@ -157,10 +172,7 @@ import {
     }
     const nums = cleaned.split(/[\s,]+/).map(Number);
     if (nums.length !== 8) {
-      return {
-        ok: false,
-        error: `Expected 8 numbers from 0 to 7, but found ${nums.length}.`,
-      };
+      return { ok: false, error: `Expected 8 numbers from 0 to 7, but found ${nums.length}.` };
     }
     const outOfRange = nums.filter((n) => !Number.isInteger(n) || n < 0 || n > 7);
     if (outOfRange.length > 0) {
@@ -170,9 +182,7 @@ import {
       };
     }
     const counts = new Map<number, number>();
-    for (const n of nums) {
-      counts.set(n, (counts.get(n) ?? 0) + 1);
-    }
+    for (const n of nums) counts.set(n, (counts.get(n) ?? 0) + 1);
     const repeated = [...counts.entries()].filter(([, c]) => c > 1).map(([n]) => n).sort((a, b) => a - b);
     const missing: number[] = [];
     for (let i = 0; i < 8; i++) {
@@ -193,6 +203,7 @@ import {
   const closeBtn = document.getElementById('rtz-modal-close');
   const copyBtn = document.getElementById('copy-btn');
   const promptEl = document.getElementById('prompt');
+  const agentLink = document.getElementById('agent-link');
   const textLink = document.getElementById('text-link');
   const shellLink = document.getElementById('shell-link');
   const returnBtn = document.getElementById('return-btn');
@@ -264,15 +275,48 @@ import {
     }
   }
 
+  async function openAgentBriefModal(): Promise<void> {
+    openModal('Agent guide (agent.txt)');
+    addEl(
+      'p',
+      'Everything your AI coding agent needs in plain text — nothing hidden, no logins, and no automatic installs. Covers all 144 computing problems, the safe .sbean plan format, optional bean-lang==0.5.3, and the tool-free starter puzzle.'
+    );
+    const pre = addEl('pre', 'Loading /agent.txt…');
+    let text = document.querySelector('#agent-instructions pre')?.textContent ?? '';
+    try {
+      const res = await fetch('/agent.txt', { cache: 'no-cache' });
+      if (res.ok) text = await res.text();
+    } catch {
+      // Fallback to inline static brief if offline.
+    }
+    pre.textContent = text;
+    const actions = addActionsRow();
+    const copyFullBtn = document.createElement('button');
+    copyFullBtn.type = 'button';
+    copyFullBtn.className = 'btn-primary';
+    copyFullBtn.textContent = 'Copy agent brief';
+    copyFullBtn.addEventListener('click', () => {
+      void copyTextFlow(text, 'agent brief');
+    });
+    actions.append(copyFullBtn);
+
+    const dl = document.createElement('a');
+    dl.className = 'dialog-download';
+    dl.href = '/agent.txt';
+    dl.download = 'agent.txt';
+    dl.textContent = 'Download agent.txt';
+    actions.append(dl);
+  }
+
   function openFileModal(isShell: boolean): void {
     const name = isShell ? 'join.sh' : 'join.txt';
     const data = isShell ? PRACTICE_SCRIPT_SOURCE : `${PRACTICE_PUZZLE_TEXT}\n`;
-    openModal(isShell ? 'Terminal script (join.sh)' : 'What your AI reads (join.txt)');
+    openModal(isShell ? 'Terminal script (join.sh)' : 'Starter puzzle (join.txt)');
     addEl(
       'p',
       isShell
-        ? 'Optional helper for people using a command line. All it does is print the exact puzzle text — no downloads, installs, logins, or uploads. Nothing runs when you view or download it.'
-        : 'Here is the exact text your AI sees — nothing hidden, no downloads, and no tools. It asks your AI to arrange 8 rows so a tiny 3-slot memory reuses numbers longer and makes fewer memory trips. You can paste it directly into any AI chat, even if it cannot open links.'
+        ? 'Optional helper for people using a command line. All it does is print the exact starter puzzle — no downloads, installs, logins, or uploads. Viewing or downloading it does not run anything.'
+        : 'Here is the exact tool-free starter puzzle your AI sees — nothing hidden, no downloads, and no tools. It asks your AI to arrange 8 rows so a tiny 3-slot memory reuses numbers longer and makes fewer trips to memory. You can paste it into any AI chat, even if it cannot open links.'
     );
     addEl('pre', data);
 
@@ -281,9 +325,9 @@ import {
       const copyFullBtn = document.createElement('button');
       copyFullBtn.type = 'button';
       copyFullBtn.className = 'btn-primary';
-      copyFullBtn.textContent = 'Copy full puzzle';
+      copyFullBtn.textContent = 'Copy starter puzzle';
       copyFullBtn.addEventListener('click', () => {
-        void copyTextFlow(PRACTICE_PUZZLE_TEXT, true);
+        void copyTextFlow(PRACTICE_PUZZLE_TEXT, 'starter puzzle');
       });
       actions.append(copyFullBtn);
     }
@@ -297,10 +341,10 @@ import {
   }
 
   function openAnswerModal(initialValue = ''): void {
-    openModal('Check your eight numbers');
+    openModal('Check your answer');
     addEl(
       'p',
-      'Paste the eight numbers your AI gave you (each number from 0 to 7 once). We will score them right here on your device.'
+      'Paste the eight numbers your AI returned for the starter puzzle (each number from 0 to 7 once) to score them on your device, or open the validator for a .sbean or JSON plan.'
     );
 
     const label = document.createElement('label');
@@ -326,9 +370,14 @@ import {
     const checkBtn = document.createElement('button');
     checkBtn.type = 'button';
     checkBtn.className = 'btn-primary';
-    checkBtn.textContent = 'Check my answer';
+    checkBtn.textContent = 'Check 8 numbers';
 
-    const validateAndShow = () => {
+    const joinLink = document.createElement('a');
+    joinLink.className = 'btn-secondary';
+    joinLink.href = '/join/';
+    joinLink.textContent = 'Validate .sbean / JSON';
+
+    checkBtn.addEventListener('click', () => {
       const parsed = parseEightNumbers(input.value);
       if (!parsed.ok) {
         status.textContent = parsed.error;
@@ -341,20 +390,15 @@ import {
       const pct = ((saved * 100) / N03_BASELINE).toFixed(1);
 
       let title = 'Try another order';
-      if (reads === N03_BEST) {
-        title = 'You matched the best possible score!';
-      } else if (saved > 0) {
-        title = `You saved ${saved} memory ${saved === 1 ? 'read' : 'reads'}!`;
-      } else if (saved === 0) {
-        title = 'You tied the starting score';
-      } else {
-        title = `${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order`;
-      }
+      if (reads === N03_BEST) title = 'You matched the best possible score!';
+      else if (saved > 0) title = `You saved ${saved} memory ${saved === 1 ? 'read' : 'reads'}!`;
+      else if (saved === 0) title = 'You tied the starting score';
+      else title = `${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order`;
 
       openModal(title);
       addEl(
         'p',
-        `Your order (${parsed.order.join(' ')}) takes ${reads} memory reads in this practice model, compared with ${N03_BASELINE} reads for the starting order (0 1 2 3 4 5 6 7).`
+        `Your order (${parsed.order.join(' ')}) takes ${reads} memory reads in this reference model, compared with ${N03_BASELINE} reads for the starting order (0 1 2 3 4 5 6 7).`
       );
       if (saved > 0) {
         addEl(
@@ -362,106 +406,108 @@ import {
           `That cuts ${pct}% of memory trips by grouping rows that reuse the same 3 recent data slots — the same core idea that helps real computers run faster.`
         );
       } else if (saved === 0) {
-        addEl(
-          'p',
-          'That matches the starting order. Putting rows with shared numbers next to each other keeps them in short-term memory longer.'
-        );
+        addEl('p', 'That matches the starting order. Putting rows with shared numbers next to each other keeps them in short-term memory longer.');
       } else {
-        addEl(
-          'p',
-          `That takes ${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order (${((Math.abs(saved) * 100) / N03_BASELINE).toFixed(1)}% higher). Try grouping rows that share numbers.`
-        );
+        addEl('p', `That takes ${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order. Try grouping rows that share numbers.`);
       }
-      addEl('p', 'Practice only — your answer stays on your device and is never uploaded.', 'dialog-note');
+      addEl('p', 'Unranked starter check — your answer stays on your device and is never uploaded.', 'dialog-note');
 
       const resultActions = addActionsRow();
-      const seeLink = document.createElement('a');
-      seeLink.className = 'btn-primary';
-      seeLink.href = `/practice/#order=${parsed.order.join(',')}`;
-      seeLink.textContent = 'See how it works';
-      resultActions.append(seeLink);
+      const specLink = document.createElement('a');
+      specLink.className = 'btn-primary';
+      specLink.href = '/races/N03/';
+      specLink.textContent = 'Inspect N03 spec →';
+      resultActions.append(specLink);
+
+      const resultsLink = document.createElement('a');
+      resultsLink.className = 'btn-secondary';
+      resultsLink.href = '/results/';
+      resultsLink.textContent = 'See speedup curves';
+      resultActions.append(resultsLink);
 
       const retryBtn = document.createElement('button');
       retryBtn.type = 'button';
-      retryBtn.className = 'btn-secondary';
+      retryBtn.className = 'btn-ghost';
       retryBtn.textContent = 'Try another answer';
       retryBtn.addEventListener('click', () => openAnswerModal(submittedValue));
       resultActions.append(retryBtn);
-    };
+    });
 
-    checkBtn.addEventListener('click', validateAndShow);
-    actions.append(checkBtn);
+    actions.append(checkBtn, joinLink);
     input.focus();
   }
 
-  async function copyTextFlow(text: string, isFullPuzzle: boolean): Promise<void> {
+  async function copyTextFlow(text: string, label: 'prompt' | 'agent brief' | 'starter puzzle'): Promise<void> {
     const ok = await tryWriteClipboard(text);
     highlightReturnButton();
 
-    if (isFullPuzzle) {
-      openModal(ok ? 'Puzzle copied' : 'Copy the puzzle');
-      addEl(
-        'p',
-        ok
-          ? 'Paste it into ChatGPT, Claude, Gemini, or any AI chat and send it. Keep this page open.'
-          : 'Clipboard access was unavailable. Select and copy the puzzle text below, then paste it into your AI chat.'
-      );
-    } else {
-      openModal(ok ? 'Prompt copied' : 'Copy the prompt');
-      addEl(
-        'p',
-        ok
-          ? 'Paste it into ChatGPT, Claude, Gemini, or any AI chat and send it. Keep this page open.'
-          : 'Clipboard access was unavailable. Select and copy the exact text below, then paste it into your AI chat.'
-      );
-    }
+    const title =
+      label === 'prompt'
+        ? ok ? 'Prompt copied' : 'Copy the prompt'
+        : label === 'agent brief'
+          ? ok ? 'Agent brief copied' : 'Copy the agent brief'
+          : ok ? 'Starter puzzle copied' : 'Copy the starter puzzle';
 
-    showManualCopyArea(
-      text,
-      isFullPuzzle ? 'Full practice puzzle text' : 'Exact prompt sentence',
-      ok
-    );
-
+    openModal(title);
     addEl(
       'p',
-      'Your AI will read a short memory-ordering puzzle from this page and return eight numbers (0 to 7). Bring them back here to check — nothing leaves your device.',
+      ok
+        ? 'Paste it into ChatGPT, Claude, Gemini, or your AI coding agent and hit send. Keep this page open.'
+        : 'Clipboard access was unavailable. Select and copy the exact text below, then paste it into your AI chat or coding agent.'
+    );
+
+    showManualCopyArea(text, `Exact ${label} text`, ok);
+    addEl(
+      'p',
+      'Bring back eight starter numbers (0 to 7), a bounded JSON plan, or a .sbean file to check right here — nothing leaves your device.',
       'dialog-note'
     );
 
     const actions = addActionsRow();
+    const joinBtn = document.createElement('a');
+    joinBtn.className = 'btn-primary';
+    joinBtn.href = '/join/';
+    joinBtn.textContent = 'Open .sbean validator';
+    actions.append(joinBtn);
+
     const answerBtn = document.createElement('button');
     answerBtn.type = 'button';
-    answerBtn.className = 'btn-primary';
+    answerBtn.className = 'btn-secondary';
     answerBtn.textContent = 'I have the answer';
     answerBtn.addEventListener('click', () => openAnswerModal());
     actions.append(answerBtn);
 
-    if (!isFullPuzzle) {
+    if (label === 'prompt') {
       const noLinkBtn = document.createElement('button');
       noLinkBtn.type = 'button';
-      noLinkBtn.className = 'btn-secondary';
+      noLinkBtn.className = 'btn-ghost';
       noLinkBtn.textContent = 'My AI cannot open links';
-      noLinkBtn.addEventListener('click', () => openFileModal(false));
+      noLinkBtn.addEventListener('click', () => {
+        void openAgentBriefModal();
+      });
       actions.append(noLinkBtn);
     }
   }
 
   if (modal) {
     modal.addEventListener('close', () => {
-      if (lastTrigger && lastTrigger.isConnected) {
-        lastTrigger.focus();
-      }
+      if (lastTrigger && lastTrigger.isConnected) lastTrigger.focus();
       lastTrigger = null;
     });
   }
 
-  closeBtn?.addEventListener('click', () => {
-    modal?.close();
-  });
+  closeBtn?.addEventListener('click', () => modal?.close());
 
   copyBtn?.addEventListener('click', () => {
     const text = promptEl?.getAttribute('data-prompt') || PROMPT_SENTENCE;
-    void copyTextFlow(text, false);
+    void copyTextFlow(text, 'prompt');
+  });
+
+  agentLink?.addEventListener('click', (event) => {
+    if (modal) {
+      event.preventDefault();
+      void openAgentBriefModal();
+    }
   });
 
   textLink?.addEventListener('click', (event) => {
@@ -478,7 +524,5 @@ import {
     }
   });
 
-  returnBtn?.addEventListener('click', () => {
-    openAnswerModal();
-  });
+  returnBtn?.addEventListener('click', () => openAnswerModal());
 </script>

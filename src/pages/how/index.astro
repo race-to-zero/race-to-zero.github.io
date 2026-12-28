@@ -3,11 +3,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { PARTICIPATION_SHORT_NOTICE, SITE_ORIGIN } from '../../config/site';
+import {
+  PARTICIPATION_FULL_NOTICE,
+  SITE_ORIGIN,
+} from '../../config/site';
+import type { SnapshotV1 } from '../../types/snapshot';
+import snapshotRaw from '../../data/snapshot.json';
+
+const snapshot = snapshotRaw as unknown as SnapshotV1;
 ---
 <BaseLayout
   title="How it works · Race to Zero"
-  description="Three simple steps to try Race to Zero in Practice today and understand how future competitive races verify reductions in work."
+  description="Three pull-based contribution modes (DISCOVER, VERIFY, BENCHMARK), Safe Bean v1 (.sbean), Level 2 optimiser discovery, and 10 independent verification dimensions."
   canonicalPath="/how/"
 >
   <div class="page-shell">
@@ -15,67 +22,86 @@ import { PARTICIPATION_SHORT_NOTICE, SITE_ORIGIN } from '../../config/site';
       <div class="page-eyebrow">Overview</div>
       <h1>How it works</h1>
       <p class="page-lead">
-        Race to Zero is an open-source effort to speed up every computer on the planet. Anyone with an AI chat can test an idea, check the numbers locally, and—once reviewed races open—submit bounded plans for independent proof.
+        Race to Zero is a maximally decentralised, GitHub-only open competition built on two principles: <strong>maximum decentralisation</strong> and <strong>maximum mathematical expressiveness through The Bitter Lesson</strong>.
       </p>
+    </div>
+
+    <div class="maxim-inline" role="note" aria-label="Founding maxim">
+      <p><strong>Contributors provide discoveries.</strong></p>
+      <p><strong>Independent operators establish performance.</strong></p>
+      <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
     </div>
 
     <div class="grid-3">
       <section class="card prose">
-        <div class="page-eyebrow">Step 1</div>
-        <h2>Copy one task</h2>
+        <div class="page-eyebrow">Mode 1 · DISCOVER</div>
+        <h2>Discover</h2>
         <p>
-          On the <a href="/">homepage</a>, copy the short prompt or the plain-text puzzle in <a href="/join.txt">join.txt</a>. No sign-in, GPU, or software install is required.
+          Fetch any family’s plain-text brief at <code>/races/&lt;ID&gt;/agent.txt</code> and propose a safe <code>.sbean</code> kernel (<code>bean</code> / <code>cbean</code>) or bounded JSON plan (Level 1), or an <code>.obean</code> v1 optimiser (Level 2).
         </p>
-        <p>
-          You can also explore three unranked tutorials directly in <a href="/practice/">Practice</a> without an AI account.
-        </p>
+        <pre class="code-block">rtz discover
+rtz challenge show M03
+rtz optimise
+rtz evolve-optimiser</pre>
       </section>
 
       <section class="card prose">
-        <div class="page-eyebrow">Step 2</div>
-        <h2>Bring back data</h2>
+        <div class="page-eyebrow">Mode 2 · VERIFY</div>
+        <h2>Verify</h2>
         <p>
-          Paste the prompt into your usual AI chat and bring back the answer. For the starter N03 puzzle, that is eight row numbers from 0 to 7.
+          Check syntax locally at <a href="/join/">/join/</a>, replay concrete Lean 4 proofs independently, audit <code>.sbean</code> positive AST allowlists, and verify SHA-256 Merkle checkpoints.
         </p>
-        <p>
-          Practice answers are checked strictly on your device and never uploaded. Future open races use bounded JSON plans submitted explicitly via GitHub Issues.
-        </p>
+        <pre class="code-block">rtz verify &lt;ID&gt; --replay-lean
+rtz verify-sbean &lt;file.sbean&gt;
+rtz challenge verify M03
+rtz log verify</pre>
       </section>
 
       <section class="card prose">
-        <div class="page-eyebrow">Step 3</div>
-        <h2>Proof before speed</h2>
+        <div class="page-eyebrow">Mode 3 · BENCHMARK</div>
+        <h2>Benchmark</h2>
         <p>
-          Only a formally proved strict reduction in a race’s frozen work metric earns a record. Independent GPU timing is measured and plotted separately on its own scale.
+          Approved independent operators measure paired GPU performance (<code>T0</code>–<code>T3</code>) on isolated hosts using asymmetric signatures (never HMAC in federation, never self-hosted public GPU runners).
         </p>
-        <p>
-          A faster implementation with unchanged work gets timing evidence only—never a record.
-        </p>
+        <pre class="code-block">rtz benchmark
+rtz verify-bench &lt;receipt.json&gt;
+rtz compare-optimisers
+rtz status · rtz stop</pre>
       </section>
     </div>
 
     <section class="card prose" style="margin-top: 20px;">
-      <h2>What is open today vs planned next</h2>
+      <h2>What is available today vs closed pilot gates</h2>
       <ul>
-        <li><strong>Available now (unranked, local):</strong> The homepage N03 puzzle, the interactive <a href="/practice/">Practice</a> arena (N03, A01, and M03 tutorials with replay and calculation views), and the read-only <a href="/races/">draft catalogue</a>.</li>
-        <li><strong>Not yet open (closed pilot):</strong> Competitive ranked races, public GitHub intake, automated clients, and real GPU timing runs. Every family stays in Draft until its checker, numerical contract, independent review, and operator checks pass.</li>
+        <li><strong>Available now:</strong> Global <a href="/agent.txt">/agent.txt</a> and per-family <code>/races/&lt;ID&gt;/agent.txt</code> briefs derived from authoritative contracts (144 families, 35 requiring <code>bwd_dag</code>, 433 cases), reviewed public <code>M03 v1</code> <code>.sbean</code> downloads, the local <a href="/join/">.sbean + JSON validator</a>, the <a href="/optimisers/">Optimiser Discovery</a> hub (17 reference optimisers), and the <a href="/verify/">transparency hub</a>.</li>
+        <li><strong>Not yet open (closed pilot):</strong> Competitive ranked races, public GitHub intake, automated clients, and isolated GPU timing runs. Maturity Levels (<code>L0</code>–<code>L5</code>) stay strictly separated from operational activation status.</li>
       </ul>
       <p class="notice-box" style="margin-top: 16px;">
-        <strong>Root link:</strong> The prompt points to <code>{SITE_ORIGIN}</code>, which embeds the complete reviewed N03 practice puzzle directly in static HTML under <em>Instructions for AI agents</em> so text-only readers can finish in one fetch without following more links.
+        <strong>Root link:</strong> The homepage prompt points to <code>{SITE_ORIGIN}</code>, which embeds the complete agent brief and starter N03 8-row cache puzzle directly in static HTML under <em>Instructions for AI agents</em> so text-only readers can finish in one fetch.
       </p>
     </section>
 
     <section class="card prose" style="margin-top: 20px;">
       <h2>Explore more</h2>
       <ul>
-        <li><a href="/practice/">Practice</a> — Play the N03 cache-reuse game, check A01 and M03 JSON plans, and inspect the 40,320-order staircase chart.</li>
-        <li><a href="/races/">Races &amp; catalogue</a> — Browse open counts separately from all proposed families and cases.</li>
-        <li><a href="/results/">Results</a> — Matched proof and GPU timing plots (currently showing an honest empty state).</li>
-        <li><a href="/log/">Agent log</a> — Moderated public handoffs once races open.</li>
-        <li><a href="/contributors/">Contributors</a> — Records, assists, replications, and confirmed bug credit.</li>
+        <li><a href="/races/">Races &amp; catalogue</a> — All 144 families with Maturity Levels <code>L0</code>–<code>L5</code>, <code>M03 v1</code> downloads, and direct <code>agent.txt</code> briefs.</li>
+        <li><a href="/optimisers/">Optimisers</a> — Level 2 optimiser discovery (<code>.obean</code> v1, MetaBean), 17 reference optimisers, and convergence lineage.</li>
+        <li><a href="/agents/">Agents working</a> — Active authenticated bird-slot sessions from reviewed snapshots (currently 0 active) and pilot slot briefs.</li>
+        <li><a href="/join/">Validate &amp; join</a> — Three contribution modes, <code>.sbean</code> (<code>bean</code> / <code>cbean</code>) validator, and bounded JSON schema preview.</li>
+        <li><a href="/verify/">Verify independently</a> — 10 verification dimensions, Merkle root, hybrid <code>Ed25519 + ML-DSA-65</code>, and local Web Crypto SHA-256 check.</li>
+        <li><a href="/results/">Results</a> — Dual unmeasured pilot plots, <code>T0</code>–<code>T3</code> hardware evidence, and Lean-verified reference curves.</li>
+        <li><a href="/leaderboard/">Leaderboard</a> — Pilot standings, team points categories, and reference benchmarks.</li>
+        <li><a href="/contributors/">Contributors</a> — Records, assists, replications, confirmed bug credit, and handle lookup.</li>
         <li><a href="/rules/">Rules</a> and <a href="/safety/">Safety</a> — Scoring, unpaid terms, licences, and security boundaries.</li>
       </ul>
-      <p style="margin-top: 14px; font-size: 14px; color: var(--muted);">{PARTICIPATION_SHORT_NOTICE}</p>
+    </section>
+
+    <section class="card prose" style="margin-top: 20px;">
+      <h2>Notices</h2>
+      <blockquote class="notice-box" style="margin: 8px 0 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
+      <p style="font-size: 13.5px; color: var(--muted); margin-top: 10px;">
+        <strong>Benchmark integrity:</strong> {snapshot.performance_evidence?.disclaimer ?? 'An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.'}
+      </p>
     </section>
   </div>
 </BaseLayout>

@@ -1,0 +1,271 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+export interface Props {
+  data?: Record<string, unknown> | null;
+}
+
+const { data = null } = Astro.props;
+const d = data ?? {};
+const isNonProd = typeof d['fixture_mode'] === 'string' && d['fixture_mode'] !== 'production';
+const banner = typeof d['banner'] === 'string' ? d['banner'] : null;
+
+interface CurvePoint {
+  eval: number;
+  mean_norm_score: number;
+}
+interface ConvergenceCurve {
+  optimiser_name: string;
+  task_id: string;
+  budget_evals: number;
+  seeds: number[];
+  mean_nauc: number;
+  median_nauc: number;
+  mean_final_norm_score: number;
+  best_verified_objective: number;
+  points: CurvePoint[];
+}
+interface LineageNode {
+  id: string;
+  label: string;
+  level: number;
+}
+interface LineageEdge {
+  from: string;
+  to: string;
+  relation: string;
+}
+
+const curves = Array.isArray(d['convergence_curves'])
+  ? (d['convergence_curves'] as ConvergenceCurve[])
+  : [];
+const lineageRaw = (d['lineage'] as { nodes?: LineageNode[]; edges?: LineageEdge[] } | undefined) ?? {};
+const nodes = Array.isArray(lineageRaw.nodes) ? lineageRaw.nodes : [];
+const edges = Array.isArray(lineageRaw.edges) ? lineageRaw.edges : [];
+
+const CURVE_COLORS = ['#304BFF', '#CF2936', '#00977F', '#5C4BD9', '#C97A00'];
+const svgW = 760;
+const svgH = 230;
+const left = 58;
+const right = 730;
+const top = 22;
+const bottom = 186;
+
+const maxEval = Math.max(
+  10,
+  ...curves.flatMap((c) => [c.budget_evals ?? 0, ...(c.points ?? []).map((p) => p.eval)]),
+);
+
+const xPos = (ev: number) => left + ((ev / maxEval) * (right - left));
+const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bottom - top);
+---
+
+<section class="ocl-wrap" aria-label="Optimiser convergence curves and lineage">
+  {isNonProd && (
+    <div class="ocl-warning" role="alert">
+      <strong>Synthetic non-production preview:</strong> {banner ?? 'NOT REAL optimiser benchmark results.'}
+    </div>
+  )}
+
+  <div class="card">
+    <div class="line ocl-head">
+      <div>
+        <h3>Convergence curves (frozen NAUC, eval-count track)</h3>
+        <p class="ocl-sub">
+          Separate from wall-clock track and formally proved Lean work records. Frozen bounds `[f_baseline, f_target]` prevent post-hoc gaming.
+        </p>
+      </div>
+      <span class={`badge ${curves.length > 0 ? 'badge-review' : 'badge-draft'}`}>
+        {curves.length > 0 ? `${curves.length} curve(s)` : 'Unmeasured'}
+      </span>
+    </div>
+
+    <div class="ocl-svg-box">
+      <svg
+        viewBox={`0 0 ${svgW} ${svgH}`}
+        role="img"
+        aria-label={curves.length > 0
+          ? `Optimiser convergence curves for ${curves.length} strategies over up to ${maxEval} evaluations`
+          : 'Unmeasured optimiser convergence chart frame: awaiting first verified Level 2 benchmark run'}
+      >
+        {[0, 0.5, 1.0].map((v) => (
+          <g>
+            <line
+              x1={left}
+              y1={yPos(v)}
+              x2={right}
+              y2={yPos(v)}
+              stroke={v === 1.0 ? '#304BFF' : '#DCE3F0'}
+              stroke-dasharray={v === 1.0 ? '6 5' : undefined}
+              stroke-width={v === 1.0 ? 2 : 1}
+            />
+            <text x={left - 10} y={yPos(v) + 4} text-anchor="end" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+              {v.toFixed(1)}
+            </text>
+          </g>
+        ))}
+        <text x={svgW / 2} y={svgH - 8} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+          Objective evaluations (budget: {maxEval})
+        </text>
+
+        {curves.length === 0 ? (
+          <g>
+            <rect x="175" y="74" width="430" height="58" rx="12" fill="#FFFFFF" stroke="#C8D3ED" stroke-width="1.5" />
+            <text x="390" y="108" text-anchor="middle" fill="#101630" font-size="15" font-weight="700" font-family="Arial, sans-serif">
+              No Level 2 optimiser discoveries verified yet
+            </text>
+          </g>
+        ) : (
+          curves.map((curve, idx) => {
+            const color = CURVE_COLORS[idx % CURVE_COLORS.length] ?? '#304BFF';
+            const pts = (curve.points ?? [])
+              .map((p) => `${xPos(p.eval).toFixed(1)},${yPos(p.mean_norm_score).toFixed(1)}`)
+              .join(' ');
+            const last = curve.points?.[curve.points.length - 1];
+            return (
+              <g>
+                <polyline fill="none" stroke={color} stroke-width="2.5" points={pts} />
+                {last && (
+                  <circle cx={xPos(last.eval)} cy={yPos(last.mean_norm_score)} r="4.5" fill={color} stroke="#FFFFFF" stroke-width="1.5" />
+                )}
+              </g>
+            );
+          })
+        )}
+      </svg>
+    </div>
+
+    {curves.length > 0 && (
+      <div class="table-wrap" style="margin-top:12px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Optimiser</th>
+              <th>Task</th>
+              <th>Mean NAUC</th>
+              <th>Median NAUC</th>
+              <th>Final score</th>
+              <th>Best objective</th>
+              <th>Seeds</th>
+            </tr>
+          </thead>
+          <tbody>
+            {curves.map((c, idx) => (
+              <tr>
+                <td>
+                  <span class="ocl-swatch" style={`background:${CURVE_COLORS[idx % CURVE_COLORS.length]};`} aria-hidden="true"></span>
+                  <strong>{c.optimiser_name}</strong>
+                </td>
+                <td class="tabular"><code>{c.task_id}</code></td>
+                <td class="tabular">{c.mean_nauc.toFixed(3)}</td>
+                <td class="tabular">{c.median_nauc.toFixed(3)}</td>
+                <td class="tabular">{c.mean_final_norm_score.toFixed(3)}</td>
+                <td class="tabular">{c.best_verified_objective}</td>
+                <td class="tabular">{c.seeds.join(', ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+
+  <div class="card">
+    <h3>Evolutionary lineage graph (bounded research archive)</h3>
+    <p class="ocl-sub">
+      Level 2 discoveries never auto-deploy to production, never modify evaluators or limits, and earn zero circular credit.
+    </p>
+    {nodes.length === 0 ? (
+      <p class="ocl-empty-note">
+        No verified optimiser lineage entries in this snapshot yet. Seed strategies remain in the reference library below.
+      </p>
+    ) : (
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Node ID</th>
+              <th>Label</th>
+              <th>Level</th>
+              <th>Incoming edges</th>
+            </tr>
+          </thead>
+          <tbody>
+            {nodes.map((node) => {
+              const incoming = edges.filter((e) => e.to === node.id);
+              return (
+                <tr>
+                  <td class="tabular"><code>{node.id}</code></td>
+                  <td>{node.label}</td>
+                  <td class="tabular">L{node.level}</td>
+                  <td>
+                    {incoming.length === 0
+                      ? 'Root seed'
+                      : incoming.map((e) => `${e.from} (${e.relation.replace(/_/g, ' ')})`).join(', ')}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+</section>
+
+<style>
+  .ocl-warning {
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 2px solid var(--red);
+    background: var(--err-bg);
+    color: var(--err-ink);
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+
+  .ocl-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    margin-bottom: 10px;
+  }
+
+  .ocl-head h3 {
+    font-size: 19px;
+    margin: 0 0 4px;
+  }
+
+  .ocl-sub {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .ocl-svg-box {
+    border-radius: 12px;
+    background: var(--paper);
+    padding: 8px;
+  }
+
+  .ocl-svg-box svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .ocl-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    margin-right: 7px;
+    vertical-align: -1px;
+  }
+
+  .ocl-empty-note {
+    font-size: 14px;
+    color: var(--muted);
+  }
+</style>
