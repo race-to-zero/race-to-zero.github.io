@@ -90,7 +90,10 @@ export function formatContributorSummary(contributor: ContributorProfile): Contr
     '';
 
   const hasDirectField = typeof contributor.direct_human_points === 'number';
-  const agentPointsTotal = agents.reduce((sum, a) => sum + (Number.isFinite(a.points) ? a.points : 0), 0);
+  const agentPointsTotal = agents.reduce(
+    (sum, a) => sum + (Number.isFinite(a.total_points) ? a.total_points : 0),
+    0,
+  );
   const directHumanPoints = hasDirectField
     ? contributor.direct_human_points!
     : agents.length === 0 && contributor.aliases.length === 0
@@ -114,7 +117,7 @@ export function formatContributorSummary(contributor: ContributorProfile): Contr
     for (const a of agents) {
       const bird = formatBirdName(a.agent_name);
       const label = bird ? `${bird} · ${handle} · Agent` : `${handle} · Agent`;
-      breakdownLines.push(`${label} (${a.points} pts)`);
+      breakdownLines.push(`${label} (${a.total_points} pts)`);
     }
   } else if (hasAliasesOnly) {
     for (const a of contributor.aliases) {

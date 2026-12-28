@@ -307,7 +307,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       await expect(page.locator('#menu-toggle')).toBeVisible();
       await assertNoHorizontalOverflow(page);
       if (route === '/community/') {
-        await maybeCapture(page, 'community-mobile.png', true);
+        await maybeCapture(page, 'community-trimmed-mobile.png', true);
       } else if (route === '/log/') {
         await maybeCapture(page, 'log-mobile.png', true);
       } else if (route === '/contributors/') {
@@ -318,8 +318,20 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
         await maybeCapture(page, 'optimisers-mobile.png', true);
       } else if (route === '/races/M03/') {
         await maybeCapture(page, 'race-m03-mobile.png', true);
+      } else if (route === '/how/') {
+        await maybeCapture(page, 'how-mobile.png', true);
       }
     }
+
+    await page.goto('/races/');
+    await expect(page.locator('#menu-toggle')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'races-mobile.png', false);
+
+    await page.goto('/rsi-at-home/');
+    await expect(page.locator('#menu-toggle')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'rsi-mobile.png', true);
 
     expect(errors).toEqual([]);
   });
@@ -733,7 +745,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
     await assertNoHorizontalOverflow(page);
-    await maybeCapture(page, 'community-desktop.png', true);
+    await maybeCapture(page, 'community-trimmed-desktop.png', true);
     expect(errors).toEqual([]);
   });
 
@@ -925,6 +937,8 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 390, height: 844 });
     await assertNoHorizontalOverflow(page);
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await maybeCapture(page, 'races-desktop.png', false);
 
     await page.goto('/races/A01/');
     await expect(page.locator('h1')).toContainText('Causal SDPA training');
@@ -971,11 +985,121 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'rsi-desktop.png', true);
     await page.setViewportSize({ width: 320, height: 800 });
     await assertNoHorizontalOverflow(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await assertNoHorizontalOverflow(page);
     await page.setViewportSize({ width: 1440, height: 900 });
+    expect(errors).toEqual([]);
+  });
+
+  test('Per-problem AI prompt controls copy exact agent.txt prompt on /races/ and /races/[id]/ with Copy strictly on left', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.addInitScript(() => {
+      const w = window as unknown as { __written: string[]; __readCount: number };
+      w.__written = [];
+      w.__readCount = 0;
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            w.__written.push(text);
+          },
+          readText: async () => {
+            w.__readCount += 1;
+            return '';
+          },
+        },
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/races/');
+    await page.locator('#qp-race-select').selectOption('A01');
+    await expect(page.locator('#qp-prompt-text')).toHaveText(
+      'Read https://racetozero.dev/races/A01/agent.txt and follow it.',
+    );
+    await expect(page.locator('#qp-brief-link')).toHaveAttribute('href', '/races/A01/agent.txt');
+
+    // Quick-prompt Copy strictly left of text and >= 44px height
+    const qpBtnBox = await page.locator('#qp-copy-btn').boundingBox();
+    const qpTextBox = await page.locator('#qp-prompt-text').boundingBox();
+    expect(qpBtnBox).not.toBeNull();
+    expect(qpTextBox).not.toBeNull();
+    if (qpBtnBox && qpTextBox) {
+      expect(qpBtnBox.x + qpBtnBox.width).toBeLessThanOrEqual(qpTextBox.x + 2);
+      expect(qpBtnBox.height).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.locator('#qp-copy-btn').click();
+    await expect(page.locator('#qp-status')).toContainText(/Copied/i);
+
+    // Per-card Copy AI prompt button on A01 card
+    await page.locator('article.race-card[data-id="A01"] .card-prompt-btn').click();
+    const racesClip = await page.evaluate(() => {
+      const w = window as unknown as { __written: string[]; __readCount: number };
+      return { written: w.__written, readCount: w.__readCount };
+    });
+    expect(racesClip.readCount).toBe(0);
+    expect(racesClip.written).toEqual([
+      'Read https://racetozero.dev/races/A01/agent.txt and follow it.',
+      'Read https://racetozero.dev/races/A01/agent.txt and follow it.',
+    ]);
+
+    // Verify Copy stays strictly left of prompt text on /races/ at 320px and 390px
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      await assertNoHorizontalOverflow(page);
+      const b = await page.locator('#qp-copy-btn').boundingBox();
+      const p = await page.locator('#qp-prompt-text').boundingBox();
+      expect(b).not.toBeNull();
+      expect(p).not.toBeNull();
+      if (b && p) {
+        expect(b.x + b.width, `qp Copy left of text at ${width}px`).toBeLessThanOrEqual(p.x + 2);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // /races/M03/ ProblemPromptBar
+    await page.goto('/races/M03/');
+    const bar = page.locator('[data-problem-prompt-bar]');
+    await expect(bar).toBeVisible();
+    const ppbPrompt = bar.locator('[data-ppb-text]');
+    const ppbBtn = bar.locator('[data-ppb-copy]');
+    await expect(ppbPrompt).toHaveText(
+      'Read https://racetozero.dev/races/M03/agent.txt and follow it.',
+    );
+    const ppbBtnBox = await ppbBtn.boundingBox();
+    const ppbPromptBox = await ppbPrompt.boundingBox();
+    expect(ppbBtnBox).not.toBeNull();
+    expect(ppbPromptBox).not.toBeNull();
+    if (ppbBtnBox && ppbPromptBox) {
+      expect(ppbBtnBox.x + ppbBtnBox.width).toBeLessThanOrEqual(ppbPromptBox.x + 2);
+      expect(ppbBtnBox.height).toBeGreaterThanOrEqual(44);
+    }
+    await ppbBtn.click();
+    await expect(bar.locator('[data-ppb-status]')).toContainText(/Copied/i);
+
+    const m03Clip = await page.evaluate(() => {
+      const w = window as unknown as { __written: string[]; __readCount: number };
+      return { written: w.__written, readCount: w.__readCount };
+    });
+    expect(m03Clip.readCount).toBe(0);
+    expect(m03Clip.written).toEqual([
+      'Read https://racetozero.dev/races/M03/agent.txt and follow it.',
+    ]);
+
+    // Also verify Copy stays left at 320px on /races/M03/
+    await page.setViewportSize({ width: 320, height: 640 });
+    await assertNoHorizontalOverflow(page);
+    const m320Btn = await ppbBtn.boundingBox();
+    const m320Prompt = await ppbPrompt.boundingBox();
+    if (m320Btn && m320Prompt) {
+      expect(m320Btn.x + m320Btn.width).toBeLessThanOrEqual(m320Prompt.x + 2);
+    }
     expect(errors).toEqual([]);
   });
 
@@ -990,6 +1114,10 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
       await expect(page.locator('a[href*="/practice"]'), `Zero /practice links on ${route}`).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
     }
+
+    await page.goto('/how/');
+    await expect(page.locator('body')).toContainText('36 requiring bwd_dag');
+    await maybeCapture(page, 'how-desktop.png', true);
 
     await page.goto('/entries/');
     await expect(page.locator('body')).toContainText(/No verified entries yet/i);

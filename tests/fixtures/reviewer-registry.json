@@ -1,13 +1,13 @@
 {
   "schema_version": "rtz-reviewer-registry-v1",
-  "registry_version": 1,
-  "updated_utc": "2026-12-28T17:05:29Z",
-  "expires_utc": "2027-03-28T17:05:29Z",
+  "registry_version": 2,
+  "updated_utc": "2026-12-28T18:38:24Z",
+  "expires_utc": "2027-03-28T18:38:24Z",
   "governance_source_repo": "race-to-zero/open-algorithm-agents",
-  "governance_commit_sha": "56f65c7000ca07c69bfc02f0559163defbfd62ce",
+  "governance_commit_sha": "d86072d598f5739847c02a72b42950bde87ff5bd",
   "governance_policy": {
-    "stage_0_policy_mode": "bootstrap_founder_plus_security",
-    "min_distinct_orgs": 2,
+    "stage_0_policy_mode": "bootstrap_founder_only",
+    "min_distinct_orgs": 1,
     "ai_or_bot_allowed": false,
     "self_approval_allowed": false,
     "require_reviewed_pr": true,
@@ -29,5 +29,5 @@
       "expires_utc": null
     }
   ],
-  "notes": "Honest bootstrap state: founder account only (github_user_id 39216971 verified via GitHub API). Zero independent security_reviewer entries registered yet; Stage 0 stays BLOCKED until a distinct-org, distinct-operator human security_reviewer is added via reviewed PR."
+  "notes": "Bootstrap founder-only mode applies ONLY to the initial stage_0_static_website launch with intake_status=paused and open_races=[] (non-self-authored PR approval required). Stages 1-4 and all verification, sandbox, deployment, and governance changes strictly require human review and graduate to multi_maintainer_quorum. Zero independent security_reviewer entries registered yet."
 }

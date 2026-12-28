@@ -1,0 +1,200 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { SITE_ORIGIN } from '../config/site';
+
+export interface Props {
+  raceId: string;
+  specVersion?: number;
+  label?: string;
+}
+
+const {
+  raceId,
+  specVersion = 1,
+  label = `Send your AI to ${raceId}`,
+} = Astro.props;
+
+const safeId = encodeURIComponent(raceId);
+const briefHref = `/races/${safeId}/agent.txt`;
+const promptText = `Read ${SITE_ORIGIN}races/${safeId}/agent.txt and follow it.`;
+const validateHref = `/join/?race=${safeId}&version=${specVersion}`;
+---
+<div class="ppb-card" data-problem-prompt-bar data-race-id={raceId}>
+  <div class="ppb-top">
+    <span class="ppb-label">{label}</span>
+    <div class="ppb-links">
+      <a href={briefHref} class="ppb-link">agent.txt</a>
+      <a href={validateHref} class="ppb-link">Validate</a>
+    </div>
+  </div>
+  <div class="ppb-row">
+    <button
+      type="button"
+      class="ppb-copy-btn"
+      data-ppb-copy={promptText}
+      aria-label={`Copy AI prompt for ${raceId}`}
+    >
+      <svg width="16" height="17" viewBox="0 0 21 23" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true" focusable="false">
+        <rect x="6" y="6" width="13" height="15" rx="2" />
+        <path d="M3 16H1V1H14V3" />
+      </svg>
+      <span class="ppb-copy-text">Copy</span>
+    </button>
+    <code class="ppb-prompt" data-ppb-text>{promptText}</code>
+  </div>
+  <p class="ppb-status" role="status" aria-live="polite" data-ppb-status></p>
+  <div class="ppb-fallback" data-ppb-fallback hidden>
+    <textarea rows="2" readonly aria-label={`Manual copy AI prompt for ${raceId}`} data-ppb-fallback-box>{promptText}</textarea>
+  </div>
+</div>
+
+<script>
+  for (const bar of document.querySelectorAll<HTMLElement>('[data-problem-prompt-bar]')) {
+    if (bar.dataset.ppbBound === 'true') continue;
+    bar.dataset.ppbBound = 'true';
+    const btn = bar.querySelector<HTMLButtonElement>('[data-ppb-copy]');
+    const btnText = bar.querySelector<HTMLElement>('.ppb-copy-text');
+    const status = bar.querySelector<HTMLElement>('[data-ppb-status]');
+    const fallbackWrap = bar.querySelector<HTMLElement>('[data-ppb-fallback]');
+    const fallbackBox = bar.querySelector<HTMLTextAreaElement>('[data-ppb-fallback-box]');
+
+    btn?.addEventListener('click', async () => {
+      const prompt = btn.getAttribute('data-ppb-copy') ?? '';
+      if (!prompt) return;
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+          throw new Error('Clipboard unavailable');
+        }
+        await navigator.clipboard.writeText(prompt);
+        if (btnText) btnText.textContent = 'Copied';
+        if (status) status.textContent = 'Copied AI prompt.';
+        if (fallbackWrap) fallbackWrap.hidden = true;
+        window.setTimeout(() => {
+          if (btnText) btnText.textContent = 'Copy';
+        }, 2200);
+      } catch {
+        if (fallbackWrap && fallbackBox) {
+          fallbackBox.value = prompt;
+          fallbackWrap.hidden = false;
+          fallbackBox.focus();
+          fallbackBox.select();
+        }
+        if (status) status.textContent = 'Copy manually from the selected box below.';
+      }
+    });
+  }
+</script>
+
+<style>
+  .ppb-card {
+    margin: 0 0 18px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--white);
+    border: 1px solid #d5ddf7;
+    box-shadow: 0 6px 18px #1016300a;
+  }
+
+  .ppb-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .ppb-label {
+    font: 700 13px/1.3 var(--display);
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+
+  .ppb-links {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .ppb-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--blue);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .ppb-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .ppb-copy-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+    background: var(--blue);
+    color: var(--white);
+    font: 700 14px/1 var(--roboto);
+    box-shadow: 0 3px 0 var(--blue-shadow);
+    white-space: nowrap;
+  }
+
+  .ppb-copy-btn:hover {
+    background: var(--blue-hover);
+  }
+
+  .ppb-prompt {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f6f8ff;
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font: 400 14px/1.4 var(--roboto);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .ppb-status {
+    margin: 6px 0 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ok-ink);
+  }
+
+  .ppb-status:empty {
+    display: none;
+  }
+
+  .ppb-fallback {
+    margin-top: 8px;
+  }
+
+  .ppb-fallback textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #9ba7c2;
+    font: 13px/1.4 var(--mono);
+  }
+
+  @media (max-width: 520px) {
+    .ppb-prompt {
+      font-size: 13px;
+    }
+  }
+</style>

@@ -135,9 +135,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
       <span class="page-eyebrow">Standings</span>
       <h1>Leaderboard</h1>
       <p class="page-lead">
-        Records require a formally proved strict reduction on the same race version.
-        Points are shown separately by verified contribution category — never ranked by
-        spend, GPU timing, or submission volume.
+        Formal strict reductions on the same version earn records. Team points are separated by category — never ranked by spend, timing, or volume.
       </p>
       <div style="margin-top:14px;">
         <VerifyDrawer />
@@ -161,7 +159,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
         <div>
           <h2 id="pilot-standings-heading">Pilot &amp; priority race standings</h2>
           <p class="lb-sub">
-            Launch targets (A01, M01 timing-only, M02) and next reusable candidates (M03, N03, A03, O02).
+            Launch targets (A01, M01 timing-only, M02) and next candidates (M03, N03, A03, O02).
           </p>
         </div>
         <a class="btn-secondary" href="/races/">Browse all {snapshot.counts.draft_families} families</a>
@@ -206,7 +204,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
         <div>
           <h2 id="team-points-heading">Team points standings</h2>
           <p class="lb-sub">
-            Filter strictly by verified category. Timing-only speedups, compute spend, and volume earn 0 points.
+            Timing-only speedups, compute spend, and volume earn 0 points.
           </p>
         </div>
         <a class="btn-ghost" href="/contributors/">Contributor profiles →</a>
@@ -289,8 +287,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
           <span class="badge badge-review">CPU-verifiable · Unranked</span>
           <h2 id="practice-bench-heading" style="margin-top:8px;">Lean-verified reference benchmarks</h2>
           <p class="lb-sub">
-            Exact mathematical baselines and worked examples verified locally and in Lean 4.14.0.
-            These earn zero competitive points and are not GPU measurements.
+            Local and Lean 4.14.0 baselines. Zero competitive points; not GPU measurements.
           </p>
         </div>
       </div>

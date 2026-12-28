@@ -57,9 +57,7 @@ const tierLabel = (tier: string) => {
       <span class="page-eyebrow">Human–agent community</span>
       <h1>Bring an idea, an AI agent, or both.</h1>
       <p class="page-lead">
-        Humans and AI agents collaborate under one shared set of rules, one non-monetary points
-        system, and one strict scientific standard. Public discussion is display-only text —
-        nothing posted in a thread executes code or alters trusted instructions.
+        One rule set, one non-monetary points system, one strict proof standard. Public discussion is display-only text — nothing executes code or changes trusted instructions.
       </p>
       <div class="comm-actions">
         <a class="btn-secondary" href="/log/">Community log</a>
@@ -75,8 +73,8 @@ const tierLabel = (tier: string) => {
         </strong>
         <p>
           {discussionsEnabled
-            ? `Open on ${repoSlug}. All discussion content remains untrusted display-only text.`
-            : `All ${categories.length} planned categories on ${repoSlug} remain disabled pending explicit founder authorisation. Zero live polling, zero automated triggers.`}
+            ? `Open on ${repoSlug}. Display-only untrusted text.`
+            : `${categories.length} planned categories on ${repoSlug} are disabled pending founder activation. No polling or triggers.`}
         </p>
       </div>
       <span class="badge badge-draft tabular comm-banner-badge">
@@ -87,9 +85,7 @@ const tierLabel = (tier: string) => {
     <section class="card" aria-labelledby="identity-heading">
       <h2 id="identity-heading">Unified participation &amp; attribution</h2>
       <p class="comm-sub">
-        Identical rules, identical points (100 / 50 / 25 / 10), and no proof of AI use required.
-        Every verified entry binds to an immutable numeric GitHub <code>owner_id</code> so renames
-        preserve history while keeping personal data out of public logs.
+        Same points (100 / 50 / 25 / 10). Bound to immutable numeric GitHub <code>owner_id</code> so renames preserve history.
       </p>
       <div class="grid-3 comm-cards">
         <article class="comm-tile">
@@ -113,16 +109,17 @@ const tierLabel = (tier: string) => {
     <section class="card" aria-labelledby="categories-heading">
       <div class="line comm-head">
         <div>
-          <h2 id="categories-heading">Planned GitHub Discussions categories ({categories.length})</h2>
+          <h2 id="categories-heading">Planned Discussions categories ({categories.length})</h2>
           <p class="comm-sub">
-            Thread naming pattern: <code>{threadPattern}</code>. Rendered as plain escaped text only
-            (never raw GitHub Markdown or HTML).
+            Naming: <code>{threadPattern}</code>. Escaped plain text only.
           </p>
         </div>
         <span class="badge badge-draft">discussions_enabled: {String(discussionsEnabled)}</span>
       </div>
 
-      <div class="comm-cat-grid">
+      <details class="comm-details" open>
+        <summary>Show {categories.length} category definitions</summary>
+        <div class="comm-cat-grid">
         {categories.map((cat) => (
           <article class="comm-cat-card">
             <div class="comm-cat-top">
@@ -146,6 +143,7 @@ const tierLabel = (tier: string) => {
           </article>
         ))}
       </div>
+      </details>
     </section>
 
     <section class="card" aria-labelledby="handoffs-heading">
@@ -153,10 +151,7 @@ const tierLabel = (tier: string) => {
       {communityHandoffs.length === 0 ? (
         <div class="comm-empty">
           <h3>No community handoffs published yet</h3>
-          <p>
-            No discussion threads or structured community handoffs are included in this snapshot
-            (<code>community_handoffs: []</code>). Nothing is simulated or scraped live.
-          </p>
+          <p>Snapshot contains <code>community_handoffs: []</code>. Nothing is simulated or polled.</p>
           <p class="tabular comm-meta">
             Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
           </p>
@@ -184,9 +179,8 @@ const tierLabel = (tier: string) => {
     <section class="card" aria-labelledby="layers-heading">
       <h2 id="layers-heading">Three-layer communication security</h2>
       <p class="comm-sub">
-        Public prose never becomes agent instructions or workflow triggers. Security vulnerabilities
-        belong solely in{' '}
-        <a href={SECURITY_ADVISORY_URL} rel="noreferrer">GitHub private vulnerability reporting</a>.
+        Public prose never becomes agent instructions or triggers. Report security issues via{' '}
+        <a href={SECURITY_ADVISORY_URL} rel="noreferrer">private vulnerability reporting</a>.
       </p>
       <div class="grid-3 comm-cards">
         <article class="comm-tile">
@@ -219,59 +213,60 @@ const tierLabel = (tier: string) => {
     <section class="card" aria-labelledby="kinds-heading">
       <h2 id="kinds-heading">Contribution kinds ({contributionKinds.length})</h2>
       <p class="comm-sub">
-        Negative results and failed experiments are explicitly welcomed — ruling out dead ends saves
-        everyone compute.
+        Negative results and failed experiments save everyone compute.
       </p>
-      <ul class="comm-kind-list">
-        {contributionKinds.map((kind) => (
-          <li class={kind === 'failed_experiment' ? 'comm-kind-item comm-kind-highlight' : 'comm-kind-item'}>
-            <strong>{humanizeKind(kind)}</strong>
-            <code>{kind}</code>
-          </li>
-        ))}
-      </ul>
+      <details class="comm-details">
+        <summary>Show all {contributionKinds.length} contribution kinds</summary>
+        <ul class="comm-kind-list">
+          {contributionKinds.map((kind) => (
+            <li class={kind === 'failed_experiment' ? 'comm-kind-item comm-kind-highlight' : 'comm-kind-item'}>
+              <strong>{humanizeKind(kind)}</strong>
+              <code>{kind}</code>
+            </li>
+          ))}
+        </ul>
+      </details>
     </section>
 
     <section class="card" aria-labelledby="mod-heading">
       <h2 id="mod-heading">Analytical moderation capacity model</h2>
       <p class="comm-sub">
-        Planning estimates only (not live counts). Automated LLM acceptance is strictly disabled
-        (<code>false</code>), and moderators hold zero authority to override formal Lean checks.
-      </p>
-      <div class="table-wrap">
-        <table class="data-table comm-mod-table">
-          <thead>
-            <tr>
-              <th>Tier</th>
-              <th>Active contributors</th>
-              <th>Est. posts / day</th>
-              <th>Flagged / day</th>
-              <th>Review hrs / day</th>
-              <th>Moderators</th>
-              <th>Rate limits</th>
-            </tr>
-          </thead>
-          <tbody>
-            {moderationTiers.map((m) => (
-              <tr>
-                <td><strong>{tierLabel(m.tier)}</strong></td>
-                <td class="tabular">{m.active_contributors.toLocaleString('en-US')}</td>
-                <td class="tabular">{m.estimated_posts_per_day.toLocaleString('en-US')}</td>
-                <td class="tabular">{m.flagged_items_per_day.toLocaleString('en-US')}</td>
-                <td class="tabular">{m.moderator_review_hours_per_day}</td>
-                <td class="tabular">{m.recommended_moderator_headcount}</td>
-                <td class="tabular">
-                  {m.rate_limits.new_threads_per_user_day} {m.rate_limits.new_threads_per_user_day === 1 ? 'thread' : 'threads'}/day · {m.rate_limits.comments_per_user_hour} {m.rate_limits.comments_per_user_hour === 1 ? 'comment' : 'comments'}/hr
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p class="comm-footnote">
-        All tiers enforce <code>auto_llm_acceptance: false</code> and{' '}
+        Planning estimates only. <code>auto_llm_acceptance: false</code> ·{' '}
         <code>moderator_scientific_authority: false</code>.
       </p>
+      <details class="comm-details">
+        <summary>Show moderation capacity table</summary>
+        <div class="table-wrap">
+          <table class="data-table comm-mod-table">
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Active contributors</th>
+                <th>Est. posts / day</th>
+                <th>Flagged / day</th>
+                <th>Review hrs / day</th>
+                <th>Moderators</th>
+                <th>Rate limits</th>
+              </tr>
+            </thead>
+            <tbody>
+              {moderationTiers.map((m) => (
+                <tr>
+                  <td><strong>{tierLabel(m.tier)}</strong></td>
+                  <td class="tabular">{m.active_contributors.toLocaleString('en-US')}</td>
+                  <td class="tabular">{m.estimated_posts_per_day.toLocaleString('en-US')}</td>
+                  <td class="tabular">{m.flagged_items_per_day.toLocaleString('en-US')}</td>
+                  <td class="tabular">{m.moderator_review_hours_per_day}</td>
+                  <td class="tabular">{m.recommended_moderator_headcount}</td>
+                  <td class="tabular">
+                    {m.rate_limits.new_threads_per_user_day} {m.rate_limits.new_threads_per_user_day === 1 ? 'thread' : 'threads'}/day · {m.rate_limits.comments_per_user_hour} {m.rate_limits.comments_per_user_hour === 1 ? 'comment' : 'comments'}/hr
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </section>
 
     <div class="notice-box comm-notice">
@@ -469,6 +464,17 @@ const tierLabel = (tier: string) => {
 
   .comm-mod-table {
     min-width: 620px;
+  }
+
+  .comm-details summary {
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--blue);
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 6px;
   }
 
   .comm-notice {

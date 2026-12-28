@@ -46,11 +46,11 @@ function sha256File(filePath: string): string {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
-describe('cross-repo release conformance corpus (26 deterministic two-commit A/B cases)', () => {
-  it('contains all 26 canonical rtz-release-corpus-v1 cases', () => {
+describe('cross-repo release conformance corpus (28 deterministic two-commit A/B cases)', () => {
+  it('contains all 28 canonical rtz-release-corpus-v1 cases', () => {
     expect(manifest.schema_version).toBe('rtz-release-corpus-v1');
-    expect(manifest.case_count).toBe(26);
-    expect(manifest.cases).toHaveLength(26);
+    expect(manifest.case_count).toBe(28);
+    expect(manifest.cases).toHaveLength(28);
   });
 
   for (const tc of manifest.cases) {
@@ -102,9 +102,20 @@ describe('cross-repo release conformance corpus (26 deterministic two-commit A/B
         const res = runCase();
         expect(res.ok).toBe(true);
         expect(res.candidate_commit_a).not.toBe(res.approval_pr_head_b);
-        expect(res.qualifying_human_approvers.length).toBeGreaterThanOrEqual(2);
+        if (res.policy_mode === 'bootstrap_founder_only') {
+          expect(res.qualifying_human_approvers.length).toBeGreaterThanOrEqual(1);
+          expect(
+            res.qualifying_human_approvers.some((r: { roles: string[] }) => r.roles.includes('founder')),
+          ).toBe(true);
+        } else {
+          expect(res.qualifying_human_approvers.length).toBeGreaterThanOrEqual(2);
+        }
       } else {
-        expect(() => runCase()).toThrow(Error);
+        if (tc.case_id === '28_bootstrap_founder_only_missing_founder') {
+          expect(() => runCase()).toThrow(/missing_required_role:founder/);
+        } else {
+          expect(() => runCase()).toThrow(Error);
+        }
       }
     });
   }

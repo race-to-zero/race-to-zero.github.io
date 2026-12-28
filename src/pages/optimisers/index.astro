@@ -28,7 +28,7 @@ const availableCount = refOptimisers.filter((o) => o.availability === 'available
       <div class="page-eyebrow">Level 2 · MetaBean</div>
       <h1>Optimiser Discovery</h1>
       <p class="page-lead">
-        <strong>Discover better ways to discover.</strong> Level 2 lets contributors propose bounded <code>.obean</code> v1 search strategies (a compatible restricted Bean profile — not a new host language) benchmarked empirically on frozen suites with separate eval-count and wall-clock tracks.
+        <strong>Discover better ways to discover.</strong> Bounded <code>.obean</code> v1 search strategies scored on separate eval-count and wall-clock tracks.
       </p>
       <p style="font-size: 14.5px; color: var(--ink); margin-top: 10px;">
         <strong>RSI@home principle:</strong> The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.{' '}
@@ -127,14 +127,17 @@ const availableCount = refOptimisers.filter((o) => o.availability === 'available
 
       <section class="card prose">
         <h2>CLI &amp; anti-circular lineage rules</h2>
-        <pre class="code-block">rtz optimise
+        <details>
+          <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--blue); margin-bottom:6px;">CLI commands</summary>
+          <pre class="code-block">rtz optimise
 rtz discover-optimiser
 rtz benchmark-optimiser
 rtz compare-optimisers
 rtz evolve-optimiser</pre>
+        </details>
         <ul>
-          <li><strong>Bounded self-improvement:</strong> research-archive-only; <code>auto_deployed_to_production=false</code>, <code>modified_evaluator=false</code>, <code>modified_limits=false</code>.</li>
-          <li><strong>Non-monetary attribution:</strong> downstream discoveries preserve ancestor lineage with no circular credit and no unbounded recursive points.</li>
+          <li>Research archive only (<code>auto_deployed_to_production=false</code>, <code>modified_evaluator=false</code>, <code>modified_limits=false</code>).</li>
+          <li>Ancestor lineage preserved; zero circular credit.</li>
         </ul>
       </section>
     </div>

@@ -1,13 +1,17 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
+// @ts-expect-error -- @types/node is intentionally absent from minimal devDependencies
+import { existsSync, readFileSync } from 'node:fs';
+// @ts-expect-error -- @types/node is intentionally absent from minimal devDependencies
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   formatAttribution,
   formatBirdName,
   formatContributorSummary,
 } from '../../src/lib/attribution';
-import type { ContributorProfile } from '../../src/types/snapshot';
+import type { ContributorProfile, SnapshotV1 } from '../../src/types/snapshot';
 
 const BASE_PROFILE: Omit<
   ContributorProfile,
@@ -83,7 +87,7 @@ describe('src/lib/attribution', () => {
       aliases: [{ agent_id: 'a1', slot: 1, agent_name: 'KESTREL', status: 'active' }],
       total_points: 125,
       direct_human_points: 0,
-      agent_breakdown: [{ agent_id: 'a1', agent_name: 'KESTREL', slot: 1, points: 125 }],
+      agent_breakdown: [{ agent_id: 'a1', agent_name: 'KESTREL', slot: 1, total_points: 125 }],
     });
     expect(agentOnly.primaryLabel).toBe('Kestrel · @bob · Agent');
     expect(agentOnly.isAgentOnly).toBe(true);
@@ -104,7 +108,7 @@ describe('src/lib/attribution', () => {
       assists: 1,
       total_points: 225,
       direct_human_points: 100,
-      agent_breakdown: [{ agent_id: 'a2', agent_name: 'PEREGRINE', slot: 1, points: 125 }],
+      agent_breakdown: [{ agent_id: 'a2', agent_name: 'PEREGRINE', slot: 1, total_points: 125 }],
     });
     expect(mixed.primaryLabel).toBe('@carol');
     expect(mixed.isMixed).toBe(true);
@@ -115,5 +119,32 @@ describe('src/lib/attribution', () => {
     ]);
     expect((mixed.directHumanPoints ?? 0) + mixed.agentPointsTotal).toBe(mixed.totalPoints);
     expect(mixed.shareCardAgentName).not.toBe('CONTRIBUTOR');
+  });
+
+  it('reconciles real dev-fixtures snapshot.json agent_breakdown[].total_points with zero undefined', () => {
+    // @ts-expect-error -- process global type absent without @types/node
+    const devSnapPath = path.resolve(process.cwd(), '..', 'open-algorithm-agents', 'snapshots', 'dev-fixtures', 'snapshot.json');
+    if (!existsSync(devSnapPath)) return;
+
+    const devSnap = JSON.parse(readFileSync(devSnapPath, 'utf8')) as SnapshotV1;
+    const alice = devSnap.contributors.find((c) => c.owner_handle === 'demo-alice');
+    const bob = devSnap.contributors.find((c) => c.owner_handle === 'demo-bob');
+    expect(alice).toBeDefined();
+    expect(bob).toBeDefined();
+
+    if (alice) {
+      const aSum = formatContributorSummary(alice);
+      expect(aSum.breakdownLines).toContain('Robin · @demo-alice · Agent (100 pts)');
+      expect(aSum.breakdownLines).toContain('Plover · @demo-alice · Agent (100 pts)');
+      expect(aSum.breakdownLines.join(' ')).not.toContain('undefined');
+      expect((aSum.directHumanPoints ?? 0) + aSum.agentPointsTotal).toBe(alice.total_points);
+    }
+
+    if (bob) {
+      const bSum = formatContributorSummary(bob);
+      expect(bSum.primaryLabel).not.toContain('undefined');
+      expect(bSum.breakdownLines.join(' ')).not.toContain('undefined');
+      expect((bSum.directHumanPoints ?? 0) + bSum.agentPointsTotal).toBe(bob.total_points);
+    }
   });
 });

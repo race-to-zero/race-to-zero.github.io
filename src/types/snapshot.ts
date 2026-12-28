@@ -364,8 +364,8 @@ export interface AgentSlot {
 export interface AgentBreakdownEntry {
   agent_id: string;
   agent_name: string;
-  slot?: number;
-  points: number;
+  slot: number;
+  total_points: number;
   proved_steps?: number;
   assists?: number;
   reproductions?: number;

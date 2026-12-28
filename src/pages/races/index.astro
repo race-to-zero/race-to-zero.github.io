@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE_ORIGIN } from '../../config/site';
 import {
   beanExpressibilityLabel,
   buildClassicalSearchText,
@@ -124,7 +125,7 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Catalogue</div>
       <h1>Races &amp; catalogue</h1>
       <p class="page-lead">
-        Explore all proposed computational families with honest Maturity Levels (<code>L0</code>–<code>L5</code>) kept separate from operational activation status, plus a clearly separated curated classical algorithms draft backlog. Fetch any family’s <code>agent.txt</code> brief to author a safe <code>.sbean</code> kernel with <code>bean-lang==0.5.3</code>.
+        {snapshot.counts.draft_families} draft families ({snapshot.counts.total_cases} cases) plus {classicalProposals.length} classical drafts. Maturity (<code>L0</code>–<code>L5</code>) is separate from activation.
       </p>
     </div>
 
@@ -132,8 +133,8 @@ const generatedDisplay = snapshot.generated_at
       <div class="status-banner" role="status">
         <div>
           <strong>Competitive intake is paused</strong>
-          <div style="font-size: 14px; margin-top: 2px;">
-            {snapshot.intake_status_message} Snapshot: <span class="tabular">{generatedDisplay}</span>.
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            {snapshot.counts.open_races} open races · Snapshot: <span class="tabular">{generatedDisplay}</span>.
           </div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
@@ -144,17 +145,42 @@ const generatedDisplay = snapshot.generated_at
       </div>
     )}
 
-    <div class="status-banner" role="status" style="background: #f5f7ff; border-color: #c7d2fe;">
-      <div>
-        <strong>Scientific integrity: what counts as verified</strong>
-        <div style="font-size: 13.5px; margin-top: 4px; line-height: 1.5;">
-          <strong>Catalogue coverage</strong> ({snapshot.counts.draft_families} existing families / {snapshot.counts.total_cases} cases; {expansionTotalIds} expansion IDs → {expansionUniqueCount} unique canonical) is distinct from{' '}
-          <strong>executable draft specifications</strong> (Python pilot prototypes),{' '}
-          <strong>formally verified partial properties</strong> (<code>ClassicalPilots.lean</code> &amp; <code>ExpansionPilots.lean</code> prove discrete checker laws only — <em>not</em> full ML training, autograd, or FP64 correctness), and{' '}
-          <strong>complete challenge verification</strong> (currently <code>M03</code> exact integer tutorial/draft only; 0 open competitive races). Only a formally proved strict work reduction earns a work record; GPU timings remain strictly separate.
+    <section class="quick-prompt-card" aria-label="Send your AI to a specific problem">
+      <div class="qp-head">
+        <strong>Send your AI to a specific problem</strong>
+        <a id="qp-brief-link" href="/races/M03/agent.txt" class="qp-link">agent.txt</a>
+      </div>
+      <div class="qp-row">
+        <label for="qp-race-select" class="sr-only">Choose a problem ID</label>
+        <select id="qp-race-select" data-origin={SITE_ORIGIN}>
+          {snapshot.families.map((fam) => (
+            <option value={fam.id} selected={fam.id === 'M03'}>
+              {fam.id} · {fam.title}
+            </option>
+          ))}
+        </select>
+        <div class="qp-copy-pair">
+          <button type="button" id="qp-copy-btn" class="qp-copy-btn" aria-label="Copy selected AI prompt">
+            Copy
+          </button>
+          <code id="qp-prompt-text" class="qp-prompt">{`Read ${SITE_ORIGIN}races/M03/agent.txt and follow it.`}</code>
         </div>
       </div>
-    </div>
+      <p id="qp-status" class="qp-status" role="status" aria-live="polite"></p>
+      <div id="qp-fallback" hidden class="qp-fallback">
+        <textarea id="qp-fallback-box" rows="2" readonly aria-label="Manual copy AI prompt"></textarea>
+      </div>
+    </section>
+
+    <details class="integrity-details">
+      <summary>Scientific integrity: what counts as verified</summary>
+      <p>
+        <strong>Catalogue coverage</strong> ({snapshot.counts.draft_families} families / {snapshot.counts.total_cases} cases; {expansionTotalIds} expansion IDs → {expansionUniqueCount} unique canonical) is distinct from{' '}
+        <strong>executable draft specifications</strong> (Python prototypes),{' '}
+        <strong>partial Lean laws</strong> (<code>ClassicalPilots.lean</code> &amp; <code>ExpansionPilots.lean</code> — <em>not</em> full ML training, autograd, or FP64 correctness), and{' '}
+        <strong>complete verification</strong> (currently <code>M03</code> integer draft only; 0 open races). Strict proved work reduction earns records; GPU timing is separate.
+      </p>
+    </details>
 
     <section class="stat-strip" aria-label="Registry counts">
       <div class="stat-tile stat-open">
@@ -356,6 +382,14 @@ const generatedDisplay = snapshot.generated_at
 
             <div class="race-card-actions">
               <a class="btn-secondary" href={`/races/${fam.id}/`}>View details</a>
+              <button
+                type="button"
+                class="btn-secondary card-prompt-btn"
+                data-copy-prompt={`Read ${SITE_ORIGIN}races/${fam.id}/agent.txt and follow it.`}
+                aria-label={`Copy AI prompt for ${fam.id}`}
+              >
+                Copy AI prompt
+              </button>
               {canJoin && approved && (
                 <a
                   class="btn-primary"
@@ -932,6 +966,155 @@ const generatedDisplay = snapshot.generated_at
     text-underline-offset: 3px;
   }
 
+  .quick-prompt-card {
+    margin-bottom: 14px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--white);
+    border: 1px solid #d5ddf7;
+    box-shadow: 0 4px 14px #10163008;
+  }
+
+  .qp-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 13.5px;
+  }
+
+  .qp-link {
+    font-weight: 700;
+    color: var(--blue);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .qp-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .qp-copy-pair {
+    flex: 1 1 320px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .qp-row select {
+    flex: 0 1 240px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid #b8c2dc;
+    background: var(--white);
+    font: 600 13.5px/1.2 var(--sans);
+    color: var(--ink);
+  }
+
+  @media (max-width: 640px) {
+    .qp-row select {
+      flex: 1 1 100%;
+    }
+    .qp-copy-pair {
+      flex: 1 1 100%;
+    }
+  }
+
+  .qp-copy-btn {
+    flex: none;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+    background: var(--blue);
+    color: var(--white);
+    font: 700 14px/1 var(--roboto);
+    box-shadow: 0 3px 0 var(--blue-shadow);
+    white-space: nowrap;
+  }
+
+  .qp-copy-btn:hover {
+    background: var(--blue-hover);
+  }
+
+  .qp-prompt {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f6f8ff;
+    border: 1px solid var(--line);
+    font: 400 13.5px/1.35 var(--roboto);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .qp-status {
+    margin: 6px 0 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ok-ink);
+  }
+
+  .qp-status:empty {
+    display: none;
+  }
+
+  .qp-fallback {
+    margin-top: 8px;
+  }
+
+  .qp-fallback textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #9ba7c2;
+    font: 13px/1.4 var(--mono);
+  }
+
+  .integrity-details {
+    margin-bottom: 18px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #f5f7ff;
+    border: 1px solid #c7d2fe;
+    font-size: 13.5px;
+  }
+
+  .integrity-details summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--ink);
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+  }
+
+  .integrity-details p {
+    margin: 8px 0 2px;
+    color: #324066;
+    line-height: 1.5;
+  }
+
+  .card-prompt-btn {
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+
+  @media (max-width: 520px) {
+    .qp-row select {
+      flex: 1 1 100%;
+    }
+  }
+
   .race-summary {
     color: #465372;
     font-size: 14px;
@@ -1434,4 +1617,68 @@ const generatedDisplay = snapshot.generated_at
 
   syncBookmarkUI();
   applyFilters();
+
+  // Quick AI prompt bar & per-card "Copy AI prompt" handler.
+  const qpSelect = document.getElementById('qp-race-select') as HTMLSelectElement | null;
+  const qpCopyBtn = document.getElementById('qp-copy-btn') as HTMLButtonElement | null;
+  const qpPrompt = document.getElementById('qp-prompt-text');
+  const qpBriefLink = document.getElementById('qp-brief-link') as HTMLAnchorElement | null;
+  const qpStatus = document.getElementById('qp-status');
+  const qpFallback = document.getElementById('qp-fallback');
+  const qpFallbackBox = document.getElementById('qp-fallback-box') as HTMLTextAreaElement | null;
+
+  const originBase = qpSelect?.dataset.origin ?? 'https://racetozero.dev/';
+
+  function syncQuickPrompt(): string {
+    const id = encodeURIComponent(qpSelect?.value || 'M03');
+    const text = `Read ${originBase}races/${id}/agent.txt and follow it.`;
+    if (qpPrompt) qpPrompt.textContent = text;
+    if (qpBriefLink) qpBriefLink.href = `/races/${id}/agent.txt`;
+    return text;
+  }
+
+  async function copyPromptWithFallback(text: string, btn?: HTMLButtonElement | null): Promise<void> {
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(text);
+      if (btn) {
+        const orig = btn.dataset.origLabel ?? btn.textContent ?? 'Copy';
+        btn.dataset.origLabel = orig;
+        btn.textContent = 'Copied';
+        window.setTimeout(() => {
+          btn.textContent = orig;
+        }, 1800);
+      }
+      if (qpStatus) qpStatus.textContent = `Copied: ${text}`;
+      if (qpFallback) qpFallback.hidden = true;
+    } catch {
+      if (qpFallback && qpFallbackBox) {
+        qpFallbackBox.value = text;
+        qpFallback.hidden = false;
+        qpFallbackBox.focus();
+        qpFallbackBox.select();
+      }
+      if (qpStatus) qpStatus.textContent = 'Select and copy the prompt manually above.';
+    }
+  }
+
+  qpSelect?.addEventListener('change', () => {
+    syncQuickPrompt();
+    if (qpStatus) qpStatus.textContent = '';
+  });
+
+  qpCopyBtn?.addEventListener('click', () => {
+    void copyPromptWithFallback(syncQuickPrompt(), qpCopyBtn);
+  });
+
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const btn = target.closest('.card-prompt-btn');
+    if (!(btn instanceof HTMLButtonElement)) return;
+    const text = btn.dataset.copyPrompt;
+    if (text) void copyPromptWithFallback(text, btn);
+  });
 </script>

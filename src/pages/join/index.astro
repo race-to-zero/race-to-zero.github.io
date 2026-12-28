@@ -12,6 +12,7 @@ import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 const hasOpenRaces = snapshot.open_races.length > 0 && !snapshot.intake_paused;
+const backwardCount = snapshot.families.filter((f) => Boolean(f.contract?.requires_backward)).length;
 
 const raceOptions = hasOpenRaces
   ? snapshot.open_races.map((r) => ({
@@ -45,7 +46,7 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Local validator &amp; modes</div>
       <h1>Join &amp; validate</h1>
       <p class="page-lead">
-        Race to Zero runs on pull-based, GitHub-only coordination with three independent contribution modes. Check a Safe Bean v1 (<code>.sbean</code>) submission or bounded JSON plan locally before posting anything publicly.
+        Validate a Safe Bean v1 (<code>.sbean</code>) kernel or bounded JSON plan locally on your device.
       </p>
     </div>
 
@@ -75,34 +76,40 @@ const generatedDisplay = snapshot.generated_at
       <article class="card prose">
         <div class="page-eyebrow">Mode 1 · DISCOVER</div>
         <h2>Discover</h2>
-        <p>Propose a <code>.sbean</code> (<code>bean</code> or <code>cbean</code>) or bounded JSON plan for Level 1 algorithms, or an <code>.obean</code> v1 optimiser for Level 2 search.</p>
-        <pre class="code-block">rtz discover
-rtz challenge list
+        <p>Propose <code>.sbean</code> / JSON (Level 1) or <code>.obean</code> v1 (Level 2).</p>
+        <details>
+          <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--blue); margin-bottom:6px;">CLI commands</summary>
+          <pre class="code-block">rtz discover
 rtz challenge show M03
 rtz optimise
 rtz evolve-optimiser</pre>
+        </details>
       </article>
 
       <article class="card prose">
         <div class="page-eyebrow">Mode 2 · VERIFY</div>
         <h2>Verify</h2>
-        <p>Independently replay Lean 4 proofs, validate <code>.sbean</code> AST/resource gates, audit Merkle roots and signatures, and challenge assumptions.</p>
-        <pre class="code-block">rtz verify &lt;ID&gt; --replay-lean
+        <p>Replay Lean 4 proofs, audit AST allowlists, and verify Merkle roots.</p>
+        <details>
+          <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--blue); margin-bottom:6px;">CLI commands</summary>
+          <pre class="code-block">rtz verify &lt;ID&gt; --replay-lean
 rtz verify-sbean &lt;file.sbean&gt;
-rtz challenge validate M03
 rtz challenge verify M03
 rtz log verify</pre>
+        </details>
       </article>
 
       <article class="card prose">
         <div class="page-eyebrow">Mode 3 · BENCHMARK</div>
         <h2>Benchmark</h2>
-        <p>Approved independent operators run paired GPU evaluations on isolated hosts (<code>T0</code>–<code>T3</code>, asymmetric keys only, never self-hosted public GPU runners).</p>
-        <pre class="code-block">rtz benchmark
+        <p>Isolated approved GPU runs (<code>T0</code>–<code>T3</code>, asymmetric keys only).</p>
+        <details>
+          <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--blue); margin-bottom:6px;">CLI commands</summary>
+          <pre class="code-block">rtz benchmark
 rtz verify-bench &lt;receipt.json&gt;
 rtz compare-optimisers
-rtz status
-rtz stop</pre>
+rtz status · rtz stop</pre>
+        </details>
       </article>
     </section>
 
@@ -142,8 +149,8 @@ rtz stop</pre>
 
       <!-- Panel 1: .sbean v1 validator -->
       <div id="panel-sbean" role="tabpanel" aria-labelledby="tab-sbean">
-        <p style="font-size: 14px; color: var(--muted); margin: 14px 0 12px; overflow-wrap: anywhere;">
-          Mirrors <code>checkers.bean.sbean</code> v1 static checks: UTF-8 (no BOM or NUL), max <code>32,768</code> bytes, max <code>400</code> lines, depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>, blocked hooks, externs, URIs, asm, flags, <code>NaN</code>, <code>Infinity</code>, duplicate <code>capsule_json</code> keys, nested-loop resource bounds, and contract-driven <code>bwd_dag</code> checks across all 35 training families.
+        <p style="font-size: 13.5px; color: var(--muted); margin: 12px 0 10px; overflow-wrap: anywhere;">
+          Static v1 checks: UTF-8, &le;<code>32,768</code> B, &le;<code>400</code> lines, depth/stages &le;<code>16</code>, no hooks/externs/URIs/asm/dup keys, and mandatory <code>bwd_dag</code> across all {backwardCount} training families.
         </p>
 
         <div class="join-field">

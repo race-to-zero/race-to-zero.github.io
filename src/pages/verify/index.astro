@@ -63,8 +63,7 @@ const formattedTime = snapshot.generated_at
       <span class="page-eyebrow">Public transparency layer</span>
       <h1>Don’t trust us. Verify every discovery yourself.</h1>
       <p class="page-lead">
-        Every artifact, event, checkpoint, and Lean receipt is designed for independent verification
-        with standard cryptography and pinned open-source tools.
+        Check every digest, Merkle root, Lean 4 receipt, and signature with standard open-source tools.
         <strong>Zero blockchain, cryptocurrency, tokens, or wallets.</strong>
       </p>
     </div>
@@ -312,7 +311,8 @@ const formattedTime = snapshot.generated_at
 
     <section class="card" aria-labelledby="cli-ref-heading">
       <h2 id="cli-ref-heading">Independent CLI reference</h2>
-      <p class="verify-sub">Run these commands locally against a clean clone of <code>open-algorithm-agents</code>.</p>
+      <details>
+        <summary style="cursor:pointer; font-size:14px; font-weight:700; color:var(--blue); margin-bottom:10px;">Show local CLI commands</summary>
       <div class="cli-grid">
         <div>
           <h3>Verify a discovery &amp; replay Lean</h3>
@@ -331,6 +331,7 @@ const formattedTime = snapshot.generated_at
           <pre class="code-block">{attestationCmd}</pre>
         </div>
       </div>
+      </details>
     </section>
   </div>
 </BaseLayout>

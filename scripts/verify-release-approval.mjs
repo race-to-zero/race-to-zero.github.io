@@ -55,7 +55,11 @@ export const STAGE_0_REQUIRED_TEST_CHECKS = Object.freeze([
   'sbean_conformance_13_of_13',
 ]);
 const ALLOWED_REGISTRY_SOURCES = new Set(['trusted_eng_repo', 'governed_registry']);
-const ALLOWED_POLICY_MODES = new Set(['bootstrap_founder_plus_security', 'multi_maintainer_quorum']);
+const ALLOWED_POLICY_MODES = new Set([
+  'bootstrap_founder_only',
+  'bootstrap_founder_plus_security',
+  'multi_maintainer_quorum',
+]);
 const ALLOWED_REVIEWER_ROLES = new Set(['founder', 'security_reviewer', 'release_maintainer']);
 const ALLOWED_REVIEWER_STATUSES = new Set(['active', 'revoked']);
 
@@ -862,8 +866,9 @@ function validateReviewerRegistryStrict(registryObj, nowMs) {
   if (!ALLOWED_POLICY_MODES.has(pol.stage_0_policy_mode)) {
     fail(`invalid stage_0_policy_mode: ${JSON.stringify(pol.stage_0_policy_mode)}.`);
   }
-  if (!Number.isSafeInteger(pol.min_distinct_orgs) || pol.min_distinct_orgs < 2) {
-    fail('governance_policy.min_distinct_orgs must be >= 2.');
+  const requiredMinOrgs = pol.stage_0_policy_mode === 'bootstrap_founder_only' ? 1 : 2;
+  if (!Number.isSafeInteger(pol.min_distinct_orgs) || pol.min_distinct_orgs < requiredMinOrgs) {
+    fail(`governance_policy.min_distinct_orgs must be >= ${requiredMinOrgs} for ${pol.stage_0_policy_mode}.`);
   }
   if (pol.ai_or_bot_allowed !== false) fail('governance_policy.ai_or_bot_allowed must be false.');
   if (pol.self_approval_allowed !== false) fail('governance_policy.self_approval_allowed must be false.');
@@ -1048,16 +1053,22 @@ export function verifyDecision({
   if (decision.detached !== true) {
     fail('decision_must_be_detached: decision.detached must be strictly true.');
   }
-  if (decision.stage !== 'stage_0_static_website') {
-    fail(`decision.stage must be "stage_0_static_website" (got ${JSON.stringify(decision.stage)}).`);
-  }
   if (!ALLOWED_POLICY_MODES.has(decision.policy_mode)) {
     fail(`invalid decision.policy_mode: ${JSON.stringify(decision.policy_mode)}.`);
+  }
+  if (decision.policy_mode === 'bootstrap_founder_only' && decision.stage !== 'stage_0_static_website') {
+    fail(`bootstrap_founder_only_forbidden_for_stage:${decision.stage}`);
+  }
+  if (decision.stage !== 'stage_0_static_website') {
+    fail(`decision.stage must be "stage_0_static_website" (got ${JSON.stringify(decision.stage)}).`);
   }
   if (decision.policy_mode !== regPolicy.stage_0_policy_mode) {
     fail(
       `policy_mode_mismatch: decision (${decision.policy_mode}) != registry (${regPolicy.stage_0_policy_mode}).`,
     );
+  }
+  if (decision.policy_mode === 'bootstrap_founder_only' && decision.intake_status !== 'paused') {
+    fail('bootstrap_founder_only_requires_paused_intake');
   }
   if (decision.intake_status !== 'paused') {
     fail(`stage_0_requires_paused_intake: decision.intake_status must be "paused" (got ${JSON.stringify(decision.intake_status)}).`);
@@ -1179,6 +1190,9 @@ export function verifyDecision({
     fail('stage_0_requires_paused_intake: snapshot.intake_paused must be true.');
   }
   if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
+    if (decision.policy_mode === 'bootstrap_founder_only') {
+      fail('bootstrap_founder_only_requires_no_open_races');
+    }
     if (Array.isArray(snapshot.open_races) && snapshot.open_races.length > 0) {
       const openIds = new Set();
       for (const item of snapshot.open_races) {
@@ -1444,11 +1458,16 @@ export function verifyDecision({
   }
 
   // 8. P0 #2 — Validate decision.authorized_human_reviewers strictly against trusted registry.
+  const minAuthReviewers = decision.policy_mode === 'bootstrap_founder_only' ? 1 : 2;
   if (
     !Array.isArray(decision.authorized_human_reviewers) ||
-    decision.authorized_human_reviewers.length < 2
+    decision.authorized_human_reviewers.length < minAuthReviewers
   ) {
-    fail('decision.authorized_human_reviewers must contain at least 2 distinct human reviewers.');
+    fail(
+      minAuthReviewers === 1
+        ? 'insufficient_authorized_human_reviewers_min_1'
+        : 'decision.authorized_human_reviewers must contain at least 2 distinct human reviewers.',
+    );
   }
   const authorizedByUserId = new Map();
   const seenDecisionTuples = new Set();
@@ -1585,7 +1604,23 @@ export function verifyDecision({
   }
 
   // P0 #3 — Explicit role enforcement (NOT raw reviewer count!).
-  if (decision.policy_mode === 'bootstrap_founder_plus_security') {
+  if (decision.policy_mode === 'bootstrap_founder_only') {
+    if (decision.stage !== 'stage_0_static_website') {
+      fail(`bootstrap_founder_only_forbidden_for_stage:${decision.stage}`);
+    }
+    if (decision.intake_status !== 'paused') {
+      fail('bootstrap_founder_only_requires_paused_intake');
+    }
+    if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
+      fail('bootstrap_founder_only_requires_no_open_races');
+    }
+    const founders = qualifying.filter((q) => q.roles.includes('founder'));
+    if (founders.length < 1) {
+      rejectionReasons.push('missing_required_role:founder');
+      const detail = rejectionReasons.length > 0 ? ` Details: ${rejectionReasons.join('; ')}` : '';
+      fail(`bootstrap_founder_only_not_satisfied.${detail}`);
+    }
+  } else if (decision.policy_mode === 'bootstrap_founder_plus_security') {
     const founders = qualifying.filter((q) => q.roles.includes('founder'));
     const secReviewers = qualifying.filter((q) => q.roles.includes('security_reviewer'));
     const hasDistinctPair = founders.some((f) =>

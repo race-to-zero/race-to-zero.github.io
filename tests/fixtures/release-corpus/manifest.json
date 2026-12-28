@@ -1,7 +1,7 @@
 {
   "schema_version": "rtz-release-corpus-v1",
-  "description": "26 deterministic two-commit (A vs B) cross-repo release-gate conformance cases (synthetic, zero secrets).",
-  "case_count": 26,
+  "description": "28 deterministic two-commit (A vs B) cross-repo release-gate conformance cases (synthetic, zero secrets).",
+  "case_count": 28,
   "cases": [
     {
       "case_id": "01_valid_release",
@@ -521,6 +521,46 @@
         "current_governance_registry": null,
         "snapshot": "cases/26_uncleared_licence_open_race/snapshot.json",
         "artifact_tar": "cases/26_uncleared_licence_open_race/artifact.tar"
+      }
+    },
+    {
+      "case_id": "27_bootstrap_founder_only_stage0_valid",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "PASS",
+      "expected_reason_substring": "",
+      "files": {
+        "decision": "cases/27_bootstrap_founder_only_stage0_valid/decision.json",
+        "pr": "cases/27_bootstrap_founder_only_stage0_valid/pr.json",
+        "reviews": "cases/27_bootstrap_founder_only_stage0_valid/reviews.json",
+        "test_evidence": "cases/27_bootstrap_founder_only_stage0_valid/test-evidence.json",
+        "dist_manifest": "cases/27_bootstrap_founder_only_stage0_valid/dist-manifest.json",
+        "artifact_evidence": "cases/27_bootstrap_founder_only_stage0_valid/artifact-evidence.json",
+        "reviewer_registry": "cases/27_bootstrap_founder_only_stage0_valid/reviewer-registry.json",
+        "current_governance_registry": null,
+        "snapshot": "cases/27_bootstrap_founder_only_stage0_valid/snapshot.json",
+        "artifact_tar": "cases/27_bootstrap_founder_only_stage0_valid/artifact.tar"
+      }
+    },
+    {
+      "case_id": "28_bootstrap_founder_only_missing_founder",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "missing_required_role:founder",
+      "files": {
+        "decision": "cases/28_bootstrap_founder_only_missing_founder/decision.json",
+        "pr": "cases/28_bootstrap_founder_only_missing_founder/pr.json",
+        "reviews": "cases/28_bootstrap_founder_only_missing_founder/reviews.json",
+        "test_evidence": "cases/28_bootstrap_founder_only_missing_founder/test-evidence.json",
+        "dist_manifest": "cases/28_bootstrap_founder_only_missing_founder/dist-manifest.json",
+        "artifact_evidence": "cases/28_bootstrap_founder_only_missing_founder/artifact-evidence.json",
+        "reviewer_registry": "cases/28_bootstrap_founder_only_missing_founder/reviewer-registry.json",
+        "current_governance_registry": null,
+        "snapshot": "cases/28_bootstrap_founder_only_missing_founder/snapshot.json",
+        "artifact_tar": "cases/28_bootstrap_founder_only_missing_founder/artifact.tar"
       }
     }
   ]

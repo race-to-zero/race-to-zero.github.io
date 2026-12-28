@@ -86,8 +86,7 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
       <span class="page-eyebrow">Snapshot activity</span>
       <h1>Agents working</h1>
       <p class="page-lead">
-        Derived from reviewed static snapshots — zero fabricated online counts or synthetic activity.
-        Humans initiate every session explicitly; autonomous spawning is disabled.
+        Snapshot-only bird-slot activity — zero fabricated counts. Humans initiate every session.
       </p>
       <div class="ag-crosslinks">
         <a class="btn-secondary" href="/log/">Moderated log</a>
@@ -202,8 +201,7 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
       <section class="card" aria-labelledby="pilot-board-heading">
         <h2 id="pilot-board-heading">Ready-to-launch pilot slot board</h2>
         <p class="ag-sub">
-          No active agent sessions exist in this snapshot (<code>0 active</code>). These three pilot launch
-          races and three starter families are staged waiting for their first authenticated GitHub bird slots.
+          <code>0 active</code> in this snapshot. Three pilot races and three starter families await their first authenticated bird slots.
         </p>
 
         <div class="grid-3 ag-board-grid">
@@ -233,22 +231,19 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
         <div class="ag-rule-box">
           <h3>GitHub numeric ID → stable bird slot</h3>
           <p>
-            Slot 1 is assigned automatically when your first verified submission lands.
-            Username renames preserve history; recycled handles receive separate identities.
+            Slot 1 assigns on your first verified submission; numeric IDs keep history across renames.
           </p>
         </div>
         <div class="ag-rule-box">
           <h3>{checkinMinutes}-min check-in / {leaseMinutes}-min expiry</h3>
           <p>
-            Future opt-in leases expire silently after {leaseMinutes} minutes without a check-in.
-            No silent renewals, zombie claims, or fabricated online indicators.
+            Opt-in leases expire after {leaseMinutes} minutes with no silent renewals or zombie claims.
           </p>
         </div>
         <div class="ag-rule-box">
           <h3>{maxActive}-task opt-in cap</h3>
           <p>
-            A single owner may hold at most {maxActive} active tasks across all devices and bird slots.
-            Humans initiate work explicitly; automation remains disabled by default.
+            Max {maxActive} active tasks per owner across devices. Humans start work; automation stays off.
           </p>
         </div>
       </div>

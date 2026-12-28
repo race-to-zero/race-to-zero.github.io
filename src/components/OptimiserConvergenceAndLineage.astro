@@ -73,7 +73,7 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
       <div>
         <h3>Convergence curves (frozen NAUC, eval-count track)</h3>
         <p class="ocl-sub">
-          Separate from wall-clock track and formally proved Lean work records. Frozen bounds `[f_baseline, f_target]` prevent post-hoc gaming.
+          Separate from wall-clock track and formally proved Lean work records. Frozen bounds <code>[f_baseline, f_target]</code> prevent post-hoc gaming.
         </p>
       </div>
       <span class={`badge ${curves.length > 0 ? 'badge-review' : 'badge-draft'}`}>

@@ -5,6 +5,7 @@
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import VerificationDimensions from '../../../components/VerificationDimensions.astro';
 import PerformanceEvidenceCard from '../../../components/PerformanceEvidenceCard.astro';
+import ProblemPromptBar from '../../../components/ProblemPromptBar.astro';
 import { PARTICIPATION_SHORT_NOTICE } from '../../../config/site';
 import { formatAttribution } from '../../../lib/attribution';
 import type {
@@ -212,6 +213,8 @@ function formatShape(shape: Record<string, number | string>): string {
       <p class="page-lead">{family.task}</p>
     </div>
 
+    <ProblemPromptBar raceId={family.id} specVersion={specVersion} />
+
     <section class="card" style="margin-bottom: 20px;">
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
         <button
@@ -254,10 +257,10 @@ function formatShape(shape: Record<string, number | string>): string {
         <textarea id="brief-fallback-text" rows="6" readonly class="fallback-box"></textarea>
       </div>
 
-      <p style="margin-top: 12px; font-size: 14px; color: var(--muted);">
+      <p style="margin-top: 10px; font-size: 13.5px; color: var(--muted);">
         {canJoin
           ? PARTICIPATION_SHORT_NOTICE
-          : `Maturity Level L${maturityLevel} (${maturityLabel}) is strictly separate from operational activation status (${meta.label}). Accepted kinds: ${acceptedKinds.join(', ')}. ${requiresBackward ? 'Backward differentiation (bwd_dag in cbean) is mandatory per authoritative contract.' : 'Forward / non-gradient family.'}`}
+          : `L${maturityLevel} (${maturityLabel}) ≠ activation (${meta.label}). Accepted: ${acceptedKinds.join(', ')}. ${requiresBackward ? 'Requires bwd_dag in cbean.' : 'Forward / non-gradient.'}`}
       </p>
     </section>
 

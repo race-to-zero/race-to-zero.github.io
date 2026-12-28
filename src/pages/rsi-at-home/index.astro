@@ -50,7 +50,7 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
         The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.
       </blockquote>
       <p class="page-lead">
-        Contributors run bounded <code>.obean</code> v1 search strategies (Level 2 MetaBean) to discover better implementations (Level 0), algorithms (Level 1), and future search strategies (Level 2) — all scored against immutable, externally verified benchmarks in a research archive.
+        Bounded <code>.obean</code> v1 search strategies (Level 2 MetaBean) scored against immutable, externally verified benchmarks in a research archive.
       </p>
       <div class="rsi-actions">
         <a class="btn-primary" href="/optimisers/">Explore Optimiser Discovery</a>
@@ -64,20 +64,12 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
       <div class="page-eyebrow" style="color: #92400e;">Safety &amp; trust boundary · Research archive only</div>
       <h2>Hard guardrails that optimisers can never touch</h2>
       <ul>
-        <li>
-          <strong>Bounded research archive today:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment of evolved optimisers into production runners, checkers, or scoring paths. Eventual autonomous promotion is a future, independently gated objective requiring separate verification and approval.
-        </li>
-        <li>
-          <strong>Immutable rules:</strong> evolved <code>.obean</code> strategies cannot modify evaluators, Lean verifiers, cost metrics, resource ceilings, hardware harnesses, or security policies.
-        </li>
-        <li>
-          <strong>Separate tracks:</strong> empirical NAUC tracks (<em>evaluation-count</em> vs <em>wall-clock</em>) are strictly separate from Level 1 formal Lean proof records and Level 0 GPU timing evidence (<code>T0</code>–<code>T3</code>).
-        </li>
-        <li>
-          <strong>Honest empty states:</strong> {discoveryCount === 0
-            ? 'No accepted Level 2 optimiser discoveries are recorded in the production snapshot yet.'
-            : `${discoveryCount} accepted Level 2 optimiser discovery entries recorded in snapshot.`}
-        </li>
+        <li><strong>Research archive only:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment into checkers, runners, or scoring.</li>
+        <li><strong>Immutable rules:</strong> optimisers cannot edit evaluators, Lean verifiers, cost metrics, resource caps, or security policy.</li>
+        <li><strong>Separate tracks:</strong> eval-count and wall-clock NAUC stay separate from Level 1 Lean records and Level 0 GPU timings (<code>T0</code>–<code>T3</code>).</li>
+        <li><strong>Status:</strong> {discoveryCount === 0
+            ? '0 accepted Level 2 discoveries in production snapshot.'
+            : `${discoveryCount} accepted Level 2 discoveries recorded.`}</li>
       </ul>
     </div>
 
@@ -119,10 +111,10 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
       <section class="card prose">
         <h2>How bounded recursive self-improvement works</h2>
         <ol>
-          <li>Start from an immutable problem contract (<code>rtz-snapshot-v1</code>) and frozen evaluation suite.</li>
-          <li>Propose a bounded <code>.obean</code> v1 search strategy using local CPU compute (no hidden host hooks, no network, no arbitrary code execution).</li>
-          <li>Benchmark candidate optimisers on frozen evaluation-count and wall-clock budgets — invalid or <code>NaN</code> proposals always consume budget.</li>
-          <li>Every candidate discovery (whether a better algorithm, schedule, or search strategy) preserves full ancestor lineage with zero circular credit.</li>
+          <li>Freeze an immutable contract (<code>rtz-snapshot-v1</code>) and test suite.</li>
+          <li>Propose a bounded <code>.obean</code> v1 strategy on local CPU (no network or host hooks).</li>
+          <li>Score eval-count and wall-clock budgets — invalid or <code>NaN</code> proposals consume budget.</li>
+          <li>Keep full ancestor lineage with zero circular credit.</li>
         </ol>
       </section>
 
