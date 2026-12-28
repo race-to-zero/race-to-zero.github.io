@@ -210,7 +210,10 @@ export interface EvidenceEntry {
   agent_name?: string | null;
   authorship_mode?: 'human' | 'ai_assisted' | 'agent';
   decision: EvidenceDecision;
-  status: 'verified' | 'pending_gpu' | 'failed_check' | 'suspended' | 'withdrawn' | 'superseded' | 'rejected';
+  status: 'verified' | 'failed_check' | 'suspended' | 'withdrawn' | 'superseded' | 'rejected';
+  formal_status?: 'verified' | 'suspended' | 'withdrawn' | 'failed_check';
+  performance_evidence?: 'T0' | 'T1' | 'T2' | 'T3';
+  gpu_benchmarking?: string;
   work_cost: number | null;
   baseline_cost: number | null;
   savings_pct: number | null;

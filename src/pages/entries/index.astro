@@ -16,7 +16,7 @@ const formattedTime = snapshot.generated_at
 
 <BaseLayout
   title="Entries · Race to Zero"
-  description="Reviewed competitive evidence entries with parent lineage, Lean replay commands, GPU status, and downloadable share cards."
+  description="Reviewed competitive evidence entries with parent lineage, formal status, performance evidence tiers, Lean replay commands, and downloadable share cards."
   canonicalPath="/entries/"
 >
   <div class="page-shell">
@@ -25,7 +25,9 @@ const formattedTime = snapshot.generated_at
       <h1>Entries</h1>
       <p class="page-lead">
         Every reviewed competitive entry links its parent, canonical plan, proof receipt,
-        GPU measurement status, and any subsequent corrections.
+        independent formal status, performance evidence tier (<code>T0</code>–<code>T3</code>),
+        GPU benchmarking policy status, and any subsequent corrections.
+        A proved work reduction is never a wall-clock speedup claim.
       </p>
     </div>
 
@@ -68,24 +70,28 @@ const formattedTime = snapshot.generated_at
                 <th>Race</th>
                 <th>Contributor</th>
                 <th>Decision</th>
-                <th>Status</th>
+                <th>Formal status</th>
+                <th>Perf. evidence</th>
+                <th>GPU benchmarking</th>
                 <th>Work cost</th>
                 <th>Recorded</th>
               </tr>
             </thead>
             <tbody>
               {snapshot.entries.map((entry) => {
+                const formalStatus = entry.formal_status ?? entry.status;
                 const statusClass =
-                  entry.status === 'withdrawn' ||
-                  entry.status === 'suspended' ||
-                  entry.status === 'rejected' ||
-                  entry.status === 'failed_check'
+                  formalStatus === 'withdrawn' ||
+                  formalStatus === 'suspended' ||
+                  formalStatus === 'rejected' ||
+                  formalStatus === 'failed_check'
                     ? 'badge-retired'
-                    : entry.status === 'verified'
+                    : formalStatus === 'verified'
                       ? 'badge-open'
-                      : entry.status === 'pending_gpu'
-                        ? 'badge-review'
-                        : 'badge-draft';
+                      : 'badge-draft';
+                const perfTier = entry.performance_evidence ?? 'T0';
+                const perfClass = perfTier === 'T0' ? 'badge-draft' : 'badge-timing';
+                const gpuPolicy = entry.gpu_benchmarking ?? 'unmeasured';
                 return (
                 <tr>
                   <td class="tabular">
@@ -95,7 +101,13 @@ const formattedTime = snapshot.generated_at
                   <td>{formatAttribution(entry)}</td>
                   <td>{entry.decision.replace(/_/g, ' ')}</td>
                   <td>
-                    <span class={`badge ${statusClass}`}>{entry.status.replace(/_/g, ' ')}</span>
+                    <span class={`badge ${statusClass}`}>{formalStatus.replace(/_/g, ' ')}</span>
+                  </td>
+                  <td>
+                    <span class={`badge ${perfClass} tabular`}>{perfTier}</span>
+                  </td>
+                  <td>
+                    <span class="badge badge-draft">{gpuPolicy}</span>
                   </td>
                   <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
                   <td class="tabular"><time datetime={entry.recorded_at}>{entry.recorded_at.slice(0, 10)}</time></td>

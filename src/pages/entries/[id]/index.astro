@@ -41,8 +41,12 @@ const pct =
     ? computeProgressPct(entry.work_cost, entry.baseline_cost)
     : null;
 
+const formalStatus = entry.formal_status ?? entry.status;
+const perfTier = entry.performance_evidence ?? 'T0';
+const gpuPolicy = entry.gpu_benchmarking ?? 'unmeasured';
+
 const decisionBadgeClass =
-  entry.status === 'withdrawn' || entry.status === 'rejected' || entry.status === 'failed_check'
+  formalStatus === 'withdrawn' || formalStatus === 'rejected' || formalStatus === 'failed_check'
     ? 'badge-retired'
     : entry.decision === 'accepted_record'
       ? 'badge-open'
@@ -102,8 +106,8 @@ const gpuSummary = timing
         </span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Status</span>
-        <span class="stat-value" style="font-size:20px;">{entry.status.replace(/_/g, ' ')}</span>
+        <span class="stat-label">Formal status</span>
+        <span class="stat-value" style="font-size:20px;">{formalStatus.replace(/_/g, ' ')}</span>
       </div>
     </div>
 
@@ -170,7 +174,15 @@ const gpuSummary = timing
     </div>
 
     <div class="card prose">
-      <h2>GPU measurement status</h2>
+      <h2>Performance evidence &amp; GPU benchmarking</h2>
+      <ul>
+        <li><strong>Formal status:</strong> <code>{formalStatus}</code> (separate from wall-clock timing)</li>
+        <li><strong>Performance evidence:</strong> <code class="tabular">{perfTier}</code> (<code>T0</code>–<code>T3</code>; a proved work reduction is never a wall-clock speedup claim)</li>
+        <li>
+          <strong>GPU benchmarking:</strong> <code>{gpuPolicy}</code>
+          {gpuPolicy === 'disabled_by_policy' && ' — planned for a future release; no GPU is required.'}
+        </li>
+      </ul>
       {timings.length > 0 ? (
         timings.map((t) => (
           <ul>
@@ -191,7 +203,11 @@ const gpuSummary = timing
           </ul>
         ))
       ) : (
-        <p>GPU timing pending or not yet measured for this entry. A verified proof may have no GPU result.</p>
+        <p>
+          {gpuPolicy === 'disabled_by_policy'
+            ? 'GPU benchmarking is disabled by policy in this launch profile and planned for a future release.'
+            : 'No GPU timing measurement is attached to this entry.'}
+        </p>
       )}
     </div>
 

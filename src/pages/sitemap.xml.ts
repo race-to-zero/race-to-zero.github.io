@@ -21,6 +21,7 @@ const STATIC_PATHS = [
   'how/',
   'races/',
   'optimisers/',
+  'rsi-at-home/',
   'agents/',
   'join/',
   'verify/',

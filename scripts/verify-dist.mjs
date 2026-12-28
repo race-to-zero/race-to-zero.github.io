@@ -153,6 +153,13 @@ const FORBIDDEN_CONTENT_PATTERNS = [
   { label: 'Race-to-Zero-Handoff reference', regex: /Race-to-Zero-Handoff/i },
 ];
 
+const LOCALHOST_URL_PATTERN = /https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\b/i;
+const EXTERNAL_SCRIPT_PATTERN = /<script\b[^>]*\bsrc\s*=\s*["']?(?:https?:)?\/\//i;
+const THIRD_PARTY_TRACKER_PATTERN =
+  /(?:googletagmanager\.com|google-analytics\.com|plausible\.io|cdn\.segment\.com|connect\.facebook\.net|static\.hotjar\.com|analytics\.umami\.is)/i;
+const STALE_ORIGIN_PATTERN = /https?:\/\/race-to-zero\.github\.io\b|(?<!race-to-zero\/)race-to-zero\.github\.io\//i;
+const STAGE0_URL_SCAN_EXTENSIONS = new Set(['.html', '.txt', '.xml', '.js', '.mjs', '.css']);
+
 for (const filePath of allDistFiles) {
   const rel = path.relative(DIST_DIR, filePath);
   const base = path.basename(filePath);
@@ -179,6 +186,17 @@ for (const filePath of allDistFiles) {
         fail(`Forbidden content (${check.label}) in dist/${rel}`);
       }
     }
+    if (STAGE0_URL_SCAN_EXTENSIONS.has(ext) && LOCALHOST_URL_PATTERN.test(content)) {
+      fail(`Unexpected localhost/127.0.0.1 URL in dist/${rel}`);
+    }
+    if (ext === '.html') {
+      if (EXTERNAL_SCRIPT_PATTERN.test(content)) {
+        fail(`External <script src=...> is forbidden in dist/${rel}`);
+      }
+      if (THIRD_PARTY_TRACKER_PATTERN.test(content)) {
+        fail(`Third-party tracking script reference is forbidden in dist/${rel}`);
+      }
+    }
   }
 }
 
@@ -187,6 +205,7 @@ const siteOrigin = resolveSiteOrigin(process.env.PUBLIC_SITE_ORIGIN || process.e
 const expectedPrompt = `Read ${siteOrigin} and follow it.`;
 const indexPath = path.join(DIST_DIR, 'index.html');
 const sitemapPath = path.join(DIST_DIR, 'sitemap.xml');
+const robotsPath = path.join(DIST_DIR, 'robots.txt');
 const pubJoinTxt = path.join(PUBLIC_DIR, 'join.txt');
 
 let indexHtml = '';
@@ -227,10 +246,46 @@ if (!existsSync(sitemapPath)) {
   if (!sitemapXml.includes(`<loc>${siteOrigin}</loc>`) && !sitemapXml.includes(`<loc>${siteOrigin}agents/</loc>`)) {
     fail(`dist/sitemap.xml does not use configured origin: "${siteOrigin}"`);
   }
+  if (!sitemapXml.includes(`<loc>${siteOrigin}rsi-at-home/</loc>`)) {
+    fail(`dist/sitemap.xml is missing required route: "${siteOrigin}rsi-at-home/"`);
+  }
   for (const match of sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
     if (!match[1].startsWith(siteOrigin)) {
       fail(`dist/sitemap.xml contains URL outside configured origin "${siteOrigin}": "${match[1]}"`);
       break;
+    }
+  }
+}
+
+if (!existsSync(robotsPath)) {
+  fail('Missing dist/robots.txt');
+} else {
+  const robotsTxt = readFileSync(robotsPath, 'utf8');
+  const expectedSitemapLine = `Sitemap: ${siteOrigin}sitemap.xml`;
+  if (!robotsTxt.includes(expectedSitemapLine)) {
+    fail(`dist/robots.txt is missing expected line: "${expectedSitemapLine}"`);
+  }
+}
+
+// 4b. Verify agent.txt, join.txt, and join.sh have zero stale race-to-zero.github.io/ origin URLs
+// (preserving github.com/race-to-zero/... repo URLs and respecting explicit fallback builds).
+if (!/^https:\/\/race-to-zero\.github\.io\/?$/i.test(siteOrigin)) {
+  for (const rel of ['agent.txt', 'join.txt', 'join.sh']) {
+    const full = path.join(DIST_DIR, rel);
+    if (!existsSync(full)) {
+      fail(`Missing dist/${rel}`);
+      continue;
+    }
+    if (STALE_ORIGIN_PATTERN.test(readFileSync(full, 'utf8'))) {
+      fail(`Stale race-to-zero.github.io origin URL found in dist/${rel}`);
+    }
+  }
+  for (const filePath of allDistFiles) {
+    const normalizedRel = path.relative(DIST_DIR, filePath).split(path.sep).join('/');
+    if (/^races\/[^/]+\/agent\.txt(\/index\.html)?$/.test(normalizedRel)) {
+      if (STALE_ORIGIN_PATTERN.test(readFileSync(filePath, 'utf8'))) {
+        fail(`Stale race-to-zero.github.io origin URL found in dist/${normalizedRel}`);
+      }
     }
   }
 }

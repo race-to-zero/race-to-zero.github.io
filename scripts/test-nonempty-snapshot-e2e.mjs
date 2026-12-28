@@ -165,14 +165,30 @@ try {
   assert(leaderboardPage.includes('Plover · @demo-alice · Agent (100 pts)'), 'leaderboard missing Plover 100 pts');
   assert(leaderboardPage.includes('85'), 'leaderboard missing demo-bob 85 pts');
 
+  assert(
+    devSnap.entries.every((e) => e.status !== 'pending_gpu' && e.formal_status !== 'pending_gpu'),
+    'dev-fixtures snapshot must not contain stale pending_gpu status',
+  );
+
   const entriesPage = renderedTexts.get('entries/index.html');
   assert(entriesPage.includes('fix-ent-007'), 'entries/ missing fix-ent-007');
   assert(/suspended/i.test(entriesPage), 'entries/ missing suspended status');
+  assert(!/pending_gpu|pending gpu/i.test(entriesPage), 'entries/ leaked stale pending_gpu');
+  assert(entriesPage.includes('Formal status'), 'entries/ missing Formal status column');
+  assert(entriesPage.includes('Perf. evidence'), 'entries/ missing Perf. evidence column');
+  assert(entriesPage.includes('T0'), 'entries/ missing T0 performance evidence tier');
+  assert(entriesPage.includes('disabled_by_policy'), 'entries/ missing disabled_by_policy GPU status');
 
   const ent007Full = path.join(tmpDir, 'dist', 'entries', 'fix-ent-007', 'index.html');
   assert(existsSync(ent007Full), 'Missing entries/fix-ent-007/index.html');
   const ent007Text = stripTags(readFileSync(ent007Full, 'utf8'));
   assert(/suspended/i.test(ent007Text), 'entries/fix-ent-007/ missing suspended status');
+  assert(!/pending_gpu|pending gpu/i.test(ent007Text), 'entries/fix-ent-007/ leaked stale pending_gpu');
+  assert(ent007Text.includes('Formal status'), 'entries/fix-ent-007/ missing Formal status');
+  assert(ent007Text.includes('Performance evidence'), 'entries/fix-ent-007/ missing Performance evidence');
+  assert(ent007Text.includes('T0'), 'entries/fix-ent-007/ missing T0 tier');
+  assert(ent007Text.includes('GPU benchmarking'), 'entries/fix-ent-007/ missing GPU benchmarking');
+  assert(ent007Text.includes('disabled_by_policy'), 'entries/fix-ent-007/ missing disabled_by_policy');
 
   // 6. Verify REAL production dist/ contains ZERO dev-only fixture identifiers.
   const prodDist = path.join(SITE_ROOT, 'dist');
