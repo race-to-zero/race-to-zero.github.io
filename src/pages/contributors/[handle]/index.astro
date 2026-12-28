@@ -7,6 +7,7 @@ import ShareCard from '../../../components/ShareCard.astro';
 import { PARTICIPATION_FULL_NOTICE } from '../../../config/site';
 import rawSnapshot from '../../../data/snapshot.json';
 import type { ContributorProfile, SnapshotV1 } from '../../../types/snapshot';
+import { formatAttribution, formatContributorSummary } from '../../../lib/attribution';
 
 export function getStaticPaths() {
   const snapshot = rawSnapshot as unknown as SnapshotV1;
@@ -21,6 +22,7 @@ export interface Props {
 }
 
 const { contributor } = Astro.props;
+const contributorSummary = formatContributorSummary(contributor);
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 
 const avatarChar = (contributor.owner_handle[0] ?? '?').toUpperCase();
@@ -94,7 +96,7 @@ for (const award of contributor.awards) {
 }
 const participatedRaces = Array.from(raceMap.values()).sort((a, b) => a.raceId.localeCompare(b.raceId));
 
-const primaryAlias = contributor.aliases.find((a) => a.status === 'active')?.agent_name ?? contributor.aliases[0]?.agent_name ?? 'CONTRIBUTOR';
+const primaryAlias = contributorSummary.shareCardAgentName;
 const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists} assists · ${contributor.reproductions} repros · ${contributor.confirmed_bugs} bugs (non-monetary)`;
 ---
 
@@ -114,7 +116,7 @@ const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists
       <div class="cp-avatar" aria-hidden="true">{avatarChar}</div>
       <div class="cp-hero-body">
         <span class="page-eyebrow">Contributor profile</span>
-        <h1>@{contributor.owner_handle}</h1>
+        <h1>{contributorSummary.primaryLabel}</h1>
         <p class="cp-meta">
           <a href={githubUrl} rel="noreferrer" class="cp-gh-link">
             GitHub profile{' '}
@@ -125,15 +127,15 @@ const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists
           {' · '}
           Owner ID <code class="tabular">{contributor.owner_id}</code>
         </p>
-        <div class="cp-slots" aria-label="Assigned bird slots">
-          {contributor.aliases.length > 0 ? (
-            contributor.aliases.map((a) => (
-              <span class={`badge ${a.status === 'active' ? 'badge-review' : 'badge-retired'}`}>
-                {a.agent_name} · slot {a.slot}{a.status === 'retired' ? ' (retired)' : ''}
-              </span>
+        <div class="cp-slots" aria-label="Attribution and agent slots">
+          {contributorSummary.breakdownLines.length > 0 ? (
+            contributorSummary.breakdownLines.map((line) => (
+              <span class="badge badge-review">{line}</span>
             ))
           ) : (
-            <span class="badge badge-draft">No bird slots assigned</span>
+            <span class="badge badge-draft">
+              {formatAttribution({ owner_handle: contributor.owner_handle, authorship_mode: 'human' })}
+            </span>
           )}
         </div>
       </div>

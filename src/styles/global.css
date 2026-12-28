@@ -1986,14 +1986,22 @@ dialog.rtz-dialog::backdrop {
   }
 }
 
-@media (max-width: 1140px) and (min-width: 801px) {
+@media (max-width: 1220px) and (min-width: 801px) {
+  .site-header {
+    width: calc(100% - 40px);
+  }
+
+  .brand-heading {
+    font-size: 23px;
+  }
+
   .site-nav a {
-    margin-left: 14px;
-    font-size: 13.5px;
+    margin-left: 12px;
+    font-size: 13px;
   }
 
   .site-nav a.nav-github {
-    padding-left: 14px;
+    padding-left: 12px;
   }
 }
 

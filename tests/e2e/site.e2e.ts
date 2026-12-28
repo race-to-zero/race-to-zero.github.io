@@ -73,17 +73,19 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       'Paste this into your AI chat. Bring back eight numbers.',
     );
 
-    // Unified 8-link top nav on one single line (no Practice link!)
+    // Unified 9-link top nav on one single line (no Practice link!)
     const navLinks = page.locator('#primary-nav a');
-    await expect(navLinks).toHaveCount(8);
+    await expect(navLinks).toHaveCount(9);
     await expect(navLinks.nth(0)).toHaveText('Races');
     await expect(navLinks.nth(1)).toHaveText('Agents');
-    await expect(navLinks.nth(2)).toHaveText('Results');
-    await expect(navLinks.nth(3)).toHaveText('Leaderboard');
-    await expect(navLinks.nth(4)).toHaveText('Contributors');
-    await expect(navLinks.nth(5)).toHaveText('Community');
-    await expect(navLinks.nth(6)).toHaveText('How it works');
-    await expect(navLinks.nth(7)).toContainText('GitHub');
+    await expect(navLinks.nth(2)).toHaveText('RSI@home');
+    await expect(navLinks.nth(2)).toHaveAttribute('href', '/rsi-at-home/');
+    await expect(navLinks.nth(3)).toHaveText('Results');
+    await expect(navLinks.nth(4)).toHaveText('Leaderboard');
+    await expect(navLinks.nth(5)).toHaveText('Contributors');
+    await expect(navLinks.nth(6)).toHaveText('Community');
+    await expect(navLinks.nth(7)).toHaveText('How it works');
+    await expect(navLinks.nth(8)).toContainText('GitHub');
 
     // Zero /practice/ links anywhere on /
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
@@ -197,16 +199,27 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     expect(errors).toEqual([]);
   });
 
-  test('Desktop 1024x768 keeps unified 8-link nav on a single row without crowding or overflow', async ({
+  test('Desktop 1024x768 and 1280x800 keep unified 9-link nav on a single row without crowding or overflow', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await expect(page.locator('#primary-nav a')).toHaveCount(9);
+    await assertNoHorizontalOverflow(page);
+    const nav1280 = await page.evaluate(() => {
+      const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
+      const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
+      return { spread: Math.max(...tops) - Math.min(...tops) };
+    });
+    expect(nav1280.spread, 'Single-row nav on / at 1280px').toBeLessThanOrEqual(4);
+
     await page.setViewportSize({ width: 1024, height: 768 });
 
-    for (const route of ['/', '/agents/', '/community/', '/verify/', '/results/', '/leaderboard/', '/join/']) {
+    for (const route of ['/', '/agents/', '/rsi-at-home/', '/community/', '/verify/', '/results/', '/leaderboard/', '/join/']) {
       await page.goto(route);
       await expect(page.locator('#menu-toggle')).toBeHidden();
-      await expect(page.locator('#primary-nav a')).toHaveCount(8);
+      await expect(page.locator('#primary-nav a')).toHaveCount(9);
       const navCheck = await page.evaluate(() => {
         const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
         const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
@@ -214,7 +227,15 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       });
       expect(navCheck.spread, `Single-row nav on ${route} at 1024px`).toBeLessThanOrEqual(4);
       await assertNoHorizontalOverflow(page);
+      if (route === '/') {
+        await maybeCapture(page, 'home-laptop.png', false);
+      }
     }
+
+    await page.goto('/');
+    await page.locator('#primary-nav a', { hasText: 'RSI@home' }).click();
+    await expect(page).toHaveURL(/\/rsi-at-home\/$/);
+    await expect(page.locator('h1')).toHaveText('RSI@home');
 
     expect(errors).toEqual([]);
   });
@@ -260,10 +281,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await maybeCapture(page, 'home-mobile.png', false);
     await maybeCapture(page, 'mobile-home-full.png', true);
 
-    // Menu opens with all 8 links and closes via Escape
+    // Menu opens with all 9 links and closes via Escape
     await menuToggle.click();
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('#primary-nav a')).toHaveCount(8);
+    await expect(page.locator('#primary-nav a')).toHaveCount(9);
     await expect(page.locator('#primary-nav a').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');

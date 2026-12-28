@@ -124,7 +124,69 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `site_repo_commit_sha=${artEv.site_repo_commit_sha}\n`);
           '
 
-      - name: Checkout independent reviewer trust root from open-algorithm-agents (read-only data)
+      - name: Cryptographically verify Sigstore attestations for all 4 candidate subjects BEFORE trust-root checkout (M-08 + P1 + L-11)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+        run: |
+          set -euo pipefail
+          TRUSTED_WORKFLOW_PATH=".github/workflows/release-candidate.yml"
+          SIGNER_WORKFLOW="${GITHUB_REPOSITORY_SLUG}/${TRUSTED_WORKFLOW_PATH}"
+          COMMIT_A="$(node -e '
+            const fs = require("node:fs");
+            const artEv = JSON.parse(fs.readFileSync(".release-candidate/artifact-evidence.json", "utf8"));
+            if (!/^[0-9a-f]{40}$/.test(artEv.site_repo_commit_sha || "")) {
+              console.error("ERROR: invalid site_repo_commit_sha in artifact-evidence.json.");
+              process.exit(1);
+            }
+            process.stdout.write(artEv.site_repo_commit_sha);
+          ')"
+          mkdir -p .release-evidence
+          for spec in \
+            "artifact.tar:.release-candidate/artifact.tar" \
+            "dist-manifest.json:.release-candidate/dist-manifest.json" \
+            "snapshot.json:.release-candidate/snapshot.json" \
+            "artifact-evidence.json:.release-candidate/artifact-evidence.json"
+          do
+            SUBJ_NAME="${spec%%:*}"
+            FILE_PATH="${spec#*:}"
+            DIGEST="$(sha256sum "$FILE_PATH" | awk '{print $1}')"
+            SAFE_NAME="$(printf '%s' "$SUBJ_NAME" | tr -c 'A-Za-z0-9.-' '_')"
+            OUT_PATH=".release-evidence/gh-attest-${SAFE_NAME}.json"
+            gh attestation verify "$FILE_PATH" \
+              --repo "$GITHUB_REPOSITORY_SLUG" \
+              --signer-workflow "$SIGNER_WORKFLOW" \
+              --format json > "$OUT_PATH"
+            node scripts/verify-release-approval.mjs \
+              --verify-attestation-output "$OUT_PATH" \
+              --repo "$GITHUB_REPOSITORY_SLUG" \
+              --workflow-path "$TRUSTED_WORKFLOW_PATH" \
+              --commit-sha "$COMMIT_A" \
+              --run-id "$CANDIDATE_RUN_ID" \
+              --digest "$DIGEST" > ".release-evidence/slsa-${SAFE_NAME}.json"
+          done
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+            const items = [
+              ["artifact.tar", ".release-candidate/artifact.tar"],
+              ["dist-manifest.json", ".release-candidate/dist-manifest.json"],
+              ["snapshot.json", ".release-candidate/snapshot.json"],
+              ["artifact-evidence.json", ".release-candidate/artifact-evidence.json"],
+            ].map(([subject_name, filePath]) => {
+              const safe = subject_name.replace(/[^A-Za-z0-9.-]/g, "_");
+              return {
+                subject_name,
+                digest: sha256File(filePath),
+                slsa: JSON.parse(fs.readFileSync(`.release-evidence/slsa-${safe}.json`, "utf8")),
+              };
+            });
+            fs.writeFileSync(".release-evidence/verified-attestations.json", JSON.stringify(items, null, 2));
+          '
+
+      - name: Checkout independent reviewer trust root from open-algorithm-agents at candidate eng SHA (read-only data)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: race-to-zero/open-algorithm-agents
@@ -132,7 +194,15 @@ jobs:
           path: .trusted-eng-gov
           persist-credentials: false
 
-      - name: Fetch PR B metadata, reviews, raw JSON evidence (no checkout of PR B), and verify SLSA v1 attestations
+      - name: Checkout live current governance registry from open-algorithm-agents main (read-only data)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/open-algorithm-agents
+          ref: main
+          path: .current-eng-gov
+          persist-credentials: false
+
+      - name: Fetch PR B metadata, reviews, and raw JSON evidence (no checkout of PR B)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -252,69 +322,7 @@ jobs:
             });
           '
 
-      - name: Cryptographically verify Sigstore attestations for all 4 candidate subjects (M-08 + P1)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
-          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
-        run: |
-          set -euo pipefail
-          TRUSTED_WORKFLOW_PATH=".github/workflows/release-candidate.yml"
-          SIGNER_WORKFLOW="${GITHUB_REPOSITORY_SLUG}/${TRUSTED_WORKFLOW_PATH}"
-          COMMIT_A="$(node -e '
-            const fs = require("node:fs");
-            const artEv = JSON.parse(fs.readFileSync(".release-candidate/artifact-evidence.json", "utf8"));
-            if (!/^[0-9a-f]{40}$/.test(artEv.site_repo_commit_sha || "")) {
-              console.error("ERROR: invalid site_repo_commit_sha in artifact-evidence.json.");
-              process.exit(1);
-            }
-            process.stdout.write(artEv.site_repo_commit_sha);
-          ')"
-          mkdir -p .release-evidence
-          for spec in \
-            "artifact.tar:.release-candidate/artifact.tar" \
-            "dist-manifest.json:.release-candidate/dist-manifest.json" \
-            "snapshot.json:.release-candidate/snapshot.json" \
-            "artifact-evidence.json:.release-candidate/artifact-evidence.json"
-          do
-            SUBJ_NAME="${spec%%:*}"
-            FILE_PATH="${spec#*:}"
-            DIGEST="$(sha256sum "$FILE_PATH" | awk '{print $1}')"
-            SAFE_NAME="$(printf '%s' "$SUBJ_NAME" | tr -c 'A-Za-z0-9.-' '_')"
-            OUT_PATH=".release-evidence/gh-attest-${SAFE_NAME}.json"
-            gh attestation verify "$FILE_PATH" \
-              --repo "$GITHUB_REPOSITORY_SLUG" \
-              --signer-workflow "$SIGNER_WORKFLOW" \
-              --format json > "$OUT_PATH"
-            node scripts/verify-release-approval.mjs \
-              --verify-attestation-output "$OUT_PATH" \
-              --repo "$GITHUB_REPOSITORY_SLUG" \
-              --workflow-path "$TRUSTED_WORKFLOW_PATH" \
-              --commit-sha "$COMMIT_A" \
-              --run-id "$CANDIDATE_RUN_ID" \
-              --digest "$DIGEST" > ".release-evidence/slsa-${SAFE_NAME}.json"
-          done
-          node -e '
-            const crypto = require("node:crypto");
-            const fs = require("node:fs");
-            const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
-            const items = [
-              ["artifact.tar", ".release-candidate/artifact.tar"],
-              ["dist-manifest.json", ".release-candidate/dist-manifest.json"],
-              ["snapshot.json", ".release-candidate/snapshot.json"],
-              ["artifact-evidence.json", ".release-candidate/artifact-evidence.json"],
-            ].map(([subject_name, filePath]) => {
-              const safe = subject_name.replace(/[^A-Za-z0-9.-]/g, "_");
-              return {
-                subject_name,
-                digest: sha256File(filePath),
-                slsa: JSON.parse(fs.readFileSync(`.release-evidence/slsa-${safe}.json`, "utf8")),
-              };
-            });
-            fs.writeFileSync(".release-evidence/verified-attestations.json", JSON.stringify(items, null, 2));
-          '
-
-      - name: Verify artifact.tar parity, independent reviewer registry, and two-commit release decision (NO rebuild)
+      - name: Verify artifact.tar parity, independent reviewer registry, live revocations, and two-commit release decision (NO rebuild)
         id: verify_candidate
         env:
           DISPATCHER: ${{ github.actor }}
@@ -348,6 +356,8 @@ jobs:
                 "--test-evidence", ".release-evidence/test-evidence.json",
                 "--reviewer-registry", ".trusted-eng-gov/security/reviewers.json",
                 "--reviewer-registry-source", "trusted_eng_repo",
+                "--current-governance-registry", ".current-eng-gov/security/reviewers.json",
+                "--licence-provenance", ".current-eng-gov/challenges/provenance/licence_provenance.json",
                 "--site-sha", artEv.site_repo_commit_sha,
                 "--dispatcher", process.env.DISPATCHER,
                 "--pages-tar-sha", tarParsed.pages_tar_sha256,

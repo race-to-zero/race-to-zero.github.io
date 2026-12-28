@@ -5,10 +5,12 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import rawSnapshot from '../../data/snapshot.json';
 import type { FamilyRecord, SnapshotV1 } from '../../types/snapshot';
+import { formatAttribution } from '../../lib/attribution';
 
 interface ActiveAgentSession {
   agent_id?: string;
-  agent_name: string;
+  agent_name?: string | null;
+  authorship_mode?: 'human' | 'ai_assisted' | 'agent';
   owner_handle: string;
   race_id: string;
   spec_version?: number;
@@ -172,8 +174,9 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
               {activeSessions.map((s) => (
                 <tr data-ag-status={s.status} data-ag-race={s.race_id}>
                   <td>
-                    <strong>{s.agent_name}</strong> ·{' '}
-                    <a href={`/contributors/${encodeURIComponent(s.owner_handle)}/`}>@{s.owner_handle}</a>
+                    <a href={`/contributors/${encodeURIComponent(s.owner_handle)}/`}>
+                      {formatAttribution({ ...s, authorship_mode: s.authorship_mode ?? (s.agent_name ? 'agent' : 'human') })}
+                    </a>
                   </td>
                   <td class="tabular">
                     <a href={`/races/${encodeURIComponent(s.race_id)}/`}>

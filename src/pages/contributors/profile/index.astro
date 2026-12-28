@@ -75,6 +75,7 @@ const serialized = JSON.stringify({
 
 <script>
   import type { ContributorProfile } from '../../../types/snapshot';
+  import { formatAttribution, formatContributorSummary } from '../../../lib/attribution';
 
   interface LookupPayload {
     generated_at: string;
@@ -152,7 +153,14 @@ const serialized = JSON.stringify({
     const avatar = makeEl('div', 'lp-avatar', (cleaned[0] ?? '?').toUpperCase());
     avatar.setAttribute('aria-hidden', 'true');
     const heroBody = makeEl('div', 'lp-hero-body');
-    const h2 = makeEl('h2', undefined, `@${match ? match.owner_handle : cleaned}`);
+    const matchSummary = match ? formatContributorSummary(match) : null;
+    const h2 = makeEl(
+      'h2',
+      undefined,
+      matchSummary
+        ? matchSummary.primaryLabel
+        : formatAttribution({ owner_handle: cleaned, authorship_mode: 'human' }),
+    );
     const ghLink = makeEl('a', 'lp-gh-link');
     ghLink.href = `https://github.com/${encodeURIComponent(match ? match.owner_handle : cleaned)}`;
     ghLink.rel = 'noreferrer';
@@ -165,14 +173,10 @@ const serialized = JSON.stringify({
     }
     heroBody.append(h2, meta);
 
-    if (match) {
+    if (match && matchSummary) {
       const slots = makeEl('div', 'lp-slots');
-      for (const a of match.aliases) {
-        const pill = makeEl(
-          'span',
-          `badge ${a.status === 'active' ? 'badge-review' : 'badge-retired'}`,
-          `${a.agent_name} · slot ${a.slot}${a.status === 'retired' ? ' (retired)' : ''}`,
-        );
+      for (const line of matchSummary.breakdownLines) {
+        const pill = makeEl('span', 'badge badge-review', line);
         slots.append(pill);
       }
       heroBody.append(slots);

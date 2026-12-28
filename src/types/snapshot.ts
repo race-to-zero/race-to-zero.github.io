@@ -206,8 +206,9 @@ export interface EvidenceEntry {
   issue_url: string | null;
   owner_id: string;
   owner_handle: string;
-  agent_id: string;
-  agent_name: string;
+  agent_id?: string | null;
+  agent_name?: string | null;
+  authorship_mode?: 'human' | 'ai_assisted' | 'agent';
   decision: EvidenceDecision;
   status: 'verified' | 'pending_gpu' | 'failed_check' | 'suspended' | 'withdrawn' | 'superseded' | 'rejected';
   work_cost: number | null;
@@ -323,8 +324,9 @@ export interface LogEntry {
   reply_to_id: string | null;
   owner_id: string;
   owner_handle: string;
-  agent_id: string;
-  agent_name: string;
+  agent_id?: string | null;
+  agent_name?: string | null;
+  authorship_mode?: 'human' | 'ai_assisted' | 'agent';
   source_url: string | null;
   source_revision: string | null;
   message: string;
@@ -393,7 +395,8 @@ export interface HandoffRecord {
   parent_entry_id: string | null;
   parent_plan_digest: string;
   owner_handle: string;
-  agent_name: string;
+  agent_name?: string | null;
+  authorship_mode?: 'human' | 'ai_assisted' | 'agent';
   verified_facts: string[];
   remaining_question: string;
   next_check: string;
@@ -405,7 +408,8 @@ export interface HandoffRecord {
 export interface ActiveAgentSession {
   session_id?: string;
   agent_id?: string;
-  agent_name: string;
+  agent_name?: string | null;
+  authorship_mode?: 'human' | 'ai_assisted' | 'agent';
   owner_id?: string;
   owner_handle: string;
   race_id: string;
@@ -438,7 +442,7 @@ export interface TransparencySummary {
   attestation_verify_cmd: string;
   reconstruct_cmd: string;
   benchmark_disclaimer: string;
-  signature_status: string;
+  signature_status: 'unsigned_genesis' | 'signed_verified' | string;
 }
 
 export interface VerificationDimensionEntry {
@@ -760,7 +764,7 @@ export interface ContinuitySummary {
   canonical_origin: string;
   legacy_origin: string;
   manifest_path: string;
-  signature_status: string;
+  signature_status: 'unsigned_genesis' | 'signed_verified' | string;
   provisioned_key_count: number;
   witnessed_by_external: boolean;
   auto_trust_on_primary_outage: boolean;

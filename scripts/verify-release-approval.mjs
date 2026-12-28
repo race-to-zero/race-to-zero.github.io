@@ -18,6 +18,7 @@
  *     --snapshot <file> --manifest <file> --artifact-evidence <file>
  *     --test-evidence <file> --reviewer-registry <file>
  *     [--reviewer-registry-source trusted_eng_repo|governed_registry]
+ *     [--current-governance-registry <file>] [--licence-provenance <file>]
  *     --site-sha <sha> --dispatcher <login>
  *     [--pages-tar-sha <sha>] [--now <iso-utc>]
  */
@@ -946,6 +947,8 @@ function validateReviewerRegistryStrict(registryObj, nowMs) {
  *   testEvidencePath: string,
  *   reviewerRegistryPath: string,
  *   reviewerRegistrySource?: string,
+ *   currentGovernanceRegistryPath?: string | null,
+ *   licenceProvenancePath?: string | null,
  *   siteSha: string,
  *   dispatcher: string,
  *   pagesTarSha?: string | null,
@@ -962,6 +965,8 @@ export function verifyDecision({
   testEvidencePath,
   reviewerRegistryPath,
   reviewerRegistrySource = 'trusted_eng_repo',
+  currentGovernanceRegistryPath = null,
+  licenceProvenancePath = null,
   siteSha,
   dispatcher,
   pagesTarSha = null,
@@ -1000,6 +1005,17 @@ export function verifyDecision({
   const actualRegistrySha = sha256Hex(registryBytes);
   const registryObj = parseJsonStrict(registryBytes, 'reviewer_registry', MAX_DECISION_BYTES, 24);
   const { policy: regPolicy, byUserId: regByUserId } = validateReviewerRegistryStrict(registryObj, nowMs);
+
+  let currentGovObj = null;
+  if (currentGovernanceRegistryPath !== null) {
+    assertRegularFile(currentGovernanceRegistryPath, 'currentGovernanceRegistry');
+    currentGovObj = parseJsonStrict(
+      readFileSync(currentGovernanceRegistryPath),
+      'current_governance_registry',
+      MAX_DECISION_BYTES,
+      24,
+    );
+  }
 
   const decision = parseJsonStrict(readFileSync(decisionPath), 'decision', MAX_DECISION_BYTES, 32);
   const pr = parseJsonStrict(readFileSync(prPath), 'pr', MAX_API_JSON_BYTES, 64);
@@ -1093,6 +1109,61 @@ export function verifyDecision({
   if (nowMs < createdMs) fail(`decision is not yet valid (now < created_utc ${decision.created_utc}).`);
   if (nowMs > expiresMs) fail(`decision expired at ${decision.expires_utc}.`);
 
+  if (currentGovObj !== null) {
+    try {
+      validateReviewerRegistryStrict(currentGovObj, nowMs);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('expired')) fail(`current_governance_registry_expired: ${msg}`);
+      if (msg.includes('not yet valid')) fail(`current_governance_registry_not_yet_valid: ${msg}`);
+      fail(`current_governance_${msg}`);
+    }
+    const statusByKey = new Map();
+    for (const entry of currentGovObj.reviewers) {
+      const login = String(entry.github_login ?? '');
+      const key = `${login.toLowerCase()}:${entry.github_user_id}`;
+      if (entry.status !== 'active' || entry.revoked_utc !== null) {
+        statusByKey.set(key, 'revoked');
+        continue;
+      }
+      if (entry.expires_utc !== null && entry.expires_utc !== undefined) {
+        const expMs = parseUtcIso(entry.expires_utc, 'current_governance.expires_utc');
+        if (nowMs >= expMs) {
+          statusByKey.set(key, 'expired');
+          continue;
+        }
+      }
+      statusByKey.set(key, 'active');
+    }
+    const targets = [];
+    if (Array.isArray(decision.authorized_human_reviewers)) {
+      for (const auth of decision.authorized_human_reviewers) {
+        if (auth && Number.isSafeInteger(auth.github_user_id)) {
+          targets.push([String(auth.github_login ?? ''), auth.github_user_id]);
+        }
+      }
+    }
+    if (Array.isArray(reviews)) {
+      for (const rev of reviews) {
+        if (!rev || String(rev.state ?? '').toUpperCase() !== 'APPROVED') continue;
+        const user = rev.user && typeof rev.user === 'object' ? rev.user : {};
+        if (Number.isSafeInteger(user.id)) {
+          targets.push([String(user.login ?? ''), user.id]);
+        }
+      }
+    }
+    const seenTargets = new Set();
+    for (const [login, uid] of targets) {
+      const tkey = `${login.toLowerCase()}:${uid}`;
+      if (seenTargets.has(tkey)) continue;
+      seenTargets.add(tkey);
+      const st = statusByKey.get(tkey);
+      if (!st) fail(`reviewer_missing_in_current_governance:${login}`);
+      if (st === 'revoked') fail(`reviewer_revoked_in_current_governance:${login}`);
+      if (st === 'expired') fail(`reviewer_expired_in_current_governance:${login}`);
+    }
+  }
+
   // 2. Validate snapshot.json state and raw-byte SHA-256 binding.
   const snapshotSha256 = sha256Hex(snapshotBytes);
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
@@ -1108,6 +1179,48 @@ export function verifyDecision({
     fail('stage_0_requires_paused_intake: snapshot.intake_paused must be true.');
   }
   if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
+    if (Array.isArray(snapshot.open_races) && snapshot.open_races.length > 0) {
+      const openIds = new Set();
+      for (const item of snapshot.open_races) {
+        if (typeof item === 'string' && item.trim()) openIds.add(item.trim());
+        else if (item && typeof item === 'object') {
+          const rid = item.race_id || item.family_id || item.id;
+          if (typeof rid === 'string' && rid.trim()) openIds.add(rid.trim());
+        }
+      }
+      if (openIds.size === 0) {
+        fail('uncleared_licence_in_open_races:unparseable_open_race_entry');
+      }
+      const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+      const candidateProv =
+        licenceProvenancePath ??
+        path.resolve(scriptDir, '..', '..', 'open-algorithm-agents', 'challenges', 'provenance', 'licence_provenance.json');
+      if (existsSync(candidateProv)) {
+        const prov = parseJsonStrict(readFileSync(candidateProv), 'licence_provenance', MAX_API_JSON_BYTES, 32);
+        const refs = prov && typeof prov.registry_references === 'object' ? prov.registry_references : {};
+        const clearedFams = new Set();
+        const badIds = new Set();
+        for (const ref of Object.values(refs)) {
+          if (!ref || typeof ref !== 'object') continue;
+          const cited = Array.isArray(ref.cited_by_families) ? ref.cited_by_families : [];
+          for (const fid of cited) {
+            if (typeof fid !== 'string') continue;
+            if (openIds.has(fid)) {
+              if (ref.production_clearance !== 'cleared') badIds.add(fid);
+              else clearedFams.add(fid);
+            }
+          }
+        }
+        for (const oid of openIds) {
+          if (!clearedFams.has(oid)) badIds.add(oid);
+        }
+        if (badIds.size > 0) {
+          fail(`uncleared_licence_in_open_races:${JSON.stringify([...badIds].sort())}`);
+        }
+      } else {
+        fail(`uncleared_licence_in_open_races:${JSON.stringify([...openIds].sort())}`);
+      }
+    }
     fail('snapshot.open_races must be empty under stage_0_static_website.');
   }
   if (snapshotSha256 !== decision.snapshot_sha256) {
@@ -1597,6 +1710,12 @@ function main(argv) {
       reviewerRegistrySource: flags.has('reviewer-registry-source')
         ? requireFlag(flags, 'reviewer-registry-source')
         : 'trusted_eng_repo',
+      currentGovernanceRegistryPath: flags.has('current-governance-registry')
+        ? requireFlag(flags, 'current-governance-registry')
+        : null,
+      licenceProvenancePath: flags.has('licence-provenance')
+        ? requireFlag(flags, 'licence-provenance')
+        : null,
       siteSha: requireFlag(flags, 'site-sha'),
       dispatcher: requireFlag(flags, 'dispatcher'),
       pagesTarSha: flags.has('pages-tar-sha') ? requireFlag(flags, 'pages-tar-sha') : null,

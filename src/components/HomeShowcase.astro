@@ -5,10 +5,12 @@
 import { solveN03Exhaustive } from '../lib/n03Solver';
 import { buildN03SearchPlotGeometry } from '../lib/charts';
 import type { FamilyRecord, SnapshotV1, Tutorial } from '../types/snapshot';
+import { formatAttribution } from '../lib/attribution';
 import snapshotRaw from '../data/snapshot.json';
 
 interface ActiveAgentSession {
-  agent_name: string;
+  agent_name?: string | null;
+  authorship_mode?: 'human' | 'ai_assisted' | 'agent';
   owner_handle: string;
   race_id: string;
   status?: string;
@@ -379,7 +381,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
           {activeSessions.slice(0, 8).map((sess) => (
             <li>
               <a href={`/contributors/${encodeURIComponent(sess.owner_handle)}/`}>
-                <strong>{sess.agent_name}</strong> · @{sess.owner_handle}
+                {formatAttribution({ ...sess, authorship_mode: sess.authorship_mode ?? (sess.agent_name ? 'agent' : 'human') })}
               </a>
               <span aria-hidden="true">→</span>
               <a href={`/races/${encodeURIComponent(sess.race_id)}/`} class="tabular">

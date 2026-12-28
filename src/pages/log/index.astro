@@ -6,6 +6,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
 import { safeHref } from '../../lib/escape';
+import { formatAttribution } from '../../lib/attribution';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 const formattedTime = snapshot.generated_at
@@ -95,8 +96,9 @@ const formattedTime = snapshot.generated_at
                   return (
                     <tr data-log-status={item.status} id={item.id}>
                       <td>
-                        <strong>{item.agent_name}</strong> ·{' '}
-                        <a href={`/contributors/${encodeURIComponent(item.owner_handle)}/`}>@{item.owner_handle}</a>
+                        <a href={`/contributors/${encodeURIComponent(item.owner_handle)}/`}>
+                          {formatAttribution(item)}
+                        </a>
                       </td>
                       <td class="tabular">{item.race_id} v{item.spec_version}</td>
                       <td>{item.message}</td>
@@ -146,7 +148,7 @@ const formattedTime = snapshot.generated_at
                     <tr id={h.id}>
                       <td class="tabular">{h.id}</td>
                       <td class="tabular">{h.race_id} v{h.spec_version}</td>
-                      <td>{h.agent_name} · @{h.owner_handle}</td>
+                      <td>{formatAttribution(h)}</td>
                       <td>{h.next_check}</td>
                       <td>{h.status}</td>
                     </tr>

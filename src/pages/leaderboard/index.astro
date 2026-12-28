@@ -16,6 +16,7 @@ import {
   scoreDemoTernary,
 } from '../../lib/scoring';
 import { getN03SearchSummary } from '../../lib/n03Solver';
+import { formatAttribution, formatContributorSummary } from '../../lib/attribution';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 const formattedTime = snapshot.generated_at
@@ -91,7 +92,7 @@ const standingsRows = orderedRaceIds.map((id) => {
   const incumbent = isTimingOnly
     ? 'No work record'
     : bestEntry
-      ? `${bestEntry.work_cost?.toLocaleString('en-US')} (${bestEntry.agent_name} · @${bestEntry.owner_handle})`
+      ? `${bestEntry.work_cost?.toLocaleString('en-US')} (${formatAttribution(bestEntry)})`
       : 'Baseline (unbeaten)';
 
   return {
@@ -258,27 +259,14 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
               </tr>
             </thead>
             <tbody id="lb-points-tbody">
-              {snapshot.contributors.map((c) => (
+              {snapshot.contributors.map((c) => {
+                const cs = formatContributorSummary(c);
+                return (
                 <tr>
                   <td>
-                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle} · Human</a>
-                    {typeof c.direct_human_points === 'number' && (
-                      <div class="lb-row-title tabular">Direct human: {c.direct_human_points} pts</div>
-                    )}
-                    {Array.isArray(c.agent_breakdown) && c.agent_breakdown.length > 0 ? (
-                      <div class="lb-row-title tabular">
-                        {c.agent_breakdown
-                          .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (${a.points} pts)`)
-                          .join(', ')}
-                      </div>
-                    ) : (
-                      c.aliases.length > 0 && (
-                        <div class="lb-row-title">
-                          {c.aliases
-                            .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (slot ${a.slot})`)
-                            .join(', ')}
-                        </div>
-                      )
+                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>{cs.primaryLabel}</a>
+                    {cs.breakdownLines.length > 0 && (
+                      <div class="lb-row-title tabular">{cs.breakdownLines.join(', ')}</div>
                     )}
                   </td>
                   <td class="tabular">{c.proved_steps}</td>
@@ -287,7 +275,8 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
                   <td class="tabular">{c.confirmed_bugs}</td>
                   <td class="tabular"><strong>{c.total_points}</strong></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -359,6 +348,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
 
 <script>
   import type { ContributorProfile } from '../../types/snapshot';
+  import { formatContributorSummary } from '../../lib/attribution';
 
   const rawEl = document.getElementById('lb-contributors-data');
   const contributors: ContributorProfile[] = rawEl?.textContent ? JSON.parse(rawEl.textContent) : [];
@@ -381,29 +371,15 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
     for (const c of sorted) {
       const tr = document.createElement('tr');
       const tdOwner = document.createElement('td');
+      const cs = formatContributorSummary(c);
       const link = document.createElement('a');
       link.href = `/contributors/${encodeURIComponent(c.owner_handle)}/`;
-      link.textContent = `@${c.owner_handle} · Human`;
+      link.textContent = cs.primaryLabel;
       tdOwner.append(link);
-      if (typeof c.direct_human_points === 'number') {
-        const direct = document.createElement('div');
-        direct.className = 'lb-row-title tabular';
-        direct.textContent = `Direct human: ${c.direct_human_points} pts`;
-        tdOwner.append(direct);
-      }
-      if (Array.isArray(c.agent_breakdown) && c.agent_breakdown.length > 0) {
+      if (cs.breakdownLines.length > 0) {
         const sub = document.createElement('div');
         sub.className = 'lb-row-title tabular';
-        sub.textContent = c.agent_breakdown
-          .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (${a.points} pts)`)
-          .join(', ');
-        tdOwner.append(sub);
-      } else if (c.aliases.length > 0) {
-        const sub = document.createElement('div');
-        sub.className = 'lb-row-title';
-        sub.textContent = c.aliases
-          .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (slot ${a.slot})`)
-          .join(', ');
+        sub.textContent = cs.breakdownLines.join(', ');
         tdOwner.append(sub);
       }
 

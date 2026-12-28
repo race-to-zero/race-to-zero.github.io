@@ -19,6 +19,7 @@ interface CorpusCaseFiles {
   dist_manifest: string;
   artifact_evidence: string | null;
   reviewer_registry: string | null;
+  current_governance_registry?: string | null;
   snapshot: string;
   artifact_tar: string;
 }
@@ -45,11 +46,11 @@ function sha256File(filePath: string): string {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
-describe('cross-repo release conformance corpus (24 deterministic two-commit A/B cases)', () => {
-  it('contains all 24 canonical rtz-release-corpus-v1 cases', () => {
+describe('cross-repo release conformance corpus (26 deterministic two-commit A/B cases)', () => {
+  it('contains all 26 canonical rtz-release-corpus-v1 cases', () => {
     expect(manifest.schema_version).toBe('rtz-release-corpus-v1');
-    expect(manifest.case_count).toBe(24);
-    expect(manifest.cases).toHaveLength(24);
+    expect(manifest.case_count).toBe(26);
+    expect(manifest.cases).toHaveLength(26);
   });
 
   for (const tc of manifest.cases) {
@@ -68,6 +69,10 @@ describe('cross-repo release conformance corpus (24 deterministic two-commit A/B
         ? path.join(CORPUS_DIR, tc.files.reviewer_registry)
         : path.join(CORPUS_DIR, 'missing-reviewer-registry.json');
 
+      const currentGovernanceRegistryPath = tc.files.current_governance_registry
+        ? path.join(CORPUS_DIR, tc.files.current_governance_registry)
+        : null;
+
       const decision = JSON.parse(readFileSync(decisionPath, 'utf8')) as {
         site_repo_commit_sha: string;
       };
@@ -85,6 +90,7 @@ describe('cross-repo release conformance corpus (24 deterministic two-commit A/B
           testEvidencePath,
           reviewerRegistryPath,
           reviewerRegistrySource: 'trusted_eng_repo',
+          currentGovernanceRegistryPath,
           siteSha: decision.site_repo_commit_sha,
           dispatcher: tc.dispatcher,
           pagesTarSha,

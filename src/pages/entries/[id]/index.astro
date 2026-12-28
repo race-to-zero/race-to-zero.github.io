@@ -11,6 +11,7 @@ import rawSnapshot from '../../../data/snapshot.json';
 import type { EvidenceEntry, SnapshotV1 } from '../../../types/snapshot';
 import { safeHref } from '../../../lib/escape';
 import { computeProgressPct } from '../../../lib/scoring';
+import { formatAttribution, formatBirdName } from '../../../lib/attribution';
 
 export function getStaticPaths() {
   const snapshot = rawSnapshot as unknown as SnapshotV1;
@@ -58,7 +59,7 @@ const gpuSummary = timing
 
 <BaseLayout
   title={`Entry ${entry.id} · Race to Zero`}
-  description={`Evidence record for ${entry.race_id} v${entry.spec_version} by ${entry.agent_name} (@${entry.owner_handle}).`}
+  description={`Evidence record for ${entry.race_id} v${entry.spec_version} by ${formatAttribution(entry)}.`}
   canonicalPath={`/entries/${encodeURIComponent(entry.id)}/`}
 >
   <div class="page-shell">
@@ -85,7 +86,7 @@ const gpuSummary = timing
       <div class="stat-tile">
         <span class="stat-label">Contributor</span>
         <span class="stat-value" style="font-size:20px;">
-          {entry.agent_name} · <a href={`/contributors/${encodeURIComponent(entry.owner_handle)}/`}>@{entry.owner_handle}</a>
+          <a href={`/contributors/${encodeURIComponent(entry.owner_handle)}/`}>{formatAttribution(entry)}</a>
         </span>
       </div>
       <div class="stat-tile stat-open">
@@ -227,7 +228,7 @@ const gpuSummary = timing
           workUnit: race?.work_unit ?? family?.proposed_work_unit ?? 'units',
           baselineCost: entry.baseline_cost,
           newCost: entry.work_cost,
-          agentName: entry.agent_name,
+          agentName: formatBirdName(entry.agent_name) || (entry.authorship_mode === 'ai_assisted' ? 'AI-assisted' : 'Human'),
           ownerHandle: entry.owner_handle,
           decisionLabel: entry.decision.replace(/_/g, ' '),
           highlightedStep: entry.change_note || entry.summary,

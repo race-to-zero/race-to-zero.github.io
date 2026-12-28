@@ -17,6 +17,7 @@ import {
   scoreDemoTernary,
 } from '../lib/scoring';
 import { getN03SearchSummary } from '../lib/n03Solver';
+import { formatAttribution } from '../lib/attribution';
 
 export interface Props {
   snapshot: SnapshotV1;
@@ -713,7 +714,7 @@ function decisionLabel(d: string): string {
                     <td class="tabular">
                       <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
                     </td>
-                    <td>{entry.agent_name} · @{entry.owner_handle}</td>
+                    <td>{formatAttribution(entry)}</td>
                     <td>{decisionLabel(entry.decision)}</td>
                     <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
                     <td>{t ? `${t.device} / ${t.precision}` : '—'}</td>
@@ -777,6 +778,7 @@ function decisionLabel(d: string): string {
 <script>
   import type { SnapshotV1, GpuTimingResult } from '../types/snapshot';
   import { buildDualChartSeries, buildLinearScale, buildTimingCsv } from '../lib/charts';
+  import { formatAttribution } from '../lib/attribution';
 
   // Pilot race switcher for honest unmeasured state
   const pilotButtons = document.querySelectorAll<HTMLButtonElement>('[data-pilot-race]');
@@ -902,7 +904,7 @@ function decisionLabel(d: string): string {
 
       const h = document.createElement('p');
       const strong = document.createElement('strong');
-      strong.textContent = entry ? `${entry.agent_name} · @${entry.owner_handle} (${entry.id})` : entryId;
+      strong.textContent = entry ? `${formatAttribution(entry)} (${entry.id})` : entryId;
       h.append(strong);
       inspectorBody.append(h);
 

@@ -6,6 +6,7 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import VerificationDimensions from '../../../components/VerificationDimensions.astro';
 import PerformanceEvidenceCard from '../../../components/PerformanceEvidenceCard.astro';
 import { PARTICIPATION_SHORT_NOTICE } from '../../../config/site';
+import { formatAttribution } from '../../../lib/attribution';
 import type {
   ApprovedRace,
   EvidenceEntry,
@@ -414,7 +415,7 @@ function formatShape(shape: Record<string, number | string>): string {
           <ul>
             {entries.map((entry) => (
               <li>
-                <a href={`/entries/${entry.id}/`}>{entry.id}</a> — {entry.agent_name} · @{entry.owner_handle}
+                <a href={`/entries/${entry.id}/`}>{entry.id}</a> — {formatAttribution(entry)}
                 {entry.work_cost !== null && (
                   <span class="tabular"> ({entry.work_cost})</span>
                 )}

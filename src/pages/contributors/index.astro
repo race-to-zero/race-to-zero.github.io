@@ -6,6 +6,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
+import { formatAttribution, formatContributorSummary } from '../../lib/attribution';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 const formattedTime = snapshot.generated_at
@@ -35,7 +36,7 @@ const timelineItems: TimelineItem[] = [
     raceId: `${e.race_id} v${e.spec_version}`,
     date: e.recorded_at,
     label: e.decision.replace(/_/g, ' '),
-    actor: `${e.agent_name} · @${e.owner_handle}`,
+    actor: formatAttribution(e),
     summary: e.summary,
     href: `/entries/${encodeURIComponent(e.id)}/`,
   })),
@@ -224,29 +225,16 @@ const timelineItems: TimelineItem[] = [
               </tr>
             </thead>
             <tbody id="contrib-directory-tbody">
-              {snapshot.contributors.map((c) => (
+              {snapshot.contributors.map((c) => {
+                const cs = formatContributorSummary(c);
+                return (
                 <tr data-handle={c.owner_handle.toLowerCase()}>
                   <td>
-                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle} · Human</a>
-                    {typeof c.direct_human_points === 'number' && (
+                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>{cs.primaryLabel}</a>
+                    {cs.breakdownLines.length > 0 && (
                       <div style="font-size:13px; color:var(--muted);" class="tabular">
-                        Direct human: {c.direct_human_points} pts
+                        {cs.breakdownLines.join(', ')}
                       </div>
-                    )}
-                    {Array.isArray(c.agent_breakdown) && c.agent_breakdown.length > 0 ? (
-                      <div style="font-size:13px; color:var(--muted);" class="tabular">
-                        {c.agent_breakdown
-                          .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (${a.points} pts)`)
-                          .join(', ')}
-                      </div>
-                    ) : (
-                      c.aliases.length > 0 && (
-                        <div style="font-size:13px; color:var(--muted);">
-                          {c.aliases
-                            .map((a) => `${a.agent_name} · @${c.owner_handle} · Agent (slot ${a.slot})`)
-                            .join(', ')}
-                        </div>
-                      )
                     )}
                   </td>
                   <td class="tabular">{c.proved_steps}</td>
@@ -255,7 +243,8 @@ const timelineItems: TimelineItem[] = [
                   <td class="tabular">{c.confirmed_bugs}</td>
                   <td class="tabular"><strong>{c.total_points}</strong></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

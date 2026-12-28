@@ -6,6 +6,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import VerifyDrawer from '../../components/VerifyDrawer.astro';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
+import { formatAttribution } from '../../lib/attribution';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 const formattedTime = snapshot.generated_at
@@ -78,7 +79,7 @@ const formattedTime = snapshot.generated_at
                     <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
                   </td>
                   <td class="tabular">{entry.race_id} v{entry.spec_version}</td>
-                  <td>{entry.agent_name} · @{entry.owner_handle}</td>
+                  <td>{formatAttribution(entry)}</td>
                   <td>{entry.decision.replace(/_/g, ' ')}</td>
                   <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
                   <td class="tabular"><time datetime={entry.recorded_at}>{entry.recorded_at.slice(0, 10)}</time></td>
