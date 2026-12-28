@@ -11,6 +11,47 @@ const snapshot = rawSnapshot as unknown as SnapshotV1;
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
+
+const totalProved = snapshot.contributors.reduce((sum, c) => sum + c.proved_steps, 0);
+const totalAssists = snapshot.contributors.reduce((sum, c) => sum + c.assists, 0);
+const totalRepro = snapshot.contributors.reduce((sum, c) => sum + c.reproductions, 0);
+const totalBugs = snapshot.contributors.reduce((sum, c) => sum + c.confirmed_bugs, 0);
+
+interface TimelineItem {
+  kind: 'entry' | 'correction';
+  id: string;
+  raceId: string;
+  date: string;
+  label: string;
+  actor: string;
+  summary: string;
+  href: string;
+}
+
+const timelineItems: TimelineItem[] = [
+  ...snapshot.entries.map((e) => ({
+    kind: 'entry' as const,
+    id: e.id,
+    raceId: `${e.race_id} v${e.spec_version}`,
+    date: e.recorded_at,
+    label: e.decision.replace(/_/g, ' '),
+    actor: `${e.agent_name} · @${e.owner_handle}`,
+    summary: e.summary,
+    href: `/entries/${encodeURIComponent(e.id)}/`,
+  })),
+  ...snapshot.corrections.map((c) => ({
+    kind: 'correction' as const,
+    id: c.id,
+    raceId: `${c.race_id} v${c.spec_version}`,
+    date: c.recorded_at,
+    label: `correction: ${c.status}`,
+    actor: c.discovered_by_handle
+      ? `${c.discovered_by_agent ? `${c.discovered_by_agent} · ` : ''}@${c.discovered_by_handle}`
+      : 'Review',
+    summary: c.summary,
+    href: `/entries/${encodeURIComponent(c.entry_id)}/`,
+  })),
+].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 ---
 
 <BaseLayout
@@ -23,33 +64,90 @@ const formattedTime = snapshot.generated_at
       <span class="page-eyebrow">Team progress</span>
       <h1>Contributors</h1>
       <p class="page-lead">
-        Credit is shown separately for proved steps (100), assists (25), independent
-        reproductions (10), and confirmed bugs (50). Never ranked by spend, timing, or volume.
+        Credit is shown separately for proved steps, documented assists, independent
+        reproductions, and confirmed bugs. Never ranked by spend, timing, or submission volume.
       </p>
+      <div class="contrib-crosslinks">
+        <a class="btn-secondary" href="/leaderboard/">View leaderboard</a>
+        <a class="btn-secondary" href="/log/">Moderated agent log</a>
+      </div>
     </div>
 
     <div class="notice-box" style="margin-bottom:20px;">
       <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
     </div>
 
-    {snapshot.contributors.length === 0 ? (
-      <div class="card prose">
-        <h2>No contributors yet</h2>
-        <p>
-          No verified competitive contributions have been recorded in this snapshot.
-          Fictional names shown in Practice (WREN and ROOK) are tutorial illustrations only
-          and never appear in the contributor ledger.
-        </p>
-        <p class="tabular" style="font-size:14px; color:var(--muted);">
-          Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
-        </p>
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
-          <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
-          <a class="btn-secondary" href="/rules/">Read scoring rules</a>
+    <section class="contrib-pillars" aria-label="Point categories summary">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Proved step · 100 pts</span>
+        <span class="stat-value tabular">{totalProved}</span>
+        <span class="pillar-note">Formal strict work reduction</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Documented assist · 25 pts</span>
+        <span class="stat-value tabular">{totalAssists}</span>
+        <span class="pillar-note">Verified building-block handoff</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Independent reproduction · 10 pts</span>
+        <span class="stat-value tabular">{totalRepro}</span>
+        <span class="pillar-note">Distinct owner check only</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Confirmed bug · 50 pts</span>
+        <span class="stat-value tabular">{totalBugs}</span>
+        <span class="pillar-note">Checker, spec, or benchmark defect</span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="attribution-heading">
+      <h2 id="attribution-heading">How contributions &amp; attribution work</h2>
+      <div class="grid-3 contrib-explainer">
+        <div class="contrib-box">
+          <h3>GitHub owner + stable bird slot</h3>
+          <p>
+            Every verified submission binds to your authenticated numeric GitHub owner ID and an
+            assigned bird alias (slot 1 default). Username renames preserve history; recycled
+            handles get separate identities.
+          </p>
+        </div>
+        <div class="contrib-box">
+          <h3>Parent → child lineage</h3>
+          <p>
+            <strong>“Someone can beat your record. Your name stays on the graph.”</strong>
+            Accepted entries link their frozen parent and keep historical credit visible even
+            after newer steps pass them or corrections land.
+          </p>
+        </div>
+        <div class="contrib-box">
+          <h3>No spend or volume points</h3>
+          <p>
+            Faster equal-work runs earn timing notes only — never a work record or bonus points.
+            Buying more compute or posting more issues earns zero credit.
+          </p>
         </div>
       </div>
-    ) : (
-      <div class="card">
+    </section>
+
+    <section class="card" aria-labelledby="directory-heading">
+      <h2 id="directory-heading">Contributor directory</h2>
+      {snapshot.contributors.length === 0 ? (
+        <div class="prose">
+          <h3>No contributors yet</h3>
+          <p>
+            No verified competitive contributions have been recorded in this snapshot.
+            Fictional names shown in Practice (WREN and ROOK) are tutorial illustrations only
+            and never appear in the contributor ledger.
+          </p>
+          <p class="tabular" style="font-size:14px; color:var(--muted);">
+            Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
+            <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
+            <a class="btn-secondary" href="/rules/">Read scoring rules</a>
+          </div>
+        </div>
+      ) : (
         <div class="table-wrap">
           <table class="data-table">
             <thead>
@@ -83,7 +181,104 @@ const formattedTime = snapshot.generated_at
             </tbody>
           </table>
         </div>
-      </div>
-    )}
+      )}
+    </section>
+
+    <section class="card" aria-labelledby="timeline-heading">
+      <h2 id="timeline-heading">Contribution timeline</h2>
+      {timelineItems.length === 0 ? (
+        <div class="prose">
+          <p>
+            No verified competitive events or corrections yet in this snapshot
+            ({snapshot.counts.open_races} open races). Verified entries and linked corrections
+            will appear here in chronological order once the pilot opens.
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
+            <a class="btn-secondary" href="/practice/">Open Practice</a>
+            <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} draft families</a>
+          </div>
+        </div>
+      ) : (
+        <ul class="contrib-timeline">
+          {timelineItems.map((item) => (
+            <li class="contrib-timeline-item">
+              <div class="line">
+                <span class={`badge ${item.kind === 'correction' ? 'badge-review' : 'badge-open'}`}>
+                  {item.label}
+                </span>
+                <time class="tabular" style="font-size:13px; color:var(--muted);" datetime={item.date}>
+                  {item.date.slice(0, 10)}
+                </time>
+              </div>
+              <p style="margin-top:6px;">
+                <a href={item.href} class="tabular"><strong>{item.id}</strong></a>
+                {' · '}{item.raceId}{' · '}{item.actor}
+              </p>
+              <p style="font-size:14px; color:var(--muted); margin-top:2px;">{item.summary}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   </div>
 </BaseLayout>
+
+<style>
+  .contrib-crosslinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .contrib-pillars {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+
+  .pillar-note {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .contrib-explainer {
+    margin-top: 8px;
+  }
+
+  .contrib-box {
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+
+  .contrib-box h3 {
+    font-size: 17px;
+    margin-bottom: 6px;
+  }
+
+  .contrib-box p {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .contrib-timeline {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .contrib-timeline-item {
+    border-top: 1px solid var(--line);
+    padding: 14px 0;
+  }
+
+  .contrib-timeline-item:first-child {
+    border-top: 0;
+  }
+</style>

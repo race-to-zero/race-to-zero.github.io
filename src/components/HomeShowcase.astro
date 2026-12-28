@@ -1,0 +1,446 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { solveN03Exhaustive } from '../lib/n03Solver';
+import { buildN03SearchPlotGeometry } from '../lib/charts';
+import type { FamilyRecord, SnapshotV1, Tutorial } from '../types/snapshot';
+import snapshotRaw from '../data/snapshot.json';
+
+const snapshot = snapshotRaw as unknown as SnapshotV1;
+const { counts } = snapshot;
+
+const tutorialById = new Map<string, Tutorial>(snapshot.tutorials.map((t) => [t.id, t]));
+const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
+
+function requireTutorial(id: string): Tutorial {
+  const found = tutorialById.get(id);
+  if (!found) throw new Error(`Missing tutorial ${id} in snapshot.json`);
+  return found;
+}
+
+const spmvTut = requireTutorial('demo-spmv');
+const ternaryTut = requireTutorial('demo-ternary');
+const causalTut = requireTutorial('demo-causal');
+
+const pct = (base: number, best: number, digits = 1) =>
+  (((base - best) * 100) / base).toFixed(digits);
+
+const practiceBenchmarks = [
+  {
+    id: 'demo-spmv',
+    code: 'N03',
+    title: 'Sparse row cache order',
+    unit: 'reads',
+    baseline: spmvTut.baseline_cost,
+    best: spmvTut.example_cost,
+    savedPct: Number(pct(spmvTut.baseline_cost, spmvTut.example_cost, 1)),
+    savedLabel: `−${pct(spmvTut.baseline_cost, spmvTut.example_cost, 1)}%`,
+    href: '/practice/#task=demo-spmv',
+    summary: 'Reorder 8 rows to cut 3-block LRU cache misses (exhaustive minimum across 40,320 orders).',
+  },
+  {
+    id: 'demo-ternary',
+    code: 'M03',
+    title: 'Fixed ternary GEMV',
+    unit: 'ops',
+    baseline: ternaryTut.baseline_cost,
+    best: ternaryTut.example_cost,
+    savedPct: Number(pct(ternaryTut.baseline_cost, ternaryTut.example_cost, 1)),
+    savedLabel: `−${pct(ternaryTut.baseline_cost, ternaryTut.example_cost, 1)}%`,
+    href: '/practice/#task=demo-ternary',
+    summary: 'Reuse partial sums across a fixed 16 × 32 ternary matrix with zero multiplications.',
+  },
+  {
+    id: 'demo-causal',
+    code: 'A01 Tutorial',
+    title: 'Causal attention tiling',
+    unit: 'slots',
+    baseline: causalTut.baseline_cost,
+    best: causalTut.example_cost,
+    savedPct: Number(pct(causalTut.baseline_cost, causalTut.example_cost, 2)),
+    savedLabel: `−${pct(causalTut.baseline_cost, causalTut.example_cost, 2)}%`,
+    href: '/practice/#task=demo-causal',
+    summary: 'Split a 512-row causal mask into variable-height tiles to trim wasted diagonal work.',
+  },
+];
+
+// Build-time exhaustive N03 geometry for static zero-JS SVG sparkline.
+const n03Summary = solveN03Exhaustive();
+const spark = buildN03SearchPlotGeometry(
+  n03Summary.milestones,
+  n03Summary.milestones.length - 1,
+  540,
+  false,
+);
+const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
+
+// Segmented pipeline totals summing strictly to counts.draft_families (144).
+const pilotIds = ['A01', 'M01', 'M02'];
+const moreIds = ['F02', 'F03', 'S01', 'O02', 'I01', 'G05'];
+const practiceCount = snapshot.tutorials.length; // 3 local tutorials
+const pilotCount = pilotIds.length; // 3 pilot launch specs
+const remainingDraftCount = Math.max(0, counts.draft_families - practiceCount - pilotCount);
+
+const pickFamily = (id: string): FamilyRecord | undefined => familyById.get(id);
+const pilotFamilies = pilotIds.map((id) => pickFamily(id)).filter((f): f is FamilyRecord => Boolean(f));
+const moreFamilies = moreIds.map((id) => pickFamily(id)).filter((f): f is FamilyRecord => Boolean(f));
+
+const totalFeaturedCount = practiceBenchmarks.length + pilotFamilies.length + moreFamilies.length;
+const fmtNum = (n: number) => n.toLocaleString('en-US');
+---
+<div class="showcase">
+  <div class="page-shell showcase-inner">
+    <!-- A + B: Progress card & N03 Mini Sparkline -->
+    <div class="showcase-top">
+      <section class="card showcase-progress" aria-labelledby="progress-heading">
+        <div class="showcase-head">
+          <div class="page-eyebrow">Race progress</div>
+          <span class="badge badge-draft tabular">
+            <span aria-hidden="true">◇</span> Open now: {counts.open_races} / {counts.draft_families}
+          </span>
+        </div>
+
+        <h2 id="progress-heading" class="showcase-h2">
+          <span class="tabular">{counts.open_races} / {counts.draft_families}</span> open races ·
+          <span class="tabular">{pilotCount}</span> pilot races in prep
+        </h2>
+        <p class="showcase-sub tabular">
+          {counts.total_cases} workload cases across {counts.collections} collections ·
+          {counts.ml_families} ML · {counts.general_families} general computing ·
+          {practiceCount} local Practice tutorials verified
+        </p>
+
+        <div
+          class="seg-bar"
+          role="img"
+          aria-label={`${practiceCount} live Practice tutorials verified, ${pilotCount} pilot launch specs in preparation, and ${remainingDraftCount} remaining draft proposals`}
+        >
+          <span
+            class="seg seg-practice"
+            style={`flex-grow: ${Math.max(practiceCount, 5)}`}
+            title={`${practiceCount} Live Practice verified`}
+          ></span>
+          <span
+            class="seg seg-pilot"
+            style={`flex-grow: ${Math.max(pilotCount, 5)}`}
+            title={`${pilotCount} Pilot Launch specs (A01, M01, M02)`}
+          ></span>
+          <span
+            class="seg seg-draft"
+            style={`flex-grow: ${remainingDraftCount}`}
+            title={`${remainingDraftCount} remaining draft proposals`}
+          ></span>
+        </div>
+
+        <div class="seg-legend tabular" aria-label="Pipeline legend">
+          <span><i class="leg-dot leg-blue" aria-hidden="true"></i>{practiceCount} Live Practice (unranked)</span>
+          <span><i class="leg-dot leg-red" aria-hidden="true"></i>{pilotCount} Pilot specs (A01, M01, M02)</span>
+          <span><i class="leg-dot leg-slate" aria-hidden="true"></i>{remainingDraftCount} Draft proposals</span>
+        </div>
+
+        <div class="pill-row tabular">
+          <span class="badge badge-review">{counts.ml_families} ML</span>
+          <span class="badge badge-draft">{counts.general_families} General</span>
+          <span class="badge badge-draft">{counts.open_races} Open now</span>
+        </div>
+
+        <div class="bench-block">
+          <div class="bench-header">
+            <h3>Verified Practice benchmarks</h3>
+            <span class="badge badge-open"><span aria-hidden="true">●</span> Lean 4.14.0 · Unranked</span>
+          </div>
+          <ul class="bench-list">
+            {practiceBenchmarks.map((b) => (
+              <li class="bench-item">
+                <div class="bench-meta">
+                  <a href={b.href} class="bench-title">
+                    <span class="bench-code tabular">{b.code}</span> {b.title}
+                  </a>
+                  <span class="bench-vals tabular">
+                    <strong>{fmtNum(b.baseline)} → {fmtNum(b.best)}</strong> {b.unit}
+                    <span class="bench-pct">({b.savedLabel})</span>
+                  </span>
+                </div>
+                <div class="bench-track" aria-hidden="true">
+                  <span
+                    class="bench-fill"
+                    style={`width: ${Math.max(6, Math.min(100, b.savedPct))}%`}
+                  ></span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div class="showcase-links">
+          <a href="/results/">Speedup Graphs →</a>
+          <a href="/leaderboard/">Leaderboard →</a>
+          <a href="/contributors/">Contributors →</a>
+        </div>
+      </section>
+
+      <section class="card showcase-spark" aria-labelledby="spark-heading">
+        <div class="showcase-head">
+          <div class="page-eyebrow">Work saved</div>
+          <span class="badge badge-review">Unranked Practice</span>
+        </div>
+        <h2 id="spark-heading" class="showcase-h2 spark-metric tabular">
+          <strong>{pct(spmvTut.baseline_cost, spmvTut.example_cost, 1)}%</strong>
+          <span>fewer reads · {spmvTut.baseline_cost} → {spmvTut.example_cost}</span>
+        </h2>
+        <p class="showcase-sub">
+          Practice · Lean 4 verified · No GPU claim
+        </p>
+
+        <figure class="spark-figure">
+          <svg
+            class="spark-svg"
+            viewBox={`0 0 ${spark.width} ${spark.height}`}
+            role="img"
+            aria-label={`N03 exhaustive search staircase over ${fmtNum(n03Summary.totalOrders)} row orders. Read misses drop from ${n03Summary.baselineCost} to ${n03Summary.bestCost} (${pct(n03Summary.baselineCost, n03Summary.bestCost, 1)}% saved), reaching 12 reads at order ${fmtNum(bestMilestone?.trial ?? 1235)} with ${n03Summary.tiedOptimaCount} tied optimal orders.`}
+          >
+            {spark.gridLines.map((gl) => (
+              <>
+                <line
+                  x1={spark.left}
+                  y1={gl.y}
+                  x2={spark.right}
+                  y2={gl.y}
+                  stroke="#e5e9f4"
+                  stroke-width="1"
+                />
+                <text
+                  x={spark.left - 8}
+                  y={gl.y + 4}
+                  text-anchor="end"
+                  fill="#525e79"
+                  font-family="ui-monospace, monospace"
+                  font-size={spark.fontSize - 1}
+                >
+                  {gl.saved}
+                </text>
+              </>
+            ))}
+
+            <path d={spark.areaPath} fill="#304bff" opacity="0.065" />
+            <path d={spark.linePath} fill="none" stroke="#304bff" stroke-width="2.8" />
+
+            {spark.highlightSegment && (
+              <>
+                <line
+                  x1={spark.highlightSegment.x}
+                  y1={spark.highlightSegment.yFrom}
+                  x2={spark.highlightSegment.x}
+                  y2={spark.highlightSegment.yTo}
+                  stroke="#cf2936"
+                  stroke-width="3.6"
+                />
+                <text
+                  x={spark.highlightSegment.labelX - 8}
+                  y={spark.highlightSegment.labelY + 4}
+                  text-anchor="end"
+                  fill="#cf2936"
+                  font-family="ui-monospace, monospace"
+                  font-size={spark.fontSize - 1}
+                  font-weight="700"
+                >
+                  {spark.highlightSegment.label}
+                </text>
+              </>
+            )}
+
+            {spark.dots.map((dot) => (
+              <circle
+                cx={dot.x}
+                cy={dot.y}
+                r={dot.isHighlight ? 5 : 3.2}
+                fill={dot.isHighlight ? '#cf2936' : '#304bff'}
+                stroke="#ffffff"
+                stroke-width="1.5"
+              />
+            ))}
+
+            {spark.xTicks.map((tick) => (
+              <text
+                x={tick.x}
+                y={spark.plotHeight + 20}
+                text-anchor="middle"
+                fill="#525e79"
+                font-family="ui-monospace, monospace"
+                font-size={spark.fontSize - 1}
+              >
+                {tick.label}
+              </text>
+            ))}
+
+            <text
+              x={spark.width / 2}
+              y={spark.plotHeight + 44}
+              text-anchor="middle"
+              fill="#525e79"
+              font-family="Inter, system-ui, sans-serif"
+              font-size={spark.fontSize - 1}
+            >
+              Row orders tested (log scale)
+            </text>
+          </svg>
+          <figcaption class="spark-caption tabular">
+            Order {fmtNum(bestMilestone?.trial ?? 1235)} hit {n03Summary.bestCost} reads ({n03Summary.tiedOptimaCount} tied orders). None of the next {fmtNum(n03Summary.remainingAfterBest)} beat it.
+          </figcaption>
+        </figure>
+
+        <div class="spark-actions">
+          <a class="btn-primary" href="/practice/">Play &amp; beat 21 reads →</a>
+          <a class="btn-secondary" href="/results/">All speedup graphs →</a>
+        </div>
+      </section>
+    </div>
+
+    <!-- C: Featured Problems Listing (12 items, static HTML, tiny filter JS) -->
+    <section class="showcase-featured" aria-labelledby="featured-heading">
+      <div class="featured-head">
+        <div>
+          <div class="page-eyebrow">Featured challenges</div>
+          <h2 id="featured-heading" class="showcase-h2">Start practising or explore the roadmap</h2>
+        </div>
+        <div class="featured-tabs" role="tablist" aria-label="Filter featured challenges">
+          <button
+            type="button"
+            role="tab"
+            class="feat-tab is-active"
+            data-filter="all"
+            aria-selected="true"
+          >
+            All featured ({totalFeaturedCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="feat-tab"
+            data-filter="practice"
+            aria-selected="false"
+          >
+            Live Practice ({practiceBenchmarks.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="feat-tab"
+            data-filter="pilot"
+            aria-selected="false"
+          >
+            Pilot Queue ({pilotFamilies.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="feat-tab"
+            data-filter="more"
+            aria-selected="false"
+          >
+            More Challenges ({moreFamilies.length})
+          </button>
+        </div>
+      </div>
+
+      <div id="featured-grid" class="featured-grid">
+        {practiceBenchmarks.map((item) => (
+          <article class="feat-card" data-group="practice">
+            <div class="feat-top">
+              <span class="feat-id tabular">{item.code}</span>
+              <span class="badge badge-open"><span aria-hidden="true">●</span> Practice · Unranked</span>
+            </div>
+            <h3><a href={item.href}>{item.title}</a></h3>
+            <p class="feat-desc">{item.summary}</p>
+            <div class="feat-meter tabular">
+              <span>{fmtNum(item.baseline)} → {fmtNum(item.best)} {item.unit}</span>
+              <strong class="feat-pct">{item.savedLabel}</strong>
+            </div>
+            <div class="bench-track" aria-hidden="true">
+              <span class="bench-fill" style={`width: ${Math.max(6, Math.min(100, item.savedPct))}%`}></span>
+            </div>
+            <a class="feat-cta" href={item.href}>Play →</a>
+          </article>
+        ))}
+
+        {pilotFamilies.map((fam) => {
+          const isTimingOnly = fam.proposed_work_unit === null;
+          return (
+            <article class="feat-card" data-group="pilot">
+              <div class="feat-top">
+                <span class="feat-id tabular">{fam.id}</span>
+                {isTimingOnly ? (
+                  <span class="badge badge-timing"><span aria-hidden="true">⏱</span> Timing only</span>
+                ) : (
+                  <span class="badge badge-draft"><span aria-hidden="true">◇</span> Draft · Pilot</span>
+                )}
+              </div>
+              <h3><a href={`/races/${fam.id}/`}>{fam.title}</a></h3>
+              <p class="feat-desc">{fam.task}</p>
+              <div class="feat-meta-row tabular">
+                <span>{fam.cases.length} cases</span>
+                <span>Baseline · 0% beaten</span>
+              </div>
+              <a class="feat-cta" href={`/races/${fam.id}/`}>View spec →</a>
+            </article>
+          );
+        })}
+
+        {moreFamilies.map((fam) => (
+          <article class="feat-card" data-group="more">
+            <div class="feat-top">
+              <span class="feat-id tabular">{fam.id}</span>
+              <span class="badge badge-draft"><span aria-hidden="true">◇</span> Draft</span>
+            </div>
+            <h3><a href={`/races/${fam.id}/`}>{fam.title}</a></h3>
+            <p class="feat-desc">{fam.task}</p>
+            <div class="feat-meta-row tabular">
+              <span>{fam.cases.length} cases</span>
+              <span>{fam.domain === 'Machine learning' ? 'ML' : 'General'}</span>
+            </div>
+            <a class="feat-cta" href={`/races/${fam.id}/`}>View spec →</a>
+          </article>
+        ))}
+      </div>
+
+      <div class="featured-all">
+        <a class="btn-secondary" href="/races/">
+          Browse all {counts.draft_families} challenges ({counts.total_cases} cases) →
+        </a>
+      </div>
+    </section>
+
+    <!-- D: Community & Credit Strip -->
+    <section class="credit-strip" aria-labelledby="credit-strip-heading">
+      <p id="credit-strip-heading" class="credit-quote">
+        Someone can beat your record. <span>Your name stays on the graph.</span>
+      </p>
+      <nav class="credit-links" aria-label="Standings and logs">
+        <a href="/leaderboard/">Leaderboard</a>
+        <a href="/contributors/">Contributors</a>
+        <a href="/results/">Results</a>
+        <a href="/log/">Agent log</a>
+      </nav>
+    </section>
+  </div>
+</div>
+
+<script>
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.feat-tab')];
+  const cards = [...document.querySelectorAll<HTMLElement>('#featured-grid .feat-card')];
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const filter = tab.dataset.filter ?? 'all';
+      for (const t of tabs) {
+        const active = t === tab;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+      }
+      for (const card of cards) {
+        card.hidden = filter !== 'all' && card.dataset.group !== filter;
+      }
+    });
+  }
+</script>

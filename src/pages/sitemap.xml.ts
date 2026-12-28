@@ -22,6 +22,7 @@ const STATIC_PATHS = [
   'races/',
   'join/',
   'results/',
+  'leaderboard/',
   'entries/',
   'log/',
   'contributors/',

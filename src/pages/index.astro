@@ -4,6 +4,7 @@
 
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HomePrompt from '../components/HomePrompt.astro';
+import HomeShowcase from '../components/HomeShowcase.astro';
 import FileModal from '../components/FileModal.astro';
 ---
 <BaseLayout
@@ -13,5 +14,6 @@ import FileModal from '../components/FileModal.astro';
   isHome={true}
 >
   <HomePrompt />
+  <HomeShowcase />
   <FileModal slot="modal" />
 </BaseLayout>

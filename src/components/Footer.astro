@@ -3,10 +3,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { PARTICIPATION_SHORT_NOTICE, SOURCE_REPO_URL } from '../config/site';
+
+export interface Props {
+  isHome?: boolean;
+}
+
+const { isHome = false } = Astro.props;
 ---
-<footer class="site-footer">
+<footer class={isHome ? 'site-footer' : 'site-footer site-footer--inner'}>
   <span>{PARTICIPATION_SHORT_NOTICE}</span>
-  <nav class="footer-links" aria-label="Footer">
+  <nav class={isHome ? 'footer-links' : 'footer-links footer-links--inner'} aria-label="Footer">
+    {!isHome && (
+      <>
+        <a href="/practice/">Practice</a>
+        <a href="/races/">Races</a>
+        <a href="/results/">Results</a>
+        <a href="/leaderboard/">Leaderboard</a>
+        <a href="/contributors/">Contributors</a>
+        <a href="/log/">Log</a>
+      </>
+    )}
     <a href="/rules/">Rules</a>
     <a href="/safety/">Safety</a>
     <a href={SOURCE_REPO_URL} target="_blank" rel="noopener noreferrer">

@@ -46,8 +46,8 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   );
 }
 
-test.describe('Landing page visual, responsive, and copy/return flows', () => {
-  test('Desktop 1440x900 homepage matches contract, 44px targets, and Copy on left', async ({
+test.describe('Landing page visual, responsive, showcase, and copy/return flows', () => {
+  test('Desktop 1440x900 homepage matches hero, unified 7-link nav, showcase, 44px targets, and Copy on left', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -62,12 +62,23 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
       'Paste this into your AI chat. Bring back eight numbers.',
     );
 
-    // Header links: How it works, Practice, GitHub
+    // Unified 7-link top nav on one single line
     const navLinks = page.locator('#primary-nav a');
-    await expect(navLinks).toHaveCount(3);
-    await expect(navLinks.nth(0)).toHaveText('How it works');
-    await expect(navLinks.nth(1)).toHaveText('Practice');
-    await expect(navLinks.nth(2)).toContainText('GitHub');
+    await expect(navLinks).toHaveCount(7);
+    await expect(navLinks.nth(0)).toHaveText('Practice');
+    await expect(navLinks.nth(1)).toHaveText('Races');
+    await expect(navLinks.nth(2)).toHaveText('Results');
+    await expect(navLinks.nth(3)).toHaveText('Leaderboard');
+    await expect(navLinks.nth(4)).toHaveText('Contributors');
+    await expect(navLinks.nth(5)).toHaveText('How it works');
+    await expect(navLinks.nth(6)).toContainText('GitHub');
+
+    const navWrapCheck = await page.evaluate(() => {
+      const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
+      const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
+      return { minTop: Math.min(...tops), maxTop: Math.max(...tops) };
+    });
+    expect(navWrapCheck.maxTop - navWrapCheck.minTop, 'Desktop nav stays single line').toBeLessThanOrEqual(4);
 
     // Exact prompt text and Copy strictly on the LEFT
     const promptEl = page.locator('#prompt');
@@ -83,12 +94,11 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
       expect(copyBox.height).toBeGreaterThanOrEqual(44);
     }
 
-    // Landing page stays free of charts, dashboards, logs, or signup
-    await expect(page.locator('#practice-plot')).toHaveCount(0);
-    await expect(page.locator('#practice-tiles')).toHaveCount(0);
+    // Quiet footer on homepage (Rules, Safety, Source only)
     await expect(page.locator('footer')).toContainText(
       'Participation is unpaid. Your usual AI costs apply.',
     );
+    await expect(page.locator('footer nav a')).toHaveCount(3);
     await expect(page.locator('footer a', { hasText: 'Rules' })).toHaveAttribute('href', '/rules/');
     await expect(page.locator('footer a', { hasText: 'Safety' })).toHaveAttribute('href', '/safety/');
     await expect(page.locator('footer a', { hasText: 'Source' })).toBeVisible();
@@ -96,11 +106,44 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     // Return button hidden until after copying
     await expect(page.locator('#return-btn')).toBeHidden();
 
+    // Below-the-fold HomeShowcase: progress card, sparkline, 12 featured problems + working filter tabs, credit strip
+    await expect(page.locator('.showcase-progress')).toContainText('0 / 144 open races');
+    await expect(page.locator('.showcase-progress')).toContainText('433 workload cases');
+    await expect(page.locator('.showcase-progress')).toContainText('100 ML');
+    await expect(page.locator('.showcase-progress')).toContainText('44 General');
+    await expect(page.locator('.showcase-progress')).toContainText('21 → 12');
+    await expect(page.locator('.showcase-progress')).toContainText('80 → 48');
+    await expect(page.locator('.showcase-progress')).toContainText('147,456 → 143,360');
+
+    await expect(page.locator('.showcase-spark')).toContainText('42.9%');
+    await expect(page.locator('.showcase-spark')).toContainText('Order 1,235 hit 12 reads');
+    await expect(page.locator('.showcase-spark')).toContainText('No GPU claim');
+    await expect(page.locator('.showcase-spark svg.spark-svg')).toBeVisible();
+
+    const featCards = page.locator('#featured-grid .feat-card');
+    await expect(featCards).toHaveCount(12);
+    await page.locator('.feat-tab[data-filter="practice"]').click();
+    await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(3);
+    await page.locator('.feat-tab[data-filter="pilot"]').click();
+    await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(3);
+    await expect(page.locator('#featured-grid')).toContainText('Timing only');
+    await page.locator('.feat-tab[data-filter="more"]').click();
+    await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(6);
+    await page.locator('.feat-tab[data-filter="all"]').click();
+    await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(12);
+
+    await expect(
+      page.locator('.featured-all a[href="/races/"]'),
+    ).toContainText('Browse all 144 challenges (433 cases)');
+    await expect(page.locator('.credit-strip')).toContainText(
+      'Someone can beat your record. Your name stays on the graph.',
+    );
+
     // Check 44px touch targets for interactive controls on homepage
     const targetHeights = await page.evaluate(() => {
       const els = Array.from(
         document.querySelectorAll<HTMLElement>(
-          'header a, #copy-btn, footer a, #text-link, #shell-link',
+          'header a, #copy-btn, footer a, #text-link, #shell-link, .feat-tab',
         ),
       ).filter((el) => el.offsetParent !== null);
       return els.map((el) => ({
@@ -115,7 +158,31 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     }
 
     await assertNoHorizontalOverflow(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
     await maybeCapture(page, 'desktop-home.png', false);
+    await maybeCapture(page, 'desktop-home-full.png', true);
+    expect(errors).toEqual([]);
+  });
+
+  test('Desktop 1024x768 keeps unified 7-link nav on a single row without crowding or overflow', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1024, height: 768 });
+
+    for (const route of ['/', '/results/', '/leaderboard/']) {
+      await page.goto(route);
+      await expect(page.locator('#menu-toggle')).toBeHidden();
+      await expect(page.locator('#primary-nav a')).toHaveCount(7);
+      const navCheck = await page.evaluate(() => {
+        const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
+        const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
+        return { spread: Math.max(...tops) - Math.min(...tops) };
+      });
+      expect(navCheck.spread, `Single-row nav on ${route} at 1024px`).toBeLessThanOrEqual(4);
+      await assertNoHorizontalOverflow(page);
+    }
+
     expect(errors).toEqual([]);
   });
 
@@ -159,17 +226,25 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'mobile-home.png', false);
 
-    // Menu opens and closes via Escape
+    // Menu opens with all 7 links (>= 44px each) and closes via Escape
     await menuToggle.click();
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#primary-nav a')).toHaveCount(7);
     await expect(page.locator('#primary-nav a').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
 
+    // Inner pages also collapse cleanly without overflow on mobile
+    for (const route of ['/leaderboard/', '/contributors/', '/results/']) {
+      await page.goto(route);
+      await expect(page.locator('#menu-toggle')).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+    }
+
     expect(errors).toEqual([]);
   });
 
-  test('Narrow 320x568 keeps Copy strictly on left with zero horizontal overflow', async ({
+  test('Narrow 320x568 keeps Copy strictly on left with zero horizontal overflow on / and inner pages', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -187,7 +262,12 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     }
 
     await assertNoHorizontalOverflow(page);
-    await maybeCapture(page, 'narrow-320-home.png', true);
+    await maybeCapture(page, 'narrow-320-home.png', false);
+
+    for (const route of ['/leaderboard/', '/contributors/', '/results/']) {
+      await page.goto(route);
+      await assertNoHorizontalOverflow(page);
+    }
     expect(errors).toEqual([]);
   });
 
@@ -474,8 +554,151 @@ test.describe('Practice arena interactions, tutorials, and example handoff', () 
   });
 });
 
-test.describe('Catalogue, Join, Results, Entries, Log, Contributors, Docs, and 404 routes', () => {
-  test('/races/ search, filter, local bookmark persistence, and /races/A01/', async ({ page }) => {
+test.describe('Leaderboard, Contributors, Results, Catalogue, Join, Entries, Log, Docs, and 404 routes', () => {
+  test('/leaderboard/ shows pilot standings, interactive category tabs, unpaid notice, and unranked Practice benchmarks', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/leaderboard/');
+
+    await expect(page.locator('h1')).toHaveText('Leaderboard');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Leaderboard');
+    await expect(page.locator('footer nav a')).toHaveCount(9);
+
+    // Pilot & priority standings
+    for (const id of ['A01', 'M01', 'M02', 'M03', 'N03', 'A03', 'O02']) {
+      await expect(page.locator(`a[href="/races/${id}/"]`).first()).toBeVisible();
+    }
+    await expect(page.locator('body')).toContainText('Timing only · no record');
+    await expect(page.locator('body')).toContainText('Baseline (unbeaten)');
+    await expect(page.locator('body')).toContainText('Unmeasured');
+
+    // Interactive category filter tabs
+    const lbTabs = page.locator('.lb-tab');
+    await expect(lbTabs).toHaveCount(5);
+    await lbTabs.nth(1).click();
+    await expect(lbTabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(lbTabs.nth(0)).toHaveAttribute('aria-selected', 'false');
+    await lbTabs.nth(0).click();
+
+    // Honest empty state + verbatim unpaid notice + unranked practice benchmarks
+    await expect(page.locator('body')).toContainText('No verified competitive points awarded yet');
+    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    await expect(page.locator('body')).toContainText('42.9%');
+    await expect(page.locator('body')).toContainText('2.78%');
+    await expect(page.locator('body')).toContainText('40.0%');
+    await expect(page.locator('body')).toContainText(/Unranked/i);
+    await expect(page.locator('a[href="/practice/#task=demo-spmv"]').first()).toBeVisible();
+
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'leaderboard.png', true);
+    expect(errors).toEqual([]);
+  });
+
+  test('/contributors/ shows 4-pillar cards, attribution strip, unpaid notice, and empty timeline', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/contributors/');
+
+    await expect(page.locator('h1')).toHaveText('Contributors');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Contributors');
+    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    await expect(page.locator('main a[href="/leaderboard/"]')).toBeVisible();
+    await expect(page.locator('main a[href="/log/"]')).toBeVisible();
+
+    // 4-pillar summary cards all honest 0 in production
+    const pillars = page.locator('.contrib-pillars .stat-tile');
+    await expect(pillars).toHaveCount(4);
+    for (let i = 0; i < 4; i++) {
+      await expect(pillars.nth(i).locator('.stat-value')).toHaveText('0');
+    }
+    await expect(page.locator('.contrib-pillars')).toContainText('100 pts');
+    await expect(page.locator('.contrib-pillars')).toContainText('25 pts');
+    await expect(page.locator('.contrib-pillars')).toContainText('10 pts');
+    await expect(page.locator('.contrib-pillars')).toContainText('50 pts');
+
+    // Attribution strip + honest empty states
+    await expect(page.locator('body')).toContainText(
+      'Someone can beat your record. Your name stays on the graph.',
+    );
+    await expect(page.locator('body')).toContainText('No contributors yet');
+    await expect(page.locator('body')).toContainText(
+      'No verified competitive events or corrections yet',
+    );
+
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'contributors.png', true);
+    expect(errors).toEqual([]);
+  });
+
+  test('/results/ shows dual unmeasured SVG frames, M01 timing-only toggle, pilot matrix, and separated Practice curves', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/results/');
+
+    await expect(page.locator('h1')).toHaveText('Results');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Results');
+    await expect(page.locator('body')).toContainText(/Intake paused/i);
+    await expect(page.locator('body')).toContainText(/0 open races/i);
+
+    // Dual-plot SVG architecture (honest unmeasured frames)
+    await expect(page.locator('#unmeasured-work-callout')).toContainText(
+      'Unmeasured — awaiting first Lean-verified entry after pilot launch',
+    );
+    await expect(page.locator('body')).toContainText(
+      'Unmeasured — no isolated GPU runs executed yet',
+    );
+    await expect(page.locator('.legend-row')).toContainText('Reproduced');
+    await expect(page.locator('.legend-row')).toContainText('Provisional');
+    await expect(page.locator('.legend-row')).toContainText('95% CI whisker');
+    await expect(page.locator('.legend-row')).toContainText('Failed check');
+
+    // Pilot workload matrix starts on A01 with A01-1..A01-6 and untested "—" cells
+    const a01Matrix = page.locator('[data-pilot-matrix="A01"]');
+    await expect(a01Matrix).toBeVisible();
+    await expect(a01Matrix).toContainText('A01-1');
+    await expect(a01Matrix).toContainText('A01-6');
+    await expect(a01Matrix.locator('td.hm-untested').first()).toHaveText('—');
+
+    // Separated unranked local Practice curves section
+    const practiceSection = page.locator('.practice-curves-section');
+    await expect(practiceSection).toContainText(
+      'Local Practice · Lean 4.14.0 verified · Unranked · Not competitive GPU evidence',
+    );
+    await expect(practiceSection).toContainText('42.9%');
+    await expect(practiceSection).toContainText('1,235');
+    await expect(practiceSection).toContainText('40,320');
+    await expect(practiceSection.locator('svg').first()).toBeVisible();
+
+    await maybeCapture(page, 'results-speedup.png', true);
+
+    // Switching to M01 updates work plot to Timing only & shows M01 workload matrix
+    await page.locator('.pilot-tab[data-pilot-race="M01"]').click();
+    await expect(page.locator('#unmeasured-work-callout')).toContainText(
+      /Timing only — no work record/i,
+    );
+    const m01Matrix = page.locator('[data-pilot-matrix="M01"]');
+    await expect(m01Matrix).toBeVisible();
+    await expect(m01Matrix).toContainText('M01-1');
+    await expect(m01Matrix).toContainText('M01-2');
+
+    // Switching to M02 shows M02 matrix
+    await page.locator('.pilot-tab[data-pilot-race="M02"]').click();
+    await expect(page.locator('[data-pilot-matrix="M02"]')).toBeVisible();
+    await expect(page.locator('[data-pilot-matrix="M02"]')).toContainText('M02-1');
+
+    await assertNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('/races/ search, filter, local bookmark persistence, and /races/A01/ deep link', async ({
+    page,
+  }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/races/');
@@ -532,7 +755,8 @@ test.describe('Catalogue, Join, Results, Entries, Log, Contributors, Docs, and 4
     await expect(page.locator('#stale-warning')).toBeVisible();
 
     // Duplicate key rejection preserving input
-    const badDup = '{"race_id":"demo-causal","race_id":"demo-causal","spec_version":1,"parent_id":null,"plan":{"heights":[64]}}';
+    const badDup =
+      '{"race_id":"demo-causal","race_id":"demo-causal","spec_version":1,"parent_id":null,"plan":{"heights":[64]}}';
     await page.locator('#join-json').fill(badDup);
     await page.locator('#validate-btn').click();
     await expect(page.locator('#join-json')).toHaveValue(badDup);
@@ -547,17 +771,11 @@ test.describe('Catalogue, Join, Results, Entries, Log, Contributors, Docs, and 4
     expect(errors).toEqual([]);
   });
 
-  test('Empty states on /results/, /entries/, /log/, /contributors/ and policy pages /how/, /rules/, /safety/, /404', async ({
+  test('Empty states on /entries/, /log/, policy pages /how/, /rules/, /safety/, sitemap.xml, and /404', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-
-    // /results/
-    await page.goto('/results/');
-    await expect(page.locator('body')).toContainText(/No competitive results yet/i);
-    await expect(page.locator('body')).toContainText(/Snapshot/i);
-    await maybeCapture(page, 'results-empty.png', true);
 
     // /entries/
     await page.goto('/entries/');
@@ -568,14 +786,10 @@ test.describe('Catalogue, Join, Results, Entries, Log, Contributors, Docs, and 4
     await expect(page.locator('body')).toContainText('No handoffs yet');
     await expect(page.locator('main a[href*="/practice/"]').first()).toBeVisible();
 
-    // /contributors/
-    await page.goto('/contributors/');
-    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
-    await expect(page.locator('body')).toContainText(/No contributors|No competitive/i);
-
     // /how/
     await page.goto('/how/');
     await expect(page.locator('h1')).toBeVisible();
+    await expect(page.locator('main a[href="/leaderboard/"]')).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
     // /rules/
@@ -589,8 +803,16 @@ test.describe('Catalogue, Join, Results, Entries, Log, Contributors, Docs, and 4
     // /safety/
     await page.goto('/safety/');
     await expect(
-      page.locator('a[href="https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new"]'),
+      page.locator(
+        'a[href="https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new"]',
+      ),
     ).toBeVisible();
+
+    // sitemap.xml contains /leaderboard/
+    const sitemapResp = await page.request.get('/sitemap.xml');
+    expect(sitemapResp.status()).toBe(200);
+    const sitemapText = await sitemapResp.text();
+    expect(sitemapText).toContain('https://race-to-zero.github.io/leaderboard/');
 
     // Assert zero console/page errors across all valid pages before testing intentional 404
     expect(errors).toEqual([]);
@@ -605,7 +827,7 @@ test.describe('Catalogue, Join, Results, Entries, Log, Contributors, Docs, and 4
     expect(pageErrors404).toEqual([]);
   });
 
-  test('Keyboard-only Tab navigation reaches header links, Copy button, and join helpers with visible focus', async ({
+  test('Keyboard-only Tab navigation reaches unified header links, Copy button, and join helpers', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -613,7 +835,7 @@ test.describe('Catalogue, Join, Results, Entries, Log, Contributors, Docs, and 4
     await page.goto('/');
 
     const visited: string[] = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 16; i++) {
       await page.keyboard.press('Tab');
       const info = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null;
@@ -624,8 +846,9 @@ test.describe('Catalogue, Join, Results, Entries, Log, Contributors, Docs, and 4
     }
 
     expect(visited.some((v) => v.includes('#copy-btn'))).toBe(true);
-    expect(visited.some((v) => v.includes('How it works'))).toBe(true);
     expect(visited.some((v) => v.includes('Practice'))).toBe(true);
+    expect(visited.some((v) => v.includes('Leaderboard'))).toBe(true);
+    expect(visited.some((v) => v.includes('Results'))).toBe(true);
     expect(errors).toEqual([]);
   });
 });
