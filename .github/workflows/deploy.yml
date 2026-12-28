@@ -16,6 +16,15 @@ on:
         required: true
         default: false
         type: boolean
+      security_approver:
+        description: "GitHub handle of independent human security approver (distinct from actor); AI review alone does NOT satisfy this gate."
+        required: true
+        type: string
+      independent_human_review_confirmed:
+        description: "Confirm independent human security approval has been recorded (AI review alone does NOT satisfy this gate)."
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -27,12 +36,51 @@ concurrency:
 jobs:
   build:
     name: Build and verify dist (read-only)
-    if: ${{ inputs.confirm_release == true }}
+    if: ${{ inputs.confirm_release == true && inputs.independent_human_review_confirmed == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
+      - name: Enforce fail-closed release and human approval gate
+        env:
+          CONFIRM_RELEASE: ${{ inputs.confirm_release }}
+          INDEPENDENT_HUMAN_REVIEW_CONFIRMED: ${{ inputs.independent_human_review_confirmed }}
+          SECURITY_APPROVER: ${{ inputs.security_approver }}
+          GITHUB_ACTOR_NAME: ${{ github.actor }}
+        run: |
+          node -e '
+            const confirmRelease = (process.env.CONFIRM_RELEASE || "").trim();
+            const humanReviewConfirmed = (process.env.INDEPENDENT_HUMAN_REVIEW_CONFIRMED || "").trim();
+            const rawApprover = (process.env.SECURITY_APPROVER || "").trim();
+            const rawActor = (process.env.GITHUB_ACTOR_NAME || "").trim();
+            const approver = rawApprover.startsWith("@") ? rawApprover.slice(1) : rawApprover;
+            const actor = rawActor.startsWith("@") ? rawActor.slice(1) : rawActor;
+            const handleRe = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+
+            if (confirmRelease !== "true") {
+              console.error("ERROR: confirm_release must be true.");
+              process.exit(1);
+            }
+            if (humanReviewConfirmed !== "true") {
+              console.error("ERROR: independent_human_review_confirmed must be true (AI review alone does NOT satisfy this gate).");
+              process.exit(1);
+            }
+            if (!approver || !handleRe.test(approver)) {
+              console.error("ERROR: security_approver must be a valid, non-empty GitHub handle.");
+              process.exit(1);
+            }
+            if (!actor || !handleRe.test(actor)) {
+              console.error("ERROR: github.actor is missing or invalid.");
+              process.exit(1);
+            }
+            if (approver.toLowerCase() === actor.toLowerCase()) {
+              console.error("ERROR: self-approval is forbidden (security_approver must differ from github.actor).");
+              process.exit(1);
+            }
+            console.log("Release approval inputs passed (independent human approver distinct from actor).");
+          '
+
       - name: Checkout reviewed revision
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -62,6 +110,10 @@ jobs:
             const data = JSON.parse(fs.readFileSync(p, "utf8"));
             if (data.schema_version !== "rtz-snapshot-v1" || data.fixture_mode !== "production") {
               console.error("ERROR: refusing to deploy non-production snapshot.");
+              process.exit(1);
+            }
+            if (!Array.isArray(data.open_races) || data.open_races.length !== 0) {
+              console.error("ERROR: refusing to deploy snapshot with open races under Stage 0 gate.");
               process.exit(1);
             }
             if (fs.existsSync("src/data/dev-fixtures.json")) {
