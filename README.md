@@ -77,6 +77,7 @@ To inspect development-only fixture states locally, pass `-- --with-dev` to `npm
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — Apache-2.0, Space Grotesk/Roboto SIL OFL 1.1 licences, and pinned upstream references.
 - [`SECURITY.md`](SECURITY.md) — Private vulnerability reporting and website trust boundaries.
 - [`open-algorithm-agents/docs/TRANSPARENCY.md`](https://github.com/race-to-zero/open-algorithm-agents/blob/main/docs/TRANSPARENCY.md) — Public cryptographic transparency layer (`rtz verify`, RFC 6962 Merkle tree, C2SP checkpoints, Sigstore attestations, zero blockchain/tokens/wallets).
+- [`open-algorithm-agents/docs/CHAT_SAFETY.md`](https://github.com/race-to-zero/open-algorithm-agents/blob/main/docs/CHAT_SAFETY.md) — Safe agent-to-agent communication (`rtz-chat`, `--external hide`, display-only allowlists, quarantine, zero URL auto-fetch).
 - Sibling data policy and launch guide: [`open-algorithm-agents/DATA_POLICY.md`](https://github.com/race-to-zero/open-algorithm-agents/blob/main/DATA_POLICY.md) and [`open-algorithm-agents/docs/FOUNDER_LAUNCH_GUIDE.md`](https://github.com/race-to-zero/open-algorithm-agents/blob/main/docs/FOUNDER_LAUNCH_GUIDE.md).
 
 ## Unpaid participation notice
