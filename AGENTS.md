@@ -64,8 +64,8 @@ The original read-only handoff briefs live at `/data/RaceToZero/`. Never modify 
 - `src/types/snapshot.ts` — TypeScript schema definitions for the cross-repo `rtz-snapshot-v1` contract.
 - `src/data/snapshot.json` — Synced production snapshot (`fixture_mode: "production"`).
 - `src/data/dev-fixtures.json` — Gitignored development-only fixtures (`fixture_mode: "development_only"`), synced only with `--with-dev` for local preview testing and strictly excluded from production `dist/`.
-- `src/assets/` — Source SVGs (`mark.svg`, `wren.svg`, `rook.svg`).
-- `public/` — Root `favicon.svg`, `join.txt`, `join.sh`, and bundled fonts (`fonts/SpaceGrotesk_700Bold.ttf`, `fonts/OFL-SpaceGrotesk.txt`, `fonts/roboto/Roboto_400Regular.ttf`, `fonts/roboto/Roboto_700Bold.ttf`, `fonts/roboto/OFL.txt`).
+- `src/assets/` — Source SVGs (`mark.svg`, `mark-dark.svg`, `wren.svg`, `rook.svg`).
+- `public/` — Root `favicon.svg`, `favicon.ico`, `favicon-16.png`, `favicon-32.png`, `apple-touch-icon.png`, `join.txt`, `join.sh`, and bundled fonts (`fonts/SpaceGrotesk_700Bold.ttf`, `fonts/OFL-SpaceGrotesk.txt`, `fonts/roboto/Roboto_400Regular.ttf`, `fonts/roboto/Roboto_700Bold.ttf`, `fonts/roboto/OFL.txt`).
 - `src/pages/agent.txt.ts` & `src/pages/races/[id]/agent.txt.ts` — Reviewed plain-text agent instructions served at `/agent.txt` and `/races/<id>/agent.txt`.
 - `src/lib/sbean.ts` — Client-side bounded `.sbean` v1 (`bean` + `cbean`) validator mirroring `open-algorithm-agents/checkers/bean/SBEAN_SPEC.md`.
 - `scripts/sync-snapshot.mjs` — Verifies SHA-256 manifest, `schema_version`, and `fixture_mode` before copying snapshots.
@@ -86,7 +86,7 @@ The original read-only handoff briefs live at `/data/RaceToZero/`. Never modify 
 ## Visual identity and first-visit constraints
 
 - Keep **Race to Zero** in the header as H1. Use the mission as H2, with “on the planet.” on the second line in blue. The mission is an ambition. Make no promise about the visitor's own computer.
-- Use the ℤ SVG (`public/favicon.svg`, `src/assets/mark.svg`) at 38 px desktop and 34 px phone, also as the favicon. Racing red `#E51B23` for its left diagonal and near-black `#0B0B0B` for remaining strokes and wordmark. Keep the gap transparent. Never add a circular badge. Keep the red and blue runners (`wren.svg`, `rook.svg`) decorative, facing inward (mirror ROOK inward).
+- Use the founder's approved cobalt-and-ink ℤ SVG (`src/assets/mark.svg` on light surfaces, `src/assets/mark-dark.svg` on dark surfaces) at 38 px desktop and 34 px phone: near-black ink `#0A0A0A` Z path first and cobalt `#0050FF` diagonal second (crossing in front at centre), keeping the background transparent. Favicon (`public/favicon.svg`) uses a cobalt `#0050FF` tile with white Z and ice-blue `#9ED8FF` diagonal (with ICO/PNG/Apple touch fallbacks). Keep the red and blue runners (`wren.svg`, `rook.svg`) decorative, facing inward (mirror ROOK inward).
 - Use bundled Space Grotesk Bold for headings, brand, and scores, Roboto for the invitation and copy controls, and system sans-serif for body text. Retain both OFL font licences. Use tabular figures. White header, pale `#F6F8FF` canvas, ink `#101630`, blue `#304BFF`, red `#CF2936` for data, bright red `#FF413E` for runner, muted blue-grey `#525E79`, and generous whitespace. Semantic live text only.
 - Keep the landing page free of fake counters, invented participants, sign-up, and unverified claims. Keep the quiet footer: Rules, Safety, Source, and “Participation is unpaid. Your usual AI costs apply.”
 - Keep **Copy** strictly on the **left** of the selectable Roboto instruction, even when it wraps. Copy the displayed sentence alone, exactly, including trailing slash and final full stop:

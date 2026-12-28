@@ -88,10 +88,10 @@ export function generateShareCardSvg(input: ShareCardInput): string {
   <rect x="28" y="${28 + contentShiftY}" width="1144" height="${574 - contentShiftY}" rx="28" fill="#FFFFFF" stroke="#DFE5F2" stroke-width="2"/>
   ${fixtureBanner}
   <g transform="translate(72, ${72 + contentShiftY}) scale(0.72)">
-    <path fill="#0B0B0B" d="M8 4H56V12L29 52H56V60H8V52H21L48 12H8Z"/>
-    <path fill="#E51B23" d="M35 12H43L16 52H8Z"/>
+    <path fill="#0A0A0A" d="M2.5 0H61.5V10.5L18.5 53.5H61.5V64H2.5V53.5L45.5 10.5H2.5Z"/>
+    <path fill="#0050FF" d="M2.5 10.5H18.5L61.5 53.5H45.5Z"/>
   </g>
-  <text x="130" y="${108 + contentShiftY}" fill="#0B0B0B" font-family="Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1">Race to Zero</text>
+  <text x="130" y="${108 + contentShiftY}" fill="#0A0A0A" font-family="Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1">Race to Zero</text>
   <rect x="854" y="${74 + contentShiftY}" width="274" height="44" rx="22" fill="#F5F7FF" stroke="#D5DDF7" stroke-width="1.5"/>
   <text x="991" y="${103 + contentShiftY}" text-anchor="middle" fill="#304BFF" font-family="Arial, sans-serif" font-size="20" font-weight="700">${decision}</text>
   <line x1="72" y1="${144 + contentShiftY}" x2="1128" y2="${144 + contentShiftY}" stroke="#E6EAF2" stroke-width="2"/>

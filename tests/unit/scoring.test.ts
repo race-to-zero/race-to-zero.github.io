@@ -492,7 +492,8 @@ describe('charts and shareCard helpers', () => {
       recordedAt: '2026-12-28T00:00:00Z',
     });
     expect(svg).toContain('width="1200" height="630"');
-    expect(svg).toContain('#E51B23');
+    expect(svg).toContain('#0050FF');
+    expect(svg).toContain('#0A0A0A');
     expect(svg).toContain('21 → 12');
     expect(svg).toContain('-42.9% work');
     expect(svg).toContain('FINCH · @alice');

@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Race to Zero, double-struck Z">
-  <path fill="#0B0B0B" d="M8 4H56V12L29 52H56V60H8V52H21L48 12H8Z"/>
-  <path fill="#E51B23" d="M35 12H43L16 52H8Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Race to Zero">
+  <title>Race to Zero</title>
+  <rect width="64" height="64" rx="13" fill="#0050FF"/>
+  <path fill="#FFFFFF" d="M10 8H54V16L22 48H54V56H10V48L42 16H10Z"/>
+  <path fill="#9ED8FF" d="M10 16H22L54 48H42Z"/>
 </svg>

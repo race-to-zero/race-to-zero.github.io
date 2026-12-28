@@ -58,6 +58,13 @@
   --roboto: 'Roboto', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
   --sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --blueprint-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360' fill='none' stroke='%230f2768' stroke-width='1'%3E%3Cpath stroke-opacity='.068' d='M0 60H84L108 84H168M192 60H360M0 204H36M300 204H360M0 264H60L84 240H144L168 264V312L192 336H324L348 312V264H360M252 0V48L276 72V156L252 180V228M252 336V360M48 324V300L72 276'/%3E%3Cpath stroke-opacity='.058' stroke-dasharray='4 3' d='M192 132H240V168H192ZM276 276H330V306H276Z'/%3E%3Cpath stroke-opacity='.062' d='M60 144H96V168H60ZM60 176H96M60 173V179M96 173V179M120 115V125M115 120H125M240 235V245M235 240H245M300 55V65M295 60H305'/%3E%3Cg stroke-opacity='.075'%3E%3Ccircle cx='168' cy='84' r='3'/%3E%3Ccircle cx='192' cy='60' r='2.5'/%3E%3Ccircle cx='252' cy='228' r='3'/%3E%3Ccircle cx='72' cy='276' r='2.5'/%3E%3Ccircle cx='48' cy='324' r='2.5'/%3E%3Ccircle cx='36' cy='204' r='2.5'/%3E%3Ccircle cx='300' cy='204' r='2.5'/%3E%3Ccircle cx='276' cy='120' r='2'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(to right, rgba(15, 39, 104, 0.058) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 39, 104, 0.058) 1px, transparent 1px),
+    linear-gradient(to right, rgba(15, 39, 104, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 39, 104, 0.032) 1px, transparent 1px);
+  --blueprint-size: 360px 360px, 120px 120px, 120px 120px, 24px 24px, 24px 24px;
 }
 
 *,
@@ -82,7 +89,9 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--paper);
+  background-color: var(--paper);
+  background-image: var(--blueprint-image);
+  background-size: var(--blueprint-size);
   color: var(--ink);
   font: 15px/1.55 var(--sans);
   overflow-x: hidden;
@@ -430,10 +439,10 @@ textarea:focus-visible,
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(#3656bc26 1px, transparent 1.3px);
-  background-size: 17px 17px;
-  -webkit-mask-image: radial-gradient(ellipse 54% 75% at center, transparent 49%, #000 150%);
-  mask-image: radial-gradient(ellipse 54% 75% at center, transparent 49%, #000 150%);
+  background-image: var(--blueprint-image);
+  background-size: var(--blueprint-size);
+  -webkit-mask-image: radial-gradient(ellipse 52% 72% at center, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.45) 55%, #000 130%);
+  mask-image: radial-gradient(ellipse 52% 72% at center, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.45) 55%, #000 130%);
 }
 
 .hero-inner {
@@ -1261,7 +1270,9 @@ dialog.rtz-dialog::backdrop {
 /* Homepage below-the-fold showcase */
 .showcase {
   border-top: 1px solid var(--line);
-  background: var(--paper);
+  background-color: var(--paper);
+  background-image: var(--blueprint-image);
+  background-size: var(--blueprint-size);
 }
 
 .showcase-inner {
