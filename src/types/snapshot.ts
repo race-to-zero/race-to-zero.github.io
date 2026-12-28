@@ -138,6 +138,18 @@ export interface EvidenceEntry {
   superseded_by?: string | null;
   withdrawn_reason?: string | null;
   is_fixture?: boolean;
+  // Public Cryptographic Transparency Layer (optional for backward compatibility)
+  discovery_id?: string; // RTZ-NNNNNN
+  content_sha256?: string;
+  parent_content_sha256?: string | null;
+  spec_sha256?: string;
+  source_kind?: 'json_plan' | 'sbean_bean' | 'sbean_cbean' | string;
+  source_sha256?: string;
+  merkle_leaf_index?: number | null;
+  signature_key_id?: string | null;
+  attestation_url?: string | null;
+  prev_event_sha256?: string | null;
+  event_sha256?: string;
 }
 
 export type OperatorStatus = 'provisional' | 'reproduced' | 'quarantined' | 'failed';
@@ -300,6 +312,53 @@ export interface SnapshotCounts {
   tutorials: number;
 }
 
+export interface TransparencyMetadata {
+  algorithm: 'sha256';
+  merkle_scheme: 'rfc6962';
+  tree_size: number;
+  merkle_root_sha256: string;
+  head_event_sha256: string | null;
+  checkpoint_format: 'c2sp-tlog-checkpoint-v1';
+  checkpoint_url: string;
+  keyring_url: string;
+  attestation_verify_cmd: string;
+  reconstruct_cmd: string;
+  benchmark_disclaimer: string;
+  signature_status: string;
+}
+
+export interface AgentSessionRecord {
+  agent_id: string;
+  agent_name: string;
+  owner_handle: string;
+  slot: number;
+  race_id: string;
+  spec_version: number;
+  status: 'working' | 'verifying' | 'awaiting_check' | 'idle';
+  last_action: string;
+  last_checkin_utc: string;
+  discovery_id: string | null;
+}
+
+export interface AgentRosterEntry {
+  agent_id: string;
+  agent_name: string;
+  owner_handle: string;
+  slot: number;
+  status: 'active' | 'retired';
+  active_tasks: number;
+}
+
+export interface AgentsDashboardData {
+  active_count: number;
+  registered_slots: number;
+  max_active_per_owner: number;
+  lease_window_minutes: number;
+  checkin_interval_minutes: number;
+  active_sessions: AgentSessionRecord[];
+  roster: AgentRosterEntry[];
+}
+
 export interface SnapshotV1 {
   schema_version: 'rtz-snapshot-v1';
   fixture_mode: FixtureMode;
@@ -317,4 +376,6 @@ export interface SnapshotV1 {
   log: LogEntry[];
   contributors: ContributorProfile[];
   handoffs: HandoffRecord[];
+  transparency?: TransparencyMetadata;
+  agents?: AgentsDashboardData;
 }

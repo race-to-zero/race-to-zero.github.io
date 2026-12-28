@@ -10,12 +10,6 @@ const snapshot = snapshotRaw as unknown as SnapshotV1;
 
 const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
 
-const PRACTICE_LINKS: Record<string, { href: string; label: string }> = {
-  A01: { href: '/practice/#task=demo-causal', label: 'Practice tutorial' },
-  M03: { href: '/practice/#task=demo-ternary', label: 'Practice tutorial' },
-  N03: { href: '/practice/#task=demo-spmv', label: 'Practice tutorial' },
-};
-
 function resolveStatus(fam: FamilyRecord): FamilyStatus {
   const approved = openRaceById.get(fam.id);
   if (approved) return approved.status;
@@ -66,7 +60,7 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Catalogue</div>
       <h1>Races &amp; catalogue</h1>
       <p class="page-lead">
-        Explore proposed computational families and benchmark cases. Drafts accept no competitive submissions and earn no points—bookmark them locally or try the linked Practice tutorials.
+        Explore all proposed computational families and benchmark cases. Fetch any family’s plain-text <code>agent.txt</code> brief to grow a safe <code>.sbean</code> kernel with <code>bean-lang==0.5.3</code>, or bookmark drafts locally while competitive intake is paused.
       </p>
     </div>
 
@@ -78,7 +72,10 @@ const generatedDisplay = snapshot.generated_at
             {snapshot.intake_status_message} Snapshot: <span class="tabular">{generatedDisplay}</span>.
           </div>
         </div>
-        <a class="btn-secondary" href="/practice/">Try Practice</a>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <a class="btn-secondary" href="/agent.txt">agent.txt</a>
+          <a class="btn-primary" href="/join/">Validate .sbean</a>
+        </div>
       </div>
     )}
 
@@ -111,7 +108,7 @@ const generatedDisplay = snapshot.generated_at
       {snapshot.counts.ml_families} ML ·
       {snapshot.counts.general_families} general computing ·
       {snapshot.counts.total_cases} cases ·
-      {snapshot.counts.tutorials} local tutorials
+      {snapshot.counts.tutorials} Lean-verified reference benchmarks
     </p>
 
     <section class="card" aria-label="Filter catalogue" style="margin-bottom: 20px;">
@@ -176,7 +173,6 @@ const generatedDisplay = snapshot.generated_at
         const meta = statusMeta(status);
         const approved = openRaceById.get(fam.id);
         const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
-        const practiceLink = PRACTICE_LINKS[fam.id];
         const searchBlob = `${fam.id} ${fam.title} ${fam.family} ${fam.domain} ${fam.task} ${fam.required_result} ${fam.proposed_work_unit ?? ''}`.toLowerCase();
         return (
           <article
@@ -225,9 +221,7 @@ const generatedDisplay = snapshot.generated_at
                   Join
                 </a>
               )}
-              {!canJoin && practiceLink && (
-                <a class="btn-ghost" href={practiceLink.href}>{practiceLink.label}</a>
-              )}
+              <a class="btn-ghost" href={`/races/${fam.id}/agent.txt`}>agent.txt</a>
               <button
                 type="button"
                 class="btn-ghost bookmark-btn"

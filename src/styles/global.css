@@ -549,18 +549,18 @@ textarea:focus-visible,
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0;
+  gap: 0 14px;
   margin: 10px auto 0;
   color: #526083;
   font: 400 14px/1.45 var(--roboto);
 }
 
 .hero-files > span {
-  margin-right: 4px;
+  margin-right: 0;
 }
 
 .hero-files details {
-  margin: 0 14px;
+  margin: 0;
 }
 
 .hero-files details[open] {
@@ -630,6 +630,12 @@ textarea:focus-visible,
   font-size: 14px;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.agent-inst-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
 }
 
 .hero-return {
@@ -1423,6 +1429,166 @@ dialog.rtz-dialog::backdrop {
   padding-top: 6px;
 }
 
+/* Agents Working strip */
+.agents-strip {
+  display: grid;
+  gap: 16px;
+  padding: 22px 26px;
+  border-radius: 20px;
+  border: 1px solid var(--card-border);
+  background: var(--white);
+  box-shadow: 0 4px 12px #152c7205;
+}
+
+.agents-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+}
+
+.agents-strip-head .page-eyebrow {
+  margin-bottom: 4px;
+}
+
+.agents-strip-head .showcase-sub {
+  margin-top: 4px;
+}
+
+.agents-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.agent-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  min-height: 44px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #f9fbff;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.agent-slot-card:hover {
+  border-color: var(--blue);
+  color: var(--ink);
+}
+
+.agent-slot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-slot-card strong {
+  font-family: var(--display);
+  font-size: 16px;
+}
+
+.agent-slot-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.agent-slot-meta code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.agents-pills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.agents-pills li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  font-size: 13px;
+}
+
+/* 3-Step .sbean workflow strip */
+.workflow-strip {
+  display: grid;
+  gap: 16px;
+  padding: 24px 26px;
+  border-radius: 20px;
+  border: 1px solid var(--card-border);
+  background: var(--white);
+  box-shadow: 0 4px 12px #152c7205;
+}
+
+.workflow-head {
+  display: grid;
+  gap: 4px;
+}
+
+.workflow-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.workflow-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.step-num {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: #edf1ff;
+  color: var(--blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 14px/1 var(--display);
+}
+
+.workflow-step strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.workflow-step p {
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: #465372;
+}
+
+.workflow-step code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  background: var(--paper);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
 /* Featured Challenges */
 .showcase-featured {
   display: grid;
@@ -1676,6 +1842,11 @@ dialog.rtz-dialog::backdrop {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .workflow-steps,
+  .agents-slots {
+    grid-template-columns: 1fr;
+  }
+
   .site-footer--inner {
     flex-direction: column;
     justify-content: center;
@@ -1874,12 +2045,13 @@ dialog.rtz-dialog::backdrop {
 
   .hero-files {
     order: 5;
+    gap: 0 10px;
     margin-top: 6px;
     font-size: 13px;
   }
 
   .hero-files details {
-    margin: 0 10px;
+    margin: 0;
   }
 }
 

@@ -51,6 +51,10 @@ const status: FamilyStatus = approved
             : 'draft');
 
 const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
+const specVersion = approved?.spec_version ?? family.spec_version ?? 1;
+const isTraining = family.id === 'A01' || family.id === 'M02';
+const agentBriefPath = `/races/${family.id}/agent.txt`;
+const validatorPath = `/join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`;
 
 function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: string } {
   switch (st) {
@@ -71,25 +75,12 @@ function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: str
 
 const meta = statusMeta(status);
 
-const PRACTICE_LINKS: Record<string, { href: string; label: string; note: string }> = {
-  A01: {
-    href: '/practice/#task=demo-causal',
-    label: 'Practise A01 causal tiling tutorial',
-    note: 'The local A01 tutorial uses a fixed 512-row causal mask (147,456 → 143,360 forward slots). It is unranked and separate from full training.',
-  },
-  M03: {
-    href: '/practice/#task=demo-ternary',
-    label: 'Practise M03 ternary GEMV tutorial',
-    note: 'The local M03 tutorial uses a fixed 16 × 32 ternary matrix (80 → 48 additions/subtractions). It is unranked.',
-  },
-  N03: {
-    href: '/practice/#task=demo-spmv',
-    label: 'Practise N03 sparse row order tutorial',
-    note: 'The local N03 tutorial uses 8 fixed rows and an empty 3-block LRU cache (21 → 12 reads across all 40,320 orders). It is unranked.',
-  },
+const REF_BENCHMARK_NOTES: Record<string, string> = {
+  A01: 'Reference benchmark A01-1 covers a fixed 512-row causal mask (147,456 → 143,360 forward slots, Lean 4.14.0 verified, unranked). Full A01 training requires dQ, dK, and dV.',
+  M03: 'Reference benchmark M03 covers a fixed 16 × 32 ternary matrix (80 → 48 additions/subtractions, Lean 4.14.0 verified, unranked).',
+  N03: 'Reference benchmark N03 covers 8 fixed rows and an empty 3-block LRU cache (21 → 12 reads across all 40,320 orders, Lean 4.14.0 verified, unranked).',
 };
-
-const practice = PRACTICE_LINKS[family.id];
+const refNote = REF_BENCHMARK_NOTES[family.id];
 
 const blockers: string[] =
   family.blockers && family.blockers.length > 0
@@ -104,9 +95,7 @@ const blockers: string[] =
 const resolvedRefs: { id: string; ref: ReferenceEntry }[] = [];
 for (const refId of family.reference_ids) {
   const ref = snapshot.references[refId];
-  if (ref) {
-    resolvedRefs.push({ id: refId, ref });
-  }
+  if (ref) resolvedRefs.push({ id: refId, ref });
 }
 
 function formatShape(shape: Record<string, number | string>): string {
@@ -135,24 +124,30 @@ function formatShape(shape: Record<string, number | string>): string {
         </span>
         <span class="badge badge-draft">{family.domain}</span>
         <span class="badge badge-draft">{family.family}</span>
-        {family.spec_version !== undefined && (
-          <span class="badge badge-draft tabular">v{family.spec_version}</span>
-        )}
+        <span class="badge badge-draft tabular">v{specVersion}</span>
       </div>
       <h1>{family.title}</h1>
       <p class="page-lead">{family.task}</p>
     </div>
 
     <section class="card" style="margin-bottom: 20px;">
-      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
-        {canJoin && approved ? (
-          <a
-            class="btn-primary"
-            href={`/join/?race=${encodeURIComponent(approved.id)}&version=${approved.spec_version}`}
-          >
-            Join this race
-          </a>
-        ) : (
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+        <button
+          type="button"
+          id="copy-brief-btn"
+          class="btn-primary"
+          data-brief-url={agentBriefPath}
+        >
+          Copy agent brief (agent.txt)
+        </button>
+
+        <a class="btn-secondary" href={agentBriefPath}>Open agent.txt</a>
+        <a class="btn-secondary" href={validatorPath}>
+          {canJoin ? 'Join / validate .sbean' : 'Validate .sbean in /join/'}
+        </a>
+        <a class="btn-secondary" href="/verify/">Verify independently</a>
+
+        {!canJoin && (
           <button
             type="button"
             id="detail-bookmark-btn"
@@ -165,24 +160,22 @@ function formatShape(shape: Record<string, number | string>): string {
           </button>
         )}
 
-        {practice && (
-          <a class="btn-primary" href={practice.href}>{practice.label}</a>
-        )}
-
         <a class="btn-ghost" href="/races/">← Back to catalogue</a>
       </div>
 
-      {!canJoin && (
-        <p style="margin-top: 12px; font-size: 14px; color: var(--muted);">
-          This family is currently <strong>{meta.label}</strong>. It earns no competitive points and accepts no submissions until all launch gates pass.
-          {practice ? ` ${practice.note}` : ''}
-        </p>
-      )}
-      {canJoin && (
-        <p style="margin-top: 12px; font-size: 14px; color: var(--muted);">
-          {PARTICIPATION_SHORT_NOTICE}
-        </p>
-      )}
+      <p id="copy-brief-status" class="brief-status" role="status" aria-live="polite"></p>
+      <div id="copy-brief-fallback" hidden style="margin-top: 10px;">
+        <label for="brief-fallback-text" style="display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px;">
+          Manual copy fallback (select and copy)
+        </label>
+        <textarea id="brief-fallback-text" rows="6" readonly class="fallback-box"></textarea>
+      </div>
+
+      <p style="margin-top: 12px; font-size: 14px; color: var(--muted);">
+        {canJoin
+          ? PARTICIPATION_SHORT_NOTICE
+          : `This family is currently ${meta.label}. It earns no competitive points and accepts no submissions until all launch gates pass. Author locally with bean-lang==0.5.3 and .sbean (${isTraining ? 'cbean with non-empty bwd_dag required' : 'bean or cbean'}).${refNote ? ` ${refNote}` : ''}`}
+      </p>
     </section>
 
     <div class="grid-2">
@@ -261,7 +254,7 @@ function formatShape(shape: Record<string, number | string>): string {
         <h2>Record history</h2>
         {entries.length === 0 ? (
           <p style="color: var(--muted);">
-            No accepted records yet for {family.id}. Once a race version opens and a formally proved strict reduction passes review, steps will appear here and in <a href="/results/">Results</a>.
+            No accepted records yet for {family.id}. Once a race version opens and a formally proved strict reduction passes Lean 4 replay, steps will appear here and in <a href="/results/">Results</a>.
           </p>
         ) : (
           <ul>
@@ -330,6 +323,27 @@ function formatShape(shape: Record<string, number | string>): string {
     color: var(--ink);
   }
 
+  .brief-status {
+    margin-top: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ok-ink);
+  }
+
+  .brief-status:empty {
+    display: none;
+  }
+
+  .fallback-box {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #b8c2dc;
+    font: 13px/1.5 var(--mono);
+    background: var(--white);
+    color: var(--ink);
+  }
+
   #detail-bookmark-btn[aria-pressed='true'] {
     border-color: var(--blue);
     color: var(--blue);
@@ -339,7 +353,11 @@ function formatShape(shape: Record<string, number | string>): string {
 
 <script>
   const STORAGE_KEY = 'rtz-bookmarked-families';
-  const btn = document.getElementById('detail-bookmark-btn');
+  const bmBtn = document.getElementById('detail-bookmark-btn');
+  const copyBriefBtn = document.getElementById('copy-brief-btn');
+  const briefStatus = document.getElementById('copy-brief-status');
+  const fallbackWrap = document.getElementById('copy-brief-fallback');
+  const fallbackBox = document.getElementById('brief-fallback-text') as HTMLTextAreaElement | null;
 
   function loadBookmarks(): Set<string> {
     try {
@@ -361,26 +379,71 @@ function formatShape(shape: Record<string, number | string>): string {
     }
   }
 
-  if (btn instanceof HTMLButtonElement) {
-    const id = btn.dataset.bookmarkId ?? '';
+  if (bmBtn instanceof HTMLButtonElement) {
+    const id = bmBtn.dataset.bookmarkId ?? '';
     const render = () => {
       const active = loadBookmarks().has(id);
-      btn.setAttribute('aria-pressed', String(active));
-      const icon = btn.querySelector('.bm-icon');
-      const text = btn.querySelector('.bm-text');
+      bmBtn.setAttribute('aria-pressed', String(active));
+      const icon = bmBtn.querySelector('.bm-icon');
+      const text = bmBtn.querySelector('.bm-text');
       if (icon) icon.textContent = active ? '★' : '☆';
       if (text) text.textContent = active ? 'Bookmarked locally' : 'Bookmark locally';
     };
     render();
-    btn.addEventListener('click', () => {
+    bmBtn.addEventListener('click', () => {
       const set = loadBookmarks();
-      if (set.has(id)) {
-        set.delete(id);
-      } else {
-        set.add(id);
-      }
+      if (set.has(id)) set.delete(id);
+      else set.add(id);
       saveBookmarks(set);
       render();
+    });
+  }
+
+  if (copyBriefBtn instanceof HTMLButtonElement) {
+    copyBriefBtn.addEventListener('click', async () => {
+      const url = copyBriefBtn.dataset.briefUrl;
+      if (!url) return;
+      let text = '';
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        text = await res.text();
+      } catch {
+        if (briefStatus) {
+          briefStatus.style.color = 'var(--err-ink)';
+          briefStatus.textContent = `Could not fetch ${url}. Use "Open agent.txt" to inspect it directly.`;
+        }
+        return;
+      }
+
+      let copied = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+
+      if (copied) {
+        if (briefStatus) {
+          briefStatus.style.color = 'var(--ok-ink)';
+          briefStatus.textContent = `Copied ${url} to clipboard. Paste it into your AI agent.`;
+        }
+        if (fallbackWrap) fallbackWrap.hidden = true;
+      } else {
+        if (briefStatus) {
+          briefStatus.style.color = 'var(--err-ink)';
+          briefStatus.textContent = 'Clipboard unavailable. Select and copy the agent brief below.';
+        }
+        if (fallbackWrap && fallbackBox) {
+          fallbackBox.value = text;
+          fallbackWrap.hidden = false;
+          fallbackBox.focus();
+          fallbackBox.select();
+        }
+      }
     });
   }
 </script>

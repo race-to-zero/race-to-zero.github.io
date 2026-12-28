@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import VerifyDrawer from '../../components/VerifyDrawer.astro';
 import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
 import rawSnapshot from '../../data/snapshot.json';
 import type { FamilyRecord, SnapshotV1 } from '../../types/snapshot';
@@ -125,7 +126,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
 
 <BaseLayout
   title="Leaderboard · Race to Zero"
-  description="Pilot and priority race standings, non-monetary team points by verified category, and clearly separated unranked practice benchmarks."
+  description="Pilot and priority race standings, non-monetary team points by verified category, and clearly separated Lean-verified reference benchmarks."
   canonicalPath="/leaderboard/"
 >
   <div class="page-shell lb-wrap">
@@ -137,6 +138,9 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
         Points are shown separately by verified contribution category — never ranked by
         spend, GPU timing, or submission volume.
       </p>
+      <div style="margin-top:14px;">
+        <VerifyDrawer />
+      </div>
     </div>
 
     {snapshot.intake_paused && (
@@ -230,13 +234,13 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
           <h3>No verified competitive points awarded yet</h3>
           <p>
             No races are open in this snapshot ({snapshot.counts.open_races} open races).
-            Fictional Practice names (WREN and ROOK) are excluded from competitive standings.
+            Only verified competitive contributions with signed receipts appear here.
           </p>
           <p class="tabular lb-meta">
             Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
           </p>
           <div class="lb-empty-actions">
-            <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
+            <a class="btn-primary" href="/races/">Browse {snapshot.counts.draft_families} races</a>
             <a class="btn-secondary" href="/rules/">Read scoring rules</a>
           </div>
         </div>
@@ -275,10 +279,10 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
     <section class="card lb-card lb-practice-card" aria-labelledby="practice-bench-heading">
       <div class="line lb-section-head">
         <div>
-          <span class="badge badge-review">Unranked · Local Practice</span>
-          <h2 id="practice-bench-heading" style="margin-top:8px;">Verified practice benchmarks</h2>
+          <span class="badge badge-review">CPU-verifiable · Unranked</span>
+          <h2 id="practice-bench-heading" style="margin-top:8px;">Lean-verified reference benchmarks</h2>
           <p class="lb-sub">
-            Exact mathematical tutorial baselines and worked examples verified locally and in Lean 4.14.0.
+            Exact mathematical baselines and worked examples verified locally and in Lean 4.14.0.
             These earn zero competitive points and are not GPU measurements.
           </p>
         </div>
@@ -296,12 +300,12 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
             Exhaustive search across {n03Summary.totalOrders.toLocaleString('en-US')} orders.
             Order 1,235 hit {n03Summary.bestCost} ({n03Summary.tiedOptimaCount} tied optima).
           </p>
-          <a class="lb-bench-link" href="/practice/#task=demo-spmv">Open N03 in Practice →</a>
+          <a class="lb-bench-link" href="/races/N03/">Inspect N03 family →</a>
         </article>
 
         <article class="lb-bench-tile">
           <div class="line">
-            <strong class="tabular">A01 tutorial · demo-causal</strong>
+            <strong class="tabular">A01-tile · demo-causal</strong>
             <span class="badge badge-draft">Unranked</span>
           </div>
           <p class="lb-bench-score tabular">{causalBase.toLocaleString('en-US')} → {causalEx.toLocaleString('en-US')}</p>
@@ -309,7 +313,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
           <p class="lb-bench-note">
             One head only (512 rows). Separate contract from the A01 full training race (dQ, dK, dV).
           </p>
-          <a class="lb-bench-link" href="/practice/#task=demo-causal">Open A01 in Practice →</a>
+          <a class="lb-bench-link" href="/races/A01/">Inspect A01 family →</a>
         </article>
 
         <article class="lb-bench-tile">
@@ -322,7 +326,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
           <p class="lb-bench-note">
             Exact integer linear program over fixed 16 × 32 ternary matrix W. No latency claim.
           </p>
-          <a class="lb-bench-link" href="/practice/#task=demo-ternary">Open M03 in Practice →</a>
+          <a class="lb-bench-link" href="/races/M03/">Inspect M03 family →</a>
         </article>
       </div>
     </section>

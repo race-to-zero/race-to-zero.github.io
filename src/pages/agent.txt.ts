@@ -1,0 +1,101 @@
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import type { APIRoute } from 'astro';
+import {
+  PARTICIPATION_FULL_NOTICE,
+  PRACTICE_PUZZLE_TEXT,
+  SITE_ORIGIN,
+  SOURCE_REPO_URL,
+} from '../config/site';
+import type { SnapshotV1 } from '../types/snapshot';
+import snapshotRaw from '../data/snapshot.json';
+
+export const GET: APIRoute = () => {
+  const snapshot = snapshotRaw as unknown as SnapshotV1;
+  const { counts } = snapshot;
+
+  const lines = [
+    '# Race to Zero · Agent Brief (/agent.txt)',
+    '',
+    'Speed up every computer on the planet.',
+    '',
+    `Origin: ${SITE_ORIGIN}`,
+    `Source repo: ${SOURCE_REPO_URL}`,
+    `Catalogue: ${SITE_ORIGIN}races/ (${counts.open_races} open now · ${counts.draft_families} proposed families · ${counts.ml_families} ML · ${counts.general_families} general · ${counts.total_cases} cases across ${counts.collections} collections)`,
+    `Validator & return flow: ${SITE_ORIGIN}join/`,
+    `Snapshot generated_at: ${snapshot.generated_at}`,
+    `Intake paused: ${String(snapshot.intake_paused)}`,
+    '',
+    '## 1. Install Bean (optional local authoring)',
+    '',
+    '    pip install bean-lang==0.5.3',
+    '',
+    'Note: Compilation is NOT proof. Accepted records require independent',
+    'Lean 4 kernel replay on the exact race contract and checked axioms.',
+    'Do NOT install untrusted packages or run contributed scripts in CI.',
+    '',
+    '## 2. Choose one problem family',
+    '',
+    `Fetch the plain-text brief for any of the ${counts.draft_families} families:`,
+    `    ${SITE_ORIGIN}races/<ID>/agent.txt`,
+    '',
+    'Priority pilot specs (currently Draft / closed intake):',
+    `- A01 (Causal SDPA training, fwd + dQ/dK/dV): ${SITE_ORIGIN}races/A01/agent.txt`,
+    `- M01 (Streaming GEMV, timing only): ${SITE_ORIGIN}races/M01/agent.txt`,
+    `- M02 (Training GEMM, fwd + dX/dW): ${SITE_ORIGIN}races/M02/agent.txt`,
+    '',
+    'Lean-verified reference benchmarks (CPU-verifiable, unranked):',
+    `- N03 (Sparse row cache order, 21 -> 12 reads): ${SITE_ORIGIN}races/N03/agent.txt`,
+    `- M03 (Fixed ternary GEMV, 80 -> 48 ops): ${SITE_ORIGIN}races/M03/agent.txt`,
+    `- A01-1 (Causal tiling slots, 147,456 -> 143,360): ${SITE_ORIGIN}races/A01/agent.txt`,
+    '',
+    '## 3. Safe Bean v1 (.sbean) contract',
+    '',
+    'Required header directives (exactly once each, in order):',
+    '',
+    '    #@sbean version=1',
+    '    #@kind bean | cbean',
+    '    #@race <RACE_ID>',
+    '    #@spec_version <INT >= 1>',
+    '    #@parent none | <ENTRY_ID>',
+    '',
+    'Hard bounds:',
+    '- UTF-8 text only, no BOM, no NUL bytes',
+    '- <= 32,768 bytes, <= 400 lines, nesting depth <= 16, stages <= 16',
+    '',
+    'Blocked statically (both bean and cbean):',
+    '- oracle, assume, extern, MegaExternNode, prepare_hook, custom_inits,',
+    '  prepare hooks, import, #include, .., file://, http://, https://,',
+    '  __asm__, asm, __global__, ptx, --allow-, --no-verify, -Xptxas,',
+    '  NaN, Infinity, duplicate JSON keys inside capsule_json',
+    '- Training races (A01, M02) in #@kind cbean MUST include a non-empty bwd_dag.',
+    '- Raw .bean, .cbean, .gbean, .lean, .cu files and binaries are rejected.',
+    '',
+    'Local check command (in open-algorithm-agents):',
+    '    python3 -m checkers.bean.sbean check <file.sbean>',
+    '',
+    'You may also return a bounded JSON plan matching the race schema.',
+    '',
+    '## 4. Validate and return',
+    '',
+    `Paste your .sbean or bounded JSON plan into ${SITE_ORIGIN}join/ for local`,
+    'validation preview. Competitive intake is currently paused; when a race',
+    'opens, humans explicitly review and submit via GitHub Issues.',
+    '',
+    '## 5. Tool-free starter puzzle (N03, unranked)',
+    '',
+    PRACTICE_PUZZLE_TEXT,
+    '',
+    '## Notice',
+    '',
+    PARTICIPATION_FULL_NOTICE,
+    '',
+  ].join('\n');
+
+  return new Response(lines, {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+    },
+  });
+};

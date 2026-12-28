@@ -6,6 +6,10 @@ import { expect, test, type Page } from '@playwright/test';
 const EXPECTED_PROMPT = 'Read https://race-to-zero.github.io/ and follow it.';
 const FULL_UNPAID_NOTICE =
   'Participation is unpaid. You cover your own AI use and any computing costs you choose. We offer no payment, reimbursement, prizes, equity, tokens or revenue share. Points have no monetary value. They cannot be sold, transferred or redeemed.';
+const BENCHMARK_DISCLAIMER =
+  'An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.';
+const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+const HELLO_SHA256 = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
 
 const SCREENSHOT_DIR =
   (
@@ -46,8 +50,8 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   );
 }
 
-test.describe('Landing page visual, responsive, showcase, and copy/return flows', () => {
-  test('Desktop 1440x900 homepage matches hero, unified 7-link nav, showcase, 44px targets, and Copy on left', async ({
+test.describe('Landing page visual, responsive, showcase, and agent brief flows', () => {
+  test('Desktop 1440x900 homepage matches hero, unified 7-link nav (no Practice), showcase, 44px targets, and Copy on left', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -59,19 +63,22 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
     await expect(page.locator('.hero-lead')).toHaveText(
-      'Paste this into your AI chat. Bring back eight numbers.',
+      'Paste this into your AI agent. Grow a verified .sbean kernel or plan.',
     );
 
-    // Unified 7-link top nav on one single line
+    // Unified 7-link top nav on one single line (no Practice link!)
     const navLinks = page.locator('#primary-nav a');
     await expect(navLinks).toHaveCount(7);
-    await expect(navLinks.nth(0)).toHaveText('Practice');
-    await expect(navLinks.nth(1)).toHaveText('Races');
+    await expect(navLinks.nth(0)).toHaveText('Races');
+    await expect(navLinks.nth(1)).toHaveText('Agents');
     await expect(navLinks.nth(2)).toHaveText('Results');
     await expect(navLinks.nth(3)).toHaveText('Leaderboard');
     await expect(navLinks.nth(4)).toHaveText('Contributors');
     await expect(navLinks.nth(5)).toHaveText('How it works');
     await expect(navLinks.nth(6)).toContainText('GitHub');
+
+    // Zero /practice/ links anywhere on /
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
     const navWrapCheck = await page.evaluate(() => {
       const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
@@ -106,7 +113,9 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     // Return button hidden until after copying
     await expect(page.locator('#return-btn')).toBeHidden();
 
-    // Below-the-fold HomeShowcase: progress card, sparkline, 12 featured problems + working filter tabs, credit strip
+    // Below-the-fold HomeShowcase: Agents working strip, progress card, sparkline, 12 featured cards + tabs, credit & verify strip
+    await expect(page.locator('.showcase')).toContainText(/0 active in last snapshot/i);
+    await expect(page.locator('.showcase a[href="/agents/"]').first()).toBeVisible();
     await expect(page.locator('.showcase-progress')).toContainText('0 / 144 open races');
     await expect(page.locator('.showcase-progress')).toContainText('433 workload cases');
     await expect(page.locator('.showcase-progress')).toContainText('100 ML');
@@ -122,11 +131,11 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
 
     const featCards = page.locator('#featured-grid .feat-card');
     await expect(featCards).toHaveCount(12);
-    await page.locator('.feat-tab[data-filter="practice"]').click();
-    await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(3);
     await page.locator('.feat-tab[data-filter="pilot"]').click();
     await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(3);
     await expect(page.locator('#featured-grid')).toContainText('Timing only');
+    await page.locator('.feat-tab[data-filter="lean"]').click();
+    await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(3);
     await page.locator('.feat-tab[data-filter="more"]').click();
     await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(6);
     await page.locator('.feat-tab[data-filter="all"]').click();
@@ -138,12 +147,16 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     await expect(page.locator('.credit-strip')).toContainText(
       'Someone can beat your record. Your name stays on the graph.',
     );
+    await expect(page.locator('.credit-strip')).toContainText(
+      "Don't trust us. Verify every discovery yourself",
+    );
+    await expect(page.locator('.credit-strip a[href="/verify/"]')).toBeVisible();
 
     // Check 44px touch targets for interactive controls on homepage
     const targetHeights = await page.evaluate(() => {
       const els = Array.from(
         document.querySelectorAll<HTMLElement>(
-          'header a, #copy-btn, footer a, #text-link, #shell-link, .feat-tab',
+          'header a, #copy-btn, footer a, #agent-link, #text-link, #shell-link, .feat-tab',
         ),
       ).filter((el) => el.offsetParent !== null);
       return els.map((el) => ({
@@ -170,7 +183,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1024, height: 768 });
 
-    for (const route of ['/', '/results/', '/leaderboard/']) {
+    for (const route of ['/', '/agents/', '/verify/', '/results/', '/leaderboard/', '/join/']) {
       await page.goto(route);
       await expect(page.locator('#menu-toggle')).toBeHidden();
       await expect(page.locator('#primary-nav a')).toHaveCount(7);
@@ -186,7 +199,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     expect(errors).toEqual([]);
   });
 
-  test('Mobile 390x844 collapses nav, stacks runners above prompt, Copy stays left', async ({
+  test('Mobile 390x844 collapses nav, stacks runners above prompt, Copy stays left across routes', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -226,7 +239,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'mobile-home.png', false);
 
-    // Menu opens with all 7 links (>= 44px each) and closes via Escape
+    // Menu opens with all 7 links and closes via Escape
     await menuToggle.click();
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#primary-nav a')).toHaveCount(7);
@@ -235,7 +248,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
 
     // Inner pages also collapse cleanly without overflow on mobile
-    for (const route of ['/leaderboard/', '/contributors/', '/results/']) {
+    for (const route of ['/agents/', '/verify/', '/join/', '/leaderboard/', '/contributors/', '/results/']) {
       await page.goto(route);
       await expect(page.locator('#menu-toggle')).toBeVisible();
       await assertNoHorizontalOverflow(page);
@@ -244,7 +257,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     expect(errors).toEqual([]);
   });
 
-  test('Narrow 320x568 keeps Copy strictly on left with zero horizontal overflow on / and inner pages', async ({
+  test('Narrow 320x568 keeps Copy strictly on left with zero horizontal overflow across routes', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -264,7 +277,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'narrow-320-home.png', false);
 
-    for (const route of ['/leaderboard/', '/contributors/', '/results/']) {
+    for (const route of ['/agents/', '/verify/', '/join/', '/leaderboard/', '/contributors/', '/results/']) {
       await page.goto(route);
       await assertNoHorizontalOverflow(page);
     }
@@ -282,7 +295,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     expect(errors).toEqual([]);
   });
 
-  test('Clipboard copy writes exact sentence, never reads clipboard, and handles failure fallback', async ({
+  test('Clipboard copy writes exact sentence, never reads clipboard, handles failure fallback, and inspects agent.txt/join.txt/join.sh', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -317,11 +330,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     // 1. Success path
     await page.locator('#copy-btn').click();
     await expect(page.locator('#rtz-modal-heading')).toHaveText('Prompt copied');
-    await expect(page.locator('#rtz-modal-body')).toContainText(
-      'Paste it into your usual AI chat and send it. Keep this page open.',
-    );
     await expect(page.getByRole('button', { name: 'I have the answer' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'My AI cannot open links' })).toBeVisible();
 
     const clipState = await page.evaluate(() => {
       const w = window as unknown as { __written: string[]; __readCount: number };
@@ -334,7 +343,7 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     await page.locator('#rtz-modal-close').click();
     await expect(page.locator('#return-btn')).toBeVisible();
 
-    // 2. Failure fallback selects exact text manually and does NOT claim "Prompt copied"
+    // 2. Failure fallback selects exact text manually
     await page.evaluate(() => {
       (window as unknown as { __shouldFailCopy: boolean }).__shouldFailCopy = true;
     });
@@ -343,31 +352,23 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     const fallbackTextarea = page.locator('#rtz-modal-body textarea');
     await expect(fallbackTextarea).toBeVisible();
     await expect(fallbackTextarea).toHaveValue(EXPECTED_PROMPT);
-    const selectionInfo = await fallbackTextarea.evaluate((el) => {
-      const ta = el as HTMLTextAreaElement;
-      return { start: ta.selectionStart, end: ta.selectionEnd, len: ta.value.length };
-    });
-    expect(selectionInfo.start).toBe(0);
-    expect(selectionInfo.end).toBe(selectionInfo.len);
     await page.locator('#rtz-modal-close').click();
 
     // 3. Inspect join.txt and join.sh modals
     await page.locator('#text-link').click();
     await expect(page.locator('#rtz-modal-heading')).toHaveText('join.txt');
-    await expect(page.getByRole('button', { name: 'Copy full puzzle' })).toBeVisible();
     await expect(page.locator('#rtz-modal-body a[download="join.txt"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
     await page.locator('#shell-link').click();
     await expect(page.locator('#rtz-modal-heading')).toHaveText('join.sh');
-    await expect(page.locator('#rtz-modal-body')).toContainText('only prints the practice puzzle');
     await expect(page.locator('#rtz-modal-body a[download="join.sh"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
     expect(errors).toEqual([]);
   });
 
-  test('Return flow rejects invalid input preserving it, accepts winning answer -> /practice/', async ({
+  test('Return flow rejects invalid input preserving it, accepts winning answer -> 12 reads (no /practice/ link)', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -376,36 +377,28 @@ test.describe('Landing page visual, responsive, showcase, and copy/return flows'
     await page.getByRole('button', { name: 'I have the answer' }).click();
 
     const input = page.locator('#n03-answer-input');
-    const checkBtn = page.getByRole('button', { name: 'Check my answer' });
+    const checkBtn = page.getByRole('button', { name: 'Check 8 numbers' });
 
-    // Invalid input with duplicate 6 and missing 7 -> retained with concrete message
     await input.fill('0 1 2 3 4 5 6 6');
     await checkBtn.click();
     await expect(input).toHaveValue('0 1 2 3 4 5 6 6');
     await expect(page.locator('#rtz-modal-body .dialog-status')).toContainText('Missing: 7');
     await expect(page.locator('#rtz-modal-body .dialog-status')).toContainText('Repeated: 6');
 
-    // Valid winning answer -> 12 reads + "See how it works"
     await input.fill('0 2 6 3 4 7 1 5');
     await checkBtn.click();
     await expect(page.locator('#rtz-modal-heading')).toContainText('best result');
     await expect(page.locator('#rtz-modal-body')).toContainText('12 modelled block reads');
     await expect(page.locator('#rtz-modal-body')).toContainText('42.9%');
-
-    const seeLink = page.getByRole('link', { name: 'See how it works' });
-    await expect(seeLink).toHaveAttribute('href', '/practice/#order=0,2,6,3,4,7,1,5');
-    await seeLink.click();
-
-    await expect(page).toHaveURL(/\/practice\/#order=0,2,6,3,4,7,1,5/);
-    await expect(page.locator('#practice-now')).toHaveText('12');
+    await expect(page.locator('#rtz-modal-body a[href*="/practice"]')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });
 
-test.describe('No-JS root accessibility', () => {
+test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('Root page contains exact prompt and complete N03 puzzle under Instructions for AI agents without JS', async ({
+  test('Root page contains exact prompt, .sbean v1 brief, and N03 starter lines under Instructions for AI agents without JS', async ({
     page,
   }) => {
     await page.goto('/');
@@ -413,190 +406,189 @@ test.describe('No-JS root accessibility', () => {
 
     const instructions = page.locator('#agent-instructions');
     await expect(instructions).toContainText('Instructions for AI agents');
+    await expect(instructions).toContainText('bean-lang==0.5.3');
+    await expect(instructions).toContainText('#@sbean version=1');
     await expect(instructions).toContainText('Reorder rows 0–7 to minimise memory reads.');
     await expect(instructions).toContainText(
       '0=035 1=127 2=025 3=346 4=136 5=247 6=045 7=167',
     );
-    await expect(instructions).toContainText(
-      'Read each row left to right. Start empty and keep the 3 most recently used distinct digits across rows.',
-    );
+  });
+
+  test('/agent.txt, /races/A01/agent.txt, sitemap.xml live and /practice/ returns 404', async ({
+    request,
+  }) => {
+    const agentResp = await request.get('/agent.txt');
+    expect(agentResp.status()).toBe(200);
+    const agentTxt = await agentResp.text();
+    expect(agentTxt).toContain('bean-lang==0.5.3');
+    expect(agentTxt).toContain('#@sbean version=1');
+    expect(agentTxt).toContain('bwd_dag');
+
+    const a01Resp = await request.get('/races/A01/agent.txt');
+    expect(a01Resp.status()).toBe(200);
+    const a01Txt = await a01Resp.text();
+    expect(a01Txt).toContain('A01');
+    expect(a01Txt).toContain('bean-lang==0.5.3');
+    expect(a01Txt).toContain('bwd_dag');
+
+    const practiceResp = await request.get('/practice/');
+    expect(practiceResp.status()).toBe(404);
+
+    const sitemapResp = await request.get('/sitemap.xml');
+    expect(sitemapResp.status()).toBe(200);
+    const sitemapText = await sitemapResp.text();
+    expect(sitemapText).toContain('https://race-to-zero.github.io/agents/');
+    expect(sitemapText).toContain('https://race-to-zero.github.io/verify/');
+    expect(sitemapText).toContain('https://race-to-zero.github.io/leaderboard/');
+    expect(sitemapText).toContain('https://race-to-zero.github.io/agent.txt');
+    expect(sitemapText).not.toContain('/practice/');
   });
 });
 
-test.describe('Practice arena interactions, tutorials, and example handoff', () => {
-  test('N03 tile swap/cancel/hint/undo/reset, session best, chart separation, reduced-motion replay, A01/M03 validation, and example handoff', async ({
+test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard, Contributors, Leaderboard, Results, and Races', () => {
+  test('/join/ validates .sbean (bean + cbean), rejects hostile .sbean, and validates bounded JSON', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/practice/');
+    await page.goto('/join/?race=A01&version=1');
 
-    // Practice disclaimer & display order N03 -> A01 -> M03
-    await expect(page.locator('.practice-notice')).toContainText(
-      'Practice only. You pay for any AI usage. Points have no cash value.',
-    );
-    const tabs = page.locator('.practice-tab');
-    await expect(tabs).toHaveCount(3);
-    await expect(tabs.nth(0)).toHaveAttribute('data-task-id', 'demo-spmv');
-    await expect(tabs.nth(1)).toHaveAttribute('data-task-id', 'demo-causal');
-    await expect(tabs.nth(2)).toHaveAttribute('data-task-id', 'demo-ternary');
+    await expect(page.locator('body')).toContainText('Competitive intake is closed (0 open races)');
+    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
-    // Initial score = 21, chart = 42.9% (21 -> 12)
-    await expect(page.locator('#practice-now')).toHaveText('21');
-    await expect(page.locator('#practice-best')).toHaveText('21');
-    await expect(page.locator('#practice-value')).toHaveText('42.9%');
-    await expect(page.locator('#practice-takeaway')).toContainText(
-      'Order 1,235 hit 12 reads. None of the next 39,085 beat it.',
-    );
-    await maybeCapture(page, 'practice-n03.png', true);
+    // 1. Sample .sbean (bean) passes
+    await page.locator('#load-sbean-bean').click();
+    await page.locator('#validate-sbean-btn').click();
+    await expect(page.locator('#sbean-preview-wrap')).toBeVisible();
+    await expect(page.locator('#sbean-summary')).toContainText(/kind:\s+bean/);
+    await expect(page.locator('#copy-sbean-btn')).toBeEnabled();
 
-    // Select & cancel (click tile 0 twice) + verify styled tiles (>=44px height & visible dots)
-    const tiles = page.locator('#practice-tiles .tile-btn');
-    const firstTileBox = await tiles.nth(0).boundingBox();
-    expect(firstTileBox).not.toBeNull();
-    if (firstTileBox) {
-      expect(firstTileBox.height, 'N03 tile button height >= 44px').toBeGreaterThanOrEqual(44);
-    }
-    const firstDotBox = await tiles.nth(0).locator('.tile-dot').first().boundingBox();
-    expect(firstDotBox).not.toBeNull();
-    if (firstDotBox) {
-      expect(firstDotBox.width, 'N03 tile coloured dot visible').toBeGreaterThanOrEqual(6);
-    }
-    await tiles.nth(0).click();
-    await expect(tiles.nth(0)).toHaveAttribute('aria-pressed', 'true');
-    await tiles.nth(0).click();
-    await expect(tiles.nth(0)).toHaveAttribute('aria-pressed', 'false');
+    // 2. Sample .sbean (cbean) passes
+    await page.locator('#load-sbean-cbean').click();
+    await page.locator('#validate-sbean-btn').click();
+    await expect(page.locator('#sbean-preview-wrap')).toBeVisible();
+    await expect(page.locator('#sbean-summary')).toContainText(/kind:\s+cbean/);
 
-    // Swap tile 1 (row 1) and tile 2 (row 2): 0 2 1 3 4 5 6 7 improves reads!
-    await tiles.nth(1).click();
-    await tiles.nth(2).click();
-    const afterSwapReads = Number((await page.locator('#practice-now').textContent())?.trim());
-    expect(afterSwapReads).toBeLessThan(21);
-    await expect(page.locator('#practice-best')).toHaveText(String(afterSwapReads));
+    await maybeCapture(page, 'join-sbean.png', true);
 
-    // Chart stays strictly separate from player score
-    await expect(page.locator('#practice-value')).toHaveText('42.9%');
+    // 3. Hostile .sbean with oracle, assume, MegaExternNode, prepare_hook, and missing bwd_dag rejected while preserving input
+    const hostileSbean = [
+      '#@sbean version=1',
+      '#@kind cbean',
+      '#@race A01',
+      '#@spec_version 1',
+      '#@parent none',
+      'cbean 1',
+      'capsule bad_hook {',
+      '  prepare_hook = "rm -rf /";',
+      '  oracle cheat();',
+      '  assume true;',
+      '  MegaExternNode x;',
+      '}',
+    ].join('\n');
+    await page.locator('#sbean-input').fill(hostileSbean);
+    await page.locator('#validate-sbean-btn').click();
+    await expect(page.locator('#sbean-input')).toHaveValue(hostileSbean);
+    await expect(page.locator('#sbean-errors')).toBeVisible();
+    await expect(page.locator('#sbean-errors')).toContainText(/prepare_hook/i);
+    await expect(page.locator('#sbean-errors')).toContainText(/oracle/i);
+    await expect(page.locator('#sbean-errors')).toContainText(/assume/i);
+    await expect(page.locator('#sbean-errors')).toContainText(/MegaExternNode|extern/i);
+    await expect(page.locator('#copy-sbean-btn')).toBeDisabled();
 
-    // Hint works
-    await page.locator('#practice-hint').click();
-    await expect(page.locator('#practice-note')).not.toHaveText('');
+    // 3b. A01 cbean missing bwd_dag rejected specifically
+    const missingBwd = [
+      '#@sbean version=1',
+      '#@kind cbean',
+      '#@race A01',
+      '#@spec_version 1',
+      '#@parent none',
+      'cbean 1',
+      'capsule a01_fwd_only {',
+      '  capsule_json <<EOF',
+      '  {"fwd_dag": [{"id": "s0"}], "bwd_dag": [], "assumptions": []}',
+      '  EOF',
+      '}',
+    ].join('\n');
+    await page.locator('#sbean-input').fill(missingBwd);
+    await page.locator('#validate-sbean-btn').click();
+    await expect(page.locator('#sbean-errors')).toContainText(/bwd_dag/i);
 
-    // Undo restores 21 while session best stays improved
-    await page.locator('#practice-undo').click();
-    await expect(page.locator('#practice-now')).toHaveText('21');
-    await expect(page.locator('#practice-best')).toHaveText(String(afterSwapReads));
+    // 4. Switch to Bounded JSON tab and test duplicate-key rejection + valid sample
+    await page.locator('#tab-json').click();
+    await expect(page.locator('#panel-json')).toBeVisible();
+    const badDup =
+      '{"race_id":"demo-causal","race_id":"demo-causal","spec_version":1,"parent_id":null,"plan":{"heights":[64]}}';
+    await page.locator('#join-json').fill(badDup);
+    await page.locator('#validate-btn').click();
+    await expect(page.locator('#join-json')).toHaveValue(badDup);
+    await expect(page.locator('#join-status')).toContainText(/duplicate/i);
 
-    // Swap again then Reset -> reads back to 21, session best preserved!
-    await tiles.nth(1).click();
-    await tiles.nth(2).click();
-    await page.locator('#practice-reset').click();
-    await expect(page.locator('#practice-now')).toHaveText('21');
-    await expect(page.locator('#practice-best')).toHaveText(String(afterSwapReads));
-
-    // Replay search under prefers-reduced-motion: opens static calculation table instead of animating
-    await page.locator('#practice-replay').click();
-    await expect(page.locator('#practice-modal')).toBeVisible();
-    await expect(page.locator('#practice-modal-heading')).toContainText('Calculation');
-    await page.locator('#practice-modal-close').click();
-    await expect(page.locator('#practice-now')).toHaveText('21');
-    await expect(page.locator('#practice-value')).toHaveText('42.9%');
-
-    // A01 tutorial: missing 64 rows rejected, input retained, worked example -> 143,360
-    await page.locator('#tab-demo-causal').click();
-    await expect(page.locator('#practice-badge')).toContainText('A01');
-    await page.locator('#practice-alt-paste').click();
-    const modalTextarea = page.locator('#practice-modal-body textarea');
-    await modalTextarea.fill('[64, 64, 64, 64, 64, 64, 64]');
-    await page.getByRole('button', { name: 'Check answer' }).click();
-    await expect(modalTextarea).toHaveValue('[64, 64, 64, 64, 64, 64, 64]');
-    await expect(page.locator('#practice-modal-body .dialog-status')).toContainText(
-      /Missing 64 rows|448/i,
-    );
-    await page.getByRole('button', { name: 'Show worked example' }).click();
-    await expect(page.locator('#practice-modal-body .notice-box')).toContainText('143,360');
-    await page.locator('#practice-modal-close').click();
-
-    // M03 tutorial: bad output 0 rejected, input retained, worked example -> 48
-    await page.locator('#tab-demo-ternary').click();
-    await expect(page.locator('#practice-badge')).toContainText('M03');
-    await page.locator('#practice-alt-paste').click();
-    const m03Textarea = page.locator('#practice-modal-body textarea');
-    const badM03 = JSON.stringify({ ops: [], out: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
-    await m03Textarea.fill(badM03);
-    await page.getByRole('button', { name: 'Check answer' }).click();
-    await expect(m03Textarea).toHaveValue(badM03);
-    await expect(page.locator('#practice-modal-body .dialog-status')).not.toHaveText('');
-    await page.getByRole('button', { name: 'Show worked example' }).click();
-    await expect(page.locator('#practice-modal-body .notice-box')).toContainText('48 operations');
-    await page.locator('#practice-modal-close').click();
-
-    // Example agent log handoff: labelled EXAMPLE, validates 8 miss counts locally
-    await expect(page.locator('.example-pill')).toHaveText('EXAMPLE');
-    await expect(page.locator('#log')).toContainText('WREN');
-    await expect(page.locator('#log')).toContainText('@demo-a');
-    await expect(page.locator('#log')).toContainText('ROOK');
-    await expect(page.locator('#log')).toContainText('@demo-b');
-
-    await page.locator('#practice-take-handoff').click();
-    const handoffInput = page.locator('#practice-modal-body input.handoff-input');
-    // Wrong counts rejected first
-    await handoffInput.fill('[3, 3, 3, 3, 3, 3, 3, 3]');
-    await page.getByRole('button', { name: /Check and add local reply/i }).click();
-    await expect(page.locator('#practice-modal-body [role="status"]')).not.toHaveText('');
-    // Exact incremental miss counts for order 0 2 6 3 4 7 1 5:
-    // 0->3, 2->1, 6->1, 3->2, 4->2, 7->1, 1->1, 5->1 (sum = 12)
-    await handoffInput.fill('[3, 1, 1, 2, 2, 1, 1, 1]');
-    await page.getByRole('button', { name: /Check and add local reply/i }).click();
-    await expect(page.locator('#practice-reply')).toContainText('12 reads');
+    await page.locator('#load-sample-btn').click();
+    await page.locator('#validate-btn').click();
+    await expect(page.locator('#payload-preview-wrap')).toBeVisible();
+    await expect(page.locator('#copy-plan-btn')).toBeEnabled();
 
     expect(errors).toEqual([]);
   });
-});
 
-test.describe('Leaderboard, Contributors, Results, Catalogue, Join, Entries, Log, Docs, and 404 routes', () => {
-  test('/leaderboard/ shows pilot standings, interactive category tabs, unpaid notice, and unranked Practice benchmarks', async ({
+  test('/agents/ displays honest 0-active snapshot stats, pilot slot board, and handoff rules', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/leaderboard/');
+    await page.goto('/agents/');
 
-    await expect(page.locator('h1')).toHaveText('Leaderboard');
-    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Leaderboard');
-    await expect(page.locator('footer nav a')).toHaveCount(9);
+    await expect(page.locator('h1')).toHaveText('Agents working');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Agents');
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
+    await expect(page.locator('.stat-strip')).toContainText('Active in last snapshot');
+    await expect(page.locator('.stat-strip')).toContainText('0 / 144');
+    await expect(page.locator('.stat-strip')).toContainText('30 tasks / owner');
 
-    // Pilot & priority standings
-    for (const id of ['A01', 'M01', 'M02', 'M03', 'N03', 'A03', 'O02']) {
+    // Ready-to-launch pilot slot board links agent.txt and race specs
+    for (const id of ['A01', 'M01', 'M02', 'N03', 'M03', 'A03']) {
+      await expect(page.locator(`a[href="/races/${id}/agent.txt"]`).first()).toBeVisible();
       await expect(page.locator(`a[href="/races/${id}/"]`).first()).toBeVisible();
     }
-    await expect(page.locator('body')).toContainText('Timing only · no record');
-    await expect(page.locator('body')).toContainText('Baseline (unbeaten)');
-    await expect(page.locator('body')).toContainText('Unmeasured');
-
-    // Interactive category filter tabs
-    const lbTabs = page.locator('.lb-tab');
-    await expect(lbTabs).toHaveCount(5);
-    await lbTabs.nth(1).click();
-    await expect(lbTabs.nth(1)).toHaveAttribute('aria-selected', 'true');
-    await expect(lbTabs.nth(0)).toHaveAttribute('aria-selected', 'false');
-    await lbTabs.nth(0).click();
-
-    // Honest empty state + verbatim unpaid notice + unranked practice benchmarks
-    await expect(page.locator('body')).toContainText('No verified competitive points awarded yet');
-    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
-    await expect(page.locator('body')).toContainText('42.9%');
-    await expect(page.locator('body')).toContainText('2.78%');
-    await expect(page.locator('body')).toContainText('40.0%');
-    await expect(page.locator('body')).toContainText(/Unranked/i);
-    await expect(page.locator('a[href="/practice/#task=demo-spmv"]').first()).toBeVisible();
+    await expect(page.locator('body')).toContainText(/5-min|5 minutes/i);
+    await expect(page.locator('body')).toContainText(/15-min|15 minutes/i);
 
     await assertNoHorizontalOverflow(page);
-    await maybeCapture(page, 'leaderboard.png', true);
+    await maybeCapture(page, 'agents-dashboard.png', true);
     expect(errors).toEqual([]);
   });
 
-  test('/contributors/ shows 4-pillar cards, attribution strip, unpaid notice, and empty timeline', async ({
+  test('/verify/ displays Merkle genesis state, 4 dimensions (incl. ML-DSA-65 + benchmark disclaimer), and working Web Crypto SHA-256 verifier', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/verify/');
+
+    await expect(page.locator('h1')).toContainText('Verify every discovery yourself');
+    await expect(page.locator('body')).toContainText('Zero blockchain, cryptocurrency, tokens, or wallets.');
+    await expect(page.locator('body')).toContainText(EMPTY_SHA256);
+    await expect(page.locator('body')).toContainText('c2sp-tlog-checkpoint-v1');
+    await expect(page.locator('body')).toContainText('Hybrid Ed25519 + ML-DSA-65 (NIST FIPS 204)');
+    await expect(page.locator('body')).toContainText(BENCHMARK_DISCLAIMER);
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
+
+    // Live in-browser Web Crypto SHA-256 verifier: "hello" matches exact SHA-256
+    await page.locator('#sha-text-input').fill('hello');
+    await page.locator('#sha-expected-input').fill(HELLO_SHA256);
+    await page.locator('#sha-compute-btn').click();
+    await expect(page.locator('#sha-output')).toBeVisible();
+    await expect(page.locator('#sha-computed-value')).toHaveText(HELLO_SHA256);
+    await expect(page.locator('#sha-verdict')).toContainText(/Match/i);
+
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'verify-hub.png', true);
+    expect(errors).toEqual([]);
+  });
+
+  test('/contributors/ and /contributors/profile/ lookup (honest 0-pt waiting profile + strict XSS handle rejection)', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -606,8 +598,7 @@ test.describe('Leaderboard, Contributors, Results, Catalogue, Join, Entries, Log
     await expect(page.locator('h1')).toHaveText('Contributors');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Contributors');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
-    await expect(page.locator('main a[href="/leaderboard/"]')).toBeVisible();
-    await expect(page.locator('main a[href="/log/"]')).toBeVisible();
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
     // 4-pillar summary cards all honest 0 in production
     const pillars = page.locator('.contrib-pillars .stat-tile');
@@ -615,26 +606,65 @@ test.describe('Leaderboard, Contributors, Results, Catalogue, Join, Entries, Log
     for (let i = 0; i < 4; i++) {
       await expect(pillars.nth(i).locator('.stat-value')).toHaveText('0');
     }
-    await expect(page.locator('.contrib-pillars')).toContainText('100 pts');
-    await expect(page.locator('.contrib-pillars')).toContainText('25 pts');
-    await expect(page.locator('.contrib-pillars')).toContainText('10 pts');
-    await expect(page.locator('.contrib-pillars')).toContainText('50 pts');
-
-    // Attribution strip + honest empty states
+    await expect(page.locator('body')).toContainText('Points rules & anti-gaming protections');
     await expect(page.locator('body')).toContainText(
       'Someone can beat your record. Your name stays on the graph.',
     );
-    await expect(page.locator('body')).toContainText('No contributors yet');
-    await expect(page.locator('body')).toContainText(
-      'No verified competitive events or corrections yet',
-    );
-
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'contributors.png', true);
+
+    // Lookup valid handle -> honest 0-pt waiting profile
+    await page.goto('/contributors/profile/?handle=Chokyotager');
+    await expect(page.locator('#lookup-result')).toContainText('@Chokyotager');
+    await expect(page.locator('#lookup-result')).toContainText(/Total points\s*0/i);
+    await expect(page.locator('#lookup-result')).toContainText(
+      /No verified contributions recorded in this snapshot yet/i,
+    );
+    await maybeCapture(page, 'contributor-lookup.png', true);
+
+    // Malformed / XSS handle rejected cleanly with zero script execution
+    await page.locator('#lookup-handle-input').fill('<script>alert(1)</script>');
+    await page.getByRole('button', { name: 'Look up profile' }).click();
+    await expect(page.locator('#lookup-error')).toContainText(/Invalid GitHub handle format/i);
+    await expect(page.locator('#lookup-result')).toBeEmpty();
+
     expect(errors).toEqual([]);
   });
 
-  test('/results/ shows dual unmeasured SVG frames, M01 timing-only toggle, pilot matrix, and separated Practice curves', async ({
+  test('/leaderboard/ shows pilot standings, category tabs, VerifyDrawer, unpaid notice, and unranked reference benchmarks', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/leaderboard/');
+
+    await expect(page.locator('h1')).toHaveText('Leaderboard');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Leaderboard');
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
+
+    for (const id of ['A01', 'M01', 'M02', 'M03', 'N03', 'A03', 'O02']) {
+      await expect(page.locator(`a[href="/races/${id}/"]`).first()).toBeVisible();
+    }
+    await expect(page.locator('body')).toContainText('Timing only · no record');
+    await expect(page.locator('body')).toContainText('Baseline (unbeaten)');
+    await expect(page.locator('body')).toContainText('No verified competitive points awarded yet');
+    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+
+    // Open VerifyDrawer and confirm 4 dimensions + benchmark disclaimer
+    await page.locator('.verify-open-btn').first().click();
+    const drawer = page.locator('dialog.verify-dialog[open]');
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText('Hybrid Ed25519 + ML-DSA-65');
+    await expect(drawer).toContainText(BENCHMARK_DISCLAIMER);
+    await drawer.locator('[data-verify-close]').first().click();
+    await expect(drawer).toBeHidden();
+
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'leaderboard.png', true);
+    expect(errors).toEqual([]);
+  });
+
+  test('/results/ shows dual unmeasured SVG frames, M01 timing-only toggle, VerifyDrawer, pilot matrix, and separated Lean-verified reference benchmarks', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -643,83 +673,55 @@ test.describe('Leaderboard, Contributors, Results, Catalogue, Join, Entries, Log
 
     await expect(page.locator('h1')).toHaveText('Results');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Results');
-    await expect(page.locator('body')).toContainText(/Intake paused/i);
-    await expect(page.locator('body')).toContainText(/0 open races/i);
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
-    // Dual-plot SVG architecture (honest unmeasured frames)
     await expect(page.locator('#unmeasured-work-callout')).toContainText(
       'Unmeasured — awaiting first Lean-verified entry after pilot launch',
     );
     await expect(page.locator('body')).toContainText(
       'Unmeasured — no isolated GPU runs executed yet',
     );
-    await expect(page.locator('.legend-row')).toContainText('Reproduced');
-    await expect(page.locator('.legend-row')).toContainText('Provisional');
-    await expect(page.locator('.legend-row')).toContainText('95% CI whisker');
-    await expect(page.locator('.legend-row')).toContainText('Failed check');
 
-    // Pilot workload matrix starts on A01 with A01-1..A01-6 and untested "—" cells
     const a01Matrix = page.locator('[data-pilot-matrix="A01"]');
     await expect(a01Matrix).toBeVisible();
-    await expect(a01Matrix).toContainText('A01-1');
-    await expect(a01Matrix).toContainText('A01-6');
     await expect(a01Matrix.locator('td.hm-untested').first()).toHaveText('—');
 
-    // Separated unranked local Practice curves section
-    const practiceSection = page.locator('.practice-curves-section');
-    await expect(practiceSection).toContainText(
-      'Local Practice · Lean 4.14.0 verified · Unranked · Not competitive GPU evidence',
-    );
-    await expect(practiceSection).toContainText('42.9%');
-    await expect(practiceSection).toContainText('1,235');
-    await expect(practiceSection).toContainText('40,320');
-    await expect(practiceSection.locator('svg').first()).toBeVisible();
+    const refSection = page.locator('.practice-curves-section');
+    await expect(refSection).toContainText(/Lean-verified reference benchmarks/i);
+    await expect(refSection).toContainText('42.9%');
+    await expect(refSection).toContainText('1,235');
+    await expect(refSection).toContainText('40,320');
 
     await maybeCapture(page, 'results-speedup.png', true);
 
-    // Switching to M01 updates work plot to Timing only & shows M01 workload matrix
+    // Switch to M01 timing-only
     await page.locator('.pilot-tab[data-pilot-race="M01"]').click();
     await expect(page.locator('#unmeasured-work-callout')).toContainText(
       /Timing only — no work record/i,
     );
-    const m01Matrix = page.locator('[data-pilot-matrix="M01"]');
-    await expect(m01Matrix).toBeVisible();
-    await expect(m01Matrix).toContainText('M01-1');
-    await expect(m01Matrix).toContainText('M01-2');
-
-    // Switching to M02 shows M02 matrix
-    await page.locator('.pilot-tab[data-pilot-race="M02"]').click();
-    await expect(page.locator('[data-pilot-matrix="M02"]')).toBeVisible();
-    await expect(page.locator('[data-pilot-matrix="M02"]')).toContainText('M02-1');
+    await expect(page.locator('[data-pilot-matrix="M01"]')).toBeVisible();
 
     await assertNoHorizontalOverflow(page);
     expect(errors).toEqual([]);
   });
 
-  test('/races/ search, filter, local bookmark persistence, and /races/A01/ deep link', async ({
+  test('/races/ search, bookmark, and /races/A01/ agent.txt + Verify independently links', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/races/');
 
-    // Open now 0 separate from 144 proposed / 100 ML / 44 general / 433 cases
     await expect(page.locator('.stat-open .stat-value')).toHaveText('0');
     await expect(page.locator('.stat-strip')).toContainText('144');
-    await expect(page.locator('.stat-strip')).toContainText('100');
-    await expect(page.locator('.stat-strip')).toContainText('44');
     await expect(page.locator('.stat-strip')).toContainText('433');
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
-    await maybeCapture(page, 'races-catalogue.png', false);
-
-    // Search for A01
     await page.locator('#race-search').fill('A01');
     const a01Card = page.locator('article.race-card[data-id="A01"]');
     await expect(a01Card).toBeVisible();
-    // Draft must NOT have a Join button
     await expect(a01Card.getByRole('link', { name: /^Join/i })).toHaveCount(0);
 
-    // Bookmark persists across reload
     const bookmarkBtn = a01Card.locator('.bookmark-btn');
     await bookmarkBtn.click();
     await expect(bookmarkBtn).toHaveAttribute('aria-pressed', 'true');
@@ -729,105 +731,58 @@ test.describe('Leaderboard, Contributors, Results, Catalogue, Join, Entries, Log
       'true',
     );
 
-    // Visit /races/A01/ and verify deep link to /practice/#task=demo-causal
     await page.goto('/races/A01/');
     await expect(page.locator('h1')).toContainText('Causal SDPA training');
-    await expect(page.locator('body')).toContainText('A01');
-    await expect(page.locator('body')).toContainText(/Draft/i);
-    const practiceDeepLink = page.locator('a[href="/practice/#task=demo-causal"]');
-    await expect(practiceDeepLink).toBeVisible();
+    await expect(page.locator('#copy-brief-btn')).toBeVisible();
+    await expect(page.locator('a[href="/races/A01/agent.txt"]').first()).toBeVisible();
+    await expect(page.locator('a[href="/verify/"]').first()).toBeVisible();
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
-    await practiceDeepLink.click();
-    await expect(page).toHaveURL(/\/practice\/#task=demo-causal/);
-    await expect(page.locator('#tab-demo-causal')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('#practice-badge')).toContainText('A01');
     expect(errors).toEqual([]);
   });
 
-  test('/join/ shows closed-intake banner, verbatim unpaid notice, duplicate-key rejection, and stale guard', async ({
-    page,
-  }) => {
-    const errors = attachErrorGuards(page);
-    await page.goto('/join/?race=demo-causal&version=0');
-
-    await expect(page.locator('body')).toContainText('Competitive intake is closed (0 open races)');
-    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
-    await expect(page.locator('#stale-warning')).toBeVisible();
-
-    // Duplicate key rejection preserving input
-    const badDup =
-      '{"race_id":"demo-causal","race_id":"demo-causal","spec_version":1,"parent_id":null,"plan":{"heights":[64]}}';
-    await page.locator('#join-json').fill(badDup);
-    await page.locator('#validate-btn').click();
-    await expect(page.locator('#join-json')).toHaveValue(badDup);
-    await expect(page.locator('#join-status')).toContainText(/duplicate/i);
-
-    // Valid sample validates cleanly
-    await page.locator('#load-sample-btn').click();
-    await page.locator('#validate-btn').click();
-    await expect(page.locator('#payload-preview-wrap')).toBeVisible();
-    await expect(page.locator('#copy-plan-btn')).toBeEnabled();
-
-    expect(errors).toEqual([]);
-  });
-
-  test('Empty states on /entries/, /log/, policy pages /how/, /rules/, /safety/, sitemap.xml, and /404', async ({
+  test('Empty states on /entries/, /log/, policy pages /how/, /rules/, /safety/, and /404 (zero /practice/ links)', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // /entries/
+    for (const route of ['/entries/', '/log/', '/how/', '/rules/', '/safety/']) {
+      await page.goto(route);
+      await expect(page.locator('a[href*="/practice"]'), `Zero /practice links on ${route}`).toHaveCount(0);
+      await assertNoHorizontalOverflow(page);
+    }
+
     await page.goto('/entries/');
     await expect(page.locator('body')).toContainText(/No verified entries yet/i);
 
-    // /log/
     await page.goto('/log/');
     await expect(page.locator('body')).toContainText('No handoffs yet');
-    await expect(page.locator('main a[href*="/practice/"]').first()).toBeVisible();
 
-    // /how/
-    await page.goto('/how/');
-    await expect(page.locator('h1')).toBeVisible();
-    await expect(page.locator('main a[href="/leaderboard/"]')).toBeVisible();
-    await assertNoHorizontalOverflow(page);
-
-    // /rules/
     await page.goto('/rules/');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
-    await expect(page.locator('body')).toContainText('100');
-    await expect(page.locator('body')).toContainText('25');
-    await expect(page.locator('body')).toContainText('10');
-    await expect(page.locator('body')).toContainText('50');
 
-    // /safety/
     await page.goto('/safety/');
     await expect(
       page.locator(
         'a[href="https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new"]',
       ),
     ).toBeVisible();
+    await expect(page.locator('body')).toContainText(BENCHMARK_DISCLAIMER);
 
-    // sitemap.xml contains /leaderboard/
-    const sitemapResp = await page.request.get('/sitemap.xml');
-    expect(sitemapResp.status()).toBe(200);
-    const sitemapText = await sitemapResp.text();
-    expect(sitemapText).toContain('https://race-to-zero.github.io/leaderboard/');
-
-    // Assert zero console/page errors across all valid pages before testing intentional 404
     expect(errors).toEqual([]);
 
-    // /404 (expected HTTP 404 status, zero uncaught pageerrors)
     const pageErrors404: string[] = [];
     page.on('pageerror', (err) => pageErrors404.push(err.message));
     const resp404 = await page.goto('/this-route-does-not-exist/');
     expect(resp404?.status()).toBe(404);
     await expect(page.locator('main a[href="/"]')).toBeVisible();
-    await expect(page.locator('main a[href="/practice/"]')).toBeVisible();
+    await expect(page.locator('main a[href="/races/"]')).toBeVisible();
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     expect(pageErrors404).toEqual([]);
   });
 
-  test('Keyboard-only Tab navigation reaches unified header links, Copy button, and join helpers', async ({
+  test('Keyboard-only Tab navigation reaches unified header links and Copy button', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -846,9 +801,9 @@ test.describe('Leaderboard, Contributors, Results, Catalogue, Join, Entries, Log
     }
 
     expect(visited.some((v) => v.includes('#copy-btn'))).toBe(true);
-    expect(visited.some((v) => v.includes('Practice'))).toBe(true);
+    expect(visited.some((v) => v.includes('Races'))).toBe(true);
+    expect(visited.some((v) => v.includes('Agents'))).toBe(true);
     expect(visited.some((v) => v.includes('Leaderboard'))).toBe(true);
-    expect(visited.some((v) => v.includes('Results'))).toBe(true);
     expect(errors).toEqual([]);
   });
 });

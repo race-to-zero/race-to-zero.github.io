@@ -1,0 +1,262 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { safeHref } from '../lib/escape';
+
+export interface Props {
+  label?: string;
+  discoveryId?: string;
+  contentSha256?: string | null;
+  parentContentSha256?: string | null;
+  specSha256?: string | null;
+  sourceSha256?: string | null;
+  merkleLeafIndex?: number | null;
+  leanReplayCmd?: string | null;
+  verifyCmd?: string | null;
+  attestationCmd?: string | null;
+  verifyHubHref?: string;
+  buttonClass?: string;
+}
+
+const {
+  label = 'Verify independently',
+  discoveryId = 'snapshot-genesis',
+  contentSha256 = null,
+  parentContentSha256 = null,
+  specSha256 = null,
+  sourceSha256 = null,
+  merkleLeafIndex = null,
+  leanReplayCmd = null,
+  verifyCmd = null,
+  attestationCmd = 'gh attestation verify snapshot.json --repo race-to-zero/open-algorithm-agents',
+  verifyHubHref = '/verify/',
+  buttonClass = 'btn-secondary',
+} = Astro.props;
+
+const safeHub = safeHref(verifyHubHref) ?? '/verify/';
+const safeIdSlug =
+  discoveryId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || 'genesis';
+const dialogId = `verify-drawer-${safeIdSlug}-${Math.random().toString(36).slice(2, 7)}`;
+
+const resolvedVerifyCmd =
+  verifyCmd ?? `rtz verify ${discoveryId} --replay-lean`;
+const resolvedLeanCmd =
+  leanReplayCmd ?? 'cd checkers/lean && lake build && python3 check_axioms.py';
+---
+
+<button
+  type="button"
+  class={`${buttonClass} verify-open-btn`}
+  data-verify-open={dialogId}
+  aria-haspopup="dialog"
+  aria-controls={dialogId}
+>
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <path d="M9 12l2 2 4-4" />
+  </svg>
+  <span>{label}</span>
+</button>
+
+<dialog id={dialogId} class="rtz-dialog verify-dialog" aria-labelledby={`${dialogId}-title`}>
+  <div class="dialog-head">
+    <div>
+      <span class="vd-eyebrow">Independent verification</span>
+      <h3 id={`${dialogId}-title`}>Don’t trust us. Verify every discovery yourself.</h3>
+    </div>
+    <button type="button" class="dialog-close" data-verify-close aria-label="Close verification dialog">×</button>
+  </div>
+
+  <div class="dialog-body">
+    <p class="vd-intro">
+      Zero blockchain, tokens, or wallets. Race to Zero separates verification into four strictly
+      distinct dimensions so no signature is ever mistaken for a mathematical proof or hardware measurement:
+    </p>
+
+    <ol class="vd-dimensions">
+      <li><strong>Mathematical correctness:</strong> Pinned Lean 4 kernel replay + exact axiom audit.</li>
+      <li><strong>Artifact integrity:</strong> Canonical SHA-256 digests, <code>RTZ-NNNNNN</code> IDs, hash-linked JSONL, and RFC 6962 Merkle tree.</li>
+      <li><strong>Provenance:</strong> Hybrid Ed25519 + ML-DSA-65 (NIST FIPS 204; OpenSSL &ge; 3.5 required for PQ verification), Sigstore/GitHub Artifact Attestations, and C2SP tlog checkpoints.</li>
+      <li>
+        <strong>Empirical GPU performance:</strong> An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.
+      </li>
+    </ol>
+
+    <h4 class="vd-subhead">Artifact digests ({discoveryId})</h4>
+    <div class="table-wrap">
+      <table class="data-table vd-digest-table">
+        <tbody>
+          <tr>
+            <th><code>content_sha256</code></th>
+            <td class="tabular"><code>{contentSha256 ?? '— (no leaf yet)'}</code></td>
+          </tr>
+          <tr>
+            <th><code>parent_content_sha256</code></th>
+            <td class="tabular"><code>{parentContentSha256 ?? '— (baseline / genesis)'}</code></td>
+          </tr>
+          <tr>
+            <th><code>spec_sha256</code></th>
+            <td class="tabular"><code>{specSha256 ?? '—'}</code></td>
+          </tr>
+          <tr>
+            <th><code>source_sha256</code></th>
+            <td class="tabular"><code>{sourceSha256 ?? '—'}</code></td>
+          </tr>
+          <tr>
+            <th><code>merkle_leaf_index</code></th>
+            <td class="tabular">{merkleLeafIndex !== null ? String(merkleLeafIndex) : '— (empty tree)'}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4 class="vd-subhead">Independent verification commands</h4>
+    <div class="vd-cmd-block">
+      <div class="vd-cmd-head">
+        <span>CLI replay</span>
+        <button type="button" class="btn-ghost vd-copy-btn" data-copy-cmd={resolvedVerifyCmd}>Copy</button>
+      </div>
+      <pre>{resolvedVerifyCmd}</pre>
+    </div>
+
+    <div class="vd-cmd-block">
+      <div class="vd-cmd-head">
+        <span>Lean 4 replay &amp; axiom audit</span>
+        <button type="button" class="btn-ghost vd-copy-btn" data-copy-cmd={resolvedLeanCmd}>Copy</button>
+      </div>
+      <pre>{resolvedLeanCmd}</pre>
+    </div>
+
+    {attestationCmd && (
+      <div class="vd-cmd-block">
+        <div class="vd-cmd-head">
+          <span>GitHub Artifact Attestation</span>
+          <button type="button" class="btn-ghost vd-copy-btn" data-copy-cmd={attestationCmd}>Copy</button>
+        </div>
+        <pre>{attestationCmd}</pre>
+      </div>
+    )}
+
+    <p class="vd-copy-status" data-verify-status role="status" aria-live="polite"></p>
+
+    <div class="dialog-actions">
+      <a class="btn-primary" href={safeHub}>Open full Verification Hub →</a>
+      <button type="button" class="btn-secondary" data-verify-close>Close</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-verify-open]').forEach((openBtn) => {
+    openBtn.addEventListener('click', () => {
+      const targetId = openBtn.dataset.verifyOpen;
+      if (!targetId) return;
+      const dialog = document.getElementById(targetId) as HTMLDialogElement | null;
+      if (dialog && !dialog.open) dialog.showModal();
+    });
+  });
+
+  document.querySelectorAll<HTMLDialogElement>('dialog.verify-dialog').forEach((dialog) => {
+    dialog.querySelectorAll<HTMLButtonElement>('[data-verify-close]').forEach((closeBtn) => {
+      closeBtn.addEventListener('click', () => dialog.close());
+    });
+    const statusEl = dialog.querySelector<HTMLElement>('[data-verify-status]');
+    dialog.querySelectorAll<HTMLButtonElement>('[data-copy-cmd]').forEach((copyBtn) => {
+      copyBtn.addEventListener('click', async () => {
+        const cmd = copyBtn.dataset.copyCmd ?? '';
+        try {
+          await navigator.clipboard.writeText(cmd);
+          copyBtn.textContent = 'Copied';
+          if (statusEl) statusEl.textContent = 'Command copied to clipboard.';
+          window.setTimeout(() => {
+            copyBtn.textContent = 'Copy';
+          }, 1800);
+        } catch {
+          const pre = copyBtn.closest('.vd-cmd-block')?.querySelector('pre');
+          if (pre && window.getSelection) {
+            const range = document.createRange();
+            range.selectNodeContents(pre);
+            const sel = window.getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+          }
+          if (statusEl) statusEl.textContent = 'Clipboard blocked. Command selected for manual copy.';
+        }
+      });
+    });
+  });
+</script>
+
+<style>
+  .verify-open-btn svg {
+    flex-shrink: 0;
+  }
+
+  .verify-dialog {
+    width: min(720px, 94vw);
+  }
+
+  .vd-eyebrow {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--blue);
+    margin-bottom: 4px;
+  }
+
+  .vd-intro {
+    font-size: 14px !important;
+    color: var(--muted) !important;
+  }
+
+  .vd-dimensions {
+    padding-left: 20px;
+    margin: 10px 0 18px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .vd-dimensions li {
+    margin-bottom: 6px;
+  }
+
+  .vd-subhead {
+    font-size: 16px;
+    margin: 16px 0 8px;
+  }
+
+  .vd-digest-table td code,
+  .vd-digest-table th code {
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+
+  .vd-cmd-block {
+    margin-bottom: 10px;
+  }
+
+  .vd-cmd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .vd-cmd-block pre {
+    margin: 2px 0 0 !important;
+    padding: 10px 12px !important;
+    font-size: 13px !important;
+  }
+
+  .vd-copy-status {
+    font-size: 13px !important;
+    color: var(--ok-ink) !important;
+    font-weight: 600;
+    min-height: 18px;
+  }
+</style>

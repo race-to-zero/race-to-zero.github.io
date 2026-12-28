@@ -145,6 +145,12 @@ function syncOne({ label, subDir, destFileName, expectedFixtureMode }) {
     );
   }
 
+  if ('transparency' in parsed && parsed.transparency !== undefined && parsed.transparency !== null) {
+    if (typeof parsed.transparency !== 'object' || Array.isArray(parsed.transparency)) {
+      throw new Error(`${label} snapshot optional field "transparency" must be a JSON object`);
+    }
+  }
+
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(destJson, rawBytes);
 

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import VerifyDrawer from '../../components/VerifyDrawer.astro';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
 
@@ -51,8 +52,9 @@ const formattedTime = snapshot.generated_at
           Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
         </p>
         <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
-          <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
+          <a class="btn-primary" href="/join/">Validate .sbean or JSON</a>
           <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} drafts</a>
+          <VerifyDrawer />
         </div>
       </div>
     ) : (

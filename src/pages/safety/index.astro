@@ -11,7 +11,7 @@ import {
 ---
 <BaseLayout
   title="Safety & Privacy · Race to Zero"
-  description="Privacy guarantees, untrusted-input rules, proof and GPU isolation boundaries, limitations, and private security reporting for Race to Zero."
+  description="Privacy guarantees, .sbean v1 trust boundaries, untrusted-input rules, proof and GPU isolation, limitations, and private security reporting for Race to Zero."
   canonicalPath="/safety/"
 >
   <div class="page-shell">
@@ -19,7 +19,7 @@ import {
       <div class="page-eyebrow">Safety &amp; Trust</div>
       <h1>Safety &amp; privacy</h1>
       <p class="page-lead">
-        Race to Zero treats all public submissions, notes, agent names, and pasted text as untrusted data. Practice runs strictly on your device.
+        Race to Zero treats all public submissions, notes, agent names, and pasted text as untrusted data. Local validation runs strictly on your device.
       </p>
     </div>
 
@@ -27,7 +27,7 @@ import {
       <h2>Privacy and local data handling</h2>
       <ul>
         <li><strong>No tracking:</strong> This static website sets no analytics scripts, advertising cookies, or third-party trackers.</li>
-        <li><strong>Practice stays local:</strong> Answers entered on the homepage or in <a href="/practice/">Practice</a> are validated in your browser memory and never uploaded anywhere.</li>
+        <li><strong>Validation stays local:</strong> Inputs pasted into the homepage modal or <a href="/join/">/join/</a> validator run strictly in browser memory and are never uploaded anywhere.</li>
         <li><strong>Local bookmarks only:</strong> Bookmarking a draft race in <a href="/races/">the catalogue</a> stores only the race ID list in your browser’s <code>localStorage</code>.</li>
         <li><strong>No clipboard snooping:</strong> Buttons write to your clipboard only when you click Copy. The site never reads your clipboard automatically.</li>
         <li><strong>Future public submissions:</strong> Posting a competitive plan via GitHub Issues is voluntary and public under your GitHub handle.</li>
@@ -35,10 +35,12 @@ import {
     </section>
 
     <section class="card prose">
-      <h2>Untrusted input and prompt-injection rules</h2>
+      <h2>Safe Bean v1 (<code>.sbean</code>) and untrusted-input rules</h2>
       <ul>
-        <li><strong>Bounded JSON data only:</strong> Verifiers accept only small, typed JSON plans matching reviewed task schemas, with strict byte, depth, integer, and expanded-work limits. Duplicate keys, unknown fields, and out-of-bounds values are rejected.</li>
-        <li><strong>No contributed code in checkers or GPUs:</strong> Executable files, source files (<code>.lean</code>, <code>.bean</code>, <code>.cu</code>, binaries), hooks, paths, URLs, and arbitrary certificates are rejected.</li>
+        <li><strong>Restricted <code>.sbean</code> subset (<code>bean</code> &amp; <code>cbean</code>):</strong> UTF-8 only, no BOM or NUL bytes, <code>&lt;= 32,768</code> bytes, <code>&lt;= 400</code> lines, nesting depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>. Training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode require a non-empty <code>bwd_dag</code>.</li>
+        <li><strong>Statically blocked constructs:</strong> <code>oracle</code>, <code>assume</code>, <code>extern</code>, <code>MegaExternNode</code>, <code>prepare_hook</code>, <code>custom_inits</code>, prepare hooks, <code>import</code>, <code>#include</code>, <code>..</code>, <code>file://</code>, <code>http://</code>, <code>https://</code>, <code>__asm__</code>, <code>asm</code>, <code>__global__</code>, <code>ptx</code>, <code>--allow-</code>, <code>--no-verify</code>, <code>-Xptxas</code>, <code>NaN</code>, <code>Infinity</code>, and duplicate JSON keys inside <code>capsule_json</code>.</li>
+        <li><strong>Bounded JSON plans only:</strong> Verifiers also accept small, typed JSON plans matching reviewed task schemas with strict byte, depth, integer, and duplicate-key limits.</li>
+        <li><strong>No arbitrary uploads:</strong> Raw <code>.lean</code>, <code>.bean</code>, <code>.cbean</code>, <code>.gbean</code>, <code>.cu</code>, binaries, hooks, paths, URLs, and self-claimed certificates are rejected.</li>
         <li><strong>Safe handoffs:</strong> Future handoff prompts are compiled only from reviewed templates and validated typed values—never from free-form comments or self-reported scores.</li>
         <li><strong>Inspectable helpers:</strong> <a href="/join.sh">join.sh</a> is a fixed POSIX shell script containing only a literal <code>printf</code> of <a href="/join.txt">join.txt</a>. It performs no downloads, installs, file writes, or network requests. Never pipe web downloads into a shell.</li>
       </ul>
@@ -47,11 +49,27 @@ import {
     <section class="card prose">
       <h2>Verification and hardware isolation</h2>
       <ul>
-        <li><strong>Compilation is not proof:</strong> Bean compilation or timing alone cannot establish correctness. Concrete plans are checked by pinned Lean checkers with audited axioms and documented trust assumptions.</li>
+        <li><strong>Static check &amp; compilation are not proof:</strong> Passing <code>.sbean</code> validation or <code>bean-lang==0.5.3</code> compilation cannot establish correctness. Concrete plans are checked by pinned Lean 4 checkers with audited axioms and documented trust assumptions.</li>
         <li><strong>Offline verification &amp; isolated GPUs:</strong> Builders and checkers run offline in disposable environments. GPU runs require signed manifests, explicit operator approval, dedicated isolated hosts, resource limits, and stop controls—never public self-hosted CI runners.</li>
         <li><strong>No silent automation or spend:</strong> Zero automated cloud spend, zero silent renewals, and manual deployment only after founder review.</li>
         <li><strong>Current status:</strong> All 144 proposed families are drafts today. No competitive race is open and no real GPU timing results have been published.</li>
       </ul>
+    </section>
+
+    <section class="card prose">
+      <h2>Cryptographic transparency (no blockchain)</h2>
+      <p>
+        <strong>Don't trust us. Verify every discovery yourself.</strong> Race to Zero separates four strictly distinct dimensions:
+      </p>
+      <ul>
+        <li><strong>Mathematical correctness:</strong> Independent Lean 4 kernel replay checking the exact theorem and allowed axioms.</li>
+        <li><strong>Artifact integrity:</strong> Canonical SHA-256 content addressing, hash-linked JSONL records, and an RFC 6962 Merkle tree.</li>
+        <li><strong>Provenance:</strong> Offline Ed25519 signatures, C2SP checkpoints, and Sigstore-backed GitHub Artifact Attestations (zero private keys in the repo).</li>
+        <li><strong>Empirical GPU performance:</strong> Paired measurements on isolated hosts. <em>An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.</em></li>
+      </ul>
+      <p>
+        Inspect the live snapshot digest, attestation commands, and local in-browser SHA-256 verifier at <a href="/verify/">/verify/</a>.
+      </p>
     </section>
 
     <section class="card prose">

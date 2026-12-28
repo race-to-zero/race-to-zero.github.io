@@ -18,12 +18,17 @@ const raceOptions = hasOpenRaces
       id: r.id,
       spec_version: r.spec_version,
       label: `${r.id} · ${r.title} (v${r.spec_version})`,
-      isPractice: false,
+      isDraftPreview: false,
     }))
   : [
-      { id: 'demo-causal', spec_version: 1, label: 'demo-causal · A01 practice preview (v1 — local only)', isPractice: true },
-      { id: 'demo-ternary', spec_version: 1, label: 'demo-ternary · M03 practice preview (v1 — local only)', isPractice: true },
-      { id: 'demo-spmv', spec_version: 1, label: 'demo-spmv · N03 practice preview (v1 — local only)', isPractice: true },
+      { id: 'A01', spec_version: 1, label: 'A01 · Causal SDPA training (v1 — draft preview)', isDraftPreview: true },
+      { id: 'M01', spec_version: 1, label: 'M01 · Streaming GEMV for decoding (v1 — timing only draft)', isDraftPreview: true },
+      { id: 'M02', spec_version: 1, label: 'M02 · GEMM training projection (v1 — draft preview)', isDraftPreview: true },
+      { id: 'M03', spec_version: 1, label: 'M03 · Fixed ternary GEMV (v1 — draft preview)', isDraftPreview: true },
+      { id: 'N03', spec_version: 1, label: 'N03 · Sparse matrix times vector (v1 — draft preview)', isDraftPreview: true },
+      { id: 'demo-causal', spec_version: 1, label: 'demo-causal · A01-1 JSON schema preview (v1)', isDraftPreview: true },
+      { id: 'demo-ternary', spec_version: 1, label: 'demo-ternary · M03 JSON schema preview (v1)', isDraftPreview: true },
+      { id: 'demo-spmv', spec_version: 1, label: 'demo-spmv · N03 JSON schema preview (v1)', isDraftPreview: true },
     ];
 
 const generatedDisplay = snapshot.generated_at
@@ -31,16 +36,16 @@ const generatedDisplay = snapshot.generated_at
   : 'unknown time';
 ---
 <BaseLayout
-  title="Join & Validate Plan · Race to Zero"
-  description="Check a bounded Race to Zero JSON plan locally before opening a GitHub Issue. Competitive intake status and unpaid participation notice."
+  title="Validate & Join · Race to Zero"
+  description="Validate a Safe Bean v1 (.sbean) kernel (bean or cbean) or bounded JSON plan locally on your device before opening a GitHub Issue."
   canonicalPath="/join/"
 >
   <div class="page-shell">
     <div class="page-header">
-      <div class="page-eyebrow">Submission preview</div>
-      <h1>Join a race</h1>
+      <div class="page-eyebrow">Local validator</div>
+      <h1>Validate &amp; join a race</h1>
       <p class="page-lead">
-        Validate a bounded JSON plan locally on your device before posting anything publicly. This site never uploads your plan automatically and never places plan data in URLs.
+        Check a Safe Bean v1 (<code>.sbean</code>) submission or bounded JSON plan locally on your device before posting anything publicly. This site never uploads your data automatically and never puts payloads in URLs.
       </p>
     </div>
 
@@ -52,7 +57,10 @@ const generatedDisplay = snapshot.generated_at
             {snapshot.intake_status_message} Last snapshot: <span class="tabular">{generatedDisplay}</span>.
           </div>
         </div>
-        <a class="btn-primary" href="/practice/">Open Practice</a>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <a class="btn-secondary" href="/agent.txt">agent.txt</a>
+          <a class="btn-primary" href="/races/">Browse 144 families</a>
+        </div>
       </div>
     )}
 
@@ -62,96 +70,218 @@ const generatedDisplay = snapshot.generated_at
         {PARTICIPATION_FULL_NOTICE}
       </blockquote>
       <p style="font-size: 14px; color: var(--muted); margin-top: 12px;">
-        Submitting an approved race plan via GitHub Issues makes your plan and GitHub handle public. An issue is a receipt for human review only—it is not proof, a record, or a guarantee of GPU testing.
+        Submitting an approved race plan via GitHub Issues makes your payload and GitHub handle public. Static validation is not proof: records require offline Lean 4 kernel replay.
       </p>
     </section>
 
-    <section
-      class="card"
-      id="join-validator"
-      data-intake-open={String(hasOpenRaces)}
-      data-issues-url={ISSUES_URL}
-      data-races={JSON.stringify(raceOptions)}
-    >
-      <h2 style="margin-bottom: 10px;">Local JSON plan validator</h2>
-      <p style="font-size: 14px; color: var(--muted); margin-bottom: 16px;">
-        Enforces a 12 KB UTF-8 limit, max nesting depth 8, duplicate-key rejection, exact top-level keys (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>), and a stale-version check.
-      </p>
-
-      <div class="join-field">
-        <label for="join-race">Target race / schema</label>
-        <select id="join-race">
-          {raceOptions.map((opt) => (
-            <option value={opt.id} data-version={opt.spec_version} data-practice={String(opt.isPractice)}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+    <section class="card" id="join-root">
+      <div class="join-tabs" role="tablist" aria-label="Validator format">
+        <button
+          type="button"
+          role="tab"
+          id="tab-sbean"
+          class="join-tab is-active"
+          aria-selected="true"
+          aria-controls="panel-sbean"
+        >
+          .sbean validator (bean / cbean)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-json"
+          class="join-tab"
+          aria-selected="false"
+          aria-controls="panel-json"
+        >
+          Bounded JSON plan
+        </button>
       </div>
 
-      <div id="stale-warning" class="status-banner" role="alert" hidden style="margin: 14px 0;">
-        <div>
-          <strong>Stale version link detected</strong>
-          <div id="stale-warning-text" style="font-size: 14px; margin-top: 2px;"></div>
-        </div>
-      </div>
-
-      <div class="join-field" style="margin-top: 14px;">
-        <label for="join-json">Bounded JSON plan (max 12,000 bytes)</label>
-        <textarea
-          id="join-json"
-          rows="8"
-          spellcheck="false"
-          placeholder='{"race_id":"demo-causal","spec_version":1,"parent_id":null,"plan":{"heights":[64,64,64,64,32,32,32,32,32,32,32,32]}}'
-        ></textarea>
-        <div class="join-meta tabular">
-          <span id="join-bytes">0 / 12,000 bytes</span>
-          <button type="button" id="load-sample-btn" class="btn-ghost">Load sample JSON</button>
-        </div>
-      </div>
-
-      <div class="join-actions">
-        <button type="button" id="validate-btn" class="btn-primary">Validate locally</button>
-        <button type="button" id="copy-plan-btn" class="btn-secondary" disabled>Copy validated plan</button>
-        {hasOpenRaces ? (
-          <a
-            id="open-issue-link"
-            class="btn-secondary"
-            href={ISSUES_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open GitHub Issue<svg class="nav-arrow" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5L8.5 3.5M4.5 3.5H8.5V7.5" /></svg>
-            <span class="sr-only"> (opens in a new tab; paste your copied plan after reviewing)</span>
-          </a>
-        ) : (
-          <button type="button" class="btn-secondary" disabled aria-disabled="true">
-            GitHub Issue intake paused
-          </button>
-        )}
-      </div>
-
-      <div id="join-status" class="join-status" role="status" aria-live="polite"></div>
-
-      <div id="payload-preview-wrap" hidden style="margin-top: 18px;">
-        <h3 style="font-size: 18px; margin-bottom: 6px;">Exact payload preview (local validation only)</h3>
-        <p style="font-size: 13px; color: var(--muted); margin-bottom: 8px;">
-          This preview confirms local JSON structure only. Independent Lean verification is still required before any record is awarded.
+      <!-- Panel 1: .sbean v1 validator -->
+      <div id="panel-sbean" role="tabpanel" aria-labelledby="tab-sbean">
+        <p style="font-size: 14px; color: var(--muted); margin: 14px 0 12px; overflow-wrap: anywhere;">
+          Mirrors <code>checkers.bean.sbean</code> v1 static checks: UTF-8 (no BOM or NUL), max <code>32,768</code> bytes, max <code>400</code> lines, depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>, blocked hooks, externs, URIs, asm, flags, <code>NaN</code>, <code>Infinity</code>, duplicate <code>capsule_json</code> keys, and required <code>bwd_dag</code> for training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode.
         </p>
-        <pre id="payload-preview" class="code-block"></pre>
+
+        <div class="join-field">
+          <label for="sbean-input">Paste .sbean source (max 32,768 bytes · 400 lines)</label>
+          <textarea
+            id="sbean-input"
+            rows="14"
+            spellcheck="false"
+            placeholder="#@sbean version=1&#10;#@kind cbean&#10;#@race A01&#10;#@spec_version 1&#10;#@parent none"
+          ></textarea>
+          <div class="join-meta tabular">
+            <span id="sbean-metrics">0 / 32,768 bytes · 0 / 400 lines</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+              <button type="button" id="load-sbean-bean" class="btn-ghost">Load sample .sbean (bean)</button>
+              <button type="button" id="load-sbean-cbean" class="btn-ghost">Load sample .sbean (cbean)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="join-actions">
+          <button type="button" id="validate-sbean-btn" class="btn-primary">Validate .sbean locally</button>
+          <button type="button" id="copy-sbean-btn" class="btn-secondary" disabled>Copy validated .sbean</button>
+          {hasOpenRaces ? (
+            <a
+              class="btn-secondary"
+              href={ISSUES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open GitHub Issue<svg class="nav-arrow" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5L8.5 3.5M4.5 3.5H8.5V7.5" /></svg>
+              <span class="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : (
+            <button type="button" class="btn-secondary" disabled aria-disabled="true">
+              GitHub Issue intake paused
+            </button>
+          )}
+        </div>
+
+        <div id="sbean-status" class="join-status" role="status" aria-live="polite"></div>
+        <ul id="sbean-errors" class="issue-list" hidden></ul>
+
+        <div id="sbean-preview-wrap" hidden style="margin-top: 16px;">
+          <h3 style="font-size: 18px; margin-bottom: 6px;">Validated .sbean summary</h3>
+          <pre id="sbean-summary" class="code-block"></pre>
+        </div>
+
+        <div id="sbean-fallback-wrap" hidden style="margin-top: 12px;">
+          <label for="sbean-fallback-box" style="display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
+            Manual copy fallback (select and copy)
+          </label>
+          <textarea id="sbean-fallback-box" rows="5" readonly></textarea>
+        </div>
       </div>
 
-      <div id="copy-fallback-wrap" hidden style="margin-top: 14px;">
-        <label for="copy-fallback-box" style="display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
-          Manual copy fallback (select and copy)
-        </label>
-        <textarea id="copy-fallback-box" rows="4" readonly></textarea>
+      <!-- Panel 2: Bounded JSON plan validator -->
+      <div
+        id="panel-json"
+        role="tabpanel"
+        aria-labelledby="tab-json"
+        hidden
+        data-races={JSON.stringify(raceOptions)}
+      >
+        <p style="font-size: 14px; color: var(--muted); margin: 14px 0 12px;">
+          Enforces a 12 KB UTF-8 limit, max nesting depth 8, duplicate-key rejection, exact top-level keys (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>), and a stale-version check.
+        </p>
+
+        <div class="join-field">
+          <label for="join-race">Target race / schema</label>
+          <select id="join-race">
+            {raceOptions.map((opt) => (
+              <option value={opt.id} data-version={opt.spec_version} data-draft={String(opt.isDraftPreview)}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div id="stale-warning" class="status-banner" role="alert" hidden style="margin: 14px 0;">
+          <div>
+            <strong>Stale version link detected</strong>
+            <div id="stale-warning-text" style="font-size: 14px; margin-top: 2px;"></div>
+          </div>
+        </div>
+
+        <div class="join-field" style="margin-top: 14px;">
+          <label for="join-json">Bounded JSON plan (max 12,000 bytes)</label>
+          <textarea
+            id="join-json"
+            rows="9"
+            spellcheck="false"
+            placeholder='{"race_id":"demo-causal","spec_version":1,"parent_id":null,"plan":{"heights":[64,64,64,64,32,32,32,32,32,32,32,32]}}'
+          ></textarea>
+          <div class="join-meta tabular">
+            <span id="join-bytes">0 / 12,000 bytes</span>
+            <button type="button" id="load-sample-btn" class="btn-ghost">Load sample JSON</button>
+          </div>
+        </div>
+
+        <div class="join-actions">
+          <button type="button" id="validate-btn" class="btn-primary">Validate JSON locally</button>
+          <button type="button" id="copy-plan-btn" class="btn-secondary" disabled>Copy validated plan</button>
+          {hasOpenRaces ? (
+            <a
+              id="open-issue-link"
+              class="btn-secondary"
+              href={ISSUES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open GitHub Issue<svg class="nav-arrow" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5L8.5 3.5M4.5 3.5H8.5V7.5" /></svg>
+              <span class="sr-only"> (opens in a new tab; paste your copied plan after reviewing)</span>
+            </a>
+          ) : (
+            <button type="button" class="btn-secondary" disabled aria-disabled="true">
+              GitHub Issue intake paused
+            </button>
+          )}
+        </div>
+
+        <div id="join-status" class="join-status" role="status" aria-live="polite"></div>
+
+        <div id="payload-preview-wrap" hidden style="margin-top: 18px;">
+          <h3 style="font-size: 18px; margin-bottom: 6px;">Exact payload preview (local validation only)</h3>
+          <p style="font-size: 13px; color: var(--muted); margin-bottom: 8px;">
+            This preview confirms local JSON structure only. Independent Lean 4 verification is still required before any record is awarded.
+          </p>
+          <pre id="payload-preview" class="code-block"></pre>
+        </div>
+
+        <div id="copy-fallback-wrap" hidden style="margin-top: 14px;">
+          <label for="copy-fallback-box" style="display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
+            Manual copy fallback (select and copy)
+          </label>
+          <textarea id="copy-fallback-box" rows="4" readonly></textarea>
+        </div>
       </div>
     </section>
   </div>
 </BaseLayout>
 
 <style>
+  .join-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .join-tab {
+    min-height: 44px;
+    padding: 6px 14px;
+    border-radius: 10px;
+    border: 1px solid #d5ddf7;
+    background: var(--white);
+    color: #3c4764;
+    font-size: 14px;
+    font-weight: 700;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  #panel-sbean,
+  #panel-json {
+    min-width: 0;
+  }
+
+  .join-tab:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  .join-tab.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: var(--white);
+  }
+
   .join-field {
     display: flex;
     flex-direction: column;
@@ -166,7 +296,8 @@ const generatedDisplay = snapshot.generated_at
 
   .join-field select,
   .join-field textarea,
-  #copy-fallback-box {
+  #copy-fallback-box,
+  #sbean-fallback-box {
     width: 100%;
     padding: 10px 12px;
     border-radius: 12px;
@@ -181,7 +312,8 @@ const generatedDisplay = snapshot.generated_at
   }
 
   .join-field textarea,
-  #copy-fallback-box {
+  #copy-fallback-box,
+  #sbean-fallback-box {
     font-family: var(--mono);
     line-height: 1.5;
     resize: vertical;
@@ -229,15 +361,188 @@ const generatedDisplay = snapshot.generated_at
     color: var(--ok-ink);
     border-color: var(--ok-border);
   }
+
+  .issue-list {
+    margin: 10px 0 0;
+    padding: 12px 18px 12px 34px;
+    border-radius: 12px;
+    border: 1px solid var(--err-border);
+    background: var(--err-bg);
+    color: var(--err-ink);
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
 </style>
 
 <script>
+  import {
+    SAMPLE_SBEAN_BEAN,
+    SAMPLE_SBEAN_CBEAN,
+    SBEAN_MAX_BYTES,
+    SBEAN_MAX_LINES,
+    validateSbean,
+  } from '../../lib/sbean';
+
+  const encoder = new TextEncoder();
+
+  // ---- Tabs ----
+  const tabSbean = document.getElementById('tab-sbean');
+  const tabJson = document.getElementById('tab-json');
+  const panelSbean = document.getElementById('panel-sbean');
+  const panelJson = document.getElementById('panel-json');
+
+  function setTab(which: 'sbean' | 'json'): void {
+    const sActive = which === 'sbean';
+    tabSbean?.classList.toggle('is-active', sActive);
+    tabJson?.classList.toggle('is-active', !sActive);
+    tabSbean?.setAttribute('aria-selected', String(sActive));
+    tabJson?.setAttribute('aria-selected', String(!sActive));
+    if (panelSbean) panelSbean.hidden = !sActive;
+    if (panelJson) panelJson.hidden = sActive;
+  }
+
+  tabSbean?.addEventListener('click', () => setTab('sbean'));
+  tabJson?.addEventListener('click', () => setTab('json'));
+
+  // ---- Safe Bean v1 (.sbean) validator ----
+  const sbeanInput = document.getElementById('sbean-input') as HTMLTextAreaElement | null;
+  const sbeanMetrics = document.getElementById('sbean-metrics');
+  const loadBeanBtn = document.getElementById('load-sbean-bean');
+  const loadCbeanBtn = document.getElementById('load-sbean-cbean');
+  const validateSbeanBtn = document.getElementById('validate-sbean-btn');
+  const copySbeanBtn = document.getElementById('copy-sbean-btn') as HTMLButtonElement | null;
+  const sbeanStatus = document.getElementById('sbean-status');
+  const sbeanErrors = document.getElementById('sbean-errors');
+  const sbeanPreviewWrap = document.getElementById('sbean-preview-wrap');
+  const sbeanSummary = document.getElementById('sbean-summary');
+  const sbeanFallbackWrap = document.getElementById('sbean-fallback-wrap');
+  const sbeanFallbackBox = document.getElementById('sbean-fallback-box') as HTMLTextAreaElement | null;
+
+  let lastValidSbean = '';
+
+  function updateSbeanMetrics(): void {
+    const val = sbeanInput?.value ?? '';
+    const bytes = encoder.encode(val).length;
+    const lines = val.length === 0 ? 0 : val.split(/\r?\n/).length;
+    if (sbeanMetrics) {
+      sbeanMetrics.textContent = `${bytes.toLocaleString('en-US')} / ${SBEAN_MAX_BYTES.toLocaleString('en-US')} bytes · ${lines} / ${SBEAN_MAX_LINES} lines`;
+      sbeanMetrics.style.color =
+        bytes > SBEAN_MAX_BYTES || lines > SBEAN_MAX_LINES ? 'var(--err-ink)' : 'var(--muted)';
+    }
+  }
+
+  function resetSbeanOutput(): void {
+    lastValidSbean = '';
+    if (copySbeanBtn) copySbeanBtn.disabled = true;
+    if (sbeanPreviewWrap) sbeanPreviewWrap.hidden = true;
+    if (sbeanFallbackWrap) sbeanFallbackWrap.hidden = true;
+    if (sbeanErrors) {
+      sbeanErrors.replaceChildren();
+      sbeanErrors.hidden = true;
+    }
+  }
+
+  function setSbeanStatus(kind: 'ok' | 'error' | '', msg: string): void {
+    if (!sbeanStatus) return;
+    sbeanStatus.className = 'join-status' + (kind ? ` is-${kind}` : '');
+    sbeanStatus.textContent = msg;
+  }
+
+  sbeanInput?.addEventListener('input', () => {
+    updateSbeanMetrics();
+    resetSbeanOutput();
+  });
+
+  loadBeanBtn?.addEventListener('click', () => {
+    if (!sbeanInput) return;
+    sbeanInput.value = SAMPLE_SBEAN_BEAN;
+    updateSbeanMetrics();
+    resetSbeanOutput();
+    setSbeanStatus('', '');
+  });
+
+  loadCbeanBtn?.addEventListener('click', () => {
+    if (!sbeanInput) return;
+    sbeanInput.value = SAMPLE_SBEAN_CBEAN;
+    updateSbeanMetrics();
+    resetSbeanOutput();
+    setSbeanStatus('', '');
+  });
+
+  validateSbeanBtn?.addEventListener('click', () => {
+    resetSbeanOutput();
+    const raw = sbeanInput?.value ?? '';
+    const res = validateSbean(raw);
+    if (!res.ok) {
+      setSbeanStatus('error', `Rejected (${res.errors.length} issue${res.errors.length === 1 ? '' : 's'}). Input preserved below.`);
+      if (sbeanErrors) {
+        for (const err of res.errors) {
+          const li = document.createElement('li');
+          li.textContent = err;
+          sbeanErrors.append(li);
+        }
+        sbeanErrors.hidden = false;
+      }
+      return;
+    }
+
+    lastValidSbean = raw;
+    if (copySbeanBtn) copySbeanBtn.disabled = false;
+    setSbeanStatus(
+      'ok',
+      'Passed client-side .sbean v1 static checks. Offline checkers.bean.sbean validation and Lean 4 replay are still required before any record is awarded.'
+    );
+    if (sbeanPreviewWrap && sbeanSummary && res.header) {
+      sbeanSummary.textContent = [
+        `version:      ${res.header.version}`,
+        `kind:         ${res.header.kind}`,
+        `race:         ${res.header.race}`,
+        `spec_version: ${res.header.specVersion}`,
+        `parent:       ${res.header.parent}`,
+        `bytes:        ${res.byteLength} / ${SBEAN_MAX_BYTES}`,
+        `lines:        ${res.lineCount} / ${SBEAN_MAX_LINES}`,
+        `max_depth:    ${res.maxDepth}`,
+        `stages:       ${res.stageCount}`,
+        `has_bwd_dag:  ${String(res.hasBwdDag)}`,
+        ...(res.warnings.length > 0 ? ['', `warnings:\n- ${res.warnings.join('\n- ')}`] : []),
+      ].join('\n');
+      sbeanPreviewWrap.hidden = false;
+    }
+  });
+
+  copySbeanBtn?.addEventListener('click', async () => {
+    if (!lastValidSbean) return;
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(lastValidSbean);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setSbeanStatus('ok', 'Validated .sbean copied to clipboard. Nothing was uploaded.');
+      if (sbeanFallbackWrap) sbeanFallbackWrap.hidden = true;
+    } else {
+      setSbeanStatus('error', 'Clipboard unavailable. Select and copy the .sbean text below.');
+      if (sbeanFallbackWrap && sbeanFallbackBox) {
+        sbeanFallbackBox.value = lastValidSbean;
+        sbeanFallbackWrap.hidden = false;
+        sbeanFallbackBox.focus();
+        sbeanFallbackBox.select();
+      }
+    }
+  });
+
+  updateSbeanMetrics();
+
+  // ---- Bounded JSON plan validator ----
   const MAX_BYTES = 12000;
   const MAX_DEPTH = 8;
   const ALLOWED_KEYS = new Set(['race_id', 'spec_version', 'parent_id', 'plan']);
   const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-  /** Strict JSON parser that rejects duplicate object keys and excessive depth. */
   function parseStrictJson(text: string): unknown {
     let pos = 0;
     const len = text.length;
@@ -301,12 +606,8 @@ const generatedDisplay = snapshot.generated_at
         while (true) {
           skipWs();
           const key = parseString();
-          if (FORBIDDEN_KEYS.has(key)) {
-            throw new Error(`Forbidden object key: "${key}".`);
-          }
-          if (seen.has(key)) {
-            throw new Error(`Duplicate JSON key rejected: "${key}".`);
-          }
+          if (FORBIDDEN_KEYS.has(key)) throw new Error(`Forbidden object key: "${key}".`);
+          if (seen.has(key)) throw new Error(`Duplicate JSON key rejected: "${key}".`);
           seen.add(key);
           skipWs();
           if (text[pos] !== ':') throw new Error(`Expected ':' after key "${key}".`);
@@ -359,9 +660,7 @@ const generatedDisplay = snapshot.generated_at
 
     const value = parseValue(0);
     skipWs();
-    if (pos < len) {
-      throw new Error(`Unexpected trailing text starting at position ${pos}.`);
-    }
+    if (pos < len) throw new Error(`Unexpected trailing text starting at position ${pos}.`);
     return value;
   }
 
@@ -402,10 +701,9 @@ const generatedDisplay = snapshot.generated_at
     id: string;
     spec_version: number;
     label: string;
-    isPractice: boolean;
+    isDraftPreview: boolean;
   }
 
-  const root = document.getElementById('join-validator');
   const raceSelect = document.getElementById('join-race') as HTMLSelectElement | null;
   const textarea = document.getElementById('join-json') as HTMLTextAreaElement | null;
   const bytesEl = document.getElementById('join-bytes');
@@ -420,8 +718,7 @@ const generatedDisplay = snapshot.generated_at
   const staleWarn = document.getElementById('stale-warning');
   const staleWarnText = document.getElementById('stale-warning-text');
 
-  const races: RaceOption[] = root?.dataset.races ? (JSON.parse(root.dataset.races) as RaceOption[]) : [];
-  const encoder = new TextEncoder();
+  const races: RaceOption[] = panelJson?.dataset.races ? (JSON.parse(panelJson.dataset.races) as RaceOption[]) : [];
   let lastValidCanonical = '';
 
   const params = new URLSearchParams(window.location.search);
@@ -438,6 +735,8 @@ const generatedDisplay = snapshot.generated_at
       }
     }
   }
+
+  if (params.get('format') === 'json') setTab('json');
 
   function currentRace(): RaceOption | undefined {
     const selectedId = raceSelect?.value ?? '';
@@ -465,7 +764,36 @@ const generatedDisplay = snapshot.generated_at
     if (fallbackWrap) fallbackWrap.hidden = true;
   }
 
-  function validateInput(): void {
+  textarea?.addEventListener('input', () => {
+    updateByteCount();
+    invalidatePreview();
+  });
+
+  raceSelect?.addEventListener('change', () => {
+    invalidatePreview();
+    setStatus('', '');
+  });
+
+  loadSampleBtn?.addEventListener('click', () => {
+    const race = currentRace();
+    if (!textarea) return;
+    textarea.value =
+      (race && SAMPLES[race.id]) ||
+      JSON.stringify(
+        {
+          race_id: race?.id ?? 'demo-causal',
+          spec_version: race?.spec_version ?? 1,
+          parent_id: null,
+          plan: {},
+        },
+        null,
+        2
+      );
+    updateByteCount();
+    invalidatePreview();
+  });
+
+  validateBtn?.addEventListener('click', () => {
     invalidatePreview();
     const raw = textarea?.value ?? '';
     const bytes = encoder.encode(raw).length;
@@ -493,8 +821,7 @@ const generatedDisplay = snapshot.generated_at
     }
 
     const rec = parsed as Record<string, unknown>;
-    const keys = Object.keys(rec);
-    const unknown = keys.filter((k) => !ALLOWED_KEYS.has(k));
+    const unknown = Object.keys(rec).filter((k) => !ALLOWED_KEYS.has(k));
     if (unknown.length > 0) {
       setStatus('error', `Unknown or disallowed field(s): ${unknown.join(', ')}. Allowed: race_id, spec_version, parent_id, plan.`);
       return;
@@ -537,66 +864,31 @@ const generatedDisplay = snapshot.generated_at
       return;
     }
 
-    const canonicalObj = {
-      race_id: rec.race_id,
-      spec_version: rec.spec_version,
-      parent_id: rec.parent_id,
-      plan: rec.plan,
-    };
-    const canonical = JSON.stringify(canonicalObj, null, 2);
+    const canonical = JSON.stringify(
+      {
+        race_id: rec.race_id,
+        spec_version: rec.spec_version,
+        parent_id: rec.parent_id,
+        plan: rec.plan,
+      },
+      null,
+      2
+    );
     lastValidCanonical = canonical;
 
     if (previewPre && previewWrap) {
       previewPre.textContent = canonical;
       previewWrap.hidden = false;
     }
-    if (copyPlanBtn) {
-      copyPlanBtn.disabled = false;
-    }
+    if (copyPlanBtn) copyPlanBtn.disabled = false;
 
-    if (race?.isPractice) {
-      setStatus(
-        'ok',
-        'JSON envelope is valid (local practice preview only — competitive intake is closed and this plan is not checked for proof here). Use Practice to score tutorial plans.'
-      );
-    } else {
-      setStatus(
-        'ok',
-        'JSON envelope is valid locally. Remember: local validation is not proof. Copy the plan and paste it into the GitHub Issue form to submit for review.'
-      );
-    }
-  }
-
-  textarea?.addEventListener('input', () => {
-    updateByteCount();
-    invalidatePreview();
+    setStatus(
+      'ok',
+      race?.isDraftPreview
+        ? 'JSON envelope is valid locally (draft preview only — competitive intake is closed and Lean 4 replay is not run here).'
+        : 'JSON envelope is valid locally. Copy the plan and paste it into the GitHub Issue form for review.'
+    );
   });
-
-  raceSelect?.addEventListener('change', () => {
-    invalidatePreview();
-    setStatus('', '');
-  });
-
-  loadSampleBtn?.addEventListener('click', () => {
-    const race = currentRace();
-    if (!textarea) return;
-    textarea.value =
-      (race && SAMPLES[race.id]) ||
-      JSON.stringify(
-        {
-          race_id: race?.id ?? 'demo-causal',
-          spec_version: race?.spec_version ?? 1,
-          parent_id: null,
-          plan: {},
-        },
-        null,
-        2
-      );
-    updateByteCount();
-    invalidatePreview();
-  });
-
-  validateBtn?.addEventListener('click', validateInput);
 
   copyPlanBtn?.addEventListener('click', async () => {
     if (!lastValidCanonical) return;

@@ -317,19 +317,19 @@ function decisionLabel(d: string): string {
       <section class="practice-curves-section" aria-labelledby="practice-curves-heading">
         <div class="practice-separation-banner">
           <span class="badge badge-review">Unranked</span>
-          <strong>Local Practice · Lean 4.14.0 verified · Unranked · Not competitive GPU evidence</strong>
+          <strong>Lean-verified reference benchmarks (CPU-verifiable · Unranked · Not competitive GPU evidence)</strong>
         </div>
 
         <div class="card">
           <div class="line chart-head">
             <div>
-              <h2 id="practice-curves-heading">Verified local practice speedup &amp; work-reduction curves</h2>
+              <h2 id="practice-curves-heading">Lean-verified reference benchmarks (CPU-verifiable · Unranked)</h2>
               <p class="chart-sub">
-                Real mathematical outputs computed from the three local tutorials in <code>snapshot.json</code>.
+                Real mathematical outputs computed from the three algebraic reference specs in <code>snapshot.json</code>.
                 Strictly separated from competitive races and GPU hardware timing.
               </p>
             </div>
-            <a class="btn-primary" href="/practice/">Open Practice arena</a>
+            <a class="btn-primary" href="/races/">Browse all {snapshot.counts.draft_families} races</a>
           </div>
 
           <div class="practice-curve-n03">
@@ -342,13 +342,13 @@ function decisionLabel(d: string): string {
                   Order 1,235 highlighted in vermilion (7 → 9 saved), {n03Summary.tiedOptimaCount} tied optima.
                 </p>
               </div>
-              <a class="btn-ghost" href="/practice/#task=demo-spmv">Try N03 →</a>
+              <a class="btn-ghost" href="/races/N03/">Inspect N03 →</a>
             </div>
             <div class="results-svg-wrap">
               <svg
                 viewBox={`0 -12 ${n03Geom.width} ${n03Geom.height + 16}`}
                 role="img"
-                aria-label={`N03 local practice staircase: ${n03Summary.baselineCost} down to ${n03Summary.bestCost} modelled block reads (${n03Pct}% fewer) at order 1,235 out of 40,320`}
+                aria-label={`N03 reference benchmark staircase: ${n03Summary.baselineCost} down to ${n03Summary.bestCost} modelled block reads (${n03Pct}% fewer) at order 1,235 out of 40,320`}
               >
                 {n03Geom.gridLines.map((g) => (
                   <g>
@@ -400,7 +400,7 @@ function decisionLabel(d: string): string {
             <div class="practice-bar-card">
               <div class="line">
                 <h3>A01 tutorial (demo-causal)</h3>
-                <a href="/practice/#task=demo-causal">Try →</a>
+                <a href="/races/A01/">Inspect A01 →</a>
               </div>
               <p class="chart-sub tabular">
                 {causalBase.toLocaleString('en-US')} → {causalEx.toLocaleString('en-US')} score slots ({causalPct}% fewer · forward one head only)
@@ -418,7 +418,7 @@ function decisionLabel(d: string): string {
             <div class="practice-bar-card">
               <div class="line">
                 <h3>M03 (demo-ternary)</h3>
-                <a href="/practice/#task=demo-ternary">Try →</a>
+                <a href="/races/M03/">Inspect M03 →</a>
               </div>
               <p class="chart-sub tabular">
                 {M03_BASELINE_COST} → {ternaryEx} exact add/sub ops ({ternaryPct}% fewer · fixed 16 × 32 W)

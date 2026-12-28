@@ -15,12 +15,14 @@ const { isHome = false } = Astro.props;
   <nav class={isHome ? 'footer-links' : 'footer-links footer-links--inner'} aria-label="Footer">
     {!isHome && (
       <>
-        <a href="/practice/">Practice</a>
         <a href="/races/">Races</a>
+        <a href="/agents/">Agents</a>
         <a href="/results/">Results</a>
         <a href="/leaderboard/">Leaderboard</a>
         <a href="/contributors/">Contributors</a>
         <a href="/log/">Log</a>
+        <a href="/join/">Validate</a>
+        <a href="/verify/">Verify</a>
       </>
     )}
     <a href="/rules/">Rules</a>

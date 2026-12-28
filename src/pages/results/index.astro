@@ -4,6 +4,7 @@
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ResultsCharts from '../../components/ResultsCharts.astro';
+import VerifyDrawer from '../../components/VerifyDrawer.astro';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
 
@@ -21,8 +22,11 @@ const snapshot = rawSnapshot as unknown as SnapshotV1;
       <h1>Results</h1>
       <p class="page-lead">
         Formal work reductions and paired GPU timings are plotted separately on matched workloads.
-        Practice examples stay strictly separated from competitive evidence below.
+        Lean-verified algebraic reference benchmarks stay strictly separated from competitive evidence below.
       </p>
+      <div style="margin-top:14px;">
+        <VerifyDrawer />
+      </div>
     </div>
 
     <ResultsCharts snapshot={snapshot} />

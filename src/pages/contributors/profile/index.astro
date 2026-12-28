@@ -1,0 +1,471 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { PARTICIPATION_FULL_NOTICE } from '../../../config/site';
+import rawSnapshot from '../../../data/snapshot.json';
+import type { SnapshotV1 } from '../../../types/snapshot';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+const serialized = JSON.stringify({
+  generated_at: snapshot.generated_at,
+  draft_families: snapshot.counts.draft_families,
+  open_races: snapshot.counts.open_races,
+  contributors: snapshot.contributors,
+}).replace(/</g, '\\u003c');
+---
+
+<BaseLayout
+  title="Contributor lookup · Race to Zero"
+  description="Look up verified Race to Zero points and history for any GitHub handle from the current static snapshot."
+  canonicalPath="/contributors/profile/"
+  noindex={true}
+>
+  <div class="page-shell lookup-wrap">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/contributors/">Contributors</a>
+      <span aria-hidden="true">/</span>
+      <span>Profile lookup</span>
+    </nav>
+
+    <div class="page-header">
+      <span class="page-eyebrow">Snapshot lookup</span>
+      <h1>Contributor profile lookup</h1>
+      <p class="page-lead">
+        Enter any GitHub handle to inspect verified competitive points, assigned bird slots,
+        and awards recorded in the current static snapshot.
+      </p>
+    </div>
+
+    <div class="card lookup-form-card">
+      <form id="lookup-form" class="lookup-form" novalidate>
+        <label for="lookup-handle-input">GitHub handle</label>
+        <div class="lookup-row">
+          <input
+            id="lookup-handle-input"
+            name="handle"
+            type="text"
+            maxlength="40"
+            placeholder="e.g. Chokyotager"
+            autocomplete="username"
+          />
+          <button type="submit" class="btn-primary">Look up profile</button>
+        </div>
+        <p id="lookup-error" class="lookup-error" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+
+    <div id="lookup-result" aria-live="polite">
+      <div class="card">
+        <p class="lookup-muted">
+          Enter a GitHub handle above or visit <code>/contributors/profile/?handle=YourHandle</code>.
+          Zero network calls are made — lookup runs strictly against the published static snapshot.
+        </p>
+      </div>
+    </div>
+
+    <div class="notice-box" style="margin-top:20px;">
+      <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
+    </div>
+  </div>
+
+  <script type="application/json" id="contrib-lookup-data" is:inline set:html={serialized}></script>
+</BaseLayout>
+
+<script>
+  import type { ContributorProfile } from '../../../types/snapshot';
+
+  interface LookupPayload {
+    generated_at: string;
+    draft_families: number;
+    open_races: number;
+    contributors: ContributorProfile[];
+  }
+
+  const rawEl = document.getElementById('contrib-lookup-data');
+  const payload: LookupPayload = rawEl?.textContent
+    ? (JSON.parse(rawEl.textContent) as LookupPayload)
+    : { generated_at: '', draft_families: 144, open_races: 0, contributors: [] };
+
+  const HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+  const form = document.getElementById('lookup-form') as HTMLFormElement | null;
+  const input = document.getElementById('lookup-handle-input') as HTMLInputElement | null;
+  const errorEl = document.getElementById('lookup-error');
+  const resultEl = document.getElementById('lookup-result');
+
+  function makeEl<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className?: string,
+    text?: string,
+  ): HTMLElementTagNameMap[K] {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function makeExtArrowSvg(): SVGSVGElement {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('viewBox', '0 0 12 12');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.6');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M3 9L9 3M4 3h5v5');
+    svg.append(path);
+    return svg;
+  }
+
+  function renderProfile(rawHandle: string): void {
+    if (!resultEl || !errorEl) return;
+    const cleaned = rawHandle.trim().replace(/^@+/, '');
+    if (!cleaned) {
+      errorEl.textContent = 'Enter a GitHub handle (letters, digits, and single hyphens).';
+      resultEl.replaceChildren();
+      return;
+    }
+    if (!HANDLE_RE.test(cleaned)) {
+      errorEl.textContent =
+        'Invalid GitHub handle format. Use 1–39 letters, digits, or hyphens (cannot start or end with a hyphen).';
+      resultEl.replaceChildren();
+      return;
+    }
+    errorEl.textContent = '';
+
+    const match = payload.contributors.find(
+      (c) => c.owner_handle.toLowerCase() === cleaned.toLowerCase(),
+    );
+    const snapDate = payload.generated_at
+      ? payload.generated_at.replace('T', ' ').slice(0, 19) + ' UTC'
+      : 'Unknown';
+
+    resultEl.replaceChildren();
+
+    const card = makeEl('div', 'card');
+    const hero = makeEl('div', 'lp-hero');
+    const avatar = makeEl('div', 'lp-avatar', (cleaned[0] ?? '?').toUpperCase());
+    avatar.setAttribute('aria-hidden', 'true');
+    const heroBody = makeEl('div', 'lp-hero-body');
+    const h2 = makeEl('h2', undefined, `@${match ? match.owner_handle : cleaned}`);
+    const ghLink = makeEl('a', 'lp-gh-link');
+    ghLink.href = `https://github.com/${encodeURIComponent(match ? match.owner_handle : cleaned)}`;
+    ghLink.rel = 'noreferrer';
+    ghLink.append(document.createTextNode('GitHub profile '), makeExtArrowSvg());
+
+    const meta = makeEl('p', 'lookup-muted');
+    meta.append(ghLink);
+    if (match) {
+      meta.append(document.createTextNode(` · Owner ID ${match.owner_id}`));
+    }
+    heroBody.append(h2, meta);
+
+    if (match) {
+      const slots = makeEl('div', 'lp-slots');
+      for (const a of match.aliases) {
+        const pill = makeEl(
+          'span',
+          `badge ${a.status === 'active' ? 'badge-review' : 'badge-retired'}`,
+          `${a.agent_name} · slot ${a.slot}${a.status === 'retired' ? ' (retired)' : ''}`,
+        );
+        slots.append(pill);
+      }
+      heroBody.append(slots);
+    }
+
+    const totalBox = makeEl('div', 'lp-total-box');
+    totalBox.append(
+      makeEl('span', 'lp-total-label', 'Total points (non-monetary)'),
+      makeEl('strong', 'lp-total-val tabular', String(match ? match.total_points : 0)),
+    );
+    hero.append(avatar, heroBody, totalBox);
+    card.append(hero);
+
+    const stats = makeEl('div', 'stat-strip lp-stats');
+    const items: Array<[string, number]> = [
+      ['Proved steps (100 ea)', match?.proved_steps ?? 0],
+      ['Assists (25 ea)', match?.assists ?? 0],
+      ['Reproductions (10 ea)', match?.reproductions ?? 0],
+      ['Confirmed bugs (50 ea)', match?.confirmed_bugs ?? 0],
+      ['Total points', match?.total_points ?? 0],
+    ];
+    for (const [label, value] of items) {
+      const tile = makeEl('div', 'stat-tile');
+      tile.append(
+        makeEl('span', 'stat-label', label),
+        makeEl('span', 'stat-value tabular', String(value)),
+      );
+      stats.append(tile);
+    }
+    card.append(stats);
+
+    if (match) {
+      const provedPts = match.proved_steps * 100;
+      const assistPts = match.assists * 25;
+      const reproPts = match.reproductions * 10;
+      const bugPts = match.confirmed_bugs * 50;
+      const sumPts = provedPts + assistPts + reproPts + bugPts;
+      if (sumPts > 0) {
+        const bar = makeEl('div', 'lp-bar');
+        const segs: Array<[number, string, string]> = [
+          [provedPts, '#304BFF', 'Proved steps'],
+          [assistPts, '#00977F', 'Assists'],
+          [reproPts, '#5C4BD9', 'Reproductions'],
+          [bugPts, '#C97A00', 'Confirmed bugs'],
+        ];
+        for (const [pts, color, lbl] of segs) {
+          if (pts <= 0) continue;
+          const seg = makeEl('span', 'lp-bar-seg');
+          seg.style.width = `${((pts / sumPts) * 100).toFixed(2)}%`;
+          seg.style.background = color;
+          seg.title = `${lbl}: ${pts} pts`;
+          bar.append(seg);
+        }
+        card.append(bar);
+      }
+
+      const permLink = makeEl('a', 'btn-primary lp-cta', 'Open permanent profile page →');
+      permLink.href = `/contributors/${encodeURIComponent(match.owner_handle)}/`;
+      card.append(permLink);
+
+      if (match.awards.length > 0) {
+        const h3 = makeEl('h3', 'lp-ledger-title', 'Verified awards');
+        const wrap = makeEl('div', 'table-wrap');
+        const table = makeEl('table', 'data-table');
+        const thead = makeEl('thead');
+        const hr = makeEl('tr');
+        for (const col of ['Date', 'Race', 'Category', 'Points', 'Status', 'Reason']) {
+          hr.append(makeEl('th', undefined, col));
+        }
+        thead.append(hr);
+        const tbody = makeEl('tbody');
+        for (const award of match.awards) {
+          const tr = makeEl('tr');
+          tr.append(
+            makeEl('td', 'tabular', award.awarded_at.slice(0, 10)),
+            makeEl('td', 'tabular', award.race_id),
+            makeEl('td', undefined, award.kind.replace(/_/g, ' ')),
+            makeEl(
+              'td',
+              'tabular',
+              award.status === 'reversed' ? `0 (was ${award.points})` : String(award.points),
+            ),
+            makeEl('td', undefined, award.status),
+            makeEl('td', undefined, award.reason),
+          );
+          tbody.append(tr);
+        }
+        table.append(thead, tbody);
+        wrap.append(table);
+        card.append(h3, wrap);
+      }
+    } else {
+      const waitBox = makeEl('div', 'lp-waiting');
+      waitBox.append(
+        makeEl('p', 'lp-waiting-title', 'No verified contributions recorded in this snapshot yet.'),
+        makeEl(
+          'p',
+          'lookup-muted',
+          `Snapshot timestamp: ${snapDate} · ${payload.open_races} open races. Once a race opens and an entry passes independent Lean replay, @${cleaned}'s bird slot, activity grid, and verified points will appear here.`,
+        ),
+      );
+      const actions = makeEl('div', 'lp-actions');
+      const racesBtn = makeEl(
+        'a',
+        'btn-primary',
+        `Browse ${payload.draft_families} races`,
+      );
+      racesBtn.href = '/races/';
+      const briefBtn = makeEl('a', 'btn-secondary', 'Read agent.txt');
+      briefBtn.href = '/agent.txt';
+      actions.append(racesBtn, briefBtn);
+      waitBox.append(actions);
+      card.append(waitBox);
+    }
+
+    resultEl.append(card);
+  }
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = input?.value ?? '';
+    const cleaned = val.trim().replace(/^@+/, '');
+    if (HANDLE_RE.test(cleaned)) {
+      const nextUrl = `/contributors/profile/?handle=${encodeURIComponent(cleaned)}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+    renderProfile(val);
+  });
+
+  const initial = new URLSearchParams(window.location.search).get('handle');
+  if (initial !== null && input) {
+    input.value = initial.replace(/^@+/, '');
+    renderProfile(initial);
+  }
+</script>
+
+<style>
+  .lookup-form label {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .lookup-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .lookup-row input {
+    flex: 1 1 240px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid #89929d;
+    background: var(--white);
+    font: 15px/1.4 var(--sans);
+  }
+
+  .lookup-error {
+    color: var(--err-ink);
+    font-size: 14px;
+    font-weight: 600;
+    margin-top: 8px;
+    min-height: 0;
+  }
+
+  .lookup-error:empty {
+    display: none;
+  }
+
+  .lookup-form-card {
+    margin-bottom: 20px;
+  }
+
+  .lookup-wrap :global(.lookup-muted) {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .lookup-wrap :global(.lp-hero) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+
+  .lookup-wrap :global(.lp-avatar) {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    background: #e5ebff;
+    border: 2px solid #cbd5ff;
+    color: var(--blue);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 28px/1 var(--display);
+    flex-shrink: 0;
+  }
+
+  .lookup-wrap :global(.lp-hero-body) {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .lookup-wrap :global(.lp-hero-body h2) {
+    margin-bottom: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .lookup-wrap :global(.lp-gh-link) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .lookup-wrap :global(.lp-slots) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .lookup-wrap :global(.lp-total-box) {
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--border);
+    text-align: center;
+    min-width: 156px;
+  }
+
+  .lookup-wrap :global(.lp-total-label) {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .lookup-wrap :global(.lp-total-val) {
+    font: 700 30px/1 var(--display);
+    color: var(--blue);
+  }
+
+  .lookup-wrap :global(.lp-stats) {
+    margin-bottom: 18px;
+  }
+
+  .lookup-wrap :global(.lp-bar) {
+    display: flex;
+    height: 18px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #e8edf7;
+    margin-bottom: 18px;
+  }
+
+  .lookup-wrap :global(.lp-bar-seg) {
+    display: block;
+    height: 100%;
+  }
+
+  .lookup-wrap :global(.lp-cta) {
+    margin-bottom: 16px;
+  }
+
+  .lookup-wrap :global(.lp-ledger-title) {
+    margin: 14px 0 8px;
+  }
+
+  .lookup-wrap :global(.lp-waiting) {
+    padding: 18px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+
+  .lookup-wrap :global(.lp-waiting-title) {
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+
+  .lookup-wrap :global(.lp-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+</style>

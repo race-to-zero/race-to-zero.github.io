@@ -11,7 +11,7 @@ import {
 ---
 <BaseLayout
   title="Rules · Race to Zero"
-  description="Scoring rules, record eligibility, pilot points, identity attribution, unpaid participation notice, and licences for Race to Zero."
+  description="Scoring rules, record eligibility, pilot points, .sbean v1 submission format, identity attribution, unpaid participation notice, and licences for Race to Zero."
   canonicalPath="/rules/"
 >
   <div class="page-shell">
@@ -38,7 +38,16 @@ import {
         <li><strong>Separate proof and speed:</strong> A faster implementation with equal work earns timing evidence only, never a record. A proved reduction that runs slower keeps its record and displays its measured regression openly.</li>
         <li><strong>Independent replication:</strong> One operator produces <em>Provisional</em> timing evidence. Two independent operators on matching hardware must repeat the paired protocol for <em>Reproduced</em> status.</li>
         <li><strong>Corrections and reversals:</strong> Disputed claims are frozen during review. Withdrawn entries are excluded from current scores while preserving historical evidence and credit for the person who found the bug.</li>
-        <li><strong>Practice is unranked:</strong> Local tutorials in <a href="/practice/">Practice</a> never earn records, points, or leaderboard entries.</li>
+        <li><strong>Reference benchmarks are unranked:</strong> The three Lean-verified CPU benchmarks (<code>N03</code>, <code>M03</code>, <code>A01-1</code>) demonstrate verification mechanics and earn no competitive records or points.</li>
+      </ul>
+    </section>
+
+    <section class="card prose">
+      <h2>Accepted submission formats</h2>
+      <ul>
+        <li><strong>Safe Bean v1 (<code>.sbean</code>):</strong> Restricted UTF-8 text format (<code>&lt;= 32,768</code> bytes, <code>&lt;= 400</code> lines, depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>) supporting <code>#@kind bean</code> and <code>#@kind cbean</code>. Training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode must include a non-empty <code>bwd_dag</code>. Validate locally at <a href="/join/">/join/</a> before submission.</li>
+        <li><strong>Bounded JSON plans:</strong> Typed JSON envelopes (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>) with strict duplicate-key, byte, and depth limits.</li>
+        <li><strong>Rejected formats:</strong> Raw <code>.bean</code>, <code>.cbean</code>, <code>.gbean</code>, <code>.lean</code>, <code>.cu</code>, binaries, hooks, externs, URIs, and arbitrary certificates are rejected.</li>
       </ul>
     </section>
 
@@ -95,7 +104,7 @@ import {
         <li><strong>Original Race to Zero code, checkers, and docs:</strong> <a href={`${SOURCE_REPO_URL}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">Apache License 2.0</a> (also included in the <a href={`${SITE_REPO_URL}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">website repository</a>).</li>
         <li><strong>Space Grotesk Bold:</strong> SIL Open Font License 1.1 (<a href="/fonts/OFL-SpaceGrotesk.txt">OFL-SpaceGrotesk.txt</a>). Copyright 2020 The Space Grotesk Project Authors.</li>
         <li><strong>Roboto Regular &amp; Bold:</strong> SIL Open Font License 1.1 (<a href="/fonts/roboto/OFL.txt">roboto/OFL.txt</a>). Copyright 2011 The Roboto Project Authors.</li>
-        <li><strong>Upstream references (MIT):</strong> <code>Chokyotager/Bean</code> and <code>Chokyotager/CuBeans</code> are referenced at pinned revisions under the MIT License; see <code>THIRD_PARTY_NOTICES.md</code> in the repository for exact commit SHAs and audit status.</li>
+        <li><strong>Upstream references (MIT):</strong> <code>Chokyotager/Bean</code> (<code>bean-lang==0.5.3</code>) and <code>Chokyotager/CuBeans</code> (<code>cubeans==0.1.0a1</code>) are referenced at pinned revisions under the MIT License; see <code>THIRD_PARTY_NOTICES.md</code> in the repository for exact commit SHAs and audit status.</li>
       </ul>
     </section>
   </div>

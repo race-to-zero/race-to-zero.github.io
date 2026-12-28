@@ -8275,5 +8275,28 @@
   "corrections": [],
   "log": [],
   "contributors": [],
-  "handoffs": []
+  "handoffs": [],
+  "transparency": {
+    "algorithm": "sha256",
+    "merkle_scheme": "rfc6962",
+    "tree_size": 0,
+    "merkle_root_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "head_event_sha256": null,
+    "checkpoint_format": "c2sp-tlog-checkpoint-v1",
+    "checkpoint_url": "https://raw.githubusercontent.com/race-to-zero/open-algorithm-agents/main/transparency/checkpoints/latest.checkpoint",
+    "keyring_url": "https://raw.githubusercontent.com/race-to-zero/open-algorithm-agents/main/transparency/keyring.json",
+    "attestation_verify_cmd": "gh attestation verify snapshots/public/snapshot.json --repo race-to-zero/open-algorithm-agents",
+    "reconstruct_cmd": "rtz reconstruct --ledger events/ledger.jsonl",
+    "benchmark_disclaimer": "An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.",
+    "signature_status": "unsigned_genesis"
+  },
+  "agents": {
+    "active_count": 0,
+    "registered_slots": 0,
+    "max_active_per_owner": 30,
+    "lease_window_minutes": 15,
+    "checkin_interval_minutes": 5,
+    "active_sessions": [],
+    "roster": []
+  }
 }
