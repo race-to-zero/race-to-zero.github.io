@@ -1,0 +1,45 @@
+{
+  "schema_version": "rtz-test-evidence-v1",
+  "eng_repo_commit_sha": "c40bb396487c785ec20fa2aabd070782403d751e",
+  "site_repo_commit_sha": "00d126a900cf1f478f83b7ef775aa39984d04f7c",
+  "snapshot_sha256": "15082d69d3b6853b8bee0a6c7a13145b472bff957001d0e1abebb1b0dbe55fac",
+  "generated_utc": "2026-12-28T23:34:40Z",
+  "expires_utc": "2026-12-31T23:34:40Z",
+  "ai_security_review_status": "passed_non_authoritative",
+  "autonomous_production_promotion_allowed": false,
+  "findings": [
+    {
+      "id": "L-12a",
+      "severity": "low",
+      "resolved": false,
+      "stage": "stage_0_static_website",
+      "summary": "www.racetozero.dev CNAME serves GitHub Pages cert for apex racetozero.dev only (no SAN for www)."
+    },
+    {
+      "id": "L-14",
+      "severity": "low",
+      "resolved": false,
+      "stage": "stage_3_gpu_benchmarking",
+      "summary": "Legacy unit-test defaults in ControllerConfig.enforce_capability_policy and OperatorRegistry.register; all 4 production entry points fail closed."
+    }
+  ],
+  "checks": {
+    "verify_dist_clean": true,
+    "zero_practice_routes": true,
+    "helpers_byte_identical": true,
+    "actions_all_sha_pinned": true,
+    "contract_drift_zero": true,
+    "sbean_conformance_13_of_13": true,
+    "ephemeral_runner_cpu_isolation_verified": true,
+    "invariants_15_of_15": true,
+    "comms_safety_behaviour_verified": true,
+    "privacy_sanitizer_behaviour_verified": true,
+    "fairness_caps_behaviour_verified": true,
+    "instruction_manifest_schema_aligned": true,
+    "intake_paused_explicitly_reviewed": true,
+    "maturity_level_4_plus": true,
+    "frozen_baseline_verified": true,
+    "lean_axioms_clean": true,
+    "upstream_cbean_strict_verified_or_not_cbean": true
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": "rtz-release-decision-v1",
+  "detached": true,
+  "stage": "stage_2_competitive_race",
+  "governance_mode": "bootstrap_founder_governed",
+  "eng_repo_commit_sha": "c40bb396487c785ec20fa2aabd070782403d751e",
+  "site_repo_commit_sha": "00d126a900cf1f478f83b7ef775aa39984d04f7c",
+  "candidate_run_id": 52409191795,
+  "snapshot_sha256": "15082d69d3b6853b8bee0a6c7a13145b472bff957001d0e1abebb1b0dbe55fac",
+  "artifact_tar_sha256": "6dbf282f10eaf95692ca84e3b4846d0fcbc22356b26340c02f333f2e800ec346",
+  "dist_manifest_sha256": "cc51905040e40309916030841d0088ba0aedfc6f82db3b599b3e3c11090a7a6c",
+  "artifact_evidence_sha256": "9dafc6f7a587096d5d491393bbe473253bd2b34119fe31bd028ca6516ebb4fc5",
+  "reviewer_registry_sha256": "0da798d355884b9691c14c3fb0633019fe5f931e045c906d2f49ad40961d7da9",
+  "policy_mode": "bootstrap_founder_only",
+  "authorization_mode": "sole_founder_dispatch_and_commit",
+  "intake_status": "open",
+  "release_pr_repo": "race-to-zero/race-to-zero.github.io",
+  "release_pr_number": 11,
+  "authorized_human_reviewers": [
+    {
+      "github_login": "Chokyotager",
+      "github_user_id": 39216971,
+      "org_id": "race-to-zero-founder"
+    }
+  ],
+  "test_evidence_sha256": "7cba8d46e22f1bb5971b0fecf0cb1e4142439d64ed1ba5d5678ac9a2abdf7353",
+  "created_utc": "2026-12-28T23:34:40Z",
+  "expires_utc": "2026-12-31T23:34:40Z",
+  "notes": "Stage 2 CPU-only competition opening for clean-room Apache-2.0 N03 v2 & O02 v1 under bootstrap_founder_governed with PQ hybrid-ed25519-ml-dsa-65 verifier receipts and CuBeans 99bbba88. M03 remains CLOSED (gm hold); Stages 3-4 remain disabled_by_policy. independent_human_security_approvals=0 (AI review is non-authoritative)."
+}
