@@ -157,7 +157,7 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
     expect(n03BeanVal).not.toContain('#@race A01');
     await page.locator('#validate-sbean-btn').click();
     await expect(page.locator('#sbean-preview-wrap')).toBeVisible();
-    await expect(page.locator('#sbean-stage-contract')).toContainText('PASS (N03 v1');
+    await expect(page.locator('#sbean-stage-contract')).toContainText('PASS (N03 v2');
     await expect(page.locator('#copy-sbean-btn')).toBeEnabled();
 
     // Switch to JSON tab -> insert/validate -> switch race -> JSON Copy DISABLED & preview hidden
@@ -169,7 +169,7 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
     await page.locator('#validate-btn').click();
     await expect(page.locator('#payload-preview-wrap')).toBeVisible();
     await expect(page.locator('#json-stage-syntax')).toContainText('PASS');
-    await expect(page.locator('#json-stage-contract')).toContainText('PASS (N03 v1');
+    await expect(page.locator('#json-stage-contract')).toContainText('PASS (N03 v2');
     await expect(page.locator('#json-stage-formal')).toContainText('Offline Lean 4.14.0 replay required');
     await expect(page.locator('#copy-plan-btn')).toBeEnabled();
 

@@ -11,7 +11,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import manifestRaw from '../fixtures/release-corpus/manifest.json';
-import { verifyDecision, verifyPagesTar } from '../../scripts/verify-release-approval.mjs';
+import {
+  checkOpenRacesLicenceClearance,
+  verifyDecision,
+  verifyPagesTar,
+} from '../../scripts/verify-release-approval.mjs';
 
 interface CorpusCaseFiles {
   decision: string;
@@ -225,6 +229,217 @@ describe('raw-byte SHA-256 parity for pretty-printed release JSON artifacts', ()
       // Appending a trailing newline changes raw bytes even though parsed JSON is identical.
       writeFileSync(artifactEvidencePath, `${prettyArtEv}\n`, 'utf8');
       expect(() => runVerify()).toThrow(/artifact_evidence SHA-256 mismatch/);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('stage_2_competitive_race bootstrap verifier parity and gm licence hold enforcement', () => {
+  function buildStage2Fixtures(
+    tmpDir: string,
+    opts: {
+      openRaces: Array<{ id: string; spec_version: number; status: string; dispatch_enabled: boolean }>;
+      cleanRoomSpecs: Array<{
+        race_id: string;
+        spec_version: number;
+        production_clearance: string;
+        code_imported: boolean;
+        test_data_imported: boolean;
+      }>;
+      stage?: string;
+      governanceMode?: string;
+      intakeStatus?: string;
+    },
+  ) {
+    const tc = manifest.cases.find((c) => c.case_id === '29_sole_founder_author_and_dispatcher_valid')!;
+    const readCorpusJson = (rel: string) =>
+      JSON.parse(readFileSync(path.join(CORPUS_DIR, rel), 'utf8'));
+
+    const regObj = readCorpusJson(tc.files.reviewer_registry!) as Record<string, unknown>;
+    regObj.governance_mode = opts.governanceMode ?? 'bootstrap_founder_governed';
+    regObj.target_governance_mode = 'established_decentralised';
+    const regBytes = JSON.stringify(regObj, null, 2);
+    const reviewerRegistryPath = path.join(tmpDir, 'reviewers.json');
+    writeFileSync(reviewerRegistryPath, regBytes, 'utf8');
+    const regSha = createHash('sha256').update(regBytes, 'utf8').digest('hex');
+
+    const snapObj = readCorpusJson(tc.files.snapshot) as Record<string, unknown>;
+    snapObj.intake_paused = false;
+    snapObj.open_races = opts.openRaces;
+    const snapBytes = JSON.stringify(snapObj, null, 2);
+    const snapshotPath = path.join(tmpDir, 'snapshot.json');
+    writeFileSync(snapshotPath, snapBytes, 'utf8');
+    const snapSha = createHash('sha256').update(snapBytes, 'utf8').digest('hex');
+
+    const manifestObj = readCorpusJson(tc.files.dist_manifest);
+    const manifestBytes = JSON.stringify(manifestObj, null, 2);
+    const manifestPath = path.join(tmpDir, 'dist-manifest.json');
+    writeFileSync(manifestPath, manifestBytes, 'utf8');
+    const manSha = createHash('sha256').update(manifestBytes, 'utf8').digest('hex');
+
+    const artEvObj = readCorpusJson(tc.files.artifact_evidence!) as {
+      snapshot_sha256: string;
+      dist_manifest_sha256: string;
+      cross_repo_provenance: { reviewer_registry_sha256: string };
+      attestations: Array<{ subject_name: string; subject_digest_sha256: string }>;
+    };
+    artEvObj.snapshot_sha256 = snapSha;
+    artEvObj.dist_manifest_sha256 = manSha;
+    artEvObj.cross_repo_provenance.reviewer_registry_sha256 = regSha;
+    for (const att of artEvObj.attestations) {
+      if (att.subject_name === 'snapshot.json') att.subject_digest_sha256 = snapSha;
+      if (att.subject_name === 'dist-manifest.json') att.subject_digest_sha256 = manSha;
+    }
+    const artEvBytes = JSON.stringify(artEvObj, null, 2);
+    const artifactEvidencePath = path.join(tmpDir, 'artifact-evidence.json');
+    writeFileSync(artifactEvidencePath, artEvBytes, 'utf8');
+    const artEvSha = createHash('sha256').update(artEvBytes, 'utf8').digest('hex');
+
+    const testEvObj = readCorpusJson(tc.files.test_evidence) as { snapshot_sha256: string };
+    testEvObj.snapshot_sha256 = snapSha;
+    const testEvBytes = JSON.stringify(testEvObj, null, 2);
+    const testEvidencePath = path.join(tmpDir, 'test-evidence.json');
+    writeFileSync(testEvidencePath, testEvBytes, 'utf8');
+    const testEvSha = createHash('sha256').update(testEvBytes, 'utf8').digest('hex');
+
+    const decObj = readCorpusJson(tc.files.decision) as Record<string, unknown>;
+    decObj.stage = opts.stage ?? 'stage_2_competitive_race';
+    decObj.governance_mode = opts.governanceMode ?? 'bootstrap_founder_governed';
+    decObj.intake_status = opts.intakeStatus ?? 'open';
+    decObj.snapshot_sha256 = snapSha;
+    decObj.dist_manifest_sha256 = manSha;
+    decObj.artifact_evidence_sha256 = artEvSha;
+    decObj.reviewer_registry_sha256 = regSha;
+    decObj.test_evidence_sha256 = testEvSha;
+    const decisionPath = path.join(tmpDir, 'decision.json');
+    writeFileSync(decisionPath, JSON.stringify(decObj, null, 2), 'utf8');
+
+    const provObj = {
+      schema_version: 'rtz-licence-provenance-v1',
+      registry_references: {
+        ra: { production_clearance: 'pending_upstream_review', cited_by_families: ['N03'] },
+        cc: { production_clearance: 'pending_upstream_review', cited_by_families: ['O02'] },
+        gm: { production_clearance: 'excluded_pending_legal_review', cited_by_families: ['M01', 'M03'] },
+      },
+      clean_room_self_contained_specs: opts.cleanRoomSpecs,
+    };
+    const licenceProvenancePath = path.join(tmpDir, 'licence_provenance.json');
+    writeFileSync(licenceProvenancePath, JSON.stringify(provObj, null, 2), 'utf8');
+
+    const tarPath = path.join(CORPUS_DIR, tc.files.artifact_tar);
+    return {
+      run: () =>
+        verifyDecision({
+          decisionPath,
+          prPath: path.join(CORPUS_DIR, tc.files.pr),
+          reviewsPath: path.join(CORPUS_DIR, tc.files.reviews),
+          snapshotPath,
+          manifestPath,
+          artifactEvidencePath,
+          testEvidencePath,
+          reviewerRegistryPath,
+          reviewerRegistrySource: 'trusted_eng_repo',
+          currentGovernanceRegistryPath: reviewerRegistryPath,
+          approvalPolicyPath: null,
+          licenceProvenancePath,
+          siteSha: String(decObj.site_repo_commit_sha),
+          dispatcher: tc.dispatcher,
+          dispatcherUserId: tc.dispatcher_user_id ?? null,
+          expectedArtifactTarSha256: tc.expected_artifact_tar_sha256 ?? null,
+          pagesTarSha: sha256File(tarPath),
+          nowIso: tc.now_utc,
+        }),
+      licenceProvenancePath,
+    };
+  }
+
+  it('passes Stage 2 open N03 v2 + O02 v1 under bootstrap_founder_governed with clean-room specs', () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'rtz-stage2-pass-'));
+    try {
+      const fx = buildStage2Fixtures(tmpDir, {
+        openRaces: [
+          { id: 'N03', spec_version: 2, status: 'open', dispatch_enabled: true },
+          { id: 'O02', spec_version: 1, status: 'open', dispatch_enabled: true },
+        ],
+        cleanRoomSpecs: [
+          {
+            race_id: 'N03',
+            spec_version: 2,
+            production_clearance: 'cleared_clean_room_apache2',
+            code_imported: false,
+            test_data_imported: false,
+          },
+          {
+            race_id: 'O02',
+            spec_version: 1,
+            production_clearance: 'cleared_clean_room_apache2',
+            code_imported: false,
+            test_data_imported: false,
+          },
+        ],
+      });
+      const res = fx.run();
+      expect(res.ok).toBe(true);
+      expect(res.stage).toBe('stage_2_competitive_race');
+      expect(res.intake_status).toBe('open');
+      expect(res.authorization_mode).toBe('sole_founder_dispatch_and_commit');
+      expect(res.independent_human_security_approvals).toBe(0);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects Stage 2 open M03 (external gm hold) even if listed as clean-room', () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'rtz-stage2-gm-'));
+    try {
+      const fx = buildStage2Fixtures(tmpDir, {
+        openRaces: [{ id: 'M03', spec_version: 1, status: 'open', dispatch_enabled: true }],
+        cleanRoomSpecs: [
+          {
+            race_id: 'M03',
+            spec_version: 1,
+            production_clearance: 'cleared_clean_room_apache2',
+            code_imported: false,
+            test_data_imported: false,
+          },
+        ],
+      });
+      expect(() => fx.run()).toThrow(/uncleared_licence_in_open_races:\["M03"\]/);
+      expect(() =>
+        checkOpenRacesLicenceClearance([{ id: 'M03', spec_version: 1 }], fx.licenceProvenancePath),
+      ).toThrow(/uncleared_licence_in_open_races:\["M03"\]/);
+      expect(() =>
+        checkOpenRacesLicenceClearance([{ id: 'N03', status: 'open' }], fx.licenceProvenancePath),
+      ).toThrow(/uncleared_licence_in_open_races:\["N03"\]/);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects Stage 2 without clean-room clearance and rejects Stage 3 under bootstrap_founder_only', () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'rtz-stage2-neg-'));
+    try {
+      const missingClean = buildStage2Fixtures(tmpDir, {
+        openRaces: [{ id: 'N03', spec_version: 2, status: 'open', dispatch_enabled: true }],
+        cleanRoomSpecs: [],
+      });
+      expect(() => missingClean.run()).toThrow(/uncleared_licence_in_open_races:\["N03"\]/);
+
+      const stage3 = buildStage2Fixtures(tmpDir, {
+        stage: 'stage_3_gpu_benchmarking',
+        openRaces: [{ id: 'N03', spec_version: 2, status: 'open', dispatch_enabled: true }],
+        cleanRoomSpecs: [
+          {
+            race_id: 'N03',
+            spec_version: 2,
+            production_clearance: 'cleared_clean_room_apache2',
+            code_imported: false,
+            test_data_imported: false,
+          },
+        ],
+      });
+      expect(() => stage3.run()).toThrow(/bootstrap_founder_only_forbidden_for_stage:stage_3_gpu_benchmarking/);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }

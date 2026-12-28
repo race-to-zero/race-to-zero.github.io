@@ -146,13 +146,21 @@ export const GET: APIRoute = ({ props }) => {
     '## 5. Activation & licence status',
     '',
     approved
-      ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}.`
-      : `DRAFT / CLOSED: competitive intake is paused (0 open races). Work prepared now is local exploration only.`,
+      ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (verified with Lean 4.14.0 replay and hybrid-ed25519-ml-dsa-65 receipts).`
+      : `DRAFT / CLOSED: competitive intake is paused for this family (${snapshot.counts.open_races} open race(s) sitewide). Work prepared now is local exploration only.`,
     ...(family.id === 'N03'
-      ? ['NOTE: The 8-row N03 v1 tutorial above is a solved, unranked worked example. Competitive N03 v2 (64x64, 256x256, 1024x1024) lives under open-algorithm-agents/challenges/N03/v2/ pending founder activation.']
+      ? [
+          approved
+            ? `NOTE: The 8-row N03 v1 tutorial above is a solved, unranked worked example. Competitive N03 v${specVersion} (64x64, 256x256, 1024x1024) is OPEN under open-algorithm-agents/challenges/N03/v${specVersion}/.`
+            : 'NOTE: The 8-row N03 v1 tutorial above is a solved, unranked worked example. Competitive N03 v2 (64x64, 256x256, 1024x1024) lives under open-algorithm-agents/challenges/N03/v2/ pending founder activation.',
+        ]
       : []),
     ...(family.id === 'O02'
-      ? ['NOTE: Competitive O02 v1 top-k comparator network specs require stable tie-breaking and sound verification (see open-algorithm-agents/challenges/O02/v1/ pending founder activation).']
+      ? [
+          approved
+            ? `NOTE: Competitive O02 v${specVersion} top-k comparator network specs are OPEN under open-algorithm-agents/challenges/O02/v${specVersion}/ with stable tie-breaking and sound verification.`
+            : 'NOTE: Competitive O02 v1 top-k comparator network specs require stable tie-breaking and sound verification (see open-algorithm-agents/challenges/O02/v1/ pending founder activation).',
+        ]
       : []),
     ...(isTimingOnly
       ? [`Official GPU benchmarking status: disabled_by_policy -- ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`]
@@ -191,9 +199,12 @@ export const GET: APIRoute = ({ props }) => {
     '4. Check locally (in open-algorithm-agents):',
     '       python3 -m checkers.bean.sbean check <file.sbean>',
     '       rtz verify-sbean <file.sbean>',
-    '5. No silent uploads or unapproved PRs. When intake opens (and only with explicit local operator allow_pr_submit: true), submit via Pull Request to:',
+    approved
+      ? '5. No silent uploads or unapproved PRs. With explicit local operator allow_pr_submit: true, submit via Pull Request to:'
+      : '5. No silent uploads or unapproved PRs. When intake opens (and only with explicit local operator allow_pr_submit: true), submit via Pull Request to:',
     `       ${SUBMISSIONS_REPO_URL}`,
     `       submissions/${family.id}/v${specVersion}/<SUBMISSION_ID>/{${candidatePlaceholder}, metadata.json, notes.md}`,
+    '   Accepted PRs are verified with pinned Lean 4.14.0 replay and signed with hybrid-ed25519-ml-dsa-65 receipts.',
     `   Use Issues (${SUBMISSIONS_ISSUES_URL}) strictly for coordination, questions, reservations, and structured handoffs.`,
     '',
     '## 7. Safety & resource limits',

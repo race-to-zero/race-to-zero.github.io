@@ -166,7 +166,57 @@ const aliasLookup: AliasLookupRecord[] = [
   })),
 ];
 
-const serializedRaceOptions = JSON.stringify(raceOptions).replace(/</g, '\\u003c');
+const DEFAULT_RESOURCE_LIMITS = {
+  max_sbean_bytes: 32768,
+  max_sbean_lines: 400,
+  max_nesting_depth: 16,
+  max_capsule_stages: 16,
+  max_expanded_ops: 1000000,
+  max_loop_trip_count: 65536,
+};
+const slimRaceOptions = raceOptions.map((r) => {
+  const fam = snapshot.families.find((f) => f.id === r.id);
+  const rl = fam?.contract?.resource_limits;
+  const compactLimits = rl
+    ? {
+        ...(rl.max_sbean_bytes !== undefined && rl.max_sbean_bytes !== DEFAULT_RESOURCE_LIMITS.max_sbean_bytes
+          ? { max_sbean_bytes: rl.max_sbean_bytes }
+          : {}),
+        ...(rl.max_sbean_lines !== undefined && rl.max_sbean_lines !== DEFAULT_RESOURCE_LIMITS.max_sbean_lines
+          ? { max_sbean_lines: rl.max_sbean_lines }
+          : {}),
+        ...(rl.max_nesting_depth !== undefined && rl.max_nesting_depth !== DEFAULT_RESOURCE_LIMITS.max_nesting_depth
+          ? { max_nesting_depth: rl.max_nesting_depth }
+          : {}),
+        ...(rl.max_capsule_stages !== undefined && rl.max_capsule_stages !== DEFAULT_RESOURCE_LIMITS.max_capsule_stages
+          ? { max_capsule_stages: rl.max_capsule_stages }
+          : {}),
+        ...(rl.max_expanded_ops !== undefined && rl.max_expanded_ops !== DEFAULT_RESOURCE_LIMITS.max_expanded_ops
+          ? { max_expanded_ops: rl.max_expanded_ops }
+          : {}),
+        ...(rl.max_loop_trip_count !== undefined && rl.max_loop_trip_count !== DEFAULT_RESOURCE_LIMITS.max_loop_trip_count
+          ? { max_loop_trip_count: rl.max_loop_trip_count }
+          : {}),
+      }
+    : undefined;
+  return {
+    id: r.id,
+    title: r.title,
+    spec_version: r.spec_version,
+    isDraftPreview: r.isDraftPreview,
+    isTutorial: r.isTutorial,
+    isTimingOnly: r.isTimingOnly,
+    maturityLevel: r.maturityLevel,
+    requiresBackward: r.requiresBackward,
+    acceptedKinds: r.acceptedKinds,
+    hasExecutablePackage: r.hasExecutablePackage,
+    licenceHoldGm: r.licenceHoldGm,
+    workUnit: r.workUnit,
+    ...(compactLimits && Object.keys(compactLimits).length > 0 ? { rl: compactLimits } : {}),
+  };
+});
+const serializedDefaultLimits = JSON.stringify(DEFAULT_RESOURCE_LIMITS);
+const serializedRaceOptions = JSON.stringify(slimRaceOptions).replace(/</g, '\\u003c');
 const serializedAliases = JSON.stringify(aliasLookup).replace(/</g, '\\u003c');
 
 const generatedDisplay = snapshot.generated_at
@@ -193,7 +243,27 @@ const generatedDisplay = snapshot.generated_at
       <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
     </div>
 
-    {!hasOpenRaces && (
+    {hasOpenRaces ? (
+      <div class="status-banner" role="status" style="border-color: #15803d; background: #f0fdf4;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Competitive intake is open ({snapshot.counts.open_races} open race{snapshot.counts.open_races === 1 ? '' : 's'})</strong>
+          <div style="font-size: 14px; margin-top: 2px;">
+            Open now:{' '}
+            {snapshot.open_races.map((r, i) => (
+              <>
+                {i > 0 && ', '}
+                <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
+              </>
+            ))}{' '}
+            · Submit validated discoveries via pull request to <code>race-to-zero/submissions</code> (verified with Lean 4.14.0 and <code>hybrid-ed25519-ml-dsa-65</code> receipts). Snapshot: <span class="tabular">{generatedDisplay}</span>.
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <a class="btn-secondary" href="/agent.txt">agent.txt</a>
+          <a class="btn-primary" href={SUBMISSIONS_REPO_URL} target="_blank" rel="noopener noreferrer">Submissions repo</a>
+        </div>
+      </div>
+    ) : (
       <div class="status-banner" role="status">
         <div>
           <strong>Competitive intake is closed ({snapshot.counts.open_races} open races)</strong>
@@ -523,7 +593,7 @@ rtz status · rtz stop</pre>
       </div>
     </section>
   </div>
-  <script type="application/json" id="join-families-data" is:inline set:html={serializedRaceOptions}></script>
+  <script type="application/json" id="join-families-data" data-default-limits={serializedDefaultLimits} is:inline set:html={serializedRaceOptions}></script>
   <script type="application/json" id="join-aliases-data" is:inline set:html={serializedAliases}></script>
 </BaseLayout>
 
@@ -793,8 +863,9 @@ rtz status · rtz stop</pre>
     SBEAN_MAX_LINES,
     buildBeanSyntaxTemplate,
     buildCbeanSyntaxTemplate,
+    registerRaceContracts,
     validateSbean,
-  } from '../../lib/sbean';
+  } from '../../lib/sbean-core';
 
   const encoder = new TextEncoder();
 
@@ -1162,19 +1233,28 @@ rtz status · rtz stop</pre>
     id: string;
     title: string;
     spec_version: number;
-    label: string;
     isDraftPreview: boolean;
     isTutorial: boolean;
     isTimingOnly: boolean;
     maturityLevel: number;
-    maturityLabel: string;
-    activationStatus: string;
     requiresBackward: boolean;
     acceptedKinds: string[];
     hasExecutablePackage: boolean;
     licenceHoldGm: boolean;
     workUnit: string | null;
-    referenceIds: string[];
+    rl?: {
+      max_sbean_bytes?: number;
+      max_sbean_lines?: number;
+      max_nesting_depth?: number;
+      max_capsule_stages?: number;
+      max_expanded_ops?: number;
+      max_loop_trip_count?: number;
+    };
+  }
+
+  const MATURITY_LABELS = ['CATALOGUED', 'SPECIFIED', 'EXECUTABLE', 'FORMALISED', 'COMPETITION_READY', 'OPEN'];
+  function getMaturityLabel(r: RaceOption): string {
+    return r.isTutorial ? 'TUTORIAL' : MATURITY_LABELS[r.maturityLevel] ?? 'CATALOGUED';
   }
 
   interface AliasRecord {
@@ -1224,6 +1304,22 @@ rtz status · rtz stop</pre>
   const famDataEl = document.getElementById('join-families-data');
   const aliasDataEl = document.getElementById('join-aliases-data');
   const races: RaceOption[] = famDataEl?.textContent ? (JSON.parse(famDataEl.textContent) as RaceOption[]) : [];
+  const defaultLimits = famDataEl?.dataset.defaultLimits
+    ? (JSON.parse(famDataEl.dataset.defaultLimits) as Record<string, number>)
+    : {};
+  registerRaceContracts(
+    races
+      .filter((r) => !r.isTutorial)
+      .map((r) => ({
+        id: r.id,
+        contract: {
+          race_id: r.id,
+          requires_backward: r.requiresBackward,
+          accepted_kinds: r.acceptedKinds,
+          resource_limits: { ...defaultLimits, ...(r.rl ?? {}) },
+        },
+      })),
+  );
   const aliases: AliasRecord[] = aliasDataEl?.textContent ? (JSON.parse(aliasDataEl.textContent) as AliasRecord[]) : [];
   let lastValidCanonical = '';
 
@@ -1239,7 +1335,7 @@ rtz status · rtz stop</pre>
     if (sfcId) sfcId.textContent = race.id;
     if (sfcTitle) sfcTitle.textContent = race.title;
     if (sfcMaturity) {
-      sfcMaturity.textContent = `L${race.maturityLevel} · ${race.maturityLabel}`;
+      sfcMaturity.textContent = `L${race.maturityLevel} · ${getMaturityLabel(race)}`;
       sfcMaturity.className = `badge ${race.maturityLevel >= 3 ? 'badge-open' : race.maturityLevel >= 1 ? 'badge-review' : 'badge-draft'}`;
     }
     if (sfcActivation) {

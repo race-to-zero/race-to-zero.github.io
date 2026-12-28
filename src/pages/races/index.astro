@@ -52,6 +52,7 @@ const expansionMaturities = [...new Set(expansionProposals.map((p) => p.maturity
   (a, b) => a - b,
 );
 const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+const totalFamilies = snapshot.families.length;
 const cov = snapshot.coverage_summary;
 const byLevel = cov?.by_level ?? {};
 const backwardCount =
@@ -125,11 +126,11 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Catalogue</div>
       <h1>Races &amp; catalogue</h1>
       <p class="page-lead">
-        {snapshot.counts.draft_families} draft families ({snapshot.counts.total_cases} cases) plus {classicalProposals.length} classical drafts. Maturity (<code>L0</code>–<code>L5</code>) is separate from activation.
+        {totalFamilies} families ({snapshot.counts.open_races} open, {snapshot.counts.draft_families} draft, {snapshot.counts.total_cases} cases) plus {classicalProposals.length} classical drafts. Maturity (<code>L0</code>–<code>L5</code>) is separate from activation.
       </p>
     </div>
 
-    {snapshot.intake_paused && (
+    {snapshot.intake_paused ? (
       <div class="status-banner" role="status">
         <div>
           <strong>Competitive intake is paused</strong>
@@ -141,6 +142,26 @@ const generatedDisplay = snapshot.generated_at
           <a class="btn-secondary" href="/agent.txt">agent.txt</a>
           <a class="btn-secondary" href="/optimisers/">Optimisers</a>
           <a class="btn-primary" href="/join/">Validate .sbean</a>
+        </div>
+      </div>
+    ) : (
+      <div class="status-banner" role="status" style="border-color: #15803d; background: #f0fdf4;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Competitive intake is open ({snapshot.counts.open_races} / {totalFamilies} races)</strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            Open now:{' '}
+            {snapshot.open_races.map((r, i) => (
+              <>
+                {i > 0 && ', '}
+                <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
+              </>
+            ))}{' '}
+            · PR submissions to <code>race-to-zero/submissions</code> (<code>hybrid-ed25519-ml-dsa-65</code> receipts) · Snapshot: <span class="tabular">{generatedDisplay}</span>.
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <a class="btn-secondary" href="/agent.txt">agent.txt</a>
+          <a class="btn-primary" href="/join/">Join &amp; validate</a>
         </div>
       </div>
     )}
@@ -175,10 +196,10 @@ const generatedDisplay = snapshot.generated_at
     <details class="integrity-details">
       <summary>Scientific integrity: what counts as verified</summary>
       <p>
-        <strong>Catalogue coverage</strong> ({snapshot.counts.draft_families} families / {snapshot.counts.total_cases} cases; {expansionTotalIds} expansion IDs → {expansionUniqueCount} unique canonical) is distinct from{' '}
+        <strong>Catalogue coverage</strong> ({totalFamilies} families / {snapshot.counts.total_cases} cases; {expansionTotalIds} expansion IDs → {expansionUniqueCount} unique canonical) is distinct from{' '}
         <strong>executable draft specifications</strong> (Python prototypes),{' '}
         <strong>partial Lean laws</strong> (<code>ClassicalPilots.lean</code> &amp; <code>ExpansionPilots.lean</code> — <em>not</em> full ML training, autograd, or FP64 correctness), and{' '}
-        <strong>complete verification</strong> (currently <code>M03</code> integer draft only; 0 open races). Strict proved work reduction earns records; GPU timing is separate.
+        <strong>complete verification</strong> ({snapshot.counts.open_races} open race{snapshot.counts.open_races === 1 ? '' : 's'}; <code>M03</code> remains draft on external <code>gm</code> licence hold). Strict proved work reduction earns records; GPU timing is separate.
       </p>
     </details>
 
@@ -188,12 +209,16 @@ const generatedDisplay = snapshot.generated_at
         <span class="stat-value">{snapshot.counts.open_races}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Proposed families</span>
-        <span class="stat-value">{snapshot.counts.draft_families}</span>
+        <span class="stat-label">Total families</span>
+        <span class="stat-value">{totalFamilies}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Workload cases</span>
         <span class="stat-value">{snapshot.counts.total_cases}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">L4 Open</span>
+        <span class="stat-value">{byLevel['4'] ?? 0}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">L3 Formalised</span>
@@ -211,7 +236,7 @@ const generatedDisplay = snapshot.generated_at
 
     <p style="font-size: 14px; color: var(--muted); margin-bottom: 18px;" class="tabular">
       Open now: <strong>{snapshot.counts.open_races}</strong> ·
-      {snapshot.counts.draft_families} proposed families across {snapshot.counts.collections} collections ·
+      {totalFamilies} families ({snapshot.counts.draft_families} draft) across {snapshot.counts.collections} collections ·
       {snapshot.counts.ml_families} ML ·
       {snapshot.counts.general_families} general computing ·
       {backwardCount} requiring backward (<code>bwd_dag</code>) ·
@@ -268,6 +293,7 @@ const generatedDisplay = snapshot.generated_at
           <label for="race-maturity">Maturity</label>
           <select id="race-maturity" name="maturity">
             <option value="">All levels</option>
+            {(byLevel['4'] ?? 0) > 0 && <option value="4">L4 · Competition Ready ({byLevel['4']})</option>}
             <option value="3">L3 · Formalised ({byLevel['3'] ?? 0})</option>
             <option value="2">L2 · Executable ({byLevel['2'] ?? 0})</option>
             <option value="1">L1 · Specified ({byLevel['1'] ?? 0})</option>
@@ -306,7 +332,7 @@ const generatedDisplay = snapshot.generated_at
         const level = fam.maturity_level ?? 0;
         const mBadge = maturityBadge(level, fam.maturity_label);
         const approved = openRaceById.get(fam.id);
-        const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
+        const canJoin = Boolean(approved && approved.status === 'open' && !snapshot.intake_paused);
         const requiresBwd = Boolean(fam.contract?.requires_backward);
         const alias = getFamilyAlias(snapshot, fam.id);
         const searchBlob = buildFamilySearchText(snapshot, fam, expansion);
@@ -431,7 +457,7 @@ const generatedDisplay = snapshot.generated_at
           <p class="classical-lead">
             Combines classical algorithms, classical ML, and modern ML drafts with explicit deduplication of{' '}
             <strong>{expansionDupCount} overlapping IDs</strong> — tracked strictly separately from the{' '}
-            {snapshot.counts.draft_families} existing families and {snapshot.counts.total_cases} workload cases above.
+            {totalFamilies} existing families and {snapshot.counts.total_cases} workload cases above.
             Every proposal stays <code>draft</code> (<code>record_enabled: false</code>, <code>dispatch_enabled: false</code>).
           </p>
         </div>
@@ -711,7 +737,7 @@ const generatedDisplay = snapshot.generated_at
           <p class="classical-lead">
             <strong>{classicalProposals.length} curated draft proposals</strong> across{' '}
             <strong>{classicalAreas.length} areas</strong>, tracked separately from the{' '}
-            {snapshot.counts.draft_families} proposed ML/general families and {snapshot.counts.total_cases} workload cases above.
+            {totalFamilies} proposed ML/general families and {snapshot.counts.total_cases} workload cases above.
             Every proposal carries <code>official_race_id: null</code>, <code>record_enabled: false</code>, and{' '}
             <code>dispatch_enabled: false</code> until its mathematical specification, verifier, and baseline are formally approved.
           </p>

@@ -123,10 +123,13 @@ const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
 // Segmented pipeline totals counted strictly by UNIQUE FAMILY (never double-counting case A01-1 vs family A01!).
 const pilotIds = ['A01', 'M01', 'M02'];
 const moreIds = ['F02', 'F03', 'S01', 'O02', 'I01', 'G05'];
+const totalFamilies = snapshot.families.length;
 const byLevel = snapshot.coverage_summary?.by_level ?? {};
-const formalisedCount = byLevel['3'] ?? snapshot.families.filter((f) => (f.maturity_level ?? 0) >= 3).length;
+const openCount = counts.open_races;
+const openIdsList = snapshot.open_races.map((r) => r.id).join(', ');
+const formalisedCount = byLevel['3'] ?? snapshot.families.filter((f) => f.maturity_level === 3).length;
 const specifiedCount = byLevel['1'] ?? snapshot.families.filter((f) => f.maturity_level === 1).length;
-const cataloguedCount = Math.max(0, counts.draft_families - formalisedCount - specifiedCount);
+const cataloguedCount = Math.max(0, totalFamilies - openCount - formalisedCount - specifiedCount);
 const refCount = snapshot.tutorials.length; // 3 unranked worked examples (separate from 144-family bar)
 const pilotCount = pilotIds.length; // 3 pilot launch specs
 
@@ -157,13 +160,13 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
       <section class="card showcase-progress" aria-labelledby="progress-heading">
         <div class="showcase-head">
           <div class="page-eyebrow">Race progress</div>
-          <span class="badge badge-draft tabular">
-            <span aria-hidden="true">◇</span> Open now: {counts.open_races} / {counts.draft_families}
+          <span class={openCount > 0 ? 'badge badge-open tabular' : 'badge badge-draft tabular'}>
+            <span aria-hidden="true">{openCount > 0 ? '●' : '◇'}</span> Open now: {counts.open_races} / {totalFamilies}
           </span>
         </div>
 
         <h2 id="progress-heading" class="showcase-h2">
-          <span class="tabular">{counts.open_races} / {counts.draft_families}</span> open races ·
+          <span class="tabular">{counts.open_races} / {totalFamilies}</span> open races ·
           <span class="tabular">{pilotCount}</span> pilot races in prep
         </h2>
         <p class="showcase-sub">
@@ -178,8 +181,15 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <div
           class="seg-bar"
           role="img"
-          aria-label={`${formalisedCount} Level 3 formalised families, ${specifiedCount} Level 1 specified families, and ${cataloguedCount} Level 0 catalogued families (${counts.draft_families} unique families total)`}
+          aria-label={`${openCount > 0 ? `${openCount} open competitive families, ` : ''}${formalisedCount} Level 3 formalised families, ${specifiedCount} Level 1 specified families, and ${cataloguedCount} Level 0 catalogued families (${totalFamilies} unique families total)`}
         >
+          {openCount > 0 && (
+            <span
+              class="seg seg-open"
+              style={`flex-grow: ${Math.max(openCount, 4)}; background: #15803d;`}
+              title={`${openCount} open competitive families (${openIdsList})`}
+            ></span>
+          )}
           <span
             class="seg seg-practice"
             style={`flex-grow: ${Math.max(formalisedCount, 4)}`}
@@ -198,6 +208,9 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         </div>
 
         <div class="seg-legend tabular" aria-label="Pipeline legend">
+          {openCount > 0 && (
+            <span><i class="leg-dot" style="background: #15803d;" aria-hidden="true"></i>{openCount} Open ({openIdsList})</span>
+          )}
           <span><i class="leg-dot leg-blue" aria-hidden="true"></i>{formalisedCount} L3 Formalised (M03)</span>
           <span><i class="leg-dot leg-red" aria-hidden="true"></i>{specifiedCount} L1 Specified</span>
           <span><i class="leg-dot leg-slate" aria-hidden="true"></i>{cataloguedCount} L0 Catalogued</span>
@@ -206,7 +219,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <div class="pill-row tabular">
           <span class="badge badge-review">{counts.ml_families} ML</span>
           <span class="badge badge-draft">{counts.general_families} General</span>
-          <span class="badge badge-draft">{counts.open_races} Open now</span>
+          <span class={openCount > 0 ? 'badge badge-open' : 'badge badge-draft'}>{counts.open_races} Open now</span>
         </div>
 
         <div class="bench-block">
@@ -425,7 +438,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
           <span class="step-num tabular">1</span>
           <div>
             <strong>Pick a problem (<code>/races/&lt;id&gt;/agent.txt</code>)</strong>
-            <p>Each of the {counts.draft_families} families has a plain-text brief with the exact inputs, goal, and what counts as less work.</p>
+            <p>Each of the {totalFamilies} families has a plain-text brief with the exact inputs, goal, and what counts as less work.</p>
           </div>
         </li>
         <li class="workflow-step">
@@ -554,7 +567,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
 
       <div class="featured-all">
         <a class="btn-secondary" href="/races/">
-          Browse all {counts.draft_families} challenges ({counts.total_cases} cases) →
+          Browse all {totalFamilies} challenges ({counts.total_cases} cases) →
         </a>
       </div>
     </section>

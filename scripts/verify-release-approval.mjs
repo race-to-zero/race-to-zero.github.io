@@ -23,6 +23,7 @@
  *     --site-sha <sha> --dispatcher <login>
  *     [--dispatcher-user-id <int>] [--expected-artifact-tar-sha256 <sha64>]
  *     [--pages-tar-sha <sha>] [--now <iso-utc>]
+ *   --check-open-races-licence --snapshot <file> --licence-provenance <file>
  */
 
 import { execFileSync } from 'node:child_process';
@@ -1035,9 +1036,114 @@ function validateApprovalPolicyConsistent(policyObj, regMode, decMode, stage, st
       fail(`approval_policy_mismatch: registry (${regMode}) weaker than policy (${polMode}).`);
     }
   }
+  if (stage === 'stage_2_competitive_race') {
+    if (decMode !== 'bootstrap_founder_only' || regMode !== 'bootstrap_founder_only') {
+      fail(`approval_policy_mismatch: stage_2_competitive_race bootstrap requires bootstrap_founder_only (got dec=${decMode}, reg=${regMode}).`);
+    }
+    return;
+  }
   if (stage !== 'stage_0_static_website' && (decMode === 'bootstrap_founder_only' || regMode === 'bootstrap_founder_only')) {
     fail(`approval_policy_mismatch: bootstrap_founder_only_forbidden_for_stage:${stage}`);
   }
+}
+
+/**
+ * Verifies every open race in snapshot.open_races passes licence provenance clearance.
+ * Any cited registry_references entry with excluded_pending_legal_review (or non-cleared
+ * hold such as external "gm") ALWAYS fails closed even if listed in
+ * clean_room_self_contained_specs. Clean-room self-contained specs are allowed only when
+ * production_clearance === 'cleared_clean_room_apache2', code_imported === false,
+ * test_data_imported === false, and spec_version matches.
+ */
+export function checkOpenRacesLicenceClearance(openRaces, licenceProvenancePath) {
+  if (!Array.isArray(openRaces) || openRaces.length === 0) {
+    return { ok: true, open_race_ids: [] };
+  }
+  const openEntries = [];
+  for (const item of openRaces) {
+    if (typeof item === 'string' && item.trim()) {
+      openEntries.push({ id: item.trim(), spec_version: null });
+    } else if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const rid = item.race_id || item.family_id || item.id;
+      if (typeof rid !== 'string' || !rid.trim()) {
+        fail('uncleared_licence_in_open_races:unparseable_open_race_entry');
+      }
+      const sv = Number.isSafeInteger(item.spec_version) && item.spec_version >= 1 ? item.spec_version : null;
+      openEntries.push({ id: rid.trim(), spec_version: sv });
+    } else {
+      fail('uncleared_licence_in_open_races:unparseable_open_race_entry');
+    }
+  }
+  const openIds = new Set(openEntries.map((e) => e.id));
+  if (!licenceProvenancePath || !existsSync(licenceProvenancePath)) {
+    fail(`uncleared_licence_in_open_races:${JSON.stringify([...openIds].sort())}`);
+  }
+  const prov = parseJsonStrict(readFileSync(licenceProvenancePath), 'licence_provenance', MAX_API_JSON_BYTES, 32);
+  const refs = prov && typeof prov.registry_references === 'object' && !Array.isArray(prov.registry_references)
+    ? prov.registry_references
+    : {};
+
+  const excludedFams = new Set();
+  const nonClearedFams = new Set();
+  const clearedByRefFams = new Set();
+  for (const ref of Object.values(refs)) {
+    if (!ref || typeof ref !== 'object') continue;
+    const cited = Array.isArray(ref.cited_by_families) ? ref.cited_by_families : [];
+    const clearance = typeof ref.production_clearance === 'string' ? ref.production_clearance : '';
+    for (const fid of cited) {
+      if (typeof fid !== 'string' || !openIds.has(fid)) continue;
+      if (clearance === 'excluded_pending_legal_review' || clearance.includes('excluded') || clearance.includes('hold')) {
+        excludedFams.add(fid);
+      } else if (clearance === 'cleared') {
+        clearedByRefFams.add(fid);
+      } else {
+        nonClearedFams.add(fid);
+      }
+    }
+  }
+
+  const rawCleanRoom = prov && prov.clean_room_self_contained_specs;
+  const cleanRoomList = [];
+  if (Array.isArray(rawCleanRoom)) {
+    for (const entry of rawCleanRoom) {
+      if (entry && typeof entry === 'object' && !Array.isArray(entry)) cleanRoomList.push(entry);
+    }
+  } else if (rawCleanRoom && typeof rawCleanRoom === 'object') {
+    for (const [key, val] of Object.entries(rawCleanRoom)) {
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        cleanRoomList.push({ race_id: val.race_id ?? key, ...val });
+      }
+    }
+  }
+
+  const badIds = new Set();
+  for (const oe of openEntries) {
+    if (excludedFams.has(oe.id)) {
+      badIds.add(oe.id);
+      continue;
+    }
+    const allRefsCleared = clearedByRefFams.has(oe.id) && !nonClearedFams.has(oe.id);
+    if (allRefsCleared) continue;
+    const matchedCleanRoom = cleanRoomList.some((cr) => {
+      const crId = cr.race_id || cr.family_id || cr.id;
+      if (crId !== oe.id) return false;
+      if (cr.production_clearance !== 'cleared_clean_room_apache2') return false;
+      if (cr.code_imported !== false || cr.test_data_imported !== false) return false;
+      if (
+        !Number.isSafeInteger(oe.spec_version) ||
+        !Number.isSafeInteger(cr.spec_version) ||
+        cr.spec_version !== oe.spec_version
+      ) {
+        return false;
+      }
+      return true;
+    });
+    if (!matchedCleanRoom) badIds.add(oe.id);
+  }
+  if (badIds.size > 0) {
+    fail(`uncleared_licence_in_open_races:${JSON.stringify([...badIds].sort())}`);
+  }
+  return { ok: true, open_race_ids: [...openIds].sort() };
 }
 
 /**
@@ -1190,13 +1296,28 @@ export function verifyDecision({
   ) {
     fail(`invalid decision.governance_mode: ${JSON.stringify(decision.governance_mode)}.`);
   }
+  const effectiveGovernanceMode =
+    registryObj.governance_mode ??
+    (approvalPolicyObj && typeof approvalPolicyObj.governance_mode === 'string'
+      ? approvalPolicyObj.governance_mode
+      : null);
   if (
     decision.governance_mode !== undefined &&
-    registryObj.governance_mode !== undefined &&
-    decision.governance_mode !== registryObj.governance_mode
+    effectiveGovernanceMode !== null &&
+    decision.governance_mode !== effectiveGovernanceMode
   ) {
     fail(
-      `governance_mode_mismatch: decision (${decision.governance_mode}) != registry (${registryObj.governance_mode}).`,
+      `governance_mode_mismatch: decision (${decision.governance_mode}) != registry (${effectiveGovernanceMode}).`,
+    );
+  }
+  if (
+    registryObj.governance_mode !== undefined &&
+    approvalPolicyObj &&
+    approvalPolicyObj.governance_mode !== undefined &&
+    registryObj.governance_mode !== approvalPolicyObj.governance_mode
+  ) {
+    fail(
+      `governance_mode_mismatch: registry (${registryObj.governance_mode}) != policy (${approvalPolicyObj.governance_mode}).`,
     );
   }
   const authMode = decision.authorization_mode ?? 'pr_review_approval';
@@ -1206,10 +1327,15 @@ export function verifyDecision({
   if (authMode === 'sole_founder_dispatch_and_commit' && decision.policy_mode !== 'bootstrap_founder_only') {
     fail('sole_founder_mode_only_allowed_in_bootstrap_founder_only');
   }
-  if (decision.policy_mode === 'bootstrap_founder_only' && decision.stage !== 'stage_0_static_website') {
+  const isStage2Bootstrap =
+    decision.stage === 'stage_2_competitive_race' &&
+    effectiveGovernanceMode === 'bootstrap_founder_governed' &&
+    decision.policy_mode === 'bootstrap_founder_only' &&
+    authMode === 'sole_founder_dispatch_and_commit';
+  if (decision.policy_mode === 'bootstrap_founder_only' && decision.stage !== 'stage_0_static_website' && !isStage2Bootstrap) {
     fail(`bootstrap_founder_only_forbidden_for_stage:${decision.stage}`);
   }
-  if (decision.stage !== 'stage_0_static_website') {
+  if (decision.stage !== 'stage_0_static_website' && !isStage2Bootstrap) {
     fail(`decision.stage must be "stage_0_static_website" (got ${JSON.stringify(decision.stage)}).`);
   }
   if (decision.policy_mode !== regPolicy.stage_0_policy_mode) {
@@ -1226,11 +1352,17 @@ export function verifyDecision({
       strictExactPolicy,
     );
   }
-  if (decision.policy_mode === 'bootstrap_founder_only' && decision.intake_status !== 'paused') {
-    fail('bootstrap_founder_only_requires_paused_intake');
-  }
-  if (decision.intake_status !== 'paused') {
-    fail(`stage_0_requires_paused_intake: decision.intake_status must be "paused" (got ${JSON.stringify(decision.intake_status)}).`);
+  if (isStage2Bootstrap) {
+    if (decision.intake_status !== 'open') {
+      fail(`stage_2_requires_open_intake: decision.intake_status must be "open" (got ${JSON.stringify(decision.intake_status)}).`);
+    }
+  } else {
+    if (decision.policy_mode === 'bootstrap_founder_only' && decision.intake_status !== 'paused') {
+      fail('bootstrap_founder_only_requires_paused_intake');
+    }
+    if (decision.intake_status !== 'paused') {
+      fail(`stage_0_requires_paused_intake: decision.intake_status must be "paused" (got ${JSON.stringify(decision.intake_status)}).`);
+    }
   }
   if (typeof decision.site_repo_commit_sha !== 'string' || !SHA40_RE.test(decision.site_repo_commit_sha)) {
     fail('decision.site_repo_commit_sha must be a 40-char lowercase hex SHA.');
@@ -1348,56 +1480,35 @@ export function verifyDecision({
   if (snapshot.fixture_mode !== 'production') {
     fail(`snapshot.fixture_mode must be "production".`);
   }
-  if (snapshot.intake_paused !== true) {
-    fail('stage_0_requires_paused_intake: snapshot.intake_paused must be true.');
-  }
-  if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
-    if (decision.policy_mode === 'bootstrap_founder_only') {
-      fail('bootstrap_founder_only_requires_no_open_races');
+  if (isStage2Bootstrap) {
+    if (snapshot.intake_paused !== false) {
+      fail('stage_2_requires_open_intake: snapshot.intake_paused must be false.');
     }
-    if (Array.isArray(snapshot.open_races) && snapshot.open_races.length > 0) {
-      const openIds = new Set();
-      for (const item of snapshot.open_races) {
-        if (typeof item === 'string' && item.trim()) openIds.add(item.trim());
-        else if (item && typeof item === 'object') {
-          const rid = item.race_id || item.family_id || item.id;
-          if (typeof rid === 'string' && rid.trim()) openIds.add(rid.trim());
-        }
-      }
-      if (openIds.size === 0) {
-        fail('uncleared_licence_in_open_races:unparseable_open_race_entry');
-      }
-      const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-      const candidateProv =
-        licenceProvenancePath ??
-        path.resolve(scriptDir, '..', '..', 'open-algorithm-agents', 'challenges', 'provenance', 'licence_provenance.json');
-      if (existsSync(candidateProv)) {
-        const prov = parseJsonStrict(readFileSync(candidateProv), 'licence_provenance', MAX_API_JSON_BYTES, 32);
-        const refs = prov && typeof prov.registry_references === 'object' ? prov.registry_references : {};
-        const clearedFams = new Set();
-        const badIds = new Set();
-        for (const ref of Object.values(refs)) {
-          if (!ref || typeof ref !== 'object') continue;
-          const cited = Array.isArray(ref.cited_by_families) ? ref.cited_by_families : [];
-          for (const fid of cited) {
-            if (typeof fid !== 'string') continue;
-            if (openIds.has(fid)) {
-              if (ref.production_clearance !== 'cleared') badIds.add(fid);
-              else clearedFams.add(fid);
-            }
-          }
-        }
-        for (const oid of openIds) {
-          if (!clearedFams.has(oid)) badIds.add(oid);
-        }
-        if (badIds.size > 0) {
-          fail(`uncleared_licence_in_open_races:${JSON.stringify([...badIds].sort())}`);
-        }
-      } else {
-        fail(`uncleared_licence_in_open_races:${JSON.stringify([...openIds].sort())}`);
-      }
+    if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length === 0) {
+      fail('stage_2_requires_open_races: snapshot.open_races must be non-empty.');
     }
-    fail('snapshot.open_races must be empty under stage_0_static_website.');
+    const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+    const candidateProv =
+      licenceProvenancePath ??
+      path.resolve(scriptDir, '..', '..', 'open-algorithm-agents', 'challenges', 'provenance', 'licence_provenance.json');
+    checkOpenRacesLicenceClearance(snapshot.open_races, candidateProv);
+  } else {
+    if (snapshot.intake_paused !== true) {
+      fail('stage_0_requires_paused_intake: snapshot.intake_paused must be true.');
+    }
+    if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
+      if (decision.policy_mode === 'bootstrap_founder_only') {
+        fail('bootstrap_founder_only_requires_no_open_races');
+      }
+      if (Array.isArray(snapshot.open_races) && snapshot.open_races.length > 0) {
+        const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+        const candidateProv =
+          licenceProvenancePath ??
+          path.resolve(scriptDir, '..', '..', 'open-algorithm-agents', 'challenges', 'provenance', 'licence_provenance.json');
+        checkOpenRacesLicenceClearance(snapshot.open_races, candidateProv);
+      }
+      fail('snapshot.open_races must be empty under stage_0_static_website.');
+    }
   }
   if (snapshotSha256 !== decision.snapshot_sha256) {
     fail(`snapshot SHA-256 mismatch (actual ${snapshotSha256} != decision ${decision.snapshot_sha256}).`);
@@ -1774,14 +1885,16 @@ export function verifyDecision({
   let multiMaintainerQuorumVerified = false;
 
   if (decision.policy_mode === 'bootstrap_founder_only') {
-    if (decision.stage !== 'stage_0_static_website') {
-      fail(`bootstrap_founder_only_forbidden_for_stage:${decision.stage}`);
-    }
-    if (decision.intake_status !== 'paused') {
-      fail('bootstrap_founder_only_requires_paused_intake');
-    }
-    if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
-      fail('bootstrap_founder_only_requires_no_open_races');
+    if (!isStage2Bootstrap) {
+      if (decision.stage !== 'stage_0_static_website') {
+        fail(`bootstrap_founder_only_forbidden_for_stage:${decision.stage}`);
+      }
+      if (decision.intake_status !== 'paused') {
+        fail('bootstrap_founder_only_requires_paused_intake');
+      }
+      if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
+        fail('bootstrap_founder_only_requires_no_open_races');
+      }
     }
     if (authMode === 'sole_founder_dispatch_and_commit') {
       const prUserType = pr.user?.type;
@@ -1916,7 +2029,7 @@ export function verifyDecision({
 
 function parseFlags(argv) {
   const flags = new Map();
-  const booleans = new Set(['verify-decision']);
+  const booleans = new Set(['verify-decision', 'check-open-races-licence']);
   for (let i = 0; i < argv.length; i += 1) {
     const tok = argv[i];
     if (!tok.startsWith('--')) fail(`Unexpected positional argument: ${tok}`);
@@ -1946,15 +2059,26 @@ function main(argv) {
     (flags.has('pack-deterministic-tar') ? 1 : 0) +
     (flags.has('verify-pages-tar') ? 1 : 0) +
     (flags.has('verify-attestation-output') ? 1 : 0) +
-    (flags.has('verify-decision') ? 1 : 0);
+    (flags.has('verify-decision') ? 1 : 0) +
+    (flags.has('check-open-races-licence') ? 1 : 0);
   if (modeCount !== 1) {
     fail(
-      'Specify exactly one mode: --build-manifest, --pack-deterministic-tar, --verify-pages-tar, --verify-attestation-output, or --verify-decision.',
+      'Specify exactly one mode: --build-manifest, --pack-deterministic-tar, --verify-pages-tar, --verify-attestation-output, --verify-decision, or --check-open-races-licence.',
     );
   }
 
   let result;
-  if (flags.has('build-manifest')) {
+  if (flags.has('check-open-races-licence')) {
+    const snapPath = requireFlag(flags, 'snapshot');
+    const provPath = requireFlag(flags, 'licence-provenance');
+    assertRegularFile(snapPath, 'snapshot');
+    assertRegularFile(provPath, 'licenceProvenance');
+    const snapObj = parseJsonStrict(readFileSync(snapPath), 'snapshot', MAX_API_JSON_BYTES, 48);
+    if (!snapObj || typeof snapObj !== 'object' || Array.isArray(snapObj)) {
+      fail('snapshot must be a JSON object.');
+    }
+    result = checkOpenRacesLicenceClearance(snapObj.open_races, provPath);
+  } else if (flags.has('build-manifest')) {
     result = buildManifest(requireFlag(flags, 'build-manifest'), requireFlag(flags, 'out'));
   } else if (flags.has('pack-deterministic-tar')) {
     result = packDeterministicTar(requireFlag(flags, 'pack-deterministic-tar'), requireFlag(flags, 'out'));

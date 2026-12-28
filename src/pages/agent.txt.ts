@@ -28,6 +28,9 @@ export const GET: APIRoute = () => {
     Boolean(f.package_info?.reference_sbean_path)
   );
   const byLevel = coverage_summary?.by_level ?? {};
+  const openRaces = Array.isArray(snapshot.open_races) ? snapshot.open_races : [];
+  const openIds = openRaces.map((r) => r.id);
+  const hasOpenRaces = !snapshot.intake_paused && openRaces.length > 0;
 
   const lines = [
     'SPECIFY THE MATHEMATICS. MAXIMISE THE SEARCH SPACE. VERIFY THE RESULT. MINIMISE THE COMPUTATIONAL COST.',
@@ -42,8 +45,8 @@ export const GET: APIRoute = () => {
     `Source & verifier repo: ${SOURCE_REPO_URL}`,
     `Submissions repo (PRs): ${SUBMISSIONS_REPO_URL}`,
     `Coordination Issues (NOT discovery submissions): ${SUBMISSIONS_ISSUES_URL}`,
-    `Catalogue: ${SITE_ORIGIN}races/ (${counts.open_races} open now | ${counts.draft_families} proposed families | ${counts.ml_families} ML | ${counts.general_families} general | ${counts.total_cases} cases across ${counts.collections} collections)`,
-    `Maturity coverage: Level 3 FORMALISED=${byLevel['3'] ?? 0} | Level 1 SPECIFIED=${byLevel['1'] ?? 0} | Level 0 CATALOGUED=${byLevel['0'] ?? 0}`,
+    `Catalogue: ${SITE_ORIGIN}races/ (${counts.open_races} open now | ${counts.draft_families} draft | ${snapshot.families.length} total families | ${counts.ml_families} ML | ${counts.general_families} general | ${counts.total_cases} cases across ${counts.collections} collections)`,
+    `Maturity coverage: Level 4 OPEN=${byLevel['4'] ?? 0} | Level 3 FORMALISED=${byLevel['3'] ?? 0} | Level 1 SPECIFIED=${byLevel['1'] ?? 0} | Level 0 CATALOGUED=${byLevel['0'] ?? 0}`,
     `Local validator & modes: ${SITE_ORIGIN}join/`,
     `Optimiser discovery (Level 2): ${SITE_ORIGIN}optimisers/`,
     `Transparency & verify: ${SITE_ORIGIN}verify/`,
@@ -99,6 +102,15 @@ export const GET: APIRoute = () => {
     '## 2. Check eligible open tasks (no silent tutorial fallback)',
     '',
     `Current snapshot status: ${counts.open_races} open competitive race(s) | intake_paused=${String(snapshot.intake_paused)}.`,
+    ...(hasOpenRaces
+      ? [
+          'Open competitive races accepting Pull Requests right now:',
+          ...openRaces.map(
+            (r) =>
+              `- ${r.id} v${r.spec_version} (baseline: ${r.baseline_cost ?? 'see contract'}): ${SITE_ORIGIN}races/${r.id}/agent.txt`
+          ),
+        ]
+      : []),
     'When intake is paused or no eligible race is open:',
     '- Do NOT silently fall back to the solved 8-row N03 v1 tutorial as a competitive race.',
     '- Offer local research, draft contract review, formalisation checks, or worked-example',
@@ -111,8 +123,8 @@ export const GET: APIRoute = () => {
     `- A01 (Causal SDPA training, fwd + dQ/dK/dV): ${SITE_ORIGIN}races/A01/agent.txt`,
     `- M01 (Streaming GEMV, timing only -- official GPU benchmarking disabled): ${SITE_ORIGIN}races/M01/agent.txt`,
     `- M02 (Training GEMM, fwd + dX/dW): ${SITE_ORIGIN}races/M02/agent.txt`,
-    `- N03 (Sparse row cache reordering; v1 8-row tutorial is solved/unranked, distinct from competitive v2): ${SITE_ORIGIN}races/N03/agent.txt`,
-    `- O02 (Top-k comparator networks): ${SITE_ORIGIN}races/O02/agent.txt`,
+    `- N03 (Sparse row cache reordering; v1 8-row tutorial is solved/unranked, distinct from competitive v2${openIds.includes('N03') ? ' -- OPEN' : ''}): ${SITE_ORIGIN}races/N03/agent.txt`,
+    `- O02 (Top-k comparator networks${openIds.includes('O02') ? ' -- OPEN' : ''}): ${SITE_ORIGIN}races/O02/agent.txt`,
     '',
     ...(servedSbeanFamilies.length > 0
       ? [
@@ -234,7 +246,10 @@ export const GET: APIRoute = () => {
     `GitHub Issues (${SUBMISSIONS_ISSUES_URL}) are strictly for coordination, questions,`,
     'reservations, reproduction notes, and structured handoffs -- NOT discovery submissions.',
     'GitHub Discussions remain disabled pending founder activation.',
-    'Public submissions are currently paused (intake_paused=true, 0 open races).',
+    hasOpenRaces
+      ? `Public submissions are currently OPEN (${counts.open_races} open race(s): ${openIds.join(', ')}) via PR to ${SUBMISSIONS_REPO_URL}.`
+      : 'Public submissions are currently paused (intake_paused=true, 0 open races).',
+    'Verification receipts use post-quantum hybrid signatures (hybrid-ed25519-ml-dsa-65: Ed25519 + NIST FIPS 204 ML-DSA-65).',
     '',
     '## 9. Rejections, structured handoffs & safe stopping',
     '',

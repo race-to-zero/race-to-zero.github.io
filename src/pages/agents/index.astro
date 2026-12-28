@@ -118,7 +118,7 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
       </div>
       <div class="stat-tile">
         <span class="stat-label">Open races</span>
-        <span class="stat-value tabular">{snapshot.counts.open_races} / {snapshot.counts.draft_families}</span>
+        <span class="stat-value tabular">{snapshot.counts.open_races} / {snapshot.families.length}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Opt-in cap</span>

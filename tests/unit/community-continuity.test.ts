@@ -29,7 +29,7 @@ describe('snapshot.community and snapshot.continuity contracts', () => {
     expect(k?.canonical_project_id).toBe('race-to-zero/v1');
     expect(k?.canonical_origin).toBe('https://racetozero.dev/');
     expect(k?.signature_status).toBe('unsigned_genesis');
-    expect(k?.provisioned_key_count).toBe(0);
+    expect(k?.provisioned_key_count).toBe(2);
     expect(k?.auto_trust_on_primary_outage).toBe(false);
     expect(k?.mirrors).toHaveLength(3);
     expect(k?.mirrors.every((m) => m.status === 'planned_unprovisioned' && m.url === null)).toBe(true);

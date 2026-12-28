@@ -26,7 +26,7 @@ export interface Props {
 
 const { snapshot, initialRaceId } = Astro.props;
 const isProduction = snapshot.fixture_mode === 'production';
-const hasData = snapshot.open_races.length > 0 || snapshot.entries.length > 0;
+const hasData = snapshot.entries.length > 0;
 const gpuDisabledByPolicy =
   snapshot.capabilities?.capabilities?.gpu_benchmarking?.status === 'disabled_by_policy' &&
   snapshot.gpu_timings.length === 0;
@@ -179,7 +179,10 @@ function decisionLabel(d: string): string {
       <div class="card empty-summary-card">
         <h2>Competitive pilot status: unmeasured</h2>
         <p>
-          {publicSummary} No competitive race is open and no verified entries exist in this snapshot yet.
+          {publicSummary}{' '}
+          {snapshot.open_races.length > 0
+            ? `${snapshot.open_races.length} competitive race${snapshot.open_races.length === 1 ? ' is' : 's are'} open (${snapshot.open_races.map((r) => `${r.id} v${r.spec_version}`).join(', ')}), and no verified entries exist in this snapshot yet.`
+            : 'No competitive race is open and no verified entries exist in this snapshot yet.'}
         </p>
         {gpuDisabledByPolicy && (
           <p class="chart-sub" style="margin-top:6px;">
@@ -1374,10 +1377,13 @@ function decisionLabel(d: string): string {
     gap: 4px;
     font-size: 13px;
     color: var(--muted);
+    min-width: 0;
+    max-width: 100%;
   }
 
   .results-filter-group select {
     min-height: 44px;
+    max-width: 100%;
     padding: 0 12px;
     border-radius: 10px;
     border: 1px solid #c5cde2;

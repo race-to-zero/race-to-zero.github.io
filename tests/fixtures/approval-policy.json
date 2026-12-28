@@ -8,7 +8,7 @@
   "bootstrap_approval_matrix": {
     "automatic_data_lane": {
       "cannot_modify_trusted_software": true,
-      "production_status": "disabled_pending_technical_scientific_and_activation_prerequisites",
+      "production_status": "active_stage_2_bootstrap_founder_governed",
       "operations": [
         "routine_discovery_submission",
         "task_reservation_and_agent_registration",
@@ -117,22 +117,22 @@
     "routine_website_updates": {
       "human_approval": "automated",
       "scope": "validated_snapshot_and_data_only",
-      "production_status": "disabled_pending_prerequisites",
+      "production_status": "active_stage_2_bootstrap_founder_governed",
       "cannot_modify_trusted_software": true
     },
     "sbean_submissions": {
       "human_approval": "automated",
-      "production_status": "disabled_pending_prerequisites",
+      "production_status": "active_stage_2_bootstrap_founder_governed",
       "cannot_modify_trusted_software": true
     },
     "formal_verification": {
       "human_approval": "automated",
-      "production_status": "disabled_pending_prerequisites",
+      "production_status": "active_stage_2_bootstrap_founder_governed",
       "cannot_modify_trusted_software": true
     },
     "leaderboard_and_points": {
       "human_approval": "automated",
-      "production_status": "disabled_pending_prerequisites",
+      "production_status": "active_stage_2_bootstrap_founder_governed",
       "cannot_modify_trusted_software": true
     },
     "approved_gpu_benchmarking": {

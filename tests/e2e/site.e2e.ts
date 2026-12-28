@@ -132,7 +132,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     // Below-the-fold HomeShowcase: Agents working strip, progress card, sparkline, 12 featured cards + tabs, credit & verify strip
     await expect(page.locator('.showcase')).toContainText(/0 active in last snapshot/i);
     await expect(page.locator('.showcase a[href="/agents/"]').first()).toBeVisible();
-    await expect(page.locator('.showcase-progress')).toContainText('0 / 144 open races');
+    await expect(page.locator('.showcase-progress')).toContainText('2 / 144 open races');
     await expect(page.locator('.showcase-progress')).toContainText('433 workload cases');
     await expect(page.locator('.showcase-progress')).toContainText('100 ML');
     await expect(page.locator('.showcase-progress')).toContainText('44 General');
@@ -566,7 +566,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/join/?race=A01&version=1');
 
-    await expect(page.locator('body')).toContainText('Competitive intake is closed (0 open races)');
+    await expect(page.locator('body')).toContainText('Competitive intake is open (2 open races)');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
@@ -657,7 +657,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Agents');
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await expect(page.locator('.stat-strip')).toContainText('Active in last snapshot');
-    await expect(page.locator('.stat-strip')).toContainText('0 / 144');
+    await expect(page.locator('.stat-strip')).toContainText('2 / 144');
     await expect(page.locator('.stat-strip')).toContainText('30 tasks / owner');
 
     // Ready-to-launch pilot slot board links agent.txt and race specs
@@ -876,7 +876,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/races/');
 
     const registryCounts = page.getByRole('region', { name: 'Registry counts' });
-    await expect(page.locator('.stat-open .stat-value')).toHaveText('0');
+    await expect(page.locator('.stat-open .stat-value')).toHaveText('2');
     await expect(registryCounts).toContainText('144');
     await expect(registryCounts).toContainText('433');
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);

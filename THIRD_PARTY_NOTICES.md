@@ -25,7 +25,7 @@ This website does not bundle, install, or run Bean or CuBeans. The sibling repos
 | Project | Repository / PyPI | Pinned Version / Commit | Licence | Role |
 |---|---|---|---|---|
 | **Bean** (`v0.5.3`) | [`Chokyotager/Bean`](https://github.com/Chokyotager/Bean) · PyPI `bean-lang==0.5.3` | `5460ec9e0fa2b2b91e6f12a751043a94eefbe0a7` | MIT | Upstream language, compiler (`beanc`, `dependencies = []`), `strict_v1` verifier (targets `leanprover/lean4:v4.36.0`), and autodiff backend. Note: upstream `VERIFICATION_REPORT.md` header still reads `v0.4.0`. |
-| **CuBeans** | [`Chokyotager/CuBeans`](https://github.com/Chokyotager/CuBeans) · PyPI `cubeans==0.1.0a1` | `1e50b009b4e177789c77592bb48b115f80156b9e` | MIT | Upstream evolutionary schedule/kernel optimiser (`PT-EMC` + `MAP-Elites`), kernel library, and spec catalogue. Not installed locally in this CPU-only environment. |
+| **CuBeans** | [`Chokyotager/CuBeans`](https://github.com/Chokyotager/CuBeans) · PyPI `cubeans==0.1.0a1` | `99bbba880dfc271e740c230f0dfe268a6eadc125` | MIT | Upstream evolutionary schedule/kernel optimiser (`PT-EMC` + `MAP-Elites`, incl. PR #1 + `dd25878a` replica-exchange sign fix), kernel library, and spec catalogue. Not installed locally in this CPU-only environment. |
 
 ## Pre-release dependency audit requirement
 

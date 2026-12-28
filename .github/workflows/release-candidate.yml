@@ -79,6 +79,7 @@ jobs:
         id: snapshot_gate
         run: |
           node -e '
+            const { execFileSync } = require("node:child_process");
             const crypto = require("node:crypto");
             const fs = require("node:fs");
             const p = "src/data/snapshot.json";
@@ -92,17 +93,31 @@ jobs:
               console.error("ERROR: refusing to build candidate with non-production snapshot.");
               process.exit(1);
             }
-            if (data.intake_paused !== true) {
-              console.error("ERROR: snapshot.intake_paused must be true for Stage 0 candidate.");
-              process.exit(1);
-            }
-            if (!Array.isArray(data.open_races) || data.open_races.length !== 0) {
-              console.error("ERROR: snapshot.open_races must be empty for Stage 0 candidate.");
-              process.exit(1);
-            }
             if (fs.existsSync("src/data/dev-fixtures.json")) {
               console.error("ERROR: src/data/dev-fixtures.json must not exist during candidate build.");
               process.exit(1);
+            }
+            if (!Array.isArray(data.open_races)) {
+              console.error("ERROR: snapshot.open_races must be an array.");
+              process.exit(1);
+            }
+            const isStage0 = data.intake_paused === true && data.open_races.length === 0;
+            const isStage2 = data.intake_paused === false && data.open_races.length > 0;
+            if (!isStage0 && !isStage2) {
+              console.error("ERROR: snapshot must be either Stage 0 (intake_paused=true, open_races=[]) or Stage 2 (intake_paused=false, licence-cleared non-empty open_races).");
+              process.exit(1);
+            }
+            if (isStage2) {
+              execFileSync(
+                "node",
+                [
+                  "scripts/verify-release-approval.mjs",
+                  "--check-open-races-licence",
+                  "--snapshot", p,
+                  "--licence-provenance", ".eng-source/challenges/provenance/licence_provenance.json",
+                ],
+                { stdio: "inherit" },
+              );
             }
             const sha = crypto.createHash("sha256").update(raw).digest("hex");
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `snapshot_sha256=${sha}\n`);

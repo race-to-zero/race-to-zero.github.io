@@ -63,7 +63,7 @@ const status: FamilyStatus = approved
             ? 'retired'
             : 'draft');
 
-const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
+const canJoin = Boolean(approved && approved.status === 'open' && !snapshot.intake_paused);
 const specVersion = approved?.spec_version ?? contract?.spec_version ?? family.spec_version ?? 1;
 const agentBriefPath = `/races/${family.id}/agent.txt`;
 const validatorPath = `/join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`;
@@ -215,7 +215,16 @@ function formatShape(shape: Record<string, number | string>): string {
 
     <ProblemPromptBar raceId={family.id} specVersion={specVersion} />
 
-    {!canJoin && (
+    {canJoin ? (
+      <div class="status-banner" role="status" style="margin-bottom: 14px; border-color: #15803d; background: #f0fdf4;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Open for PR submissions · <code>bootstrap_founder_governed</code></strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            Submit verified discoveries via pull request to <a href="https://github.com/race-to-zero/submissions" target="_blank" rel="noopener noreferrer">race-to-zero/submissions</a> under <code>submissions/{family.id}/v{specVersion}/&lt;SUBMISSION_ID&gt;/</code>. Verified with Lean 4.14.0 replay and post-quantum <code>hybrid-ed25519-ml-dsa-65</code> receipts. Stages 3–4 (official GPU benchmarking &amp; autonomous optimiser promotion) remain disabled.
+          </div>
+        </div>
+      </div>
+    ) : (
       <div class="status-banner" role="note" style="margin-bottom: 14px;">
         <div style="min-width: 0; overflow-wrap: anywhere;">
           <strong>Intake paused · <code>bootstrap_founder_governed</code></strong>
