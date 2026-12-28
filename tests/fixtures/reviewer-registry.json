@@ -1,0 +1,23 @@
+{
+  "schema_version": "rtz-reviewer-registry-v1",
+  "governance_policy": {
+    "min_distinct_orgs": 2,
+    "ai_or_bot_allowed": false,
+    "self_approval_allowed": false,
+    "require_reviewed_pr": true
+  },
+  "reviewers": [
+    {
+      "github_login": "Chokyotager",
+      "github_user_id": 39216971,
+      "org_id": "race-to-zero-founder",
+      "roles": [
+        "founder"
+      ],
+      "status": "active",
+      "added_by_pr": null,
+      "revoked_utc": null
+    }
+  ],
+  "notes": "Bootstrap state: founder account only (github_user_id 39216971 verified via GitHub API). Zero independent second-org security reviewers registered yet; Stage 0 stays BLOCKED until a second-org human reviewer is added via a reviewed PR."
+}

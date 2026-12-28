@@ -6,16 +6,50 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import {
   beanExpressibilityLabel,
   buildClassicalSearchText,
+  buildExpansionSearchText,
   buildFamilySearchText,
+  coverageStatusMeta,
+  dispositionLabel,
   evaluationTrackMeta,
   getClassicalBacklog,
   getClassicalProposals,
+  getExpansionProposals,
   getFamilyAlias,
+  phaseLabel,
+  priorityLabel,
 } from '../../lib/snapshot';
-import type { FamilyRecord, FamilyStatus, SnapshotV1 } from '../../types/snapshot';
+import type { ExpansionCatalogue, FamilyRecord, FamilyStatus, SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
+import expansionRaw from '../../data/expansion-catalogue.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
+const expansion = expansionRaw as unknown as ExpansionCatalogue;
+const expansionProposals = getExpansionProposals(expansion);
+const expansionDedupPairs = expansion.proposal_map?.deduplication_pairs ?? [];
+const expansionTotalIds = expansion.proposal_map?.total_proposal_ids ?? expansionProposals.length;
+const expansionUniqueCount =
+  expansion.proposal_map?.unique_canonical_count ??
+  expansionProposals.filter((p) => !p.duplicate_of).length;
+const expansionDupCount =
+  expansion.proposal_map?.duplicate_count ??
+  expansionProposals.filter((p) => Boolean(p.duplicate_of)).length;
+const expansionPilotCount = expansion.proposal_map?.pilot_canonical_ids?.length ?? 0;
+const coverageMatrix = expansion.coverage_audit?.model_family_matrix ?? [];
+const coveragePhases = expansion.coverage_audit?.phases ?? [
+  'forward',
+  'backward',
+  'inference',
+  'state_update',
+  'distributed',
+];
+const orientationGaps = expansion.coverage_audit?.orientation_gaps;
+const expansionDomains = [...new Set(expansionProposals.map((p) => p.domain))].sort();
+const expansionPriorities = [...new Set(expansionProposals.map((p) => p.priority))].sort();
+const expansionDispositions = [...new Set(expansionProposals.map((p) => p.disposition))].sort();
+const expansionTracks = [...new Set(expansionProposals.map((p) => p.evaluation_track))].sort();
+const expansionMaturities = [...new Set(expansionProposals.map((p) => p.maturity_level))].sort(
+  (a, b) => a - b,
+);
 const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
 const cov = snapshot.coverage_summary;
 const byLevel = cov?.by_level ?? {};
@@ -145,6 +179,12 @@ const generatedDisplay = snapshot.generated_at
       {backwardCount} requiring backward (<code>bwd_dag</code>) ·
       {snapshot.counts.total_cases} cases ·
       L3={byLevel['3'] ?? 0} (<code>M03</code>), L1={byLevel['1'] ?? 0}, L0={byLevel['0'] ?? 0}
+      {expansionProposals.length > 0 && (
+        <span>
+          {' '}· Expansion map:{' '}
+          <a href="#expansion-catalogue">{expansionTotalIds} IDs → {expansionUniqueCount} canonical ({expansionDupCount} deduplicated)</a>
+        </span>
+      )}
       {classicalProposals.length > 0 && (
         <span>
           {' '}· Separate draft queue:{' '}
@@ -161,7 +201,7 @@ const generatedDisplay = snapshot.generated_at
             type="search"
             id="race-search"
             name="q"
-            placeholder="e.g. A*, BFS, Dijkstra, Kruskal, K-means, E-Means, Edit distance, A01"
+            placeholder="e.g. A*, Dijkstra, Floyd, Elkan, SMO, MoE, Mamba, DLRM, CLIP, E-Means"
             autocomplete="off"
           />
         </div>
@@ -231,7 +271,7 @@ const generatedDisplay = snapshot.generated_at
         const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
         const requiresBwd = Boolean(fam.contract?.requires_backward);
         const alias = getFamilyAlias(snapshot, fam.id);
-        const searchBlob = buildFamilySearchText(snapshot, fam);
+        const searchBlob = buildFamilySearchText(snapshot, fam, expansion);
         return (
           <article
             class="race-card"
@@ -336,6 +376,286 @@ const generatedDisplay = snapshot.generated_at
       </p>
       <button type="button" id="empty-reset-btn" class="btn-secondary">Reset filters</button>
     </div>
+
+    {expansionProposals.length > 0 && (
+      <section id="expansion-catalogue" class="classical-section" aria-labelledby="expansion-heading">
+        <div class="classical-header">
+          <div class="page-eyebrow">Unified expansion map · Drafts only · Zero active races</div>
+          <h2 id="expansion-heading">Unified expansion catalogue ({expansionTotalIds} IDs → {expansionUniqueCount} canonical)</h2>
+          <p class="classical-lead">
+            Combines classical algorithms, classical ML, and modern ML drafts with explicit deduplication of{' '}
+            <strong>{expansionDupCount} overlapping IDs</strong> — tracked strictly separately from the{' '}
+            {snapshot.counts.draft_families} existing families and {snapshot.counts.total_cases} workload cases above.
+            Every proposal stays <code>draft</code> (<code>record_enabled: false</code>, <code>dispatch_enabled: false</code>).
+          </p>
+        </div>
+
+        <section class="stat-strip" aria-label="Expansion catalogue counts">
+          <div class="stat-tile">
+            <span class="stat-label">Proposal IDs</span>
+            <span class="stat-value">{expansionTotalIds}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Unique canonical</span>
+            <span class="stat-value">{expansionUniqueCount}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Deduplicated</span>
+            <span class="stat-value">{expansionDupCount}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Pilot prototypes</span>
+            <span class="stat-value">{expansionPilotCount}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Active races</span>
+            <span class="stat-value">0</span>
+          </div>
+        </section>
+
+        {expansionDedupPairs.length > 0 && (
+          <div class="card" style="margin-bottom: 16px;">
+            <div class="page-eyebrow">Deduplicated overlaps ({expansionDedupPairs.length})</div>
+            <div class="alias-block" style="margin-top: 6px;">
+              {expansionDedupPairs.map((pair) => (
+                <span class="alias-chip tabular">
+                  <strong>{pair.canonical_id}</strong> ↔ {pair.duplicate_id}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div class="card classical-controls-card" aria-label="Filter unified expansion catalogue">
+          <div class="expansion-controls">
+            <div class="filter-field">
+              <label for="exp-domain">Domain</label>
+              <select id="exp-domain">
+                <option value="">All domains</option>
+                {expansionDomains.map((dom) => (
+                  <option value={dom}>{dom}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-phase">Phase</label>
+              <select id="exp-phase">
+                <option value="">All phases</option>
+                {coveragePhases.map((ph) => (
+                  <option value={ph}>{phaseLabel(ph)}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-maturity">Maturity</label>
+              <select id="exp-maturity">
+                <option value="">All levels</option>
+                {expansionMaturities.map((lvl) => (
+                  <option value={String(lvl)}>Level {lvl}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-track">Evaluation track</label>
+              <select id="exp-track">
+                <option value="">All tracks</option>
+                {expansionTracks.map((tr) => (
+                  <option value={tr}>{evaluationTrackMeta(tr).label}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-priority">Priority</label>
+              <select id="exp-priority">
+                <option value="">All priorities</option>
+                {expansionPriorities.map((pr) => (
+                  <option value={pr}>{priorityLabel(pr)}</option>
+                ))}
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-disposition">Disposition</label>
+              <select id="exp-disposition">
+                <option value="">All dispositions</option>
+                {expansionDispositions.map((dp) => (
+                  <option value={dp}>{dispositionLabel(dp)}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div class="filter-actions" style="margin-top: 10px;">
+            <label class="bookmark-toggle" for="exp-hide-dups">
+              <input type="checkbox" id="exp-hide-dups" />
+              <span>Hide deduplicated aliases (show {expansionUniqueCount} canonical)</span>
+            </label>
+            <button type="button" id="exp-reset-btn" class="btn-secondary">Reset expansion filters</button>
+          </div>
+          <p id="expansion-status" class="filter-status tabular" role="status" aria-live="polite">
+            Showing {expansionProposals.length} of {expansionProposals.length} proposal IDs
+          </p>
+        </div>
+
+        <div id="expansion-list" class="race-grid">
+          {expansionProposals.map((ep) => {
+            const tr = evaluationTrackMeta(ep.evaluation_track);
+            const mCls = ep.maturity_level >= 1 ? 'badge badge-review' : 'badge badge-draft';
+            const searchBlob = buildExpansionSearchText(ep);
+            return (
+              <article
+                class:list={['race-card', 'classical-card', ep.priority === 'pilot' && 'classical-pilot', ep.duplicate_of && 'exp-dup-card']}
+                data-exp-id={ep.proposal_id}
+                data-domain={ep.domain}
+                data-phases={(ep.phases ?? []).join(',')}
+                data-maturity={String(ep.maturity_level)}
+                data-track={ep.evaluation_track}
+                data-priority={ep.priority}
+                data-disposition={ep.disposition}
+                data-duplicate={ep.duplicate_of ? 'true' : 'false'}
+                data-search={searchBlob}
+              >
+                <div class="race-card-top">
+                  <div class="classical-badges">
+                    <span class="race-id tabular">{ep.proposal_id}</span>
+                    <span class={mCls}>L{ep.maturity_level}</span>
+                    <span class="badge badge-draft">{priorityLabel(ep.priority)}</span>
+                    {ep.duplicate_of && (
+                      <span class="badge badge-timing">Duplicate of {ep.duplicate_of}</span>
+                    )}
+                  </div>
+                  <span class={tr.cls}>{tr.label}</span>
+                </div>
+
+                <h3 class="classical-title">{ep.title}</h3>
+                <p class="classical-area-label">
+                  {ep.domain} · {ep.area} · {dispositionLabel(ep.disposition)}
+                </p>
+
+                <p class="race-summary">{ep.rationale}</p>
+
+                <div class="alias-block">
+                  <span class="alias-label">Phases:</span>
+                  {ep.phases.map((ph) => (
+                    <span class="alias-chip">{phaseLabel(ph)}</span>
+                  ))}
+                </div>
+
+                {ep.aliases.length > 0 && (
+                  <div class="alias-block">
+                    <span class="alias-label">Aliases:</span>
+                    {ep.aliases.slice(0, 6).map((a) => (
+                      <span class="alias-chip">{a}</span>
+                    ))}
+                  </div>
+                )}
+
+                <dl class="classical-dl">
+                  <div>
+                    <dt>Canonical key</dt>
+                    <dd><code>{ep.canonical_key}</code></dd>
+                  </div>
+                  <div>
+                    <dt>Bean / .sbean status</dt>
+                    <dd>{beanExpressibilityLabel(ep.bean_expressibility)}</dd>
+                  </div>
+                </dl>
+
+                {ep.related_existing_ids.length > 0 && (
+                  <div class="alias-block">
+                    <span class="alias-label">Related:</span>
+                    {ep.related_existing_ids.map((rid) => (
+                      <a href={`/races/${rid}/`} class="prim-chip tabular">{rid}</a>
+                    ))}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+
+        <div id="expansion-empty" class="card" hidden style="text-align: center; padding: 32px 24px; margin-top: 20px;">
+          <h3>No matching expansion proposals</h3>
+          <p style="color: var(--muted); margin: 8px 0 16px;">
+            Try clearing your search query or expansion filter controls.
+          </p>
+          <button type="button" id="exp-empty-reset-btn" class="btn-secondary">Reset filters</button>
+        </div>
+
+        {coverageMatrix.length > 0 && (
+          <div class="card" style="margin-top: 28px;" id="ml-coverage-audit">
+            <div class="page-eyebrow">ML Coverage Audit · 10 representative model families × 5 phases</div>
+            <h3 style="margin: 4px 0 8px;">Model-family coverage matrix</h3>
+            <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 12px;">
+              Statuses reflect verified coverage across <code>forward</code>, <code>backward</code>, <code>inference</code>, <code>state_update</code>, and <code>distributed</code>. No circular claims — missing capabilities remain marked missing.
+            </p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Model family</th>
+                    {coveragePhases.map((ph) => (
+                      <th scope="col">{phaseLabel(ph)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {coverageMatrix.map((row) => (
+                    <tr>
+                      <td><strong>{row.model_family}</strong></td>
+                      {coveragePhases.map((ph) => {
+                        const cell = row.phases[ph];
+                        const meta = coverageStatusMeta(cell?.status ?? 'missing');
+                        return (
+                          <td style="min-width: 125px; vertical-align: top;">
+                            <span class={meta.cls}>{meta.label}</span>
+                            {cell?.linked_ids && cell.linked_ids.length > 0 && (
+                              <div style="font-size: 11px; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere;">
+                                {cell.linked_ids.slice(0, 6).join(', ')}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {orientationGaps && orientationGaps.areas.length > 0 && (
+          <div class="card" style="margin-top: 18px;" id="orientation-gaps">
+            <div class="page-eyebrow">Orientation only — no quotas</div>
+            <h3 style="margin: 4px 0 8px;">{orientationGaps.target_orientation_total}-family landscape orientation</h3>
+            <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 12px;">
+              These figures are <strong>orientation only — no quotas</strong> or padding targets. Every race opens strictly when its spec, verifier, baseline, and approvals are complete.
+            </p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Area</th>
+                    <th scope="col">Orientation</th>
+                    <th scope="col">Current existing / proposed</th>
+                    <th scope="col">Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orientationGaps.areas.map((area) => (
+                    <tr>
+                      <td><strong>{area.area}</strong></td>
+                      <td class="tabular">{area.orientation_count}</td>
+                      <td>{area.current_existing_or_proposed}</td>
+                      <td style="font-size: 13px; color: var(--muted);">{area.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+    )}
 
     {classicalProposals.length > 0 && (
       <section id="classical-backlog" class="classical-section" aria-labelledby="classical-heading">
@@ -733,6 +1053,18 @@ const generatedDisplay = snapshot.generated_at
     align-items: end;
   }
 
+  .expansion-controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+
+  .exp-dup-card {
+    opacity: 0.9;
+    background: #fcfcfd;
+  }
+
   .classical-toggles {
     display: flex;
     flex-wrap: wrap;
@@ -833,7 +1165,8 @@ const generatedDisplay = snapshot.generated_at
 
   @media (max-width: 1020px) {
     .catalogue-controls,
-    .classical-controls {
+    .classical-controls,
+    .expansion-controls {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
@@ -845,6 +1178,7 @@ const generatedDisplay = snapshot.generated_at
   @media (max-width: 600px) {
     .catalogue-controls,
     .classical-controls,
+    .expansion-controls,
     .classical-dl {
       grid-template-columns: 1fr;
     }
@@ -910,6 +1244,19 @@ const generatedDisplay = snapshot.generated_at
   const classicalResetBtn = document.getElementById('classical-reset-btn');
   const classicalCards = [...document.querySelectorAll<HTMLElement>('#classical-list .classical-card')];
 
+  const expDomainSelect = document.getElementById('exp-domain') as HTMLSelectElement | null;
+  const expPhaseSelect = document.getElementById('exp-phase') as HTMLSelectElement | null;
+  const expMaturitySelect = document.getElementById('exp-maturity') as HTMLSelectElement | null;
+  const expTrackSelect = document.getElementById('exp-track') as HTMLSelectElement | null;
+  const expPrioritySelect = document.getElementById('exp-priority') as HTMLSelectElement | null;
+  const expDispositionSelect = document.getElementById('exp-disposition') as HTMLSelectElement | null;
+  const expHideDups = document.getElementById('exp-hide-dups') as HTMLInputElement | null;
+  const expStatusEl = document.getElementById('expansion-status');
+  const expEmptyEl = document.getElementById('expansion-empty');
+  const expResetBtn = document.getElementById('exp-reset-btn');
+  const expEmptyResetBtn = document.getElementById('exp-empty-reset-btn');
+  const expCards = [...document.querySelectorAll<HTMLElement>('#expansion-list article')];
+
   const bookmarks = loadBookmarks();
 
   function syncBookmarkUI(): void {
@@ -966,14 +1313,49 @@ const generatedDisplay = snapshot.generated_at
       if (visible) cShown += 1;
     }
 
+    const eDom = expDomainSelect?.value ?? '';
+    const ePhase = expPhaseSelect?.value ?? '';
+    const eMat = expMaturitySelect?.value ?? '';
+    const eTrack = expTrackSelect?.value ?? '';
+    const ePrio = expPrioritySelect?.value ?? '';
+    const eDisp = expDispositionSelect?.value ?? '';
+    const eHideDup = Boolean(expHideDups?.checked);
+
+    let eShown = 0;
+    for (const eCard of expCards) {
+      const phases = (eCard.dataset.phases ?? '').split(',').filter(Boolean);
+      const matchesQuery = !query || (eCard.dataset.search ?? '').includes(query);
+      const matchesDom = !eDom || eCard.dataset.domain === eDom;
+      const matchesPhase = !ePhase || phases.includes(ePhase);
+      const matchesMat = !eMat || eCard.dataset.maturity === eMat;
+      const matchesTrack = !eTrack || eCard.dataset.track === eTrack;
+      const matchesPrio = !ePrio || eCard.dataset.priority === ePrio;
+      const matchesDisp = !eDisp || eCard.dataset.disposition === eDisp;
+      const matchesDup = !eHideDup || eCard.dataset.duplicate !== 'true';
+      const visible =
+        matchesQuery &&
+        matchesDom &&
+        matchesPhase &&
+        matchesMat &&
+        matchesTrack &&
+        matchesPrio &&
+        matchesDisp &&
+        matchesDup;
+      eCard.hidden = !visible;
+      if (visible) eShown += 1;
+    }
+
     if (statusEl) {
-      const suffix =
-        classicalCards.length > 0
-          ? ` · ${cShown} of ${classicalCards.length} classical draft proposals`
-          : '';
-      statusEl.textContent = `Showing ${shown} of ${cards.length} families${suffix}`;
+      const parts = [`Showing ${shown} of ${cards.length} families`];
+      if (expCards.length > 0) parts.push(`${eShown} of ${expCards.length} expansion IDs`);
+      if (classicalCards.length > 0) parts.push(`${cShown} of ${classicalCards.length} classical drafts`);
+      statusEl.textContent = parts.join(' · ');
     }
     if (emptyEl) emptyEl.hidden = shown > 0;
+    if (expStatusEl) {
+      expStatusEl.textContent = `Showing ${eShown} of ${expCards.length} proposal IDs`;
+    }
+    if (expEmptyEl) expEmptyEl.hidden = eShown > 0;
     if (classicalStatusEl) {
       classicalStatusEl.textContent = `Showing ${cShown} of ${classicalCards.length} classical draft proposals`;
     }
@@ -991,6 +1373,13 @@ const generatedDisplay = snapshot.generated_at
     if (classicalTrackSelect) classicalTrackSelect.value = '';
     if (onlyPilots) onlyPilots.checked = false;
     if (onlyResearch) onlyResearch.checked = false;
+    if (expDomainSelect) expDomainSelect.value = '';
+    if (expPhaseSelect) expPhaseSelect.value = '';
+    if (expMaturitySelect) expMaturitySelect.value = '';
+    if (expTrackSelect) expTrackSelect.value = '';
+    if (expPrioritySelect) expPrioritySelect.value = '';
+    if (expDispositionSelect) expDispositionSelect.value = '';
+    if (expHideDups) expHideDups.checked = false;
     applyFilters();
   }
 
@@ -1018,9 +1407,18 @@ const generatedDisplay = snapshot.generated_at
   classicalTrackSelect?.addEventListener('change', applyFilters);
   onlyPilots?.addEventListener('change', applyFilters);
   onlyResearch?.addEventListener('change', applyFilters);
+  expDomainSelect?.addEventListener('change', applyFilters);
+  expPhaseSelect?.addEventListener('change', applyFilters);
+  expMaturitySelect?.addEventListener('change', applyFilters);
+  expTrackSelect?.addEventListener('change', applyFilters);
+  expPrioritySelect?.addEventListener('change', applyFilters);
+  expDispositionSelect?.addEventListener('change', applyFilters);
+  expHideDups?.addEventListener('change', applyFilters);
   resetBtn?.addEventListener('click', resetAll);
   emptyResetBtn?.addEventListener('click', resetAll);
   classicalResetBtn?.addEventListener('click', resetAll);
+  expResetBtn?.addEventListener('click', resetAll);
+  expEmptyResetBtn?.addEventListener('click', resetAll);
 
   syncBookmarkUI();
   applyFilters();

@@ -1,7 +1,7 @@
 {
   "schema_version": "rtz-release-corpus-v1",
-  "description": "12 deterministic cross-repo release-gate conformance cases (synthetic, zero secrets).",
-  "case_count": 12,
+  "description": "18 deterministic cross-repo release-gate conformance cases (synthetic, zero secrets).",
+  "case_count": 18,
   "cases": [
     {
       "case_id": "01_valid_release",
@@ -17,6 +17,7 @@
         "test_evidence": "cases/01_valid_release/test-evidence.json",
         "dist_manifest": "cases/01_valid_release/dist-manifest.json",
         "artifact_evidence": "cases/01_valid_release/artifact-evidence.json",
+        "reviewer_registry": "cases/01_valid_release/reviewer-registry.json",
         "snapshot": "cases/01_valid_release/snapshot.json",
         "artifact_tar": "cases/01_valid_release/artifact.tar"
       }
@@ -35,6 +36,7 @@
         "test_evidence": "cases/02_missing_artifact_evidence/test-evidence.json",
         "dist_manifest": "cases/02_missing_artifact_evidence/dist-manifest.json",
         "artifact_evidence": null,
+        "reviewer_registry": "cases/02_missing_artifact_evidence/reviewer-registry.json",
         "snapshot": "cases/02_missing_artifact_evidence/snapshot.json",
         "artifact_tar": "cases/02_missing_artifact_evidence/artifact.tar"
       }
@@ -53,6 +55,7 @@
         "test_evidence": "cases/03_tampered_dist_manifest/test-evidence.json",
         "dist_manifest": "cases/03_tampered_dist_manifest/dist-manifest.json",
         "artifact_evidence": "cases/03_tampered_dist_manifest/artifact-evidence.json",
+        "reviewer_registry": "cases/03_tampered_dist_manifest/reviewer-registry.json",
         "snapshot": "cases/03_tampered_dist_manifest/snapshot.json",
         "artifact_tar": "cases/03_tampered_dist_manifest/artifact.tar"
       }
@@ -71,6 +74,7 @@
         "test_evidence": "cases/04_tampered_artifact_tar/test-evidence.json",
         "dist_manifest": "cases/04_tampered_artifact_tar/dist-manifest.json",
         "artifact_evidence": "cases/04_tampered_artifact_tar/artifact-evidence.json",
+        "reviewer_registry": "cases/04_tampered_artifact_tar/reviewer-registry.json",
         "snapshot": "cases/04_tampered_artifact_tar/snapshot.json",
         "artifact_tar": "cases/04_tampered_artifact_tar/artifact.tar"
       }
@@ -89,6 +93,7 @@
         "test_evidence": "cases/05_mismatched_candidate_run_id/test-evidence.json",
         "dist_manifest": "cases/05_mismatched_candidate_run_id/dist-manifest.json",
         "artifact_evidence": "cases/05_mismatched_candidate_run_id/artifact-evidence.json",
+        "reviewer_registry": "cases/05_mismatched_candidate_run_id/reviewer-registry.json",
         "snapshot": "cases/05_mismatched_candidate_run_id/snapshot.json",
         "artifact_tar": "cases/05_mismatched_candidate_run_id/artifact.tar"
       }
@@ -107,6 +112,7 @@
         "test_evidence": "cases/06_self_declared_attestation_boolean/test-evidence.json",
         "dist_manifest": "cases/06_self_declared_attestation_boolean/dist-manifest.json",
         "artifact_evidence": "cases/06_self_declared_attestation_boolean/artifact-evidence.json",
+        "reviewer_registry": "cases/06_self_declared_attestation_boolean/reviewer-registry.json",
         "snapshot": "cases/06_self_declared_attestation_boolean/snapshot.json",
         "artifact_tar": "cases/06_self_declared_attestation_boolean/artifact.tar"
       }
@@ -125,6 +131,7 @@
         "test_evidence": "cases/07_stale_review_commit/test-evidence.json",
         "dist_manifest": "cases/07_stale_review_commit/dist-manifest.json",
         "artifact_evidence": "cases/07_stale_review_commit/artifact-evidence.json",
+        "reviewer_registry": "cases/07_stale_review_commit/reviewer-registry.json",
         "snapshot": "cases/07_stale_review_commit/snapshot.json",
         "artifact_tar": "cases/07_stale_review_commit/artifact.tar"
       }
@@ -143,6 +150,7 @@
         "test_evidence": "cases/08_pr_author_self_approval/test-evidence.json",
         "dist_manifest": "cases/08_pr_author_self_approval/dist-manifest.json",
         "artifact_evidence": "cases/08_pr_author_self_approval/artifact-evidence.json",
+        "reviewer_registry": "cases/08_pr_author_self_approval/reviewer-registry.json",
         "snapshot": "cases/08_pr_author_self_approval/snapshot.json",
         "artifact_tar": "cases/08_pr_author_self_approval/artifact.tar"
       }
@@ -161,6 +169,7 @@
         "test_evidence": "cases/09_dispatcher_self_approval/test-evidence.json",
         "dist_manifest": "cases/09_dispatcher_self_approval/dist-manifest.json",
         "artifact_evidence": "cases/09_dispatcher_self_approval/artifact-evidence.json",
+        "reviewer_registry": "cases/09_dispatcher_self_approval/reviewer-registry.json",
         "snapshot": "cases/09_dispatcher_self_approval/snapshot.json",
         "artifact_tar": "cases/09_dispatcher_self_approval/artifact.tar"
       }
@@ -179,6 +188,7 @@
         "test_evidence": "cases/10_single_or_same_org_reviewer/test-evidence.json",
         "dist_manifest": "cases/10_single_or_same_org_reviewer/dist-manifest.json",
         "artifact_evidence": "cases/10_single_or_same_org_reviewer/artifact-evidence.json",
+        "reviewer_registry": "cases/10_single_or_same_org_reviewer/reviewer-registry.json",
         "snapshot": "cases/10_single_or_same_org_reviewer/snapshot.json",
         "artifact_tar": "cases/10_single_or_same_org_reviewer/artifact.tar"
       }
@@ -197,6 +207,7 @@
         "test_evidence": "cases/11_revoked_review_changes_requested/test-evidence.json",
         "dist_manifest": "cases/11_revoked_review_changes_requested/dist-manifest.json",
         "artifact_evidence": "cases/11_revoked_review_changes_requested/artifact-evidence.json",
+        "reviewer_registry": "cases/11_revoked_review_changes_requested/reviewer-registry.json",
         "snapshot": "cases/11_revoked_review_changes_requested/snapshot.json",
         "artifact_tar": "cases/11_revoked_review_changes_requested/artifact.tar"
       }
@@ -215,8 +226,123 @@
         "test_evidence": "cases/12_non_paused_intake_stage0/test-evidence.json",
         "dist_manifest": "cases/12_non_paused_intake_stage0/dist-manifest.json",
         "artifact_evidence": "cases/12_non_paused_intake_stage0/artifact-evidence.json",
+        "reviewer_registry": "cases/12_non_paused_intake_stage0/reviewer-registry.json",
         "snapshot": "cases/12_non_paused_intake_stage0/snapshot.json",
         "artifact_tar": "cases/12_non_paused_intake_stage0/artifact.tar"
+      }
+    },
+    {
+      "case_id": "13_missing_mandatory_stage0_check",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "mandatory_stage0_test_check_failed_or_missing:contract_drift_zero",
+      "files": {
+        "decision": "cases/13_missing_mandatory_stage0_check/decision.json",
+        "pr": "cases/13_missing_mandatory_stage0_check/pr.json",
+        "reviews": "cases/13_missing_mandatory_stage0_check/reviews.json",
+        "test_evidence": "cases/13_missing_mandatory_stage0_check/test-evidence.json",
+        "dist_manifest": "cases/13_missing_mandatory_stage0_check/dist-manifest.json",
+        "artifact_evidence": "cases/13_missing_mandatory_stage0_check/artifact-evidence.json",
+        "reviewer_registry": "cases/13_missing_mandatory_stage0_check/reviewer-registry.json",
+        "snapshot": "cases/13_missing_mandatory_stage0_check/snapshot.json",
+        "artifact_tar": "cases/13_missing_mandatory_stage0_check/artifact.tar"
+      }
+    },
+    {
+      "case_id": "14_false_mandatory_stage0_check",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "mandatory_stage0_test_check_failed_or_missing:verify_dist_clean",
+      "files": {
+        "decision": "cases/14_false_mandatory_stage0_check/decision.json",
+        "pr": "cases/14_false_mandatory_stage0_check/pr.json",
+        "reviews": "cases/14_false_mandatory_stage0_check/reviews.json",
+        "test_evidence": "cases/14_false_mandatory_stage0_check/test-evidence.json",
+        "dist_manifest": "cases/14_false_mandatory_stage0_check/dist-manifest.json",
+        "artifact_evidence": "cases/14_false_mandatory_stage0_check/artifact-evidence.json",
+        "reviewer_registry": "cases/14_false_mandatory_stage0_check/reviewer-registry.json",
+        "snapshot": "cases/14_false_mandatory_stage0_check/snapshot.json",
+        "artifact_tar": "cases/14_false_mandatory_stage0_check/artifact.tar"
+      }
+    },
+    {
+      "case_id": "15_untrusted_attestation_workflow",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "untrusted_candidate_workflow",
+      "files": {
+        "decision": "cases/15_untrusted_attestation_workflow/decision.json",
+        "pr": "cases/15_untrusted_attestation_workflow/pr.json",
+        "reviews": "cases/15_untrusted_attestation_workflow/reviews.json",
+        "test_evidence": "cases/15_untrusted_attestation_workflow/test-evidence.json",
+        "dist_manifest": "cases/15_untrusted_attestation_workflow/dist-manifest.json",
+        "artifact_evidence": "cases/15_untrusted_attestation_workflow/artifact-evidence.json",
+        "reviewer_registry": "cases/15_untrusted_attestation_workflow/reviewer-registry.json",
+        "snapshot": "cases/15_untrusted_attestation_workflow/snapshot.json",
+        "artifact_tar": "cases/15_untrusted_attestation_workflow/artifact.tar"
+      }
+    },
+    {
+      "case_id": "16_unresolved_high_finding",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "unresolved_critical_or_high_finding:SEC-HIGH-1",
+      "files": {
+        "decision": "cases/16_unresolved_high_finding/decision.json",
+        "pr": "cases/16_unresolved_high_finding/pr.json",
+        "reviews": "cases/16_unresolved_high_finding/reviews.json",
+        "test_evidence": "cases/16_unresolved_high_finding/test-evidence.json",
+        "dist_manifest": "cases/16_unresolved_high_finding/dist-manifest.json",
+        "artifact_evidence": "cases/16_unresolved_high_finding/artifact-evidence.json",
+        "reviewer_registry": "cases/16_unresolved_high_finding/reviewer-registry.json",
+        "snapshot": "cases/16_unresolved_high_finding/snapshot.json",
+        "artifact_tar": "cases/16_unresolved_high_finding/artifact.tar"
+      }
+    },
+    {
+      "case_id": "17_unregistered_or_revoked_reviewer",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "reviewer_revoked_in_registry:sec-human-alice",
+      "files": {
+        "decision": "cases/17_unregistered_or_revoked_reviewer/decision.json",
+        "pr": "cases/17_unregistered_or_revoked_reviewer/pr.json",
+        "reviews": "cases/17_unregistered_or_revoked_reviewer/reviews.json",
+        "test_evidence": "cases/17_unregistered_or_revoked_reviewer/test-evidence.json",
+        "dist_manifest": "cases/17_unregistered_or_revoked_reviewer/dist-manifest.json",
+        "artifact_evidence": "cases/17_unregistered_or_revoked_reviewer/artifact-evidence.json",
+        "reviewer_registry": "cases/17_unregistered_or_revoked_reviewer/reviewer-registry.json",
+        "snapshot": "cases/17_unregistered_or_revoked_reviewer/snapshot.json",
+        "artifact_tar": "cases/17_unregistered_or_revoked_reviewer/artifact.tar"
+      }
+    },
+    {
+      "case_id": "18_detached_false_or_circular_commit",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "decision_must_be_detached",
+      "files": {
+        "decision": "cases/18_detached_false_or_circular_commit/decision.json",
+        "pr": "cases/18_detached_false_or_circular_commit/pr.json",
+        "reviews": "cases/18_detached_false_or_circular_commit/reviews.json",
+        "test_evidence": "cases/18_detached_false_or_circular_commit/test-evidence.json",
+        "dist_manifest": "cases/18_detached_false_or_circular_commit/dist-manifest.json",
+        "artifact_evidence": "cases/18_detached_false_or_circular_commit/artifact-evidence.json",
+        "reviewer_registry": "cases/18_detached_false_or_circular_commit/reviewer-registry.json",
+        "snapshot": "cases/18_detached_false_or_circular_commit/snapshot.json",
+        "artifact_tar": "cases/18_detached_false_or_circular_commit/artifact.tar"
       }
     }
   ]

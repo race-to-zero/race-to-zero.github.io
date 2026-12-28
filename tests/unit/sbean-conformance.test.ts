@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
+import contractsRaw from '../../src/data/contracts/races.json';
 import manifestRaw from '../fixtures/sbean-corpus/manifest.json';
 import {
   getTrainingRacesRequiringBackward,
@@ -20,6 +21,10 @@ interface CorpusFixture {
   limits_override?: ResourceLimitsOverride;
 }
 
+const contracts = contractsRaw as unknown as {
+  training_backward_count: number;
+  races: Record<string, { requires_backward?: boolean }>;
+};
 const manifest = manifestRaw as unknown as { fixtures: CorpusFixture[] };
 
 const rawFixtureModules = import.meta.glob<string>(
@@ -35,11 +40,18 @@ function getFixtureSource(filename: string): string {
 }
 
 describe('.sbean v1 conformance corpus (dynamic contract + resource bounds)', () => {
-  it('derives all 35 training backward races dynamically from snapshot contracts', () => {
+  it('derives training backward races dynamically from synced contracts/races.json', () => {
+    const expectedIds = Object.entries(contracts.races)
+      .filter(([, entry]) => entry.requires_backward === true)
+      .map(([id]) => id)
+      .sort();
     const reqBwd = getTrainingRacesRequiringBackward();
-    expect(reqBwd).toHaveLength(35);
+    expect(expectedIds).toHaveLength(contracts.training_backward_count);
+    expect(reqBwd).toEqual(expectedIds);
     expect(raceRequiresBackward('A01')).toBe(true);
     expect(raceRequiresBackward('M02')).toBe(true);
+    expect(raceRequiresBackward('D05')).toBe(true);
+    expect(raceRequiresBackward('K07')).toBe(false);
     expect(raceRequiresBackward('F01')).toBe(true);
     expect(raceRequiresBackward('C08')).toBe(true);
     expect(raceRequiresBackward('M03')).toBe(false);

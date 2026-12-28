@@ -587,6 +587,94 @@ export interface ClassicalBacklog {
   proposals: ClassicalProposal[];
 }
 
+export interface ExpansionSummary {
+  schema_version: string;
+  catalogue_file: string;
+  catalogue_sha256: string;
+  total_proposal_ids: number;
+  unique_canonical_count: number;
+  duplicate_count: number;
+  backward_contracts: number;
+  counts?: Record<string, Record<string, number>>;
+}
+
+export interface ExpansionProposal {
+  proposal_id: string;
+  canonical_key: string;
+  duplicate_of: string | null;
+  source_list: string;
+  domain: string;
+  area: string;
+  title: string;
+  priority: string;
+  disposition: string;
+  owner: string;
+  rationale: string;
+  related_existing_ids: string[];
+  aliases: string[];
+  evaluation_track: ClassicalEvaluationTrack;
+  phases: string[];
+  bean_expressibility: string;
+  missing_dependencies: string[];
+  pilot_module: string | null;
+  maturity_level: number;
+  test_evidence_status: string;
+  publication: string;
+  record_enabled: boolean;
+  dispatch_enabled: boolean;
+}
+
+export interface ExpansionDedupPair {
+  canonical_id: string;
+  duplicate_id: string;
+  reason: string;
+}
+
+export interface CoverageMatrixPhaseCell {
+  status: string;
+  linked_ids: string[];
+  evidence: string;
+}
+
+export interface CoverageMatrixRow {
+  model_family: string;
+  phases: Record<string, CoverageMatrixPhaseCell>;
+}
+
+export interface OrientationGapArea {
+  area: string;
+  orientation_count: number;
+  current_existing_or_proposed: string;
+  note: string;
+}
+
+export interface ExpansionCatalogue {
+  schema_version: string;
+  proposal_map: {
+    schema_version: string;
+    title: string;
+    total_proposal_ids: number;
+    unique_canonical_count: number;
+    duplicate_count: number;
+    pilot_canonical_ids: string[];
+    deduplication_pairs: ExpansionDedupPair[];
+    counts: Record<string, Record<string, number>>;
+    proposals: ExpansionProposal[];
+  };
+  coverage_audit: {
+    schema_version: string;
+    baseline?: Record<string, unknown>;
+    phases: string[];
+    model_family_matrix: CoverageMatrixRow[];
+    external_references?: Array<{ name: string; url?: string; licence?: string; scope?: string }>;
+    orientation_gaps: {
+      label: string;
+      target_orientation_total: number;
+      areas: OrientationGapArea[];
+    };
+  };
+}
+
 export interface SnapshotCounts {
   open_races: number;
   timing_only_races: number;
@@ -621,6 +709,7 @@ export interface SnapshotV1 {
   optimiser_discovery?: OptimiserDiscoverySummary;
   performance_evidence?: PerformanceEvidenceSummary;
   coverage_summary?: CoverageSummary;
+  expansion_summary?: ExpansionSummary;
   family_aliases?: FamilyAliasesMap;
   classical_backlog?: ClassicalBacklog;
 }

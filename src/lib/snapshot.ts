@@ -5,6 +5,8 @@ import type {
   ClassicalBacklog,
   ClassicalEvaluationTrack,
   ClassicalProposal,
+  ExpansionCatalogue,
+  ExpansionProposal,
   FamilyAliasEntry,
   FamilyRecord,
   SnapshotV1,
@@ -35,7 +37,15 @@ export function getOverlappingClassicalProposals(
   );
 }
 
-export function buildFamilySearchText(snapshot: SnapshotV1, fam: FamilyRecord): string {
+export function getExpansionProposals(catalogue: ExpansionCatalogue | null): ExpansionProposal[] {
+  return catalogue?.proposal_map?.proposals ?? [];
+}
+
+export function buildFamilySearchText(
+  snapshot: SnapshotV1,
+  fam: FamilyRecord,
+  expansion: ExpansionCatalogue | null = null,
+): string {
   const parts: string[] = [
     fam.id,
     fam.title,
@@ -56,6 +66,14 @@ export function buildFamilySearchText(snapshot: SnapshotV1, fam: FamilyRecord): 
 
   for (const prop of getOverlappingClassicalProposals(snapshot, fam.id)) {
     parts.push(prop.id, prop.title, ...prop.starting_methods, ...prop.search_aliases);
+  }
+
+  if (expansion) {
+    for (const ep of getExpansionProposals(expansion)) {
+      if ((ep.related_existing_ids ?? []).includes(fam.id)) {
+        parts.push(ep.proposal_id, ep.title, ...ep.aliases);
+      }
+    }
   }
 
   return parts.join(' ').toLowerCase();
@@ -82,6 +100,30 @@ export function buildClassicalSearchText(proposal: ClassicalProposal): string {
     proposal.notes ?? '',
   ];
   return parts.join(' ').toLowerCase();
+}
+
+export function buildExpansionSearchText(proposal: ExpansionProposal): string {
+  const parts: string[] = [
+    proposal.proposal_id,
+    proposal.canonical_key,
+    proposal.duplicate_of ?? '',
+    proposal.source_list,
+    proposal.domain,
+    proposal.area,
+    proposal.title,
+    proposal.priority,
+    proposal.disposition,
+    proposal.rationale,
+    ...proposal.related_existing_ids,
+    ...proposal.aliases,
+    proposal.evaluation_track,
+    ...proposal.phases,
+    proposal.bean_expressibility,
+    proposal.pilot_module ?? '',
+    ...proposal.missing_dependencies,
+  ];
+  const text = parts.join(' ').toLowerCase();
+  return text.includes('mixture-of-experts') && !text.includes('moe') ? `${text} moe` : text;
 }
 
 export function evaluationTrackMeta(track: ClassicalEvaluationTrack): {
@@ -113,4 +155,42 @@ export function beanExpressibilityLabel(value: string): string {
     default:
       return value.replaceAll('_', ' ');
   }
+}
+
+export function coverageStatusMeta(status: string): { label: string; cls: string } {
+  switch (status) {
+    case 'covered':
+      return { label: 'covered', cls: 'badge badge-open' };
+    case 'partial':
+      return { label: 'partial', cls: 'badge badge-timing' };
+    case 'missing':
+      return { label: 'missing', cls: 'badge badge-retired' };
+    case 'inapplicable':
+      return { label: 'inapplicable', cls: 'badge badge-draft' };
+    default:
+      return { label: status, cls: 'badge badge-draft' };
+  }
+}
+
+export function priorityLabel(priority: string): string {
+  switch (priority) {
+    case 'pilot':
+      return 'Pilot';
+    case 'first':
+      return 'First wave';
+    case 'later':
+      return 'Later wave';
+    case 'research':
+      return 'Research queue';
+    default:
+      return priority;
+  }
+}
+
+export function dispositionLabel(disposition: string): string {
+  return disposition.replaceAll('_', ' ');
+}
+
+export function phaseLabel(phase: string): string {
+  return phase.replaceAll('_', ' ');
 }

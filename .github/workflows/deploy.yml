@@ -1,12 +1,14 @@
 # Copyright 2026 Race to Zero contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Manual, NON-REBUILDING GitHub Pages deployment workflow (resolves M-07).
+# Manual, NON-REBUILDING GitHub Pages deployment workflow (resolves M-07, M-08, L-08).
 # Triggered ONLY via workflow_dispatch (never automatically on push/PR/issue).
 # Downloads an immutable release-candidate artifact from candidate_run_id,
-# verifies GitHub API attestation bundles + authenticated distinct-org human
-# PR approvals against a detached rtz-release-decision-v1 record, extracts the
-# verified pre-built artifact.tar WITHOUT rebuilding, and deploys it.
+# cryptographically verifies Sigstore/SLSA v1 attestations via `gh attestation verify`
+# + structured SLSA v1 checks, verifies authenticated distinct-org human PR approvals
+# against the governed reviewer registry and detached rtz-release-decision-v1 record,
+# extracts verified pre-built artifact.tar WITHOUT rebuilding, attests the final
+# github-pages archive, and verifies its SHA-256 immediately before deploy-pages.
 
 name: Deploy GitHub Pages (Manual)
 
@@ -22,7 +24,7 @@ on:
         required: true
         type: string
       release_decision_path:
-        description: "Repository-relative path to detached rtz-release-decision-v1 JSON file (sibling test-evidence.json loaded alongside)."
+        description: "Repository-relative path to detached rtz-release-decision-v1 JSON file (sibling test-evidence.json and reviewer-registry.json loaded alongside)."
         required: true
         default: "release/decision.json"
         type: string
@@ -93,7 +95,7 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Copy validated detached release decision and test evidence
+      - name: Copy validated detached release decision, test evidence, and reviewer registry
         env:
           RELEASE_DECISION_PATH: ${{ inputs.release_decision_path }}
         run: |
@@ -127,8 +129,9 @@ jobs:
             fs.mkdirSync(".release-evidence", { recursive: true });
             copyBounded(rel, ".release-evidence/decision.json");
             const dir = path.posix.dirname(rel);
-            const testEvRel = dir === "." ? "test-evidence.json" : `${dir}/test-evidence.json`;
-            copyBounded(testEvRel, ".release-evidence/test-evidence.json");
+            const sibling = (name) => (dir === "." ? name : `${dir}/${name}`);
+            copyBounded(sibling("test-evidence.json"), ".release-evidence/test-evidence.json");
+            copyBounded(sibling("reviewer-registry.json"), ".release-evidence/reviewer-registry.json");
           '
 
       - name: Download immutable release-candidate artifact from candidate_run_id
@@ -139,14 +142,16 @@ jobs:
           run-id: ${{ inputs.candidate_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Fetch authenticated PR, reviews, and GitHub attestation bundles
+      - name: Fetch authenticated PR, reviews, and cryptographically verify Sigstore SLSA v1 attestations
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
           RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
           node -e '
+            const { execFileSync } = require("node:child_process");
             const crypto = require("node:crypto");
             const fs = require("node:fs");
             const repo = (process.env.GITHUB_REPOSITORY_SLUG || "").trim();
@@ -164,6 +169,8 @@ jobs:
               "User-Agent": "race-to-zero-release-gate",
             };
             const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+            const trustedWorkflowPath = ".github/workflows/release-candidate.yml";
+            const signerWorkflow = `${repo}/${trustedWorkflowPath}`;
             (async () => {
               const prRes = await fetch(`https://api.github.com/repos/${repo}/pulls/${prNum}`, { headers });
               if (!prRes.ok) {
@@ -193,73 +200,74 @@ jobs:
                   process.exit(1);
                 }
               }
-              // Verify live GitHub attestation bundles exist for all 3 candidate subjects.
+
+              // M-08: cryptographically verify Sigstore/DSSE attestations via `gh attestation verify`
+              // and validate structured SLSA v1 provenance fields (no substring matching).
               const artEv = JSON.parse(fs.readFileSync(".release-candidate/artifact-evidence.json", "utf8"));
               const subjects = [
                 ["artifact.tar", ".release-candidate/artifact.tar"],
                 ["dist-manifest.json", ".release-candidate/dist-manifest.json"],
                 ["snapshot.json", ".release-candidate/snapshot.json"],
               ];
-              const apiAttestations = [];
+              const verifiedAttestations = [];
               for (const [name, filePath] of subjects) {
                 const digest = sha256File(filePath);
-                const attRes = await fetch(
-                  `https://api.github.com/repos/${repo}/attestations/sha256:${digest}`,
-                  { headers },
+                const verifyRaw = execFileSync(
+                  "gh",
+                  [
+                    "attestation",
+                    "verify",
+                    filePath,
+                    "--repo",
+                    repo,
+                    "--signer-workflow",
+                    signerWorkflow,
+                    "--format",
+                    "json",
+                  ],
+                  { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
                 );
-                if (!attRes.ok) {
-                  console.error(`ERROR: attestation lookup failed for ${name} (sha256:${digest}): HTTP ${attRes.status}`);
-                  process.exit(1);
-                }
-                const attBody = await attRes.json();
-                const list = Array.isArray(attBody?.attestations) ? attBody.attestations : [];
-                if (list.length === 0) {
-                  console.error(`ERROR: zero GitHub attestations found for ${name} (sha256:${digest}).`);
-                  process.exit(1);
-                }
-                const expected = Array.isArray(artEv.attestations)
-                  ? artEv.attestations.find((a) => a.subject_name === name)
-                  : null;
-                if (!expected) {
-                  console.error(`ERROR: missing ${name} in artifact-evidence.json.`);
-                  process.exit(1);
-                }
-                const matched = list.some((entry) => {
-                  const bundle = entry?.bundle;
-                  const payloadB64 = bundle?.dsseEnvelope?.payload;
-                  if (typeof payloadB64 !== "string") return false;
-                  let stmt;
-                  try {
-                    stmt = JSON.parse(Buffer.from(payloadB64, "base64").toString("utf8"));
-                  } catch {
-                    return false;
-                  }
-                  const subjectsMatch =
-                    Array.isArray(stmt?.subject) &&
-                    stmt.subject.some((s) => s?.digest?.sha256 === digest);
-                  if (!subjectsMatch) return false;
-                  const stmtText = JSON.stringify(stmt);
-                  return (
-                    stmtText.includes(expected.commit_sha) &&
-                    stmtText.includes(String(runId))
-                  );
+                const outPath = `.release-evidence/gh-attest-${name.replace(/[^a-zA-Z0-9.-]/g, "_")}.json`;
+                fs.writeFileSync(outPath, verifyRaw);
+                const structOut = execFileSync(
+                  "node",
+                  [
+                    "scripts/verify-release-approval.mjs",
+                    "--verify-attestation-output",
+                    outPath,
+                    "--repo",
+                    repo,
+                    "--workflow-path",
+                    trustedWorkflowPath,
+                    "--commit-sha",
+                    artEv.site_repo_commit_sha,
+                    "--run-id",
+                    String(runId),
+                    "--digest",
+                    digest,
+                  ],
+                  { encoding: "utf8" },
+                );
+                verifiedAttestations.push({
+                  subject_name: name,
+                  digest,
+                  slsa: JSON.parse(structOut),
                 });
-                if (!matched) {
-                  console.error(`ERROR: no GitHub attestation bundle for ${name} matches commit ${expected.commit_sha} and run ${runId}.`);
-                  process.exit(1);
-                }
-                apiAttestations.push({ subject_name: name, digest, count: list.length });
               }
+
               fs.writeFileSync(".release-evidence/pr.json", JSON.stringify(pr));
               fs.writeFileSync(".release-evidence/reviews.json", JSON.stringify(allReviews));
-              fs.writeFileSync(".release-evidence/api-attestations.json", JSON.stringify(apiAttestations, null, 2));
+              fs.writeFileSync(
+                ".release-evidence/verified-attestations.json",
+                JSON.stringify(verifiedAttestations, null, 2),
+              );
             })().catch((err) => {
               console.error("ERROR:", err);
               process.exit(1);
             });
           '
 
-      - name: Verify artifact.tar parity and detached release decision (NO rebuild)
+      - name: Verify artifact.tar parity, reviewer registry, and detached release decision (NO rebuild)
         id: verify_candidate
         env:
           DISPATCHER: ${{ github.actor }}
@@ -291,6 +299,7 @@ jobs:
                 "--manifest", ".release-candidate/dist-manifest.json",
                 "--artifact-evidence", ".release-candidate/artifact-evidence.json",
                 "--test-evidence", ".release-evidence/test-evidence.json",
+                "--reviewer-registry", ".release-evidence/reviewer-registry.json",
                 "--site-sha", artEv.site_repo_commit_sha,
                 "--dispatcher", process.env.DISPATCHER,
                 "--pages-tar-sha", tarParsed.pages_tar_sha256,
@@ -328,7 +337,7 @@ jobs:
           if-no-files-found: error
 
   attest:
-    name: Re-verify exact deployable bytes and record release attestation (Sigstore)
+    name: Re-verify final github-pages artifact.tar and record release attestation (Sigstore)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -337,7 +346,7 @@ jobs:
       id-token: write
       attestations: write
     outputs:
-      pages_tar_sha256: ${{ steps.verify_tar.outputs.pages_tar_sha256 }}
+      final_pages_tar_sha256: ${{ steps.verify_tar.outputs.final_pages_tar_sha256 }}
     steps:
       - name: Checkout reviewed revision
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -361,7 +370,7 @@ jobs:
           name: github-pages
           path: .pages-artifact
 
-      - name: Verify pre-built artifact.tar and Pages archive match dist-manifest.json
+      - name: Verify final .pages-artifact/artifact.tar 1-to-1 against dist-manifest.json
         id: verify_tar
         env:
           EXPECTED_TAR_SHA: ${{ needs.build.outputs.pages_tar_sha256 }}
@@ -373,11 +382,11 @@ jobs:
             const crypto = require("node:crypto");
             const fs = require("node:fs");
             const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
-            const tarSha = sha256File(".verified-bundle/.release-candidate/artifact.tar");
+            const srcTarSha = sha256File(".verified-bundle/.release-candidate/artifact.tar");
             const manSha = sha256File(".verified-bundle/.release-candidate/dist-manifest.json");
             const snapSha = sha256File(".verified-bundle/.release-candidate/snapshot.json");
-            if (tarSha !== process.env.EXPECTED_TAR_SHA) {
-              console.error("ERROR: artifact.tar SHA-256 drifted between verify and attest.");
+            if (srcTarSha !== process.env.EXPECTED_TAR_SHA) {
+              console.error("ERROR: candidate artifact.tar SHA-256 drifted between verify and attest.");
               process.exit(1);
             }
             if (manSha !== process.env.EXPECTED_MANIFEST_SHA) {
@@ -388,18 +397,23 @@ jobs:
               console.error("ERROR: snapshot.json SHA-256 drifted between verify and attest.");
               process.exit(1);
             }
-            execFileSync(
+            const out = execFileSync(
               "node",
               ["scripts/verify-release-approval.mjs", "--verify-pages-tar", ".pages-artifact/artifact.tar", "--manifest", ".verified-bundle/.release-candidate/dist-manifest.json"],
-              { stdio: "inherit" },
+              { encoding: "utf8" },
             );
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `pages_tar_sha256=${tarSha}\n`);
+            const parsed = JSON.parse(out);
+            if (!parsed.ok || !/^[0-9a-f]{64}$/.test(parsed.pages_tar_sha256)) {
+              console.error("ERROR: invalid verify-pages-tar output for .pages-artifact/artifact.tar.");
+              process.exit(1);
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `final_pages_tar_sha256=${parsed.pages_tar_sha256}\n`);
           '
 
-      - name: Attest exact deployable artifact.tar (Sigstore)
+      - name: Attest exact deployable github-pages artifact.tar (Sigstore)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: .verified-bundle/.release-candidate/artifact.tar
+          subject-path: .pages-artifact/artifact.tar
 
       - name: Attest pure dist-manifest.json (Sigstore)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -425,23 +439,23 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Download verified release bundle for pre-deploy hash verification
+      - name: Download final github-pages artifact for pre-deploy hash verification
         uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
-          name: verified-release-bundle
-          path: .verified-bundle
+          name: github-pages
+          path: .pages-artifact
 
-      - name: Verify artifact.tar SHA-256 matches attested hash before deploy
+      - name: Verify final .pages-artifact/artifact.tar SHA-256 matches attested hash before deploy
         env:
-          EXPECTED_PAGES_TAR_SHA: ${{ needs.attest.outputs.pages_tar_sha256 }}
+          EXPECTED_FINAL_PAGES_TAR_SHA: ${{ needs.attest.outputs.final_pages_tar_sha256 }}
         run: |
-          if ! printf '%s' "$EXPECTED_PAGES_TAR_SHA" | grep -Eq '^[0-9a-f]{64}$'; then
-            echo "ERROR: missing or invalid expected pages_tar_sha256."
+          if ! printf '%s' "$EXPECTED_FINAL_PAGES_TAR_SHA" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "ERROR: missing or invalid expected final_pages_tar_sha256."
             exit 1
           fi
-          ACTUAL_SHA="$(sha256sum .verified-bundle/.release-candidate/artifact.tar | awk '{print $1}')"
-          if [ "$ACTUAL_SHA" != "$EXPECTED_PAGES_TAR_SHA" ]; then
-            echo "ERROR: artifact.tar SHA-256 mismatch before deploy ($ACTUAL_SHA != $EXPECTED_PAGES_TAR_SHA)."
+          ACTUAL_SHA="$(sha256sum .pages-artifact/artifact.tar | awk '{print $1}')"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_FINAL_PAGES_TAR_SHA" ]; then
+            echo "ERROR: .pages-artifact/artifact.tar SHA-256 mismatch before deploy ($ACTUAL_SHA != $EXPECTED_FINAL_PAGES_TAR_SHA)."
             exit 1
           fi
 

@@ -755,9 +755,10 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/races/');
 
+    const registryCounts = page.getByRole('region', { name: 'Registry counts' });
     await expect(page.locator('.stat-open .stat-value')).toHaveText('0');
-    await expect(page.locator('.stat-strip')).toContainText('144');
-    await expect(page.locator('.stat-strip')).toContainText('433');
+    await expect(registryCounts).toContainText('144');
+    await expect(registryCounts).toContainText('433');
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
     await page.locator('#race-search').fill('A01');
@@ -795,6 +796,24 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     );
     await page.locator('#reset-filters').click();
 
+    // Unified 120->113 expansion catalogue + ML coverage audit + orientation table
+    await expect(page.locator('#expansion-catalogue')).toContainText('120');
+    await expect(page.locator('#expansion-catalogue')).toContainText('113');
+    await expect(page.locator('#expansion-catalogue')).toContainText('7');
+    await expect(page.locator('#expansion-list article')).toHaveCount(120);
+    await page.locator('#exp-hide-dups').check();
+    await expect(page.locator('#expansion-list article:visible')).toHaveCount(113);
+    await page.locator('#exp-hide-dups').uncheck();
+    await page.locator('#exp-phase').selectOption('backward');
+    expect(await page.locator('#expansion-list article:visible').count()).toBeGreaterThan(0);
+    await page.locator('#exp-reset-btn').click();
+    await expect(page.locator('#ml-coverage-audit')).toContainText('Dense LLM Transformer');
+    await expect(page.locator('#orientation-gaps')).toContainText('orientation only — no quotas');
+
+    await page.locator('#race-search').fill('MoE');
+    await expect(page.locator('#expansion-list article[data-exp-id="ML39"]')).toBeVisible();
+    await page.locator('#reset-filters').click();
+
     await page.setViewportSize({ width: 320, height: 800 });
     await assertNoHorizontalOverflow(page);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -824,12 +843,33 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/optimisers/');
     await expect(page.locator('h1')).toHaveText('Optimiser Discovery');
     await expect(page.locator('body')).toContainText('Discover better ways to discover.');
+    await expect(page.locator('body')).toContainText(
+      'The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.',
+    );
+    await expect(page.locator('a[href="/rsi-at-home/"]').first()).toBeVisible();
     await expect(page.locator('body')).toContainText('Reference optimisers (17)');
     await expect(page.locator('body')).toContainText('pt_emc_probe');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'optimisers-desktop.png', true);
+
+    // /rsi-at-home/ bounded recursive self-improvement page
+    await page.goto('/rsi-at-home/');
+    await expect(page.locator('h1')).toHaveText('RSI@home');
+    await expect(page.locator('body')).toContainText('Help computers get better at getting better.');
+    await expect(page.locator('body')).toContainText(
+      'The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.',
+    );
+    await expect(page.locator('body')).toContainText('autonomous_production_promotion_allowed: false');
+    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await assertNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
     expect(errors).toEqual([]);
   });
 

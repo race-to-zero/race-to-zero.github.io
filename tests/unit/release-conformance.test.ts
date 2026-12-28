@@ -18,6 +18,7 @@ interface CorpusCaseFiles {
   test_evidence: string;
   dist_manifest: string;
   artifact_evidence: string | null;
+  reviewer_registry: string | null;
   snapshot: string;
   artifact_tar: string;
 }
@@ -44,11 +45,11 @@ function sha256File(filePath: string): string {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
-describe('cross-repo release conformance corpus (12 deterministic cases)', () => {
-  it('contains all 12 canonical rtz-release-corpus-v1 cases', () => {
+describe('cross-repo release conformance corpus (18 deterministic cases)', () => {
+  it('contains all 18 canonical rtz-release-corpus-v1 cases', () => {
     expect(manifest.schema_version).toBe('rtz-release-corpus-v1');
-    expect(manifest.case_count).toBe(12);
-    expect(manifest.cases).toHaveLength(12);
+    expect(manifest.case_count).toBe(18);
+    expect(manifest.cases).toHaveLength(18);
   });
 
   for (const tc of manifest.cases) {
@@ -63,6 +64,9 @@ describe('cross-repo release conformance corpus (12 deterministic cases)', () =>
       const artifactEvidencePath = tc.files.artifact_evidence
         ? path.join(CORPUS_DIR, tc.files.artifact_evidence)
         : path.join(CORPUS_DIR, 'missing-artifact-evidence.json');
+      const reviewerRegistryPath = tc.files.reviewer_registry
+        ? path.join(CORPUS_DIR, tc.files.reviewer_registry)
+        : null;
 
       const decision = JSON.parse(readFileSync(decisionPath, 'utf8')) as {
         site_repo_commit_sha: string;
@@ -79,6 +83,7 @@ describe('cross-repo release conformance corpus (12 deterministic cases)', () =>
           manifestPath,
           artifactEvidencePath,
           testEvidencePath,
+          reviewerRegistryPath,
           siteSha: decision.site_repo_commit_sha,
           dispatcher: tc.dispatcher,
           pagesTarSha,
@@ -89,6 +94,7 @@ describe('cross-repo release conformance corpus (12 deterministic cases)', () =>
       if (tc.expected_decision === 'PASS') {
         const res = runCase();
         expect(res.ok).toBe(true);
+        expect(res.reviewer_registry_checked).toBe(true);
         expect(res.qualifying_human_approvers.length).toBeGreaterThanOrEqual(2);
       } else {
         expect(() => runCase()).toThrow(Error);

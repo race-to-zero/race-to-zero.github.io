@@ -3,18 +3,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Fail-closed release approval, deterministic archive packing, and deployable
- * artifact parity verifier (canonical 4-schema Wave 2 contract).
+ * Fail-closed release approval, deterministic archive packing, SLSA v1
+ * attestation verification, and deployable artifact parity verifier.
  * Pure Node 22 stdlib (zero external dependencies).
  *
  * Modes:
  *   --build-manifest <distDir> --out <manifestPath>
  *   --pack-deterministic-tar <distDir> --out <tarPath>
  *   --verify-pages-tar <artifactTar> --manifest <manifestPath>
+ *   --verify-attestation-output <jsonFile> --repo <owner/repo>
+ *     --workflow-path <path> --commit-sha <sha> --run-id <id> --digest <sha256>
  *   --verify-decision --decision <file> --pr <file> --reviews <file>
  *     --snapshot <file> --manifest <file> --artifact-evidence <file>
  *     --test-evidence <file> --site-sha <sha> --dispatcher <login>
- *     [--pages-tar-sha <sha>] [--now <iso-utc>]
+ *     [--reviewer-registry <file>] [--pages-tar-sha <sha>] [--now <iso-utc>]
  */
 
 import { execFileSync } from 'node:child_process';
@@ -36,6 +38,17 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+export const TRUSTED_CANDIDATE_WORKFLOW = '.github/workflows/release-candidate.yml';
+export const SLSA_PROVENANCE_V1_TYPE = 'https://slsa.dev/provenance/v1';
+export const STAGE_0_REQUIRED_TEST_CHECKS = Object.freeze([
+  'verify_dist_clean',
+  'zero_practice_routes',
+  'helpers_byte_identical',
+  'actions_all_sha_pinned',
+  'contract_drift_zero',
+  'sbean_conformance_13_of_13',
+]);
 
 const SHA40_RE = /^[0-9a-f]{40}$/;
 const SHA64_RE = /^[0-9a-f]{64}$/;
@@ -482,6 +495,120 @@ function isValidHumanLogin(login) {
 }
 
 /**
+ * Structured SLSA v1 provenance verifier (replaces substring checks for M-08).
+ *
+ * @param {Record<string, any>} stmt
+ * @param {{
+ *   expectedRepo: string,
+ *   expectedWorkflowPath: string,
+ *   expectedCommitSha: string,
+ *   expectedRunId: number,
+ *   expectedDigest: string,
+ * }} expected
+ */
+export function verifyAttestationStatement(
+  stmt,
+  { expectedRepo, expectedWorkflowPath, expectedCommitSha, expectedRunId, expectedDigest },
+) {
+  if (!stmt || typeof stmt !== 'object' || Array.isArray(stmt)) {
+    fail('SLSA statement must be a JSON object.');
+  }
+  if (stmt.predicateType !== SLSA_PROVENANCE_V1_TYPE) {
+    fail(`Unsupported attestation predicateType "${stmt.predicateType}" (expected ${SLSA_PROVENANCE_V1_TYPE}).`);
+  }
+  if (
+    !Array.isArray(stmt.subject) ||
+    !stmt.subject.some((s) => s?.digest?.sha256 === expectedDigest)
+  ) {
+    fail(`Attestation statement subject digest does not match ${expectedDigest}.`);
+  }
+
+  const wf = stmt.predicate?.buildDefinition?.externalParameters?.workflow;
+  if (!wf || typeof wf !== 'object') {
+    fail('Attestation statement missing predicate.buildDefinition.externalParameters.workflow.');
+  }
+  if (
+    typeof wf.repository !== 'string' ||
+    wf.repository.toLowerCase().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '') !==
+      expectedRepo.toLowerCase()
+  ) {
+    fail(`Attestation workflow repository "${wf.repository}" does not match "${expectedRepo}".`);
+  }
+  if (wf.path !== expectedWorkflowPath) {
+    fail(`Attestation workflow path "${wf.path}" does not match "${expectedWorkflowPath}".`);
+  }
+
+  const deps = stmt.predicate?.buildDefinition?.resolvedDependencies;
+  const commitMatched =
+    Array.isArray(deps) &&
+    deps.some((d) => d?.digest?.gitCommit === expectedCommitSha);
+  if (!commitMatched) {
+    fail(`Attestation resolvedDependencies missing gitCommit ${expectedCommitSha}.`);
+  }
+
+  const invocationId = stmt.predicate?.runDetails?.metadata?.invocationId;
+  const runIdRe = new RegExp(`/actions/runs/${expectedRunId}(?:/|$)`);
+  if (typeof invocationId !== 'string' || !runIdRe.test(invocationId)) {
+    fail(`Attestation invocationId "${invocationId}" does not match /actions/runs/${expectedRunId}.`);
+  }
+
+  return {
+    ok: true,
+    predicate_type: stmt.predicateType,
+    workflow_repository: wf.repository,
+    workflow_path: wf.path,
+    commit_sha: expectedCommitSha,
+    run_id: expectedRunId,
+    subject_digest_sha256: expectedDigest,
+  };
+}
+
+/**
+ * Verifies the JSON array emitted by `gh attestation verify --format json`.
+ *
+ * @param {string} jsonFile
+ * @param {{
+ *   expectedRepo: string,
+ *   expectedWorkflowPath: string,
+ *   expectedCommitSha: string,
+ *   expectedRunId: number,
+ *   expectedDigest: string,
+ * }} expected
+ */
+export function verifyGhAttestationOutput(jsonFile, expected) {
+  assertRegularFile(jsonFile, 'attestationOutput');
+  const parsed = parseJsonStrict(readFileSync(jsonFile), 'attestationOutput', MAX_API_JSON_BYTES, 64);
+  const items = Array.isArray(parsed) ? parsed : [parsed];
+  if (items.length === 0) fail('gh attestation verify produced zero entries.');
+
+  const errors = [];
+  for (let idx = 0; idx < items.length; idx += 1) {
+    const entry = items[idx];
+    let stmt = entry?.verificationResult?.statement ?? entry?.statement ?? null;
+    if (!stmt) {
+      const payloadB64 =
+        entry?.bundle?.dsseEnvelope?.payload ??
+        entry?.verificationResult?.bundle?.dsseEnvelope?.payload ??
+        null;
+      if (typeof payloadB64 === 'string') {
+        try {
+          stmt = JSON.parse(Buffer.from(payloadB64, 'base64').toString('utf8'));
+        } catch (err) {
+          errors.push(`entry[${idx}]: invalid DSSE payload (${err.message})`);
+          continue;
+        }
+      }
+    }
+    try {
+      return verifyAttestationStatement(stmt, expected);
+    } catch (err) {
+      errors.push(`entry[${idx}]: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  fail(`No verified SLSA v1 attestation matched requirements. Details: ${errors.join(' | ')}`);
+}
+
+/**
  * @param {string} distDir
  * @param {string} outPath
  */
@@ -563,7 +690,6 @@ export function verifyPagesTar(artifactTar, manifestPath) {
   const pagesTarSha256 = sha256File(artifactTar);
 
   // Inspect entry types and paths BEFORE extraction using GNU tar safe listing.
-  // --quoting-style=c-maybe escapes embedded newlines/control chars so entries stay 1-per-line.
   const listingBuf = execFileSync('tar', ['--quoting-style=c-maybe', '-tvf', artifactTar], {
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -654,6 +780,40 @@ export function verifyPagesTar(artifactTar, manifestPath) {
   }
 }
 
+function validateReviewerRegistry(registryObj) {
+  if (!registryObj || typeof registryObj !== 'object' || Array.isArray(registryObj)) {
+    fail('reviewer_registry must be a JSON object.');
+  }
+  if (registryObj.schema_version !== 'rtz-reviewer-registry-v1') {
+    fail(`reviewer_registry.schema_version must be "rtz-reviewer-registry-v1" (got ${JSON.stringify(registryObj.schema_version)}).`);
+  }
+  if (!Array.isArray(registryObj.reviewers)) {
+    fail('reviewer_registry.reviewers must be an array.');
+  }
+  const byTuple = new Map();
+  for (let idx = 0; idx < registryObj.reviewers.length; idx += 1) {
+    const entry = registryObj.reviewers[idx];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      fail(`reviewer_registry.reviewers[${idx}] must be an object.`);
+    }
+    if (typeof entry.github_login !== 'string' || !entry.github_login.trim()) {
+      fail(`reviewer_registry.reviewers[${idx}].github_login invalid.`);
+    }
+    if (!Number.isSafeInteger(entry.github_user_id) || entry.github_user_id < 1) {
+      fail(`reviewer_registry.reviewers[${idx}].github_user_id invalid.`);
+    }
+    if (typeof entry.org_id !== 'string' || !entry.org_id.trim()) {
+      fail(`reviewer_registry.reviewers[${idx}].org_id invalid.`);
+    }
+    if (typeof entry.status !== 'string' || !entry.status.trim()) {
+      fail(`reviewer_registry.reviewers[${idx}].status invalid.`);
+    }
+    const key = `${entry.github_login.toLowerCase()}:${entry.github_user_id}:${entry.org_id.trim().toLowerCase()}`;
+    byTuple.set(key, entry);
+  }
+  return byTuple;
+}
+
 /**
  * @param {{
  *   decisionPath: string,
@@ -665,6 +825,7 @@ export function verifyPagesTar(artifactTar, manifestPath) {
  *   testEvidencePath: string,
  *   siteSha: string,
  *   dispatcher: string,
+ *   reviewerRegistryPath?: string | null,
  *   pagesTarSha?: string | null,
  *   nowIso?: string | null,
  * }} opts
@@ -679,6 +840,7 @@ export function verifyDecision({
   testEvidencePath,
   siteSha,
   dispatcher,
+  reviewerRegistryPath = null,
   pagesTarSha = null,
   nowIso = null,
 }) {
@@ -700,6 +862,18 @@ export function verifyDecision({
   assertRegularFile(manifestPath, 'manifest');
   assertRegularFile(artifactEvidencePath, 'artifactEvidence');
   assertRegularFile(testEvidencePath, 'testEvidence');
+
+  let registryByTuple = null;
+  if (reviewerRegistryPath !== null) {
+    assertRegularFile(reviewerRegistryPath, 'reviewerRegistry');
+    const registryObj = parseJsonStrict(
+      readFileSync(reviewerRegistryPath),
+      'reviewer_registry',
+      MAX_DECISION_BYTES,
+      16,
+    );
+    registryByTuple = validateReviewerRegistry(registryObj);
+  }
 
   const decision = parseJsonStrict(readFileSync(decisionPath), 'decision', MAX_DECISION_BYTES, 32);
   const pr = parseJsonStrict(readFileSync(prPath), 'pr', MAX_API_JSON_BYTES, 64);
@@ -730,13 +904,13 @@ export function verifyDecision({
     fail(`decision.schema_version must be "rtz-release-decision-v1" (got ${JSON.stringify(decision.schema_version)}).`);
   }
   if (decision.detached !== true) {
-    fail('decision.detached must be strictly true.');
+    fail('decision_must_be_detached: decision.detached must be strictly true.');
   }
   if (decision.stage !== 'stage_0_static_website') {
     fail(`decision.stage must be "stage_0_static_website" (got ${JSON.stringify(decision.stage)}).`);
   }
   if (decision.intake_status !== 'paused') {
-    fail(`decision.intake_status must be "paused" under stage_0_static_website (got ${JSON.stringify(decision.intake_status)}).`);
+    fail(`stage_0_requires_paused_intake: decision.intake_status must be "paused" (got ${JSON.stringify(decision.intake_status)}).`);
   }
   if (typeof decision.site_repo_commit_sha !== 'string' || !SHA40_RE.test(decision.site_repo_commit_sha)) {
     fail('decision.site_repo_commit_sha must be a 40-char lowercase hex SHA.');
@@ -791,7 +965,7 @@ export function verifyDecision({
     fail(`snapshot.fixture_mode must be "production" (got ${JSON.stringify(snapshot.fixture_mode)}).`);
   }
   if (snapshot.intake_paused !== true) {
-    fail('snapshot.intake_paused must be true under stage_0_static_website.');
+    fail('stage_0_requires_paused_intake: snapshot.intake_paused must be true.');
   }
   if (!Array.isArray(snapshot.open_races) || snapshot.open_races.length !== 0) {
     fail('snapshot.open_races must be empty under stage_0_static_website.');
@@ -804,18 +978,18 @@ export function verifyDecision({
   const distManifestSha256 = canonicalSha256(manifestObj);
   if (distManifestSha256 !== decision.dist_manifest_sha256) {
     fail(
-      `dist-manifest SHA-256 mismatch (actual ${distManifestSha256} != decision ${decision.dist_manifest_sha256}).`,
+      `dist_manifest SHA-256 mismatch (actual ${distManifestSha256} != decision ${decision.dist_manifest_sha256}).`,
     );
   }
 
   // 4. Validate artifact.tar SHA-256 binding when passed.
   if (pagesTarSha !== null && pagesTarSha !== decision.artifact_tar_sha256) {
     fail(
-      `artifact.tar SHA-256 mismatch (actual ${pagesTarSha} != decision ${decision.artifact_tar_sha256}).`,
+      `artifact_tar_sha256_mismatch (actual ${pagesTarSha} != decision ${decision.artifact_tar_sha256}).`,
     );
   }
 
-  // 5. Validate rtz-artifact-evidence-v1 (zero self-declared booleans; all 3 subjects bound).
+  // 5. Validate rtz-artifact-evidence-v1 (trusted workflow pinned, zero self-declared booleans).
   assertObjectShape(
     artifactEvidence,
     ARTIFACT_EVIDENCE_REQUIRED_KEYS,
@@ -823,7 +997,7 @@ export function verifyDecision({
     'artifact_evidence',
   );
   if (artifactEvidence.schema_version !== 'rtz-artifact-evidence-v1') {
-    fail(`artifact_evidence.schema_version must be "rtz-artifact-evidence-v1".`);
+    fail('artifact_evidence.schema_version must be "rtz-artifact-evidence-v1".');
   }
   if (artifactEvidence.eng_repo_commit_sha !== decision.eng_repo_commit_sha) {
     fail('artifact_evidence.eng_repo_commit_sha mismatch with decision.');
@@ -841,22 +1015,20 @@ export function verifyDecision({
     fail('artifact_evidence.artifact_tar_sha256 mismatch with decision.');
   }
   if (artifactEvidence.candidate_run_id !== decision.candidate_run_id) {
-    fail('artifact_evidence.candidate_run_id mismatch with decision.');
+    fail('candidate_run_id_mismatch: artifact_evidence.candidate_run_id mismatch with decision.');
   }
-  if (
-    typeof artifactEvidence.candidate_workflow !== 'string' ||
-    artifactEvidence.candidate_workflow.length < 1 ||
-    artifactEvidence.candidate_workflow.length > 256
-  ) {
-    fail('artifact_evidence.candidate_workflow must be a non-empty string (<=256 chars).');
+  if (artifactEvidence.candidate_workflow !== TRUSTED_CANDIDATE_WORKFLOW) {
+    fail(
+      `untrusted_candidate_workflow: expected "${TRUSTED_CANDIDATE_WORKFLOW}", got ${JSON.stringify(artifactEvidence.candidate_workflow)}.`,
+    );
   }
   if (
     typeof artifactEvidence.candidate_repository !== 'string' ||
-    artifactEvidence.candidate_repository.length < 3 ||
-    artifactEvidence.candidate_repository.length > 160 ||
-    !REPO_SLUG_RE.test(artifactEvidence.candidate_repository)
+    artifactEvidence.candidate_repository.toLowerCase() !== decision.release_pr_repo.toLowerCase()
   ) {
-    fail('artifact_evidence.candidate_repository must match owner/repo (3-160 chars).');
+    fail(
+      `untrusted_candidate_repository: "${artifactEvidence.candidate_repository}" != "${decision.release_pr_repo}".`,
+    );
   }
   if (artifactEvidence.deterministic_tar !== true) {
     fail('artifact_evidence.deterministic_tar must be true.');
@@ -871,6 +1043,7 @@ export function verifyDecision({
     ['dist-manifest.json', distManifestSha256],
     ['snapshot.json', snapshotSha256],
   ]);
+  const expectedWfRefPrefix = `${decision.release_pr_repo.toLowerCase()}/${TRUSTED_CANDIDATE_WORKFLOW}@`;
   const coveredSubjects = new Set();
   for (let idx = 0; idx < artifactEvidence.attestations.length; idx += 1) {
     const att = artifactEvidence.attestations[idx];
@@ -889,17 +1062,22 @@ export function verifyDecision({
     if (typeof att.bundle_sha256 !== 'string' || !SHA64_RE.test(att.bundle_sha256)) {
       fail(`artifact_evidence.attestations[${idx}].bundle_sha256 must be 64-hex.`);
     }
-    if (typeof att.predicate_type !== 'string' || att.predicate_type.trim().length < 1 || att.predicate_type.length > 256) {
-      fail(`artifact_evidence.attestations[${idx}].predicate_type must be a non-empty string (<=256 chars).`);
+    if (typeof att.predicate_type !== 'string' || att.predicate_type !== SLSA_PROVENANCE_V1_TYPE) {
+      fail(`artifact_evidence.attestations[${idx}].predicate_type must be "${SLSA_PROVENANCE_V1_TYPE}".`);
     }
-    if (typeof att.workflow_ref !== 'string' || att.workflow_ref.trim().length < 1 || att.workflow_ref.length > 300) {
-      fail(`artifact_evidence.attestations[${idx}].workflow_ref must be a non-empty string (<=300 chars).`);
+    if (
+      typeof att.workflow_ref !== 'string' ||
+      !att.workflow_ref.toLowerCase().startsWith(expectedWfRefPrefix)
+    ) {
+      fail(
+        `untrusted_candidate_workflow: attestation[${idx}].workflow_ref "${att.workflow_ref}" must start with "${expectedWfRefPrefix}".`,
+      );
     }
     if (att.commit_sha !== siteSha) {
       fail(`artifact_evidence.attestations[${idx}].commit_sha mismatch with --site-sha.`);
     }
     if (att.run_id !== decision.candidate_run_id) {
-      fail(`artifact_evidence.attestations[${idx}].run_id mismatch with decision.candidate_run_id.`);
+      fail(`candidate_run_id_mismatch: artifact_evidence.attestations[${idx}].run_id mismatch.`);
     }
     if (typeof att.verified_by !== 'string' || att.verified_by.trim().length < 1 || att.verified_by.length > 200) {
       fail(`artifact_evidence.attestations[${idx}].verified_by must be a non-empty string (<=200 chars).`);
@@ -925,7 +1103,7 @@ export function verifyDecision({
     );
   }
 
-  // 6. Validate rtz-test-evidence-v1 (forbids self-declared approval/attestation checks).
+  // 6. Validate rtz-test-evidence-v1 (forbids self-declared checks; requires all 6 Stage 0 checks).
   assertObjectShape(
     testEvidence,
     TEST_EVIDENCE_REQUIRED_KEYS,
@@ -946,12 +1124,8 @@ export function verifyDecision({
   }
   const teGenMs = parseUtcIso(testEvidence.generated_utc, 'test_evidence.generated_utc');
   const teExpMs = parseUtcIso(testEvidence.expires_utc, 'test_evidence.expires_utc');
-  if (teExpMs <= teGenMs) {
-    fail('test_evidence.expires_utc must be > test_evidence.generated_utc.');
-  }
-  if (nowMs >= teExpMs || teGenMs > nowMs + 60_000) {
-    fail('test_evidence is stale or future-dated.');
-  }
+  if (teExpMs <= teGenMs) fail('test_evidence.expires_utc must be > test_evidence.generated_utc.');
+  if (nowMs >= teExpMs || teGenMs > nowMs + 60_000) fail('test_evidence is stale or future-dated.');
   if (
     typeof testEvidence.ai_security_review_status !== 'string' ||
     testEvidence.ai_security_review_status.length < 1 ||
@@ -984,7 +1158,7 @@ export function verifyDecision({
       fail(`test_evidence.findings[${idx}].stage exceeds 64 chars.`);
     }
     if ((f.severity === 'critical' || f.severity === 'high') && f.resolved !== true) {
-      fail(`unresolved critical/high finding blocks release: ${f.id}`);
+      fail(`unresolved_critical_or_high_finding:${f.id}`);
     }
   }
   if (!testEvidence.checks || typeof testEvidence.checks !== 'object' || Array.isArray(testEvidence.checks)) {
@@ -996,6 +1170,11 @@ export function verifyDecision({
     }
     if (typeof checkVal !== 'boolean') {
       fail(`test_evidence.checks["${checkKey}"] must be boolean.`);
+    }
+  }
+  for (const reqCheck of STAGE_0_REQUIRED_TEST_CHECKS) {
+    if (testEvidence.checks[reqCheck] !== true) {
+      fail(`mandatory_stage0_test_check_failed_or_missing:${reqCheck}`);
     }
   }
   const testEvidenceSha256 = canonicalSha256(testEvidence);
@@ -1030,7 +1209,7 @@ export function verifyDecision({
     fail('pr.user.id must be a positive integer.');
   }
 
-  // 8. Validate authorized human reviewers allowlist (minItems: 2, distinct {login, id, org_id}).
+  // 8. Validate authorized human reviewers allowlist + optional governed reviewer registry.
   if (
     !Array.isArray(decision.authorized_human_reviewers) ||
     decision.authorized_human_reviewers.length < 2
@@ -1058,12 +1237,25 @@ export function verifyDecision({
     if (typeof rev.org_id !== 'string' || rev.org_id.trim().length < 1 || rev.org_id.length > 128) {
       fail(`decision.authorized_human_reviewers[${idx}].org_id must be a non-empty string (<=128 chars).`);
     }
-    const tupleKey = `${rev.github_login.toLowerCase()}:${rev.github_user_id}:${rev.org_id}`;
+    const orgTrim = rev.org_id.trim();
+    const tupleKey = `${rev.github_login.toLowerCase()}:${rev.github_user_id}:${orgTrim.toLowerCase()}`;
     if (seenReviewerTuples.has(tupleKey)) {
       fail(`decision.authorized_human_reviewers contains duplicate entry at index ${idx}.`);
     }
+    if (registryByTuple !== null) {
+      const regEntry = registryByTuple.get(tupleKey);
+      if (!regEntry) {
+        fail(`unregistered_reviewer_in_registry:${rev.github_login}`);
+      }
+      if (regEntry.status === 'revoked') {
+        fail(`reviewer_revoked_in_registry:${rev.github_login}`);
+      }
+      if (regEntry.status !== 'active') {
+        fail(`reviewer_not_active_in_registry:${rev.github_login}`);
+      }
+    }
     seenReviewerTuples.add(tupleKey);
-    authorizedByLoginId.set(`${rev.github_login.toLowerCase()}:${rev.github_user_id}`, rev.org_id.trim());
+    authorizedByLoginId.set(`${rev.github_login.toLowerCase()}:${rev.github_user_id}`, orgTrim);
   }
 
   // 9. Evaluate authenticated GitHub PR reviews (latest substantive state per user on siteSha;
@@ -1080,7 +1272,7 @@ export function verifyDecision({
 
     if (r.commit_id !== siteSha) {
       if (state === 'APPROVED') {
-        rejectionReasons.push(`review[${idx}]: stale commit_id ${r.commit_id}`);
+        rejectionReasons.push(`review[${idx}]: stale_commit_id ${r.commit_id}`);
       }
       continue;
     }
@@ -1148,7 +1340,7 @@ export function verifyDecision({
   if (qualifying.length < 2) {
     const suffix = rejectionReasons.length > 0 ? ` Rejections: ${rejectionReasons.join('; ')}` : '';
     fail(
-      `Need >= 2 distinct-org independent human APPROVED GitHub PR reviews for commit ${siteSha} ` +
+      `founder_launch_approval_required: need >= 2 distinct-org independent human APPROVED GitHub PR reviews for commit ${siteSha} ` +
         `(found ${qualifying.length}).${suffix}`,
     );
   }
@@ -1168,6 +1360,7 @@ export function verifyDecision({
     artifact_evidence_sha256: artifactEvidenceSha256,
     test_evidence_sha256: testEvidenceSha256,
     pages_tar_sha256: pagesTarSha,
+    reviewer_registry_checked: registryByTuple !== null,
     qualifying_human_approvers: qualifying,
   };
 }
@@ -1207,10 +1400,11 @@ function main(argv) {
     (flags.has('build-manifest') ? 1 : 0) +
     (flags.has('pack-deterministic-tar') ? 1 : 0) +
     (flags.has('verify-pages-tar') ? 1 : 0) +
+    (flags.has('verify-attestation-output') ? 1 : 0) +
     (flags.has('verify-decision') ? 1 : 0);
   if (modeCount !== 1) {
     fail(
-      'Specify exactly one mode: --build-manifest, --pack-deterministic-tar, --verify-pages-tar, or --verify-decision.',
+      'Specify exactly one mode: --build-manifest, --pack-deterministic-tar, --verify-pages-tar, --verify-attestation-output, or --verify-decision.',
     );
   }
 
@@ -1221,6 +1415,16 @@ function main(argv) {
     result = packDeterministicTar(requireFlag(flags, 'pack-deterministic-tar'), requireFlag(flags, 'out'));
   } else if (flags.has('verify-pages-tar')) {
     result = verifyPagesTar(requireFlag(flags, 'verify-pages-tar'), requireFlag(flags, 'manifest'));
+  } else if (flags.has('verify-attestation-output')) {
+    const runId = Number(requireFlag(flags, 'run-id'));
+    if (!Number.isSafeInteger(runId) || runId < 1) fail('Invalid --run-id.');
+    result = verifyGhAttestationOutput(requireFlag(flags, 'verify-attestation-output'), {
+      expectedRepo: requireFlag(flags, 'repo'),
+      expectedWorkflowPath: requireFlag(flags, 'workflow-path'),
+      expectedCommitSha: requireFlag(flags, 'commit-sha'),
+      expectedRunId: runId,
+      expectedDigest: requireFlag(flags, 'digest'),
+    });
   } else {
     result = verifyDecision({
       decisionPath: requireFlag(flags, 'decision'),
@@ -1232,6 +1436,9 @@ function main(argv) {
       testEvidencePath: requireFlag(flags, 'test-evidence'),
       siteSha: requireFlag(flags, 'site-sha'),
       dispatcher: requireFlag(flags, 'dispatcher'),
+      reviewerRegistryPath: flags.has('reviewer-registry')
+        ? requireFlag(flags, 'reviewer-registry')
+        : null,
       pagesTarSha: flags.has('pages-tar-sha') ? requireFlag(flags, 'pages-tar-sha') : null,
       nowIso: flags.has('now') ? requireFlag(flags, 'now') : null,
     });

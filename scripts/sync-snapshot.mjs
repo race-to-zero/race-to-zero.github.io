@@ -3,13 +3,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Syncs and verifies rtz-snapshot-v1 JSON snapshots, the .sbean conformance corpus
- * (into tests/fixtures/sbean-corpus/, strictly outside dist/), and reviewed public
- * M03 v1 .sbean downloads (into public/challenges/M03/v1/) from open-algorithm-agents.
+ * Syncs and verifies rtz-snapshot-v1 JSON snapshots, expansion-catalogue.json,
+ * contracts/races.json, security/reviewers.json (test fixture only),
+ * the .sbean conformance corpus (tests/fixtures/sbean-corpus/),
+ * the 18-case release conformance corpus (tests/fixtures/release-corpus/),
+ * and reviewed public M03 v1 .sbean downloads (public/challenges/M03/v1/).
  *
  * Usage:
- *   node scripts/sync-snapshot.mjs             # Sync production snapshot + corpus + public M03 .sbean
- *   node scripts/sync-snapshot.mjs --with-dev  # Also sync dev fixtures to gitignored src/data/dev-fixtures.json
+ *   node scripts/sync-snapshot.mjs
+ *   node scripts/sync-snapshot.mjs --with-dev
  *
  * Environment:
  *   RTZ_SNAPSHOT_DIR  Path to snapshots root (default: ../open-algorithm-agents/snapshots)
@@ -22,6 +24,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -160,6 +163,9 @@ function syncOne({ label, subDir, destFileName, expectedFixtureMode }) {
     'optimiser_discovery',
     'performance_evidence',
     'coverage_summary',
+    'expansion_summary',
+    'family_aliases',
+    'classical_backlog',
   ]) {
     if (optKey in parsed && parsed[optKey] !== undefined && parsed[optKey] !== null) {
       if (typeof parsed[optKey] !== 'object' || Array.isArray(parsed[optKey])) {
@@ -174,6 +180,59 @@ function syncOne({ label, subDir, destFileName, expectedFixtureMode }) {
   console.log(
     `[sync-snapshot] Verified ${label}: ${destJson} (${rawBytes.length} bytes, sha256=${actualDigest.slice(0, 12)}..., fixture_mode=${parsed.fixture_mode})`
   );
+  return parsed;
+}
+
+function syncExpansionCatalogue(prodSnapshot) {
+  const summary = prodSnapshot.expansion_summary;
+  const srcFile = path.join(snapshotRoot, 'public', 'expansion-catalogue.json');
+  const destFile = path.join(dataDir, 'expansion-catalogue.json');
+  if (!existsSync(srcFile)) {
+    if (summary?.catalogue_sha256) {
+      throw new Error(`Missing expansion-catalogue.json referenced by snapshot.expansion_summary at ${srcFile}`);
+    }
+    console.warn(`[sync-snapshot] Skipping expansion catalogue (not found at ${srcFile})`);
+    return;
+  }
+  const rawBytes = readFileSync(srcFile);
+  const actualSha = createHash('sha256').update(rawBytes).digest('hex');
+  if (summary?.catalogue_sha256 && actualSha !== summary.catalogue_sha256) {
+    throw new Error(
+      `expansion-catalogue.json SHA-256 mismatch: expected ${summary.catalogue_sha256}, got ${actualSha}`
+    );
+  }
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(destFile, rawBytes);
+  console.log(
+    `[sync-snapshot] Verified expansion catalogue: ${destFile} (${rawBytes.length} bytes, sha256=${actualSha.slice(0, 12)}...)`
+  );
+}
+
+function syncContractsRaces() {
+  const srcFile = path.join(engRepoRoot, 'challenges', 'contracts', 'races.json');
+  const destFile = path.join(dataDir, 'contracts', 'races.json');
+  if (!existsSync(srcFile)) {
+    console.warn(`[sync-snapshot] Skipping contracts/races.json (not found at ${srcFile})`);
+    return;
+  }
+  mkdirSync(path.dirname(destFile), { recursive: true });
+  copyFileSync(srcFile, destFile);
+  const parsed = JSON.parse(readFileSync(destFile, 'utf8'));
+  console.log(
+    `[sync-snapshot] Synced contracts/races.json: families=${parsed.family_count ?? '?'}, backward=${parsed.training_backward_count ?? '?'}`
+  );
+}
+
+function syncReviewerRegistryFixture() {
+  const srcFile = path.join(engRepoRoot, 'security', 'reviewers.json');
+  const destFile = path.join(SITE_ROOT, 'tests', 'fixtures', 'reviewer-registry.json');
+  if (!existsSync(srcFile)) {
+    console.warn(`[sync-snapshot] Skipping reviewer registry fixture (not found at ${srcFile})`);
+    return;
+  }
+  mkdirSync(path.dirname(destFile), { recursive: true });
+  copyFileSync(srcFile, destFile);
+  console.log(`[sync-snapshot] Synced reviewer registry fixture -> ${destFile}`);
 }
 
 function syncSbeanCorpus() {
@@ -192,6 +251,35 @@ function syncSbeanCorpus() {
     count += 1;
   }
   console.log(`[sync-snapshot] Synced sbean conformance corpus: ${count} file(s) -> ${destDir}`);
+}
+
+function copyCorpusTree(src, dest) {
+  let count = 0;
+  mkdirSync(dest, { recursive: true });
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      count += copyCorpusTree(srcPath, destPath);
+    } else if (entry.isFile()) {
+      if (!entry.name.endsWith('.json') && !entry.name.endsWith('.tar')) continue;
+      copyFileSync(srcPath, destPath);
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function syncReleaseCorpus() {
+  const srcDir = path.join(engRepoRoot, 'challenges', 'corpus', 'release');
+  const destDir = path.join(SITE_ROOT, 'tests', 'fixtures', 'release-corpus');
+  if (!existsSync(srcDir)) {
+    console.warn(`[sync-snapshot] Skipping release corpus (not found at ${srcDir})`);
+    return;
+  }
+  rmSync(destDir, { recursive: true, force: true });
+  const count = copyCorpusTree(srcDir, destDir);
+  console.log(`[sync-snapshot] Synced release conformance corpus: ${count} file(s) -> ${destDir}`);
 }
 
 function syncPublicM03Package() {
@@ -219,36 +307,8 @@ function syncPublicM03Package() {
   console.log(`[sync-snapshot] Synced public M03 v1 downloads: ${count} .sbean file(s) -> public/challenges/M03/v1/`);
 }
 
-function copyCorpusTree(src, dest) {
-  let count = 0;
-  mkdirSync(dest, { recursive: true });
-  for (const entry of readdirSync(src, { withFileTypes: true })) {
-    const srcPath = path.join(src, entry.name);
-    const destPath = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      count += copyCorpusTree(srcPath, destPath);
-    } else if (entry.isFile()) {
-      if (!entry.name.endsWith('.json') && !entry.name.endsWith('.tar')) continue;
-      copyFileSync(srcPath, destPath);
-      count += 1;
-    }
-  }
-  return count;
-}
-
-function syncReleaseCorpus() {
-  const srcDir = path.join(engRepoRoot, 'challenges', 'corpus', 'release');
-  const destDir = path.join(SITE_ROOT, 'tests', 'fixtures', 'release-corpus');
-  if (!existsSync(srcDir)) {
-    console.warn(`[sync-snapshot] Skipping release corpus (not found at ${srcDir})`);
-    return;
-  }
-  const count = copyCorpusTree(srcDir, destDir);
-  console.log(`[sync-snapshot] Synced release conformance corpus: ${count} file(s) -> ${destDir}`);
-}
-
 try {
-  syncOne({
+  const prodSnapshot = syncOne({
     label: 'production',
     subDir: 'public',
     destFileName: 'snapshot.json',
@@ -264,6 +324,9 @@ try {
     });
   }
 
+  syncExpansionCatalogue(prodSnapshot);
+  syncContractsRaces();
+  syncReviewerRegistryFixture();
   syncSbeanCorpus();
   syncReleaseCorpus();
   syncPublicM03Package();
