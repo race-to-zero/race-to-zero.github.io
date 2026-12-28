@@ -1,0 +1,29 @@
+{
+  "schema_version": "rtz-release-decision-v1",
+  "detached": true,
+  "stage": "stage_0_static_website",
+  "eng_repo_commit_sha": "7ae99bf463833165eeee4b8b769283112e5322bc",
+  "site_repo_commit_sha": "f232c6fd7288d35dfe78eab0ce76807263e9994a",
+  "candidate_run_id": 52384718627,
+  "snapshot_sha256": "8348353e716160dfa9e7454bd59f20d738cb4988b1596d026c44b4c7c599bcb4",
+  "artifact_tar_sha256": "980b396ff0859060865bc9002f1aff734d60f44d228b1157bfbe28fff1ed25c4",
+  "dist_manifest_sha256": "4d4da579d2d9131d11782411b1ad60401d90c41d8cf3efa0927eb357a7f5c330",
+  "artifact_evidence_sha256": "670f5c4b4f144ac1292a4d7c2d4193bb1b5faa7e354c9c2ab0e9525504771514",
+  "reviewer_registry_sha256": "853bb071bd591ea8ffd07542308bcb9e1f6d0a8402882e97459ae9a007f057eb",
+  "policy_mode": "bootstrap_founder_only",
+  "authorization_mode": "sole_founder_dispatch_and_commit",
+  "intake_status": "paused",
+  "release_pr_repo": "race-to-zero/race-to-zero.github.io",
+  "release_pr_number": 2,
+  "authorized_human_reviewers": [
+    {
+      "github_login": "Chokyotager",
+      "github_user_id": 39216971,
+      "org_id": "race-to-zero-founder"
+    }
+  ],
+  "test_evidence_sha256": "c13e76d1b6d0c3d86a55dce5230db58333317099173dfb49a3411d9f9906e0de",
+  "created_utc": "2026-12-28T21:03:14Z",
+  "expires_utc": "2026-12-31T21:03:14Z",
+  "notes": "Stage 0 static website launch ONLY (cpu_first_lean, intake_status=paused, open_races=[]). Stages 1-4 remain disabled; H-01..H-05 remain open for multi-maintainer graduation & Stages 1-4. independent_human_security_approvals=0 (AI review is non-authoritative)."
+}

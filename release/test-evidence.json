@@ -1,0 +1,41 @@
+{
+  "schema_version": "rtz-test-evidence-v1",
+  "eng_repo_commit_sha": "7ae99bf463833165eeee4b8b769283112e5322bc",
+  "site_repo_commit_sha": "f232c6fd7288d35dfe78eab0ce76807263e9994a",
+  "snapshot_sha256": "8348353e716160dfa9e7454bd59f20d738cb4988b1596d026c44b4c7c599bcb4",
+  "generated_utc": "2026-12-28T21:03:14Z",
+  "expires_utc": "2026-12-31T21:03:14Z",
+  "ai_security_review_status": "passed_non_authoritative",
+  "autonomous_production_promotion_allowed": false,
+  "findings": [
+    {
+      "id": "M-03",
+      "severity": "medium",
+      "resolved": false,
+      "stage": "stage_0_static_website",
+      "summary": "Client /join/ JS bundle ~645 KB minified (~44 KB gzip); non-security UX follow-up."
+    },
+    {
+      "id": "L-12a",
+      "severity": "low",
+      "resolved": false,
+      "stage": "stage_0_static_website",
+      "summary": "www.racetozero.dev CNAME serves GitHub Pages cert for apex racetozero.dev only (no SAN for www)."
+    },
+    {
+      "id": "L-14",
+      "severity": "low",
+      "resolved": false,
+      "stage": "stage_3_gpu_benchmarking",
+      "summary": "ControllerConfig.enforce_capability_policy and OperatorRegistry.register default false for legacy CPU unit tests; all 4 production entry points fail closed."
+    }
+  ],
+  "checks": {
+    "verify_dist_clean": true,
+    "zero_practice_routes": true,
+    "helpers_byte_identical": true,
+    "actions_all_sha_pinned": true,
+    "contract_drift_zero": true,
+    "sbean_conformance_13_of_13": true
+  }
+}
