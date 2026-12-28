@@ -1,0 +1,149 @@
+#@sbean version=1
+#@kind cbean
+#@race A01
+#@spec_version 1
+#@parent none
+cbean 1
+capsule r2z_safe_pair
+io_sig (x:bf16[B,D]) -> (y:bf16[B,D])
+state_sig ()
+capsule_json <<EOF
+{
+  "assumptions": [],
+  "bwd_dag": {
+    "explicit_edges": [],
+    "extra_io_inputs": [
+      {
+        "dtype": "bf16",
+        "name": "dy",
+        "shape": [
+          "B",
+          "D"
+        ]
+      }
+    ],
+    "extra_io_outputs": [
+      {
+        "dtype": "bf16",
+        "name": "dx",
+        "shape": [
+          "B",
+          "D"
+        ]
+      }
+    ],
+    "intermediates": [],
+    "name": "bwd",
+    "stages": [
+      {
+        "control": {
+          "cond_id": 0,
+          "first": null,
+          "kind": "noop",
+          "max_iters": 1,
+          "second": null,
+          "smem_bytes": 0
+        },
+        "cute_layouts": [],
+        "dim_bindings": {},
+        "extern_desc": {},
+        "extern_kind": null,
+        "fallback_bean_spec": null,
+        "gbean_v2_text": "version 2\nsig bwd_copy(dy: bf16[B, D]) -> (dx: bf16[B, D])\nisa_dict 0:enter_par:1:1.2 1:load_tensor:1:1.6 2:store_out:1:1.5 3:end_block:1:1.4\nconsts 0.0 1.0 -1.0 0.5 2.0 -0.5 0.25 0.1 0.79788456 0.044715 0.70710678 1e-05 -1e+30 10.0 0.01 -2.0\niconsts 0 1 2 -1 4 8 16 32\ngene 0 0 0 0 6 0 0 0 0 1 7 0 1 0 10 0 0 0 2 0 10 0 0 0 3 0 0 0 0 0 3 0 0 0 0 0\n",
+        "grid_dims": [
+          "auto",
+          "auto",
+          "auto"
+        ],
+        "inputs": {
+          "dy": "dy"
+        },
+        "kind": "gbean_v2",
+        "outputs": {
+          "dx": "dx"
+        },
+        "regs_per_thread_est": 64,
+        "schedule_ir": null,
+        "smem_bytes_override": null,
+        "smem_fuse_group": null,
+        "stage_id": "bwd_copy",
+        "workspace_bytes": 0
+      }
+    ]
+  },
+  "dim_args": [],
+  "format": "cbean",
+  "fwd_dag": {
+    "explicit_edges": [],
+    "extra_io_inputs": [],
+    "extra_io_outputs": [],
+    "intermediates": [],
+    "name": "fwd",
+    "stages": [
+      {
+        "control": {
+          "cond_id": 0,
+          "first": null,
+          "kind": "noop",
+          "max_iters": 1,
+          "second": null,
+          "smem_bytes": 0
+        },
+        "cute_layouts": [],
+        "dim_bindings": {},
+        "extern_desc": {},
+        "extern_kind": null,
+        "fallback_bean_spec": null,
+        "gbean_v2_text": "version 2\nsig fwd_copy(x: bf16[B, D]) -> (y: bf16[B, D])\nisa_dict 0:enter_par:1:1.2 1:load_tensor:1:1.6 2:store_out:1:1.5 3:end_block:1:1.4\nconsts 0.0 1.0 -1.0 0.5 2.0 -0.5 0.25 0.1 0.79788456 0.044715 0.70710678 1e-05 -1e+30 10.0 0.01 -2.0\niconsts 0 1 2 -1 4 8 16 32\ngene 0 0 0 0 6 0 0 0 0 1 7 0 1 0 10 0 0 0 2 0 10 0 0 0 3 0 0 0 0 0 3 0 0 0 0 0\n",
+        "grid_dims": [
+          "auto",
+          "auto",
+          "auto"
+        ],
+        "inputs": {
+          "x": "x"
+        },
+        "kind": "gbean_v2",
+        "outputs": {
+          "y": "y"
+        },
+        "regs_per_thread_est": 64,
+        "schedule_ir": null,
+        "smem_bytes_override": null,
+        "smem_fuse_group": null,
+        "stage_id": "fwd_copy",
+        "workspace_bytes": 0
+      }
+    ]
+  },
+  "io_sig": {
+    "inputs": [
+      {
+        "dtype": "bf16",
+        "name": "x",
+        "shape": [
+          "B",
+          "D"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "dtype": "bf16",
+        "name": "y",
+        "shape": [
+          "B",
+          "D"
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "is_parser_fixture": true
+  },
+  "mut_state": [],
+  "name": "r2z_safe_pair",
+  "state_sig": [],
+  "version": 1
+}
+EOF

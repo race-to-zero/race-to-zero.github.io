@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Syncs and verifies rtz-snapshot-v1 JSON snapshots from open-algorithm-agents.
+ * Syncs and verifies rtz-snapshot-v1 JSON snapshots, the .sbean conformance corpus
+ * (into tests/fixtures/sbean-corpus/, strictly outside dist/), and reviewed public
+ * M03 v1 .sbean downloads (into public/challenges/M03/v1/) from open-algorithm-agents.
  *
  * Usage:
- *   node scripts/sync-snapshot.mjs             # Sync production snapshot only
+ *   node scripts/sync-snapshot.mjs             # Sync production snapshot + corpus + public M03 .sbean
  *   node scripts/sync-snapshot.mjs --with-dev  # Also sync dev fixtures to gitignored src/data/dev-fixtures.json
  *
  * Environment:
@@ -14,7 +16,14 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,6 +46,7 @@ const snapshotRoot = process.env.RTZ_SNAPSHOT_DIR
   ? path.resolve(process.env.RTZ_SNAPSHOT_DIR)
   : path.resolve(SITE_ROOT, '../open-algorithm-agents/snapshots');
 
+const engRepoRoot = path.resolve(snapshotRoot, '..');
 const dataDir = path.join(SITE_ROOT, 'src', 'data');
 
 const REQUIRED_TOP_KEYS = [
@@ -69,8 +79,6 @@ function parseManifest(manifestText, expectedFileName) {
   }
 
   for (const line of lines) {
-    // Support standard sha256sum output ("<hash>  snapshot.json" or "<hash> *snapshot.json")
-    // and single-hash manifests ("<hash>").
     const matchWithName = /^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(line);
     if (matchWithName) {
       const digest = matchWithName[1].toLowerCase();
@@ -145,9 +153,18 @@ function syncOne({ label, subDir, destFileName, expectedFixtureMode }) {
     );
   }
 
-  if ('transparency' in parsed && parsed.transparency !== undefined && parsed.transparency !== null) {
-    if (typeof parsed.transparency !== 'object' || Array.isArray(parsed.transparency)) {
-      throw new Error(`${label} snapshot optional field "transparency" must be a JSON object`);
+  for (const optKey of [
+    'transparency',
+    'agents',
+    'task_index',
+    'optimiser_discovery',
+    'performance_evidence',
+    'coverage_summary',
+  ]) {
+    if (optKey in parsed && parsed[optKey] !== undefined && parsed[optKey] !== null) {
+      if (typeof parsed[optKey] !== 'object' || Array.isArray(parsed[optKey])) {
+        throw new Error(`${label} snapshot optional field "${optKey}" must be a JSON object`);
+      }
     }
   }
 
@@ -157,6 +174,49 @@ function syncOne({ label, subDir, destFileName, expectedFixtureMode }) {
   console.log(
     `[sync-snapshot] Verified ${label}: ${destJson} (${rawBytes.length} bytes, sha256=${actualDigest.slice(0, 12)}..., fixture_mode=${parsed.fixture_mode})`
   );
+}
+
+function syncSbeanCorpus() {
+  const srcDir = path.join(engRepoRoot, 'challenges', 'corpus', 'sbean');
+  const destDir = path.join(SITE_ROOT, 'tests', 'fixtures', 'sbean-corpus');
+  if (!existsSync(srcDir)) {
+    console.warn(`[sync-snapshot] Skipping sbean corpus (not found at ${srcDir})`);
+    return;
+  }
+  mkdirSync(destDir, { recursive: true });
+  let count = 0;
+  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (!entry.name.endsWith('.sbean') && entry.name !== 'manifest.json') continue;
+    copyFileSync(path.join(srcDir, entry.name), path.join(destDir, entry.name));
+    count += 1;
+  }
+  console.log(`[sync-snapshot] Synced sbean conformance corpus: ${count} file(s) -> ${destDir}`);
+}
+
+function syncPublicM03Package() {
+  const srcBase = path.join(engRepoRoot, 'challenges', 'M03', 'v1');
+  const files = [
+    ['reference.sbean', 'reference.sbean'],
+    ['baseline.sbean', 'baseline.sbean'],
+    ['examples/candidate_48ops.sbean', 'examples/candidate_48ops.sbean'],
+  ];
+  if (!existsSync(srcBase)) {
+    console.warn(`[sync-snapshot] Skipping public M03 .sbean downloads (not found at ${srcBase})`);
+    return;
+  }
+  let count = 0;
+  for (const [srcRel, destRel] of files) {
+    const srcFile = path.join(srcBase, srcRel);
+    if (!existsSync(srcFile)) {
+      throw new Error(`Missing reviewed public M03 file: ${srcFile}`);
+    }
+    const destFile = path.join(SITE_ROOT, 'public', 'challenges', 'M03', 'v1', destRel);
+    mkdirSync(path.dirname(destFile), { recursive: true });
+    copyFileSync(srcFile, destFile);
+    count += 1;
+  }
+  console.log(`[sync-snapshot] Synced public M03 v1 downloads: ${count} .sbean file(s) -> public/challenges/M03/v1/`);
 }
 
 try {
@@ -175,6 +235,9 @@ try {
       expectedFixtureMode: 'development_only',
     });
   }
+
+  syncSbeanCorpus();
+  syncPublicM03Package();
 } catch (err) {
   console.error(`[sync-snapshot] ERROR: ${err.message}`);
   process.exit(1);

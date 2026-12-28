@@ -1,0 +1,178 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+export interface VerificationDimensionEntry {
+  status: string;
+  label?: string;
+  method?: string;
+  evidence?: string;
+  detail?: string;
+}
+
+export interface Props {
+  dimensions?: Record<string, VerificationDimensionEntry> | null;
+  raceId?: string;
+  compact?: boolean;
+}
+
+const { dimensions = null, raceId, compact = false } = Astro.props;
+
+const DEFAULT_DIMENSIONS: Array<{
+  key: string;
+  label: string;
+  method: string;
+  defaultStatus: string;
+}> = [
+  { key: 'format_valid', label: 'Format validated', method: 'Strict .sbean v1 / RFC 8259 JSON parser', defaultStatus: 'pending' },
+  { key: 'structural_safety', label: 'Structural safety gate', method: 'Positive 28-node AST & capsule key allowlists', defaultStatus: 'pending' },
+  { key: 'resource_bounds', label: 'Resource bounds', method: 'Loop depth, trip counts, expanded ops & memory caps', defaultStatus: 'pending' },
+  { key: 'bean_strict_check', label: 'Bean strict check', method: 'beanc + Lean v4.36.0 (compilation ≠ proof)', defaultStatus: 'not_run' },
+  { key: 'semantic_correctness', label: 'Mathematical correctness', method: 'Exact contract replay against frozen inputs', defaultStatus: 'pending' },
+  { key: 'numerical_compliance', label: 'Numerical compliance', method: 'Declared precision, rounding & error bounds', defaultStatus: 'pending' },
+  { key: 'gradient_completeness', label: 'Gradient completeness', method: 'Full dQ/dK/dV or dX/dW backward obligation', defaultStatus: 'pending' },
+  { key: 'cost_accounting', label: 'Cost accounting', method: 'Frozen work metric incl. padding & recompute', defaultStatus: 'pending' },
+  { key: 'lean_kernel_replay', label: 'Lean 4 kernel replay', method: 'Pinned Lean 4.14.0 theorem & axiom audit', defaultStatus: 'pending' },
+  { key: 'empirical_performance', label: 'Empirical GPU performance', method: 'Separate T0–T3 federated timing (never conflated)', defaultStatus: 'unmeasured' },
+];
+
+function classifyStatus(raw: string): { symbol: string; tone: 'ok' | 'bad' | 'pending' | 'na'; text: string } {
+  const s = raw.trim().toLowerCase();
+  if (['pass', 'passed', 'verified', 'valid', 'true', 'ok', 'complete'].includes(s)) {
+    return { symbol: '✓', tone: 'ok', text: raw.replace(/_/g, ' ') };
+  }
+  if (['fail', 'failed', 'rejected', 'invalid', 'false', 'error', 'blocked'].includes(s)) {
+    return { symbol: '✗', tone: 'bad', text: raw.replace(/_/g, ' ') };
+  }
+  if (['not_applicable', 'n/a', 'na', 'not_run', 'skipped', 'unimplemented'].includes(s)) {
+    return { symbol: '—', tone: 'na', text: raw.replace(/_/g, ' ') };
+  }
+  return { symbol: '○', tone: 'pending', text: raw.replace(/_/g, ' ') };
+}
+
+const rows = dimensions && Object.keys(dimensions).length > 0
+  ? Object.entries(dimensions).map(([key, entry]) => ({
+      key,
+      label: entry.label ?? key.replace(/_/g, ' '),
+      method: entry.method ?? entry.detail ?? entry.evidence ?? 'Independent check',
+      state: classifyStatus(entry.status),
+    }))
+  : DEFAULT_DIMENSIONS.map((d) => ({
+      key: d.key,
+      label: d.label,
+      method: d.method,
+      state: classifyStatus(d.defaultStatus),
+    }));
+---
+
+<section class={`vd-panel${compact ? ' is-compact' : ''}`} aria-label={`Verification dimensions${raceId ? ` for ${raceId}` : ''}`}>
+  <div class="vd-panel-head">
+    <h3>10 independent verification dimensions</h3>
+    <span class="vd-no-collapse">Never collapsed into a single “VERIFIED” badge</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table vd-table">
+      <thead>
+        <tr>
+          <th>Status</th>
+          <th>Dimension</th>
+          {!compact && <th>Verification method</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <td class="tabular">
+              <span class={`vd-pill vd-pill-${r.state.tone}`}>
+                <span aria-hidden="true">{r.state.symbol}</span>{' '}
+                <span>{r.state.text}</span>
+              </span>
+            </td>
+            <td><strong>{r.label}</strong></td>
+            {!compact && <td class="vd-method">{r.method}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .vd-panel {
+    margin-top: 14px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+  }
+
+  .vd-panel.is-compact {
+    padding: 12px 14px;
+  }
+
+  .vd-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .vd-panel-head h3 {
+    font-size: 17px;
+    margin: 0;
+  }
+
+  .vd-no-collapse {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .vd-table td,
+  .vd-table th {
+    padding: 8px 10px;
+  }
+
+  .vd-method {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .vd-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .vd-pill-ok {
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+    border-color: var(--ok-border);
+  }
+
+  .vd-pill-bad {
+    background: var(--err-bg);
+    color: var(--err-ink);
+    border-color: var(--err-border);
+  }
+
+  .vd-pill-pending {
+    background: #eef2ff;
+    color: #203fd5;
+    border-color: #cbd5ff;
+  }
+
+  .vd-pill-na {
+    background: #f2f3f7;
+    color: #4f5870;
+    border-color: #d6dae6;
+  }
+</style>

@@ -1,0 +1,26 @@
+#@sbean version=1
+#@kind bean
+#@race M03
+#@spec_version 1
+#@parent none
+bean m03_cse_scan(x: f32[B, N]) -> (y: f32[B, N], total: f32[B]) {
+  par p in 0..B {
+    let pref = scan_fold k in 0..N using Sum {
+      let v = x[p, k]
+      v
+    }
+    let acc = tile_fold j in 0..N using Sum {
+      let w = x[p, j]
+      let zero = 0.0
+      let keep = j < N
+      let m = mask(keep, w, zero)
+      let c = clamp(m, zero, m)
+      c
+    }
+    for r in 0..N {
+      let pv = pref[r]
+      y[p, r] := pv + acc
+    }
+    total[p] := acc
+  }
+}

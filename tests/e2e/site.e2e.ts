@@ -151,6 +151,9 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       "Don't trust us. Verify every discovery yourself",
     );
     await expect(page.locator('.credit-strip a[href="/verify/"]')).toBeVisible();
+    await expect(page.locator('.showcase')).toContainText('Contributors provide discoveries.');
+    await expect(page.locator('.showcase')).toContainText('Independent operators establish performance.');
+    await expect(page.locator('.showcase')).toContainText('Everyone can inspect the evidence.');
 
     // Check 44px touch targets for interactive controls on homepage
     const targetHeights = await page.evaluate(() => {
@@ -248,10 +251,25 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
 
     // Inner pages also collapse cleanly without overflow on mobile
-    for (const route of ['/agents/', '/verify/', '/join/', '/leaderboard/', '/contributors/', '/results/']) {
+    for (const route of [
+      '/agents/',
+      '/verify/',
+      '/join/',
+      '/leaderboard/',
+      '/contributors/',
+      '/results/',
+      '/optimisers/',
+      '/races/M03/',
+      '/how/',
+    ]) {
       await page.goto(route);
       await expect(page.locator('#menu-toggle')).toBeVisible();
       await assertNoHorizontalOverflow(page);
+      if (route === '/optimisers/') {
+        await maybeCapture(page, 'optimisers-mobile.png', true);
+      } else if (route === '/races/M03/') {
+        await maybeCapture(page, 'race-m03-mobile.png', true);
+      }
     }
 
     expect(errors).toEqual([]);
@@ -277,7 +295,17 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'narrow-320-home.png', false);
 
-    for (const route of ['/agents/', '/verify/', '/join/', '/leaderboard/', '/contributors/', '/results/']) {
+    for (const route of [
+      '/agents/',
+      '/verify/',
+      '/join/',
+      '/leaderboard/',
+      '/contributors/',
+      '/results/',
+      '/optimisers/',
+      '/races/M03/',
+      '/how/',
+    ]) {
       await page.goto(route);
       await assertNoHorizontalOverflow(page);
     }
@@ -431,6 +459,20 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     expect(a01Txt).toContain('bean-lang==0.5.3');
     expect(a01Txt).toContain('bwd_dag');
 
+    // Drift elimination check: F01 (one of 35 backward training families) requires bwd_dag
+    const f01Resp = await request.get('/races/F01/agent.txt');
+    expect(f01Resp.status()).toBe(200);
+    const f01Txt = await f01Resp.text();
+    expect(f01Txt).toContain('F01');
+    expect(f01Txt).toContain('Requires backward (bwd_dag in cbean): true');
+
+    // Public reviewed M03 .sbean download endpoint
+    const m03RefResp = await request.get('/challenges/M03/v1/reference.sbean');
+    expect(m03RefResp.status()).toBe(200);
+    const m03RefTxt = await m03RefResp.text();
+    expect(m03RefTxt).toContain('#@sbean version=1');
+    expect(m03RefTxt).toContain('#@race M03');
+
     const practiceResp = await request.get('/practice/');
     expect(practiceResp.status()).toBe(404);
 
@@ -440,6 +482,7 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     expect(sitemapText).toContain('https://race-to-zero.github.io/agents/');
     expect(sitemapText).toContain('https://race-to-zero.github.io/verify/');
     expect(sitemapText).toContain('https://race-to-zero.github.io/leaderboard/');
+    expect(sitemapText).toContain('https://race-to-zero.github.io/optimisers/');
     expect(sitemapText).toContain('https://race-to-zero.github.io/agent.txt');
     expect(sitemapText).not.toContain('/practice/');
   });
@@ -738,6 +781,28 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('a[href="/verify/"]').first()).toBeVisible();
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
+
+    // /races/M03/ Level 3 FORMALISED package, inline .sbean, download link, VerificationDimensions & PerformanceEvidenceCard
+    await page.goto('/races/M03/');
+    await expect(page.locator('h1')).toContainText('Fixed ternary GEMV');
+    await expect(page.locator('body')).toContainText(/L3|Level 3|FORMALISED/i);
+    await expect(page.locator('a[href="/challenges/M03/v1/reference.sbean"]').first()).toBeVisible();
+    await expect(page.locator('body')).toContainText('#@sbean version=1');
+    await expect(page.locator('body')).toContainText(BENCHMARK_DISCLAIMER);
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'race-m03-desktop.png', true);
+
+    // /optimisers/ Level 2 MetaBean page, 17 reference optimisers, unpaid notice
+    await page.goto('/optimisers/');
+    await expect(page.locator('h1')).toHaveText('Optimiser Discovery');
+    await expect(page.locator('body')).toContainText('Discover better ways to discover.');
+    await expect(page.locator('body')).toContainText('Reference optimisers (17)');
+    await expect(page.locator('body')).toContainText('pt_emc_probe');
+    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'optimisers-desktop.png', true);
     expect(errors).toEqual([]);
   });
 

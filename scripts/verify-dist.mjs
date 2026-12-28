@@ -129,6 +129,7 @@ const FORBIDDEN_EXTENSIONS = new Set([
   '.cbean',
   '.pem',
   '.key',
+  '.sk',
 ]);
 const FORBIDDEN_NAME_PATTERNS = [
   /Race-to-Zero-Preview/i,
@@ -164,6 +165,12 @@ for (const filePath of allDistFiles) {
 
   if (FORBIDDEN_EXTENSIONS.has(ext) || base.toLowerCase().endsWith('.env')) {
     fail(`Forbidden file type in dist/: ${rel}`);
+  }
+  if (ext === '.sbean') {
+    const normalizedRel = rel.split(path.sep).join('/');
+    if (!normalizedRel.startsWith('challenges/')) {
+      fail(`Reviewed .sbean downloads are allowed only under dist/challenges/, found: ${normalizedRel}`);
+    }
   }
   for (const pat of FORBIDDEN_NAME_PATTERNS) {
     if (pat.test(base) || pat.test(rel)) {

@@ -2,28 +2,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Client-side static validator for .sbean (Safe Bean v1) submissions.
+ * Client-side static validator & resource-bounds analyzer for .sbean (Safe Bean v1).
  * Aligned with open-algorithm-agents/checkers/bean/sbean.py and SBEAN_SPEC.md.
- * Supports both `#@kind bean` and `#@kind cbean` (safe operator capsules).
+ *
+ * Dynamically derives race contracts (requires_backward, accepted_kinds, resource_limits)
+ * from the authoritative `src/data/snapshot.json` (`families[].contract`) — zero hardcoded
+ * training-race lists.
  *
  * Trust boundary: Static client validation improves contributor feedback only.
  * Authoritative acceptance always requires offline server-side `checkers.bean.sbean`
- * validation and independent Lean 4 kernel replay. Compilation != proof.
+ * validation, resource checks, semantic checks, and independent Lean 4 kernel replay.
+ * Compilation != proof.
  */
 
+import rawSnapshot from '../data/snapshot.json';
 import { parseJsonStrict, JsonParseError } from './scoring';
 
 export const SBEAN_MAX_BYTES = 32_768;
 export const SBEAN_MAX_LINES = 400;
 export const SBEAN_MAX_DEPTH = 16;
 export const SBEAN_MAX_STAGES = 16;
-
-export const SBEAN_TRAINING_RACES: readonly string[] = [
-  'A01', 'A02', 'A03', 'B02', 'B03', 'B04', 'B06', 'C01', 'C05', 'C08',
-  'D01', 'D02', 'D04', 'D07', 'D08', 'E02', 'E04', 'E07', 'F01', 'F02',
-  'F03', 'F04', 'F05', 'M02', 'M05', 'P01', 'P06', 'P08', 'Q07', 'Q08',
-  'R02', 'R06', 'S04', 'V02', 'V03',
-];
+export const DEFAULT_MAX_LOOP_NESTING_DEPTH = 4;
+export const DEFAULT_MAX_LOOP_TRIP_COUNT = 1024;
+export const DEFAULT_MAX_EXPANDED_OPS = 8192;
+export const DEFAULT_SYMBOLIC_DIM_BOUNDS: Readonly<Record<string, number>> = { B: 16 };
 
 export type SbeanKind = 'bean' | 'cbean';
 
@@ -33,6 +35,23 @@ export interface SbeanHeader {
   race: string;
   specVersion: number;
   parent: string;
+}
+
+export interface ResourceLimitsOverride {
+  symbolic_dim_bounds?: Record<string, number>;
+  max_loop_nesting_depth?: number;
+  max_loop_trip_count?: number;
+  max_expanded_ops?: number;
+  max_capsule_stages?: number;
+}
+
+export interface SbeanResourceReport {
+  ok: boolean;
+  violations: string[];
+  loopNestingDepth: number;
+  maxLoopTripProduct: number | null;
+  estimatedExpandedOps: number | null;
+  unboundedSymbols: string[];
 }
 
 export interface SbeanValidationResult {
@@ -46,9 +65,87 @@ export interface SbeanValidationResult {
   stageCount: number;
   hasBwdDag: boolean;
   capsuleJson: Record<string, unknown> | null;
+  resources: SbeanResourceReport;
+}
+
+interface ContractLite {
+  race_id?: string;
+  requires_backward?: boolean;
+  accepted_kinds?: string[];
+  resource_limits?: {
+    max_sbean_bytes?: number;
+    max_sbean_lines?: number;
+    max_nesting_depth?: number;
+    max_capsule_stages?: number;
+    max_expanded_ops?: number;
+    max_loop_trip_count?: number;
+  };
+}
+
+interface FamilyLite {
+  id: string;
+  contract?: ContractLite;
+}
+
+const snapshotFamilies: readonly FamilyLite[] =
+  ((rawSnapshot as unknown as { families?: FamilyLite[] }).families) ?? [];
+
+const contractByRaceId = new Map<string, ContractLite>();
+for (const fam of snapshotFamilies) {
+  if (fam && typeof fam.id === 'string' && fam.contract) {
+    contractByRaceId.set(fam.id, fam.contract);
+  }
+}
+
+/**
+ * Returns whether the given race ID requires a non-empty `bwd_dag` in `.sbean cbean` mode,
+ * derived strictly from the authoritative snapshot contract.
+ */
+export function raceRequiresBackward(raceId: string): boolean {
+  return contractByRaceId.get(raceId)?.requires_backward === true;
+}
+
+/**
+ * Returns all race IDs requiring backward paths according to the authoritative snapshot contract.
+ */
+export function getTrainingRacesRequiringBackward(): string[] {
+  const out: string[] = [];
+  for (const [id, c] of contractByRaceId.entries()) {
+    if (c.requires_backward === true) out.push(id);
+  }
+  return out.sort();
+}
+
+export function getRaceContract(raceId: string): ContractLite | null {
+  return contractByRaceId.get(raceId) ?? null;
 }
 
 const utf8Encoder = new TextEncoder();
+
+// Exact positive capsule_json key allowlists aligned with checkers/bean/sbean.py.
+const CBEAN_TOP_KEYS = new Set([
+  'format', 'version', 'name', 'io_sig', 'state_sig', 'mut_state',
+  'fwd_dag', 'bwd_dag', 'dim_args', 'assumptions', 'metadata',
+]);
+const CBEAN_IO_SIG_KEYS = new Set(['inputs', 'outputs']);
+const CBEAN_PARAM_KEYS = new Set(['name', 'dtype', 'shape']);
+const CBEAN_STATE_KEYS = new Set(['name', 'dtype', 'shape', 'init_kind', 'source_input', 'default_value']);
+const CBEAN_MUT_STATE_KEYS = new Set(['name', 'dtype', 'shape', 'init_kind', 'reset_per_step', 'zero_init']);
+const CBEAN_DAG_KEYS = new Set([
+  'name', 'stages', 'intermediates', 'explicit_edges', 'extra_io_inputs', 'extra_io_outputs',
+]);
+const CBEAN_INTERMEDIATE_KEYS = new Set(['name', 'dtype', 'shape', 'alignment_bytes']);
+const CBEAN_STAGE_KEYS = new Set([
+  'stage_id', 'kind', 'inputs', 'outputs', 'gbean_v2_text', 'schedule_ir',
+  'smem_fuse_group', 'extern_kind', 'extern_desc', 'workspace_bytes',
+  'fallback_bean_spec', 'cute_layouts', 'control', 'regs_per_thread_est',
+  'smem_bytes_override', 'dim_bindings', 'grid_dims',
+]);
+const CBEAN_CONTROL_KEYS = new Set(['kind', 'cond_id', 'first', 'second', 'max_iters', 'smem_bytes']);
+const CBEAN_CUTE_LAYOUT_KEYS = new Set(['name', 'shape', 'stride', 'buf_len']);
+const CBEAN_ALLOWED_METADATA_KEYS = new Set([
+  'description', 'author_note', 'target_race', 'is_parser_fixture',
+]);
 
 interface BlockedPattern {
   label: string;
@@ -67,8 +164,8 @@ const SHARED_BLOCKED_PATTERNS: readonly BlockedPattern[] = [
   { label: 'file:// URI', regex: /file:\/\//i },
   { label: 'http:// URI', regex: /http:\/\//i },
   { label: 'https:// URI', regex: /https:\/\//i },
-  { label: '__asm__', regex: /__asm__\b/i },
-  { label: 'asm', regex: /\basm\b/i },
+  { label: 'inline_asm (__asm__)', regex: /__asm__\b/i },
+  { label: 'inline_asm (asm)', regex: /\basm\b/i },
   { label: '__global__', regex: /__global__\b/i },
   { label: '__device__', regex: /__device__\b/i },
   { label: 'ptx', regex: /\bptx\b/i },
@@ -87,16 +184,12 @@ const REQUIRED_DIRECTIVES = ['sbean', 'kind', 'race', 'spec_version', 'parent'] 
 
 function hasForbiddenDotDot(text: string, allowBeanRanges: boolean): boolean {
   if (!allowBeanRanges) return text.includes('..');
-  // Strip valid Bean integer range syntax like 0..B or 0..16, then check for remaining ".."
   const stripped = text.replace(/\b\d+\.\.[A-Za-z0-9_]+\b/g, '');
   return stripped.includes('..');
 }
 
 function hasForbiddenExtern(text: string, isCapsuleJson: boolean): boolean {
-  if (!isCapsuleJson) {
-    return /\bextern\b/i.test(text);
-  }
-  // Allow only canonical empty JSON placeholders: "extern_kind": null and "extern_desc": {}
+  if (!isCapsuleJson) return /\bextern\b/i.test(text);
   const stripped = text
     .replace(/"extern_kind"\s*:\s*null/g, '')
     .replace(/"extern_desc"\s*:\s*\{\s*\}/g, '');
@@ -112,13 +205,9 @@ function measureMaxDepth(text: string): number {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (inString !== null) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === inString) {
-        inString = null;
-      }
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === inString) inString = null;
       continue;
     }
     if (ch === '"' || ch === "'") {
@@ -133,6 +222,183 @@ function measureMaxDepth(text: string): number {
   return maxDepth;
 }
 
+function checkAllowedKeys(
+  obj: Record<string, unknown>,
+  allowed: Set<string>,
+  ctx: string,
+  errors: string[],
+): void {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) {
+      errors.push(`Disallowed key "${key}" in ${ctx}.`);
+    }
+  }
+}
+
+function resolveBoundToken(
+  rawBound: string,
+  dimBounds: Readonly<Record<string, number>>,
+  unbounded: Set<string>,
+): number | null {
+  const trimmed = rawBound.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  if (trimmed in dimBounds) return dimBounds[trimmed] ?? null;
+  unbounded.add(trimmed);
+  return null;
+}
+
+/**
+ * Pure-browser static resource-bounds check mirroring checkers/bean/sbean.py:analyze_sbean_resources().
+ * Catches deeply nested loops and expanded compute bombs (e.g. par B x for 1024 x 1024 x 1024)
+ * while allowing bounded sequential sibling loops (e.g. par B with sequential scan_fold/tile_fold/for N).
+ */
+export function analyzeSbeanResources(
+  kind: SbeanKind,
+  raceId: string,
+  bodyText: string,
+  capsuleStageCount: number,
+  override?: ResourceLimitsOverride,
+): SbeanResourceReport {
+  const contractLimits = contractByRaceId.get(raceId)?.resource_limits ?? {};
+  const dimBounds: Record<string, number> = {
+    ...DEFAULT_SYMBOLIC_DIM_BOUNDS,
+    ...(override?.symbolic_dim_bounds ?? {}),
+  };
+  const maxLoopDepth = override?.max_loop_nesting_depth ?? DEFAULT_MAX_LOOP_NESTING_DEPTH;
+  const maxLoopTrip = override?.max_loop_trip_count ?? contractLimits.max_loop_trip_count ?? DEFAULT_MAX_LOOP_TRIP_COUNT;
+  const maxExpandedOps = override?.max_expanded_ops ?? contractLimits.max_expanded_ops ?? DEFAULT_MAX_EXPANDED_OPS;
+  const maxStages = override?.max_capsule_stages ?? contractLimits.max_capsule_stages ?? SBEAN_MAX_STAGES;
+
+  const violations: string[] = [];
+  const unboundedSet = new Set<string>();
+  let maxDepthSeen = 0;
+  let maxProduct: number | null = 1;
+  let maxExpanded: number | null = 0;
+
+  if (kind === 'cbean') {
+    if (capsuleStageCount > maxStages) {
+      violations.push(
+        `Resource bounds exceeded: capsule stage count ${capsuleStageCount} exceeds max_capsule_stages=${maxStages}.`,
+      );
+    }
+    return {
+      ok: violations.length === 0,
+      violations,
+      loopNestingDepth: 0,
+      maxLoopTripProduct: null,
+      estimatedExpandedOps: capsuleStageCount,
+      unboundedSymbols: [],
+    };
+  }
+
+  // Track brace-scoped loop nesting for par / for / scan_fold / tile_fold
+  const loopRe = /\b(?:par|for|scan_fold|tile_fold)\s+[A-Za-z_][A-Za-z0-9_]*\s+in\s+(\d+)\.\.([A-Za-z0-9_]+)/;
+  const stack: Array<{ braceDepth: number; trip: number | null; bodyOps: number }> = [];
+  let braceDepth = 0;
+  let hasUnboundedLoop = false;
+
+  const lines = bodyText.replace(/\r\n?/g, '\n').split('\n');
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#')) continue;
+
+    const match = loopRe.exec(trimmed);
+    const opensBefore = (trimmed.match(/\{/g) ?? []).length;
+    const closesBefore = (trimmed.match(/\}/g) ?? []).length;
+
+    if (match && match[1] !== undefined && match[2] !== undefined) {
+      const startVal = Number(match[1]);
+      const endVal = resolveBoundToken(match[2], dimBounds, unboundedSet);
+      let trip: number | null = null;
+      if (endVal === null) {
+        hasUnboundedLoop = true;
+      } else {
+        trip = Math.max(0, endVal - startVal);
+        if (trip > maxLoopTrip) {
+          violations.push(
+            `Resource bounds exceeded: loop trip count ${trip.toLocaleString('en-US')} exceeds max_loop_trip_count=${maxLoopTrip.toLocaleString('en-US')}.`,
+          );
+        }
+      }
+      braceDepth += opensBefore;
+      stack.push({ braceDepth, trip, bodyOps: 0 });
+      if (stack.length > maxDepthSeen) maxDepthSeen = stack.length;
+
+      let prod: number | null = 1;
+      for (const frame of stack) {
+        if (frame.trip === null) {
+          prod = null;
+          break;
+        }
+        prod = Math.min(Number.MAX_SAFE_INTEGER, prod * Math.max(1, frame.trip));
+      }
+      if (prod === null) {
+        maxProduct = null;
+      } else if (maxProduct !== null && prod > maxProduct) {
+        maxProduct = prod;
+      }
+      braceDepth = Math.max(0, braceDepth - closesBefore);
+      while (stack.length > 0 && braceDepth < (stack[stack.length - 1]?.braceDepth ?? 0)) {
+        stack.pop();
+      }
+      continue;
+    }
+
+    // Count rough arithmetic/assignment ops inside loops
+    if (/\b(?:let|:=)\b/.test(trimmed) && stack.length > 0) {
+      let prod: number | null = 1;
+      for (const frame of stack) {
+        if (frame.trip === null) {
+          prod = null;
+          break;
+        }
+        prod = Math.min(Number.MAX_SAFE_INTEGER, prod * Math.max(1, frame.trip));
+      }
+      if (prod !== null && maxExpanded !== null) {
+        maxExpanded = Math.min(Number.MAX_SAFE_INTEGER, maxExpanded + prod);
+      } else if (prod === null) {
+        maxExpanded = null;
+      }
+    }
+
+    braceDepth += opensBefore;
+    braceDepth = Math.max(0, braceDepth - closesBefore);
+    while (stack.length > 0 && braceDepth < (stack[stack.length - 1]?.braceDepth ?? 0)) {
+      stack.pop();
+    }
+  }
+
+  if (maxDepthSeen > maxLoopDepth) {
+    violations.push(
+      `Resource bounds exceeded: loop nesting depth ${maxDepthSeen} exceeds max_loop_nesting_depth=${maxLoopDepth}.`,
+    );
+  }
+  if (hasUnboundedLoop && unboundedSet.size > 0) {
+    violations.push(
+      `Resource bounds exceeded: unbounded symbolic loop dimension(s): ${Array.from(unboundedSet).sort().join(', ')}.`,
+    );
+  }
+  if (maxProduct !== null && maxProduct > maxExpandedOps) {
+    violations.push(
+      `Resource bounds exceeded: worst-case loop iteration product ${maxProduct.toLocaleString('en-US')} exceeds max_expanded_ops=${maxExpandedOps.toLocaleString('en-US')}.`,
+    );
+  }
+  if (maxExpanded !== null && maxExpanded > maxExpandedOps) {
+    violations.push(
+      `Resource bounds exceeded: estimated expanded ops ${maxExpanded.toLocaleString('en-US')} exceeds max_expanded_ops=${maxExpandedOps.toLocaleString('en-US')}.`,
+    );
+  }
+
+  return {
+    ok: violations.length === 0,
+    violations,
+    loopNestingDepth: maxDepthSeen,
+    maxLoopTripProduct: maxProduct,
+    estimatedExpandedOps: maxExpanded,
+    unboundedSymbols: Array.from(unboundedSet).sort(),
+  };
+}
+
 function auditCapsuleStages(
   dagName: string,
   dag: unknown,
@@ -143,7 +409,24 @@ function auditCapsuleStages(
     errors.push(`capsule_json "${dagName}" must be an object with a "stages" array.`);
     return 0;
   }
-  const stages = (dag as Record<string, unknown>)['stages'];
+  const dagObj = dag as Record<string, unknown>;
+  checkAllowedKeys(dagObj, CBEAN_DAG_KEYS, `capsule_json.${dagName}`, errors);
+
+  const intermediates = dagObj['intermediates'];
+  if (Array.isArray(intermediates)) {
+    intermediates.forEach((item, idx) => {
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        checkAllowedKeys(
+          item as Record<string, unknown>,
+          CBEAN_INTERMEDIATE_KEYS,
+          `capsule_json.${dagName}.intermediates[${idx}]`,
+          errors,
+        );
+      }
+    });
+  }
+
+  const stages = dagObj['stages'];
   if (!Array.isArray(stages)) {
     errors.push(`capsule_json "${dagName}.stages" must be an array.`);
     return 0;
@@ -155,6 +438,29 @@ function auditCapsuleStages(
       continue;
     }
     const rec = stage as Record<string, unknown>;
+    checkAllowedKeys(rec, CBEAN_STAGE_KEYS, `capsule_json.${dagName}.stages[${i}]`, errors);
+
+    if (rec['control'] && typeof rec['control'] === 'object' && !Array.isArray(rec['control'])) {
+      checkAllowedKeys(
+        rec['control'] as Record<string, unknown>,
+        CBEAN_CONTROL_KEYS,
+        `capsule_json.${dagName}.stages[${i}].control`,
+        errors,
+      );
+    }
+    if (Array.isArray(rec['cute_layouts'])) {
+      (rec['cute_layouts'] as unknown[]).forEach((cl, j) => {
+        if (cl && typeof cl === 'object' && !Array.isArray(cl)) {
+          checkAllowedKeys(
+            cl as Record<string, unknown>,
+            CBEAN_CUTE_LAYOUT_KEYS,
+            `capsule_json.${dagName}.stages[${i}].cute_layouts[${j}]`,
+            errors,
+          );
+        }
+      });
+    }
+
     const stageId = rec['stage_id'];
     if (typeof stageId !== 'string' || !stageId.trim()) {
       errors.push(`${dagName}.stages[${i}] requires a non-empty string "stage_id".`);
@@ -193,11 +499,22 @@ function auditCapsuleStages(
  * Validates a `.sbean` v1 source string statically on the client.
  * Never executes submitted text or performs network I/O.
  */
-export function validateSbean(rawSource: string): SbeanValidationResult {
+export function validateSbean(
+  rawSource: string,
+  options?: { limitsOverride?: ResourceLimitsOverride },
+): SbeanValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [
-    'Client-side static check only. Final acceptance requires server-side checkers.bean.sbean validation and Lean 4 kernel replay. Compilation != proof.',
+    'Client-side static check only. Final acceptance requires server-side checkers.bean.sbean validation, semantic checking, and independent Lean 4 kernel replay. Compilation != proof.',
   ];
+  const emptyResources: SbeanResourceReport = {
+    ok: false,
+    violations: [],
+    loopNestingDepth: 0,
+    maxLoopTripProduct: null,
+    estimatedExpandedOps: null,
+    unboundedSymbols: [],
+  };
 
   if (typeof rawSource !== 'string') {
     return {
@@ -211,6 +528,7 @@ export function validateSbean(rawSource: string): SbeanValidationResult {
       stageCount: 0,
       hasBwdDag: false,
       capsuleJson: null,
+      resources: emptyResources,
     };
   }
 
@@ -237,12 +555,11 @@ export function validateSbean(rawSource: string): SbeanValidationResult {
     errors.push(`Payload exceeds line limit (${lineCount} lines; limit is ${SBEAN_MAX_LINES} lines).`);
   }
 
-  // Mandatory 5-line header block immediately at top (no blank lines beforehand, no unknown/dup #@ directives).
+  // Mandatory 5-line header block immediately at top.
   const directives = new Map<string, string>();
   let headerEnded = false;
   for (let i = 0; i < lines.length; i++) {
-    const rawLine = lines[i] ?? '';
-    const trimmed = rawLine.trim();
+    const trimmed = (lines[i] ?? '').trim();
     if (!headerEnded && i === 0 && trimmed === '') {
       errors.push('Header must begin on line 1 with "#@sbean version=1" (no leading blank lines).');
       headerEnded = true;
@@ -269,8 +586,6 @@ export function validateSbean(rawSource: string): SbeanValidationResult {
         continue;
       }
       directives.set(key, value);
-    } else if (!headerEnded && directives.size < REQUIRED_DIRECTIVES.length) {
-      headerEnded = true;
     } else {
       headerEnded = true;
     }
@@ -330,7 +645,6 @@ export function validateSbean(rawSource: string): SbeanValidationResult {
     };
   }
 
-  // Body (after header directives)
   const bodyStart = lines.findIndex((l) => !l.trim().startsWith('#@'));
   const bodyText = bodyStart >= 0 ? lines.slice(bodyStart).join('\n') : '';
 
@@ -400,6 +714,8 @@ export function validateSbean(rawSource: string): SbeanValidationResult {
           errors.push('capsule_json root must be a JSON object.');
         } else {
           capsuleJson = parsed as Record<string, unknown>;
+          checkAllowedKeys(capsuleJson, CBEAN_TOP_KEYS, 'capsule_json', errors);
+
           if (capsuleJson['version'] !== 1) {
             errors.push('capsule_json must declare "version": 1.');
           }
@@ -410,13 +726,63 @@ export function validateSbean(rawSource: string): SbeanValidationResult {
           if (assumptions !== undefined && (!Array.isArray(assumptions) || assumptions.length > 0)) {
             errors.push('Capsule "assumptions" must be empty [] in .sbean v1.');
           }
-          const stateSig = capsuleJson['state_sig'];
-          if (Array.isArray(stateSig)) {
-            for (const s of stateSig) {
-              if (s && typeof s === 'object' && (s as Record<string, unknown>)['init_kind'] === 'custom') {
-                errors.push('state_sig entries may not use init_kind "custom".');
+          const metadata = capsuleJson['metadata'];
+          if (metadata !== undefined) {
+            if (metadata === null || typeof metadata !== 'object' || Array.isArray(metadata)) {
+              errors.push('capsule_json "metadata" must be an object.');
+            } else {
+              checkAllowedKeys(
+                metadata as Record<string, unknown>,
+                CBEAN_ALLOWED_METADATA_KEYS,
+                'capsule_json.metadata',
+                errors,
+              );
+            }
+          }
+          const ioSig = capsuleJson['io_sig'];
+          if (ioSig && typeof ioSig === 'object' && !Array.isArray(ioSig)) {
+            const ioObj = ioSig as Record<string, unknown>;
+            checkAllowedKeys(ioObj, CBEAN_IO_SIG_KEYS, 'capsule_json.io_sig', errors);
+            for (const listName of ['inputs', 'outputs'] as const) {
+              const items = ioObj[listName];
+              if (Array.isArray(items)) {
+                items.forEach((p, idx) => {
+                  if (p && typeof p === 'object' && !Array.isArray(p)) {
+                    checkAllowedKeys(
+                      p as Record<string, unknown>,
+                      CBEAN_PARAM_KEYS,
+                      `capsule_json.io_sig.${listName}[${idx}]`,
+                      errors,
+                    );
+                  }
+                });
               }
             }
+          }
+          const stateSig = capsuleJson['state_sig'];
+          if (Array.isArray(stateSig)) {
+            stateSig.forEach((s, idx) => {
+              if (s && typeof s === 'object' && !Array.isArray(s)) {
+                const sObj = s as Record<string, unknown>;
+                checkAllowedKeys(sObj, CBEAN_STATE_KEYS, `capsule_json.state_sig[${idx}]`, errors);
+                if (sObj['init_kind'] === 'custom') {
+                  errors.push('state_sig entries may not use init_kind "custom".');
+                }
+              }
+            });
+          }
+          const mutState = capsuleJson['mut_state'];
+          if (Array.isArray(mutState)) {
+            mutState.forEach((m, idx) => {
+              if (m && typeof m === 'object' && !Array.isArray(m)) {
+                checkAllowedKeys(
+                  m as Record<string, unknown>,
+                  CBEAN_MUT_STATE_KEYS,
+                  `capsule_json.mut_state[${idx}]`,
+                  errors,
+                );
+              }
+            });
           }
 
           const seenStageIds = new Set<string>();
@@ -443,11 +809,18 @@ export function validateSbean(rawSource: string): SbeanValidationResult {
       }
     }
 
-    if (SBEAN_TRAINING_RACES.includes(header.race) && !hasBwdDag) {
+    if (raceRequiresBackward(header.race) && !hasBwdDag) {
       errors.push(
-        `Training race ${header.race} requires a non-empty "bwd_dag" inside capsule_json (no forward-only shortcuts).`,
+        `Training race ${header.race} requires a non-empty bwd_dag inside capsule_json (no forward-only shortcuts).`,
       );
     }
+  }
+
+  const resources = header
+    ? analyzeSbeanResources(header.kind, header.race, bodyText, stageCount, options?.limitsOverride)
+    : emptyResources;
+  if (header && !resources.ok) {
+    errors.push(...resources.violations);
   }
 
   return {
@@ -461,6 +834,7 @@ export function validateSbean(rawSource: string): SbeanValidationResult {
     stageCount,
     hasBwdDag,
     capsuleJson,
+    resources,
   };
 }
 

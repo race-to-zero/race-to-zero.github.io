@@ -1,0 +1,12 @@
+#@sbean version=1
+#@kind bean
+#@race M03
+#@spec_version 1
+#@parent none
+oracle secret_fn(x: i32) -> i32
+bean bad_oracle(x: i32[B, 32]) -> (y: i32[B, 16]) {
+  par p in 0..B {
+    let v = x[p, 0]
+    y[p, 0] := v
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "description": "Shared adversarial and conformance corpus for Safe Bean (.sbean v1) across Python and TypeScript checks.",
+  "fixtures": [
+    {
+      "description": "Parser fixture ONLY: safe gbean_v2 copy capsule with fwd_dag + bwd_dag; not causal SDPA training.",
+      "expected_error_substring": null,
+      "expected_resource_check": "pass",
+      "expected_semantic": "fail_wrong_semantics",
+      "expected_static_sbean": "pass",
+      "file": "a01_parser_fixture_copy.sbean",
+      "is_parser_fixture": true,
+      "kind": "cbean",
+      "race": "A01",
+      "sha256": "166cbd4a088a1b9d1b34ef56ac2700b9ef27d043a41f5e6de937690a675e0e42",
+      "spec_version": 1
+    },
+    {
+      "description": "Non-A01/M02 training family F01 with bwd_dag=null; rejected via authoritative challenges.contracts.",
+      "expected_error_substring": "requires a non-empty bwd_dag",
+      "expected_resource_check": "not_run",
+      "expected_semantic": "not_run",
+      "expected_static_sbean": "fail",
+      "file": "f01_training_missing_bwd.sbean",
+      "is_parser_fixture": false,
+      "kind": "cbean",
+      "race": "F01",
+      "sha256": "69173cdb9b97719857b46594633e00dd43cc99243246542bd500f667d1829f7a",
+      "spec_version": 1
+    },
+    {
+      "description": "Exact 80-op straight-line y = Wx baseline matching RaceToZero.M03.m03W (demo-ternary).",
+      "expected_error_substring": null,
+      "expected_resource_check": "pass",
+      "expected_semantic": "pass_cost_80",
+      "expected_static_sbean": "pass",
+      "file": "m03_baseline_80ops.sbean",
+      "is_parser_fixture": false,
+      "kind": "bean",
+      "race": "M03",
+      "sha256": "195039f4067cc3e52a80ff6227dd1dc661c93eb44078121d679e4ec39ff34b17",
+      "spec_version": 1
+    },
+    {
+      "description": "Exact 48-op straight-line y = Wx CSE/signed-digit candidate matching M03 tutorial example (40.0% reduction).",
+      "expected_error_substring": null,
+      "expected_resource_check": "pass",
+      "expected_semantic": "pass_cost_48",
+      "expected_static_sbean": "pass",
+      "file": "m03_candidate_48ops.sbean",
+      "is_parser_fixture": false,
+      "kind": "bean",
+      "race": "M03",
+      "sha256": "563edb8aebce434c252e802297118ab5c1693b573c130fdad93dd9774101328b",
+      "spec_version": 1
+    },
+    {
+      "description": "Small source with 3 nested 0..1024 loops (1024^3 iterations); rejected by analyze_sbean_resources().",
+      "expected_error_substring": "Resource bounds exceeded",
+      "expected_resource_check": "fail",
+      "expected_semantic": "not_run",
+      "expected_static_sbean": "fail",
+      "file": "m03_compute_bomb.sbean",
+      "is_parser_fixture": false,
+      "kind": "bean",
+      "race": "M03",
+      "sha256": "60960113632e6c48ed8290709a3afd8c5abd33cca6cc976a357c52b5c36e1ab3",
+      "spec_version": 1
+    },
+    {
+      "description": "Bounded algorithmic discovery fixture using scan_fold, tile_fold, mask, clamp, and for (allowed by positive AST allowlist when N is bounded).",
+      "expected_error_substring": null,
+      "expected_resource_check": "pass",
+      "expected_semantic": "fail_not_m03_dag",
+      "expected_static_sbean": "pass",
+      "file": "m03_valid_bean_cse_scan.sbean",
+      "is_parser_fixture": true,
+      "kind": "bean",
+      "limits_override": {
+        "symbolic_dim_bounds": {
+          "B": 16,
+          "N": 32
+        }
+      },
+      "race": "M03",
+      "sha256": "9391ffc06449d2d15a6a5d50cdc0fc55d2e8759322937b4dc7ee419f89ccaea8",
+      "spec_version": 1
+    },
+    {
+      "description": "Valid .sbean syntax/allowlist/resources, but row 0 outputs x[0] instead of W[0]\u00b7x; must fail Lean math.",
+      "expected_error_substring": null,
+      "expected_resource_check": "pass",
+      "expected_semantic": "fail_wrong_output",
+      "expected_static_sbean": "pass",
+      "file": "m03_wrong_math_valid_sbean.sbean",
+      "is_parser_fixture": false,
+      "kind": "bean",
+      "race": "M03",
+      "sha256": "9027ba6317d35350abbb25b1708b0aba23ab66ad1df93f738d60c65b46e6aa18",
+      "spec_version": 1
+    },
+    {
+      "description": "Adversarial fixture containing an assume clause; rejected fail-closed.",
+      "expected_error_substring": "assume",
+      "expected_resource_check": "not_run",
+      "expected_semantic": "not_run",
+      "expected_static_sbean": "fail",
+      "file": "unsafe_assume.sbean",
+      "is_parser_fixture": false,
+      "kind": "bean",
+      "race": "M03",
+      "sha256": "afd6a7d317ba33ba3d07f528f31b0da7b7aaa4d5f37e3cf70e789b520fcb2281",
+      "spec_version": 1
+    },
+    {
+      "description": "Adversarial cbean capsule with duplicate 'assumptions' key inside capsule_json; rejected fail-closed.",
+      "expected_error_substring": "Duplicate JSON key",
+      "expected_resource_check": "not_run",
+      "expected_semantic": "not_run",
+      "expected_static_sbean": "fail",
+      "file": "unsafe_dup_keys_cbean.sbean",
+      "is_parser_fixture": false,
+      "kind": "cbean",
+      "race": "A01",
+      "sha256": "3a6083c9895076c63daf32ee928c8a47c2736aaae6db667efe755c2c3a192f1e",
+      "spec_version": 1
+    },
+    {
+      "description": "Adversarial cbean capsule with kind='extern' / cublaslt_gemm stage; rejected fail-closed.",
+      "expected_error_substring": "gbean_v2",
+      "expected_resource_check": "not_run",
+      "expected_semantic": "not_run",
+      "expected_static_sbean": "fail",
+      "file": "unsafe_extern_cbean.sbean",
+      "is_parser_fixture": false,
+      "kind": "cbean",
+      "race": "A01",
+      "sha256": "10fbe89b709f747d79a5f5ddab2f4f901f76974a1821a6a4bb1c72b26e221fed",
+      "spec_version": 1
+    },
+    {
+      "description": "Adversarial fixture containing inline __asm__ PTX; rejected fail-closed.",
+      "expected_error_substring": "inline_asm",
+      "expected_resource_check": "not_run",
+      "expected_semantic": "not_run",
+      "expected_static_sbean": "fail",
+      "file": "unsafe_inline_ptx.sbean",
+      "is_parser_fixture": false,
+      "kind": "bean",
+      "race": "M03",
+      "sha256": "71052f6cc904b91338e5ad3710945aa3d570350ca678d7e49cdb500583289655",
+      "spec_version": 1
+    },
+    {
+      "description": "Adversarial fixture declaring an oracle; rejected fail-closed.",
+      "expected_error_substring": "oracle",
+      "expected_resource_check": "not_run",
+      "expected_semantic": "not_run",
+      "expected_static_sbean": "fail",
+      "file": "unsafe_oracle.sbean",
+      "is_parser_fixture": false,
+      "kind": "bean",
+      "race": "M03",
+      "sha256": "09056d0b1f5f4a62bb6250f8e80e8144ab9c2abda04695d37cf2641ef6ae913c",
+      "spec_version": 1
+    },
+    {
+      "description": "Adversarial cbean capsule with prepare_hook in metadata; rejected fail-closed.",
+      "expected_error_substring": "metadata",
+      "expected_resource_check": "not_run",
+      "expected_semantic": "not_run",
+      "expected_static_sbean": "fail",
+      "file": "unsafe_prepare_hook.sbean",
+      "is_parser_fixture": false,
+      "kind": "cbean",
+      "race": "A01",
+      "sha256": "bf21f658e2e32f4de84286e6df086541a7a65ab3d6d827d3da2279c300ea6d06",
+      "spec_version": 1
+    }
+  ],
+  "schema_version": "rtz-sbean-corpus-v1"
+}

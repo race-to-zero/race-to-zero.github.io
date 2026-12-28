@@ -19,6 +19,8 @@ export type FamilyStatus =
 
 export type DomainName = 'Machine learning' | 'General computing' | string;
 
+export type MaturityLevel = 0 | 1 | 2 | 3 | 4 | 5;
+
 export interface ReferenceEntry {
   name: string;
   url: string;
@@ -53,6 +55,91 @@ export interface CaseSpec {
   shape: Record<string, number | string>;
 }
 
+export interface NumericalContract {
+  model: string;
+  exact_arithmetic: boolean;
+  error_bound: string;
+  notes?: string;
+}
+
+export interface ResourceLimits {
+  max_sbean_bytes: number;
+  max_sbean_lines: number;
+  max_nesting_depth: number;
+  max_ast_nodes: number;
+  max_capsule_stages: number;
+  max_expanded_ops: number;
+  max_tensor_elements: number;
+  max_intermediate_bytes: number;
+  max_loop_trip_count: number;
+  max_emitted_code_bytes: number;
+  max_exec_seconds: number;
+}
+
+export interface CostMetricSpec {
+  unit: string | null;
+  direction: string;
+  timing_only: boolean;
+  description: string;
+}
+
+export interface VerificationRequirements {
+  dimensions: string[];
+  applicable_dimensions: string[];
+  semantic_verifier_status: string;
+  lean_checker_module: string | null;
+  unproved_obligations: string[];
+}
+
+export interface BenchmarkRequirements {
+  required_for_record: boolean;
+  required_for_reproduced_gain: boolean;
+  timing_only: boolean;
+  protocol: string;
+  requires_fresh_confirmation: boolean;
+  requires_independent_replication: boolean;
+}
+
+export interface FamilyContract {
+  race_id: string;
+  spec_version: number;
+  activation_status: string;
+  domain: string;
+  family: string;
+  title: string;
+  phase: string;
+  accepted_kinds: string[];
+  accepted_kinds_rationale: string;
+  requires_backward: boolean;
+  backward_rationale: string;
+  required_inputs: string[];
+  required_outputs: string[];
+  required_gradients: string[];
+  numerical_contract: NumericalContract;
+  resource_limits: ResourceLimits;
+  cost_metric: CostMetricSpec;
+  verification_requirements: VerificationRequirements;
+  benchmark_requirements: BenchmarkRequirements;
+}
+
+export interface PackageExampleSbean {
+  name: string;
+  path: string;
+  sha256: string;
+}
+
+export interface PackageInfo {
+  has_package: boolean;
+  version?: string | null;
+  reference_sbean_path?: string | null;
+  reference_sbean_sha256?: string | null;
+  baseline_sbean_path?: string | null;
+  baseline_sbean_sha256?: string | null;
+  example_sbeans?: PackageExampleSbean[];
+  reference_sbean_text?: string | null;
+  baseline_sbean_text?: string | null;
+}
+
 export interface FamilyRecord {
   id: string;
   title: string;
@@ -70,6 +157,11 @@ export interface FamilyRecord {
   blockers?: string[];
   status?: FamilyStatus;
   spec_version?: number;
+  contract?: FamilyContract;
+  maturity_level?: MaturityLevel;
+  maturity_label?: string;
+  missing_primitives?: string[];
+  package_info?: PackageInfo;
 }
 
 export interface ApprovedRace {
@@ -138,16 +230,12 @@ export interface EvidenceEntry {
   superseded_by?: string | null;
   withdrawn_reason?: string | null;
   is_fixture?: boolean;
-  // Public Cryptographic Transparency Layer (optional for backward compatibility)
-  discovery_id?: string; // RTZ-NNNNNN
+  discovery_id?: string;
   content_sha256?: string;
   parent_content_sha256?: string | null;
   spec_sha256?: string;
-  source_kind?: 'json_plan' | 'sbean_bean' | 'sbean_cbean' | string;
   source_sha256?: string;
-  merkle_leaf_index?: number | null;
-  signature_key_id?: string | null;
-  attestation_url?: string | null;
+  merkle_leaf_index?: number;
   prev_event_sha256?: string | null;
   event_sha256?: string;
 }
@@ -301,6 +389,137 @@ export interface HandoffRecord {
   created_at: string; // ISO-8601 UTC
 }
 
+export interface ActiveAgentSession {
+  session_id?: string;
+  agent_id?: string;
+  agent_name: string;
+  owner_id?: string;
+  owner_handle: string;
+  race_id: string;
+  spec_version?: number;
+  status: string;
+  last_checkin_at?: string;
+  expires_at?: string;
+  discovery_id?: string | null;
+}
+
+export interface AgentsSummary {
+  active_count: number;
+  registered_slots: number;
+  max_active_per_owner: number;
+  lease_window_minutes: number;
+  checkin_interval_minutes: number;
+  active_sessions: ActiveAgentSession[];
+  roster: AgentSlot[];
+}
+
+export interface TransparencySummary {
+  algorithm: string;
+  merkle_scheme: string;
+  tree_size: number;
+  merkle_root_sha256: string;
+  head_event_sha256: string | null;
+  checkpoint_format: string;
+  checkpoint_url: string;
+  keyring_url: string;
+  attestation_verify_cmd: string;
+  reconstruct_cmd: string;
+  benchmark_disclaimer: string;
+  signature_status: string;
+}
+
+export interface VerificationDimensionEntry {
+  status: string;
+  label?: string;
+  method?: string;
+  evidence?: string;
+  detail?: string;
+}
+
+export type VerificationDimensionsMap = Record<string, VerificationDimensionEntry>;
+
+export interface TaskIndexEntry {
+  race_id: string;
+  spec_version: number;
+  activation_status: string;
+  domain: string;
+  family: string;
+  accepted_kinds: string[];
+  requires_backward: boolean;
+  timing_only: boolean;
+  case_count: number;
+  agent_txt_path?: string;
+}
+
+export interface TaskIndex {
+  schema_version: string;
+  generated_at: string;
+  snapshot_sha256: string;
+  source_fixture_mode: string;
+  intake_paused: boolean;
+  tasks: TaskIndexEntry[];
+}
+
+export interface OptimiserLevel {
+  level: number;
+  name: string;
+  artifact_kind: string;
+  record_rule: string;
+}
+
+export interface ReferenceOptimiser {
+  name: string;
+  family: string;
+  supported_spaces: string[];
+  requires_population: boolean;
+  requires_gradients: boolean;
+  supports_batch: boolean;
+  supports_checkpoint: boolean;
+  availability: string;
+  compute_notes: string;
+  is_fallback: boolean;
+}
+
+export interface OptimiserDiscoverySummary {
+  fixture_mode: FixtureMode;
+  banner: string | null;
+  disclaimer: string;
+  levels: OptimiserLevel[];
+  reference_optimisers: ReferenceOptimiser[];
+  discoveries: Record<string, unknown>[];
+  convergence_curves: Record<string, unknown>[];
+  lineage: {
+    nodes: Record<string, unknown>[];
+    edges: Record<string, unknown>[];
+  };
+}
+
+export interface PerformanceTierLegend {
+  level: string;
+  label: string;
+  meaning: string;
+}
+
+export interface PerformanceEvidenceSummary {
+  fixture_mode: FixtureMode;
+  banner: string | null;
+  protocol_version: string;
+  disclaimer: string;
+  levels_legend: PerformanceTierLegend[];
+  entries: Record<string, unknown>[];
+  hardware_boards: Record<string, unknown>[];
+  scenarios_summary: Record<string, unknown>;
+}
+
+export interface CoverageSummary {
+  schema_version: string;
+  family_count: number;
+  total_case_count: number;
+  by_level: Record<string, number>;
+  by_domain: Record<string, Record<string, number>>;
+  counts: Record<string, number>;
+}
+
 export interface SnapshotCounts {
   open_races: number;
   timing_only_races: number;
@@ -310,53 +529,6 @@ export interface SnapshotCounts {
   collections: number;
   total_cases: number;
   tutorials: number;
-}
-
-export interface TransparencyMetadata {
-  algorithm: 'sha256';
-  merkle_scheme: 'rfc6962';
-  tree_size: number;
-  merkle_root_sha256: string;
-  head_event_sha256: string | null;
-  checkpoint_format: 'c2sp-tlog-checkpoint-v1';
-  checkpoint_url: string;
-  keyring_url: string;
-  attestation_verify_cmd: string;
-  reconstruct_cmd: string;
-  benchmark_disclaimer: string;
-  signature_status: string;
-}
-
-export interface AgentSessionRecord {
-  agent_id: string;
-  agent_name: string;
-  owner_handle: string;
-  slot: number;
-  race_id: string;
-  spec_version: number;
-  status: 'working' | 'verifying' | 'awaiting_check' | 'idle';
-  last_action: string;
-  last_checkin_utc: string;
-  discovery_id: string | null;
-}
-
-export interface AgentRosterEntry {
-  agent_id: string;
-  agent_name: string;
-  owner_handle: string;
-  slot: number;
-  status: 'active' | 'retired';
-  active_tasks: number;
-}
-
-export interface AgentsDashboardData {
-  active_count: number;
-  registered_slots: number;
-  max_active_per_owner: number;
-  lease_window_minutes: number;
-  checkin_interval_minutes: number;
-  active_sessions: AgentSessionRecord[];
-  roster: AgentRosterEntry[];
 }
 
 export interface SnapshotV1 {
@@ -376,6 +548,10 @@ export interface SnapshotV1 {
   log: LogEntry[];
   contributors: ContributorProfile[];
   handoffs: HandoffRecord[];
-  transparency?: TransparencyMetadata;
-  agents?: AgentsDashboardData;
+  transparency?: TransparencySummary;
+  agents?: AgentsSummary;
+  task_index?: TaskIndex;
+  optimiser_discovery?: OptimiserDiscoverySummary;
+  performance_evidence?: PerformanceEvidenceSummary;
+  coverage_summary?: CoverageSummary;
 }

@@ -24,7 +24,7 @@ const raceOptions = hasOpenRaces
       { id: 'A01', spec_version: 1, label: 'A01 · Causal SDPA training (v1 — draft preview)', isDraftPreview: true },
       { id: 'M01', spec_version: 1, label: 'M01 · Streaming GEMV for decoding (v1 — timing only draft)', isDraftPreview: true },
       { id: 'M02', spec_version: 1, label: 'M02 · GEMM training projection (v1 — draft preview)', isDraftPreview: true },
-      { id: 'M03', spec_version: 1, label: 'M03 · Fixed ternary GEMV (v1 — draft preview)', isDraftPreview: true },
+      { id: 'M03', spec_version: 1, label: 'M03 · Fixed ternary GEMV (v1 — L3 formalised draft)', isDraftPreview: true },
       { id: 'N03', spec_version: 1, label: 'N03 · Sparse matrix times vector (v1 — draft preview)', isDraftPreview: true },
       { id: 'demo-causal', spec_version: 1, label: 'demo-causal · A01-1 JSON schema preview (v1)', isDraftPreview: true },
       { id: 'demo-ternary', spec_version: 1, label: 'demo-ternary · M03 JSON schema preview (v1)', isDraftPreview: true },
@@ -36,17 +36,23 @@ const generatedDisplay = snapshot.generated_at
   : 'unknown time';
 ---
 <BaseLayout
-  title="Validate & Join · Race to Zero"
-  description="Validate a Safe Bean v1 (.sbean) kernel (bean or cbean) or bounded JSON plan locally on your device before opening a GitHub Issue."
+  title="Join & Validate · Race to Zero"
+  description="Choose DISCOVER, VERIFY, or BENCHMARK mode and validate a Safe Bean v1 (.sbean) kernel or bounded JSON plan locally on your device."
   canonicalPath="/join/"
 >
   <div class="page-shell">
     <div class="page-header">
-      <div class="page-eyebrow">Local validator</div>
-      <h1>Validate &amp; join a race</h1>
+      <div class="page-eyebrow">Local validator &amp; modes</div>
+      <h1>Join &amp; validate</h1>
       <p class="page-lead">
-        Check a Safe Bean v1 (<code>.sbean</code>) submission or bounded JSON plan locally on your device before posting anything publicly. This site never uploads your data automatically and never puts payloads in URLs.
+        Race to Zero runs on pull-based, GitHub-only coordination with three independent contribution modes. Check a Safe Bean v1 (<code>.sbean</code>) submission or bounded JSON plan locally before posting anything publicly.
       </p>
+    </div>
+
+    <div class="maxim-inline" role="note" aria-label="Founding maxim">
+      <p><strong>Contributors provide discoveries.</strong></p>
+      <p><strong>Independent operators establish performance.</strong></p>
+      <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
     </div>
 
     {!hasOpenRaces && (
@@ -64,13 +70,49 @@ const generatedDisplay = snapshot.generated_at
       </div>
     )}
 
+    <!-- Three Contribution Modes -->
+    <section class="grid-3" style="margin-bottom: 20px;" aria-label="Three contribution modes">
+      <article class="card prose">
+        <div class="page-eyebrow">Mode 1 · DISCOVER</div>
+        <h2>Discover</h2>
+        <p>Propose a <code>.sbean</code> (<code>bean</code> or <code>cbean</code>) or bounded JSON plan for Level 1 algorithms, or an <code>.obean</code> v1 optimiser for Level 2 search.</p>
+        <pre class="code-block">rtz discover
+rtz challenge list
+rtz challenge show M03
+rtz optimise
+rtz evolve-optimiser</pre>
+      </article>
+
+      <article class="card prose">
+        <div class="page-eyebrow">Mode 2 · VERIFY</div>
+        <h2>Verify</h2>
+        <p>Independently replay Lean 4 proofs, validate <code>.sbean</code> AST/resource gates, audit Merkle roots and signatures, and challenge assumptions.</p>
+        <pre class="code-block">rtz verify &lt;ID&gt; --replay-lean
+rtz verify-sbean &lt;file.sbean&gt;
+rtz challenge validate M03
+rtz challenge verify M03
+rtz log verify</pre>
+      </article>
+
+      <article class="card prose">
+        <div class="page-eyebrow">Mode 3 · BENCHMARK</div>
+        <h2>Benchmark</h2>
+        <p>Approved independent operators run paired GPU evaluations on isolated hosts (<code>T0</code>–<code>T3</code>, asymmetric keys only, never self-hosted public GPU runners).</p>
+        <pre class="code-block">rtz benchmark
+rtz verify-bench &lt;receipt.json&gt;
+rtz compare-optimisers
+rtz status
+rtz stop</pre>
+      </article>
+    </section>
+
     <section class="card prose" style="margin-bottom: 20px;">
-      <h2>Unpaid participation notice</h2>
+      <h2>Notices</h2>
       <blockquote class="notice-box" style="margin: 10px 0 0;">
         {PARTICIPATION_FULL_NOTICE}
       </blockquote>
-      <p style="font-size: 14px; color: var(--muted); margin-top: 12px;">
-        Submitting an approved race plan via GitHub Issues makes your payload and GitHub handle public. Static validation is not proof: records require offline Lean 4 kernel replay.
+      <p style="font-size: 13.5px; color: var(--muted); margin-top: 10px;">
+        <strong>Benchmark integrity:</strong> {snapshot.performance_evidence?.disclaimer ?? 'An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.'}
       </p>
     </section>
 
@@ -101,7 +143,7 @@ const generatedDisplay = snapshot.generated_at
       <!-- Panel 1: .sbean v1 validator -->
       <div id="panel-sbean" role="tabpanel" aria-labelledby="tab-sbean">
         <p style="font-size: 14px; color: var(--muted); margin: 14px 0 12px; overflow-wrap: anywhere;">
-          Mirrors <code>checkers.bean.sbean</code> v1 static checks: UTF-8 (no BOM or NUL), max <code>32,768</code> bytes, max <code>400</code> lines, depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>, blocked hooks, externs, URIs, asm, flags, <code>NaN</code>, <code>Infinity</code>, duplicate <code>capsule_json</code> keys, and required <code>bwd_dag</code> for training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode.
+          Mirrors <code>checkers.bean.sbean</code> v1 static checks: UTF-8 (no BOM or NUL), max <code>32,768</code> bytes, max <code>400</code> lines, depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>, blocked hooks, externs, URIs, asm, flags, <code>NaN</code>, <code>Infinity</code>, duplicate <code>capsule_json</code> keys, nested-loop resource bounds, and contract-driven <code>bwd_dag</code> checks across all 35 training families.
         </p>
 
         <div class="join-field">

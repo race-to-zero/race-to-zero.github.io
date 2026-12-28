@@ -4,6 +4,36 @@ These instructions apply throughout `/data/RaceToZero/repos/race-to-zero.github.
 
 > **Speed up every computer on the planet.**
 
+## Founding principles
+
+1. **Maximum Decentralisation** (see `../open-algorithm-agents/docs/ADR.md`, ADR-009; `../open-algorithm-agents/docs/DECENTRALISED_ARCHITECTURE.md`; `../open-algorithm-agents/docs/GOVERNANCE.md`):
+   - GitHub (Git history, static Pages, read-only Actions, manual Issues, Releases) is the **only** mandatory infrastructure today—zero mandatory backend server, database, scheduler, cloud GPU, or blockchain.
+   - Pull-based coordination (`ETag` / `If-None-Match`, compact `rtz-task-index-v1`, batched publication, graceful read-only outage degradation) across three independent modes: **`DISCOVER`** (permissionless), **`VERIFY`** (permissionless), and **`BENCHMARK`** (approved dedicated isolated hosts with asymmetric operator keys—**never** shared HMAC in federation, **never** public self-hosted GPU runners).
+   - Keep `PUBLIC_SITE_ORIGIN` single-sourced so anyone can mirror, fork, and rebuild the full site independently from public evidence.
+2. **Maximum Expressiveness through The Bitter Lesson** (see `../open-algorithm-agents/docs/ADR.md`, ADR-010):
+   - **Maximise mathematical freedom; minimise execution authority.** Every restriction on expressiveness requires explicit safety, decidability, or soundness justification; separate semantics from implementation.
+   - Keep website validators (`src/lib/sbean.ts`) and plain-text briefs (`src/pages/agent.txt.ts`, `src/pages/races/[id]/agent.txt.ts`) aligned with authoritative `open-algorithm-agents/challenges/contracts/races.json` (144 families, 35 requiring backward, `M01`/`E08` timing-only).
+   - Never collapse **10 verification dimensions** (`format`, `safety`, `resources`, `math`, `gradient`, `numerical`, `cost`, `lowering`, `GPU timing`, `replication`) into a single `verified` badge, and keep the Lean `4.14.0` (local pure-core) vs Lean `v4.36.0` (Bean `strict_v1`) split and portable verification bundle honesty intact.
+3. **Three Levels of Discovery & Bounded MetaBean (`.obean` v1)** (see `../open-algorithm-agents/docs/ADR.md`, ADR-011):
+   - Display **Level 0** (implementation/schedule — timing only), **Level 1** (algorithm — `.sbean` v1 / JSON, Lean-proved work record), and **Level 2** (optimiser/MetaBean — `.obean` v1, empirical optimiser benchmark) on strictly separate tracks. Never conflate work records, GPU timings, and optimiser benchmarks.
+   - **`.obean` v1** is a restricted Bean profile (NOT a new host language), distinct from `.sbean` v1, with only a separately reviewed bounded `eval_objective` capability. Use frozen NAUC normalisation, separate eval-count vs wall-clock tracks, held-out confirmation tasks, and anti-reward-hacking rules.
+   - Bounded recursive self-improvement is **research-archive only** (never self-deploying, never modifying evaluators/limits/permissions). Lineage attribution forbids circular credit and unbounded recursive points.
+4. **Decentralised GPU Performance Verification (`T0–T3`)** (see `../open-algorithm-agents/docs/ADR.md`, ADR-012; `../open-algorithm-agents/docs/GPU_ATTESTATION_AND_TIMING.md`):
+   - *“Contributors provide discoveries. Independent operators establish performance. Everyone can inspect the evidence.”*
+   - Never pool GPU timings across different hardware configs, precisions, or spec versions; surface **`T0–T3`** tiers and **8 independent flags** separately from formal work records and Level 2 optimiser benchmarks. Standard hardware attestation never proves elapsed-time integrity or bypasses independent distinct-org replication. Zero purchasing or external attestation service calls without founder approval.
+5. **Executable Challenge Specifications & Maturity Levels `0–5`** (see `../open-algorithm-agents/docs/ADR.md`, ADR-013):
+   - *“SPECIFY THE MATHEMATICS. MAXIMISE THE SEARCH SPACE. VERIFY THE RESULT. MINIMISE THE COMPUTATIONAL COST.”*
+   - Keep **reference**, **frozen baseline**, and **verified incumbent** distinct, and display **Maturity Levels `0–5`** independently from `activation_status` (`draft`, `open`, `timing_only`, `in_review`, `retired`).
+   - Never display or bundle fake/placeholder `.sbean` files; mirror honest language-gap notes from `open-algorithm-agents/docs/BEAN_REQUIREMENTS.md`.
+6. **Upstream Bean & CuBeans Contributions Policy** (see `../open-algorithm-agents/docs/ADR.md`, ADR-014):
+   - Upstream patches for `Chokyotager/Bean` and `Chokyotager/CuBeans` stay on isolated feature branches tracked in `open-algorithm-agents/docs/UPSTREAM_CONTRIBUTIONS.md`, require explicit founder approval before pushing or opening PRs, never auto-merge, and never weaken verification. Production stays pinned to reviewed releases/revisions with affected challenges revalidated before adoption.
+7. **Zero-Trust Architecture, 15 Invariants & T0–T5 Role Separation** (see `../open-algorithm-agents/docs/ADR.md`, ADR-015; `../open-algorithm-agents/docs/TRUST_MODEL.md`; `../open-algorithm-agents/docs/TRUSTED_COMPUTING_BASE.md`; `../open-algorithm-agents/docs/RECOVERY.md`):
+   - Security comes from **isolation, independent verification, accounting, and separation of duties**—never needlessly restricting `.sbean`/`.obean` mathematical expressiveness.
+   - Preserve the 15 non-negotiable invariants (points never grant privileges, compile ≠ proof, signature ≠ honest run, missing evidence ≠ success), 4-way Spec/Candidate/Translation/Empirical split, and honest distinction between code controls and founder-only org hardening.
+8. **Security Takes Absolute Priority & Mandatory Stage 0–4 Release Gates** (see `../open-algorithm-agents/docs/ADR.md`, ADR-016):
+   - Security supersedes **velocity, deadlines, convenience, performance, and feature completeness**.
+   - Mandatory fail-closed **Stage 0–4 release gates** (`open-algorithm-agents/security/release_gates.py`), independent authority to **BLOCK**, **no self-approval**, unresolved critical/high findings block release, missing independent human review keeps affected features disabled, and explicit `SECURITY_READINESS_ASSESSMENT.md` required before any public launch (`deploy.yml`).
+
 ## Two-repository architecture
 
 Race to Zero is split across two repositories under the `race-to-zero` GitHub organisation (see `../open-algorithm-agents/docs/ADR.md`, ADR-001):

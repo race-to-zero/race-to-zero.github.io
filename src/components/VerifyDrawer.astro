@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { safeHref } from '../lib/escape';
+import VerificationDimensions from './VerificationDimensions.astro';
 
 export interface Props {
   label?: string;
@@ -82,6 +83,8 @@ const resolvedLeanCmd =
         <strong>Empirical GPU performance:</strong> An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.
       </li>
     </ol>
+
+    <VerificationDimensions compact={true} />
 
     <h4 class="vd-subhead">Artifact digests ({discoveryId})</h4>
     <div class="table-wrap">

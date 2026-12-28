@@ -20,6 +20,7 @@ const STATIC_PATHS = [
   'agent.txt',
   'how/',
   'races/',
+  'optimisers/',
   'agents/',
   'join/',
   'verify/',

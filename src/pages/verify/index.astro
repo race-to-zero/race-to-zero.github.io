@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import VerificationDimensions from '../../components/VerificationDimensions.astro';
+import PerformanceEvidenceCard from '../../components/PerformanceEvidenceCard.astro';
 import rawSnapshot from '../../data/snapshot.json';
 import { safeHref } from '../../lib/escape';
 import type { SnapshotV1 } from '../../types/snapshot';
@@ -152,6 +154,11 @@ const formattedTime = snapshot.generated_at
         </article>
       </div>
     </section>
+
+    <VerificationDimensions />
+    <PerformanceEvidenceCard
+      evidence={(snapshot as unknown as { performance_evidence?: Record<string, unknown> }).performance_evidence ?? null}
+    />
 
     <section class="card" aria-labelledby="sha-tool-heading">
       <h2 id="sha-tool-heading">In-browser SHA-256 digest verifier</h2>

@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../../layouts/BaseLayout.astro';
+import VerificationDimensions from '../../../components/VerificationDimensions.astro';
+import PerformanceEvidenceCard from '../../../components/PerformanceEvidenceCard.astro';
 import { PARTICIPATION_SHORT_NOTICE } from '../../../config/site';
 import type {
   ApprovedRace,
@@ -36,6 +38,15 @@ const approved: ApprovedRace | undefined = snapshot.open_races.find(
 const entries: EvidenceEntry[] = snapshot.entries.filter(
   (e) => e.race_id === family.id
 );
+const contract = family.contract;
+const pkg = family.package_info;
+const maturityLevel = family.maturity_level ?? 0;
+const maturityLabel = family.maturity_label ?? 'CATALOGUED';
+const missingPrimitives = family.missing_primitives ?? [];
+const requiresBackward = Boolean(contract?.requires_backward);
+const acceptedKinds = contract?.accepted_kinds ?? ['json_plan', 'bean', 'cbean'];
+const limits = contract?.resource_limits;
+const numerical = contract?.numerical_contract;
 
 const status: FamilyStatus = approved
   ? approved.status
@@ -51,10 +62,16 @@ const status: FamilyStatus = approved
             : 'draft');
 
 const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
-const specVersion = approved?.spec_version ?? family.spec_version ?? 1;
-const isTraining = family.id === 'A01' || family.id === 'M02';
+const specVersion = approved?.spec_version ?? contract?.spec_version ?? family.spec_version ?? 1;
 const agentBriefPath = `/races/${family.id}/agent.txt`;
 const validatorPath = `/join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`;
+const pkgVersion = pkg?.version ?? 'v1';
+const refDownloadUrl = pkg?.has_package && pkg.reference_sbean_path
+  ? `/challenges/${family.id}/${pkgVersion}/reference.sbean`
+  : null;
+const baseDownloadUrl = pkg?.has_package && pkg.baseline_sbean_path
+  ? `/challenges/${family.id}/${pkgVersion}/baseline.sbean`
+  : null;
 
 function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: string } {
   switch (st) {
@@ -74,13 +91,8 @@ function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: str
 }
 
 const meta = statusMeta(status);
-
-const REF_BENCHMARK_NOTES: Record<string, string> = {
-  A01: 'Reference benchmark A01-1 covers a fixed 512-row causal mask (147,456 → 143,360 forward slots, Lean 4.14.0 verified, unranked). Full A01 training requires dQ, dK, and dV.',
-  M03: 'Reference benchmark M03 covers a fixed 16 × 32 ternary matrix (80 → 48 additions/subtractions, Lean 4.14.0 verified, unranked).',
-  N03: 'Reference benchmark N03 covers 8 fixed rows and an empty 3-block LRU cache (21 → 12 reads across all 40,320 orders, Lean 4.14.0 verified, unranked).',
-};
-const refNote = REF_BENCHMARK_NOTES[family.id];
+const maturityCls =
+  maturityLevel >= 3 ? 'badge badge-open' : maturityLevel >= 1 ? 'badge badge-review' : 'badge badge-draft';
 
 const blockers: string[] =
   family.blockers && family.blockers.length > 0
@@ -91,6 +103,74 @@ const blockers: string[] =
         'Pinned baseline, reference outputs, and hardware confirmation suite not yet ready',
         'Two independent reviewer sign-offs required before opening competitive intake',
       ];
+
+// Build honest 10-dimension status map from authoritative contract (never collapsing to a single VERIFIED badge).
+const unprovedNote =
+  contract?.verification_requirements?.unproved_obligations?.[0] ??
+  'Pending formal checker and contract freeze';
+const semanticStatus = contract?.verification_requirements?.semantic_verifier_status ?? 'not_implemented';
+const dimensionsMap: Record<string, { status: string; label?: string; method?: string; detail?: string }> = {
+  format_and_syntax: {
+    status: pkg?.has_package ? 'passed' : 'pending',
+    label: 'Format validated',
+    method: '.sbean v1 parser',
+    detail: pkg?.has_package ? 'Reviewed package parses cleanly' : 'Awaiting reference .sbean package',
+  },
+  structural_safety: {
+    status: pkg?.has_package ? 'passed' : 'pending',
+    label: 'Structural safety gate',
+    method: '28-node positive AST allowlist',
+    detail: pkg?.has_package ? 'Positive allowlist enforced' : 'Gate ready; no package yet',
+  },
+  resource_boundedness: {
+    status: pkg?.has_package ? 'passed' : 'pending',
+    label: 'Resource bounds',
+    method: 'analyze_sbean_resources()',
+    detail: limits ? `max_expanded_ops=${limits.max_expanded_ops}` : 'Bounds defined on draft contract',
+  },
+  mathematical_correctness: {
+    status: semanticStatus === 'implemented' ? 'pending' : 'not_implemented',
+    label: 'Mathematical correctness',
+    method: contract?.verification_requirements?.lean_checker_module ?? 'Lean 4 checker pending',
+    detail: unprovedNote,
+  },
+  gradient_correctness: {
+    status: requiresBackward ? 'not_implemented' : 'not_applicable',
+    label: 'Gradient correctness',
+    method: requiresBackward ? 'bwd_dag required' : 'Forward / non-gradient family',
+    detail: requiresBackward ? 'dQ/dK/dV or dX/dW proof required before opening' : contract?.backward_rationale,
+  },
+  numerical_correctness: {
+    status: numerical?.exact_arithmetic ? 'pending' : 'not_implemented',
+    label: 'Numerical correctness',
+    method: numerical?.model ?? 'pending',
+    detail: numerical?.error_bound ?? 'Error bound pending freeze',
+  },
+  computational_cost_correctness: {
+    status: contract?.cost_metric?.timing_only ? 'not_applicable' : 'pending',
+    label: 'Computational cost',
+    method: contract?.cost_metric?.unit ?? 'Timing only',
+    detail: contract?.cost_metric?.timing_only ? 'Timing-only objective — no work record' : 'Requires Lean cost theorem',
+  },
+  compiler_and_lowering_correctness: {
+    status: 'pending',
+    label: 'Compiler & lowering',
+    method: 'bean-lang==0.5.3 strict_v1 (Lean v4.36.0)',
+    detail: 'Upstream cbean attribute bug fails closed; compilation != proof',
+  },
+  empirical_performance: {
+    status: 'unmeasured',
+    label: 'Empirical GPU performance',
+    method: 'paired-v1 protocol',
+    detail: 'No isolated GPU measurements executed yet (T0)',
+  },
+  independent_reproduction: {
+    status: 'unmeasured',
+    label: 'Independent reproduction',
+    method: '2+ independent orgs (T2/T3)',
+    detail: 'Awaiting approved independent operators',
+  },
+};
 
 const resolvedRefs: { id: string; ref: ReferenceEntry }[] = [];
 for (const refId of family.reference_ids) {
@@ -106,7 +186,7 @@ function formatShape(shape: Record<string, number | string>): string {
 ---
 <BaseLayout
   title={`${family.id} · ${family.title} · Race to Zero`}
-  description={`${family.task} Status: ${meta.label}. ${family.cases.length} proposed workload cases.`}
+  description={`${family.task} Maturity: L${maturityLevel} ${maturityLabel}. Activation: ${meta.label}.`}
   canonicalPath={`/races/${family.id}/`}
 >
   <div class="page-shell">
@@ -117,10 +197,11 @@ function formatShape(shape: Record<string, number | string>): string {
     </nav>
 
     <div class="page-header">
-      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px;">
         <span class="race-id-lg tabular">{family.id}</span>
+        <span class={maturityCls}>L{maturityLevel} · {maturityLabel}</span>
         <span class={meta.cls}>
-          <span aria-hidden="true">{meta.symbol}</span> {meta.label}
+          <span aria-hidden="true">{meta.symbol}</span> Activation: {meta.label}
         </span>
         <span class="badge badge-draft">{family.domain}</span>
         <span class="badge badge-draft">{family.family}</span>
@@ -138,12 +219,15 @@ function formatShape(shape: Record<string, number | string>): string {
           class="btn-primary"
           data-brief-url={agentBriefPath}
         >
-          Copy agent brief (agent.txt)
+          Copy for agent (agent.txt)
         </button>
 
-        <a class="btn-secondary" href={agentBriefPath}>Open agent.txt</a>
+        <a class="btn-secondary" href={agentBriefPath}>View specification</a>
+        {refDownloadUrl && (
+          <a class="btn-secondary" href={refDownloadUrl} download>Download reference.sbean</a>
+        )}
         <a class="btn-secondary" href={validatorPath}>
-          {canJoin ? 'Join / validate .sbean' : 'Validate .sbean in /join/'}
+          {canJoin ? 'Build on this / join' : 'Build on this (.sbean)'}
         </a>
         <a class="btn-secondary" href="/verify/">Verify independently</a>
 
@@ -159,8 +243,6 @@ function formatShape(shape: Record<string, number | string>): string {
             <span class="bm-text">Bookmark locally</span>
           </button>
         )}
-
-        <a class="btn-ghost" href="/races/">← Back to catalogue</a>
       </div>
 
       <p id="copy-brief-status" class="brief-status" role="status" aria-live="polite"></p>
@@ -174,55 +256,127 @@ function formatShape(shape: Record<string, number | string>): string {
       <p style="margin-top: 12px; font-size: 14px; color: var(--muted);">
         {canJoin
           ? PARTICIPATION_SHORT_NOTICE
-          : `This family is currently ${meta.label}. It earns no competitive points and accepts no submissions until all launch gates pass. Author locally with bean-lang==0.5.3 and .sbean (${isTraining ? 'cbean with non-empty bwd_dag required' : 'bean or cbean'}).${refNote ? ` ${refNote}` : ''}`}
+          : `Maturity Level L${maturityLevel} (${maturityLabel}) is strictly separate from operational activation status (${meta.label}). Accepted kinds: ${acceptedKinds.join(', ')}. ${requiresBackward ? 'Backward differentiation (bwd_dag in cbean) is mandatory per authoritative contract.' : 'Forward / non-gradient family.'}`}
       </p>
     </section>
 
     <div class="grid-2">
       <section class="card prose">
-        <h2>Proposed work metric &amp; required result</h2>
+        <h2>Mathematical contract &amp; cost metric</h2>
         <dl class="detail-dl">
           <div>
-            <dt>Proposed work metric</dt>
-            <dd>{family.proposed_work_unit ?? 'Not yet frozen (timing-only or draft objective)'}</dd>
+            <dt>Why it matters &amp; task</dt>
+            <dd>{family.task}</dd>
           </div>
           <div>
             <dt>Required result</dt>
             <dd>{family.required_result}</dd>
           </div>
           <div>
-            <dt>Phase</dt>
-            <dd>{family.phase}</dd>
+            <dt>Cost metric &amp; objective</dt>
+            <dd>{family.proposed_work_unit ?? 'Timing only · no record metric (proposed_work_unit: null)'}</dd>
           </div>
           <div>
-            <dt>Record eligibility</dt>
-            <dd>{family.record_enabled ? 'Enabled (approved race)' : 'Disabled (draft)'}</dd>
+            <dt>Numerical model &amp; error bound</dt>
+            <dd>{numerical ? `${numerical.model} (${numerical.error_bound})` : 'Pending freeze'}</dd>
           </div>
           <div>
-            <dt>Hardware dispatch</dt>
-            <dd>{family.dispatch_enabled ? 'Enabled (operator-approved)' : 'Disabled (draft)'}</dd>
+            <dt>Accepted kinds</dt>
+            <dd><code>{acceptedKinds.join(', ')}</code></dd>
+          </div>
+          <div>
+            <dt>Gradients required</dt>
+            <dd>{requiresBackward ? `Yes — ${contract?.required_gradients?.join(', ') || 'bwd_dag required in cbean'}` : 'No (forward / non-gradient)'}</dd>
           </div>
         </dl>
       </section>
 
       <section class="card prose">
-        <h2>{canJoin ? 'Approval notes' : 'What blocks opening'}</h2>
-        {canJoin && approved ? (
-          <ul>
-            <li>Approved specification version <strong class="tabular">v{approved.spec_version}</strong>.</li>
-            <li>Target precision: {approved.precision}</li>
-            <li>Target device: {approved.device_target}</li>
-            <li>Allowed choices: {approved.allowed_choices}</li>
-          </ul>
-        ) : (
-          <ul>
-            {blockers.map((item) => (
-              <li>{item}</li>
-            ))}
-          </ul>
+        <h2>{canJoin ? 'Approval notes' : 'Missing primitives & opening blockers'}</h2>
+        {missingPrimitives.length > 0 && (
+          <>
+            <p style="font-size: 14px; color: var(--muted); margin-bottom: 6px;">
+              Missing before higher maturity / executable activation:
+            </p>
+            <ul>
+              {missingPrimitives.map((item) => (
+                <li><code>{item}</code></li>
+              ))}
+            </ul>
+          </>
         )}
+        <p style="font-size: 14px; color: var(--muted); margin-top: 12px; margin-bottom: 6px;">
+          {canJoin ? 'Approved parameters:' : 'Governance & launch blockers:'}
+        </p>
+        <ul>
+          {canJoin && approved ? (
+            <>
+              <li>Specification version <strong class="tabular">v{approved.spec_version}</strong>.</li>
+              <li>Target precision: {approved.precision}</li>
+              <li>Target device: {approved.device_target}</li>
+            </>
+          ) : (
+            blockers.map((item) => <li>{item}</li>)
+          )}
+        </ul>
       </section>
     </div>
+
+    {pkg?.has_package && (
+      <section class="card" style="margin-top: 20px;" id="reference-sbean">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+          <div>
+            <div class="page-eyebrow">Executable package ({pkgVersion})</div>
+            <h2 style="margin: 0;">Reviewed <code>.sbean</code> reference &amp; baseline</h2>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+            {refDownloadUrl && (
+              <a class="btn-secondary" href={refDownloadUrl} download>Download reference.sbean</a>
+            )}
+            {baseDownloadUrl && (
+              <a class="btn-secondary" href={baseDownloadUrl} download>Download baseline.sbean</a>
+            )}
+            {(pkg.example_sbeans ?? []).map((ex) => (
+              <a class="btn-secondary" href={`/challenges/${family.id}/${pkgVersion}/examples/${ex.name}`} download>
+                Download {ex.name}
+              </a>
+            ))}
+          </div>
+        </div>
+        <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 14px;">
+          Reviewed static downloads served strictly from <code>/challenges/{family.id}/{pkgVersion}/</code>. Zero fake placeholders: only packages verified against <code>open-algorithm-agents</code> appear here.
+        </p>
+
+        {pkg.reference_sbean_text && (
+          <details open style="margin-bottom: 12px;">
+            <summary style="cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; font-weight: 700; color: var(--blue);">
+              View reference.sbean <span class="tabular" style="margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted);">sha256: {pkg.reference_sbean_sha256?.slice(0, 12)}…</span>
+            </summary>
+            <pre class="code-block">{pkg.reference_sbean_text}</pre>
+          </details>
+        )}
+
+        {pkg.baseline_sbean_text && (
+          <details>
+            <summary style="cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; font-weight: 700; color: var(--blue);">
+              View baseline.sbean <span class="tabular" style="margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted);">sha256: {pkg.baseline_sbean_sha256?.slice(0, 12)}…</span>
+            </summary>
+            <pre class="code-block">{pkg.baseline_sbean_text}</pre>
+          </details>
+        )}
+      </section>
+    )}
+
+    <section style="margin-top: 20px;">
+      <VerificationDimensions dimensions={dimensionsMap} raceId={family.id} />
+    </section>
+
+    <section style="margin-top: 20px;">
+      <PerformanceEvidenceCard
+        evidence={(snapshot.performance_evidence ?? null) as unknown as Record<string, unknown> | null}
+        raceId={family.id}
+      />
+    </section>
 
     <section class="card" style="margin-top: 20px;">
       <h2>Workload cases (<span class="tabular">{family.cases.length}</span>)</h2>
@@ -307,6 +461,11 @@ function formatShape(shape: Record<string, number | string>): string {
     margin: 0;
     display: grid;
     gap: 12px;
+    min-width: 0;
+  }
+
+  .detail-dl > div {
+    min-width: 0;
   }
 
   .detail-dl dt {
@@ -321,6 +480,7 @@ function formatShape(shape: Record<string, number | string>): string {
     margin: 2px 0 0;
     font-size: 15px;
     color: var(--ink);
+    overflow-wrap: anywhere;
   }
 
   .brief-status {
@@ -411,7 +571,7 @@ function formatShape(shape: Record<string, number | string>): string {
       } catch {
         if (briefStatus) {
           briefStatus.style.color = 'var(--err-ink)';
-          briefStatus.textContent = `Could not fetch ${url}. Use "Open agent.txt" to inspect it directly.`;
+          briefStatus.textContent = `Could not fetch ${url}. Use "View specification" to inspect it directly.`;
         }
         return;
       }

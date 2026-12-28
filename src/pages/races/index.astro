@@ -7,8 +7,12 @@ import type { FamilyRecord, FamilyStatus, SnapshotV1 } from '../../types/snapsho
 import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
-
 const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+const cov = snapshot.coverage_summary;
+const byLevel = cov?.by_level ?? {};
+const backwardCount =
+  cov?.counts?.requires_backward ??
+  snapshot.families.filter((f) => Boolean(f.contract?.requires_backward)).length;
 
 function resolveStatus(fam: FamilyRecord): FamilyStatus {
   const approved = openRaceById.get(fam.id);
@@ -38,6 +42,16 @@ function statusMeta(status: FamilyStatus): { label: string; symbol: string; cls:
   }
 }
 
+function maturityBadge(level: number, label?: string): { text: string; cls: string } {
+  const name =
+    label ??
+    (['CATALOGUED', 'SPECIFIED', 'EXECUTABLE', 'FORMALISED', 'BENCHMARKED', 'OPEN'][level] ??
+      'CATALOGUED');
+  if (level >= 3) return { text: `L${level} · ${name}`, cls: 'badge badge-open' };
+  if (level >= 1) return { text: `L${level} · ${name}`, cls: 'badge badge-review' };
+  return { text: `L${level} · ${name}`, cls: 'badge badge-draft' };
+}
+
 const collections = [...new Set(snapshot.families.map((f) => f.family))].sort((a, b) =>
   a.localeCompare(b)
 );
@@ -52,7 +66,7 @@ const generatedDisplay = snapshot.generated_at
 ---
 <BaseLayout
   title="Races & Catalogue · Race to Zero"
-  description="Browse open Race to Zero races separately from all proposed problem families, collections, and workload cases."
+  description="Browse open Race to Zero races separately from all 144 proposed problem families, maturity levels 0–5, and 433 workload cases."
   canonicalPath="/races/"
 >
   <div class="page-shell">
@@ -60,7 +74,7 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Catalogue</div>
       <h1>Races &amp; catalogue</h1>
       <p class="page-lead">
-        Explore all proposed computational families and benchmark cases. Fetch any family’s plain-text <code>agent.txt</code> brief to grow a safe <code>.sbean</code> kernel with <code>bean-lang==0.5.3</code>, or bookmark drafts locally while competitive intake is paused.
+        Explore all proposed computational families with honest Maturity Levels (<code>L0</code>–<code>L5</code>) kept separate from operational activation status. Fetch any family’s <code>agent.txt</code> brief to author a safe <code>.sbean</code> kernel with <code>bean-lang==0.5.3</code>.
       </p>
     </div>
 
@@ -74,6 +88,7 @@ const generatedDisplay = snapshot.generated_at
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
           <a class="btn-secondary" href="/agent.txt">agent.txt</a>
+          <a class="btn-secondary" href="/optimisers/">Optimisers</a>
           <a class="btn-primary" href="/join/">Validate .sbean</a>
         </div>
       </div>
@@ -89,16 +104,20 @@ const generatedDisplay = snapshot.generated_at
         <span class="stat-value">{snapshot.counts.draft_families}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">ML families</span>
-        <span class="stat-value">{snapshot.counts.ml_families}</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">General computing</span>
-        <span class="stat-value">{snapshot.counts.general_families}</span>
-      </div>
-      <div class="stat-tile">
         <span class="stat-label">Workload cases</span>
         <span class="stat-value">{snapshot.counts.total_cases}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">L3 Formalised</span>
+        <span class="stat-value">{byLevel['3'] ?? 0}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">L1 Specified</span>
+        <span class="stat-value">{byLevel['1'] ?? 0}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">L0 Catalogued</span>
+        <span class="stat-value">{byLevel['0'] ?? 0}</span>
       </div>
     </section>
 
@@ -107,8 +126,9 @@ const generatedDisplay = snapshot.generated_at
       {snapshot.counts.draft_families} proposed families across {snapshot.counts.collections} collections ·
       {snapshot.counts.ml_families} ML ·
       {snapshot.counts.general_families} general computing ·
+      {backwardCount} requiring backward (<code>bwd_dag</code>) ·
       {snapshot.counts.total_cases} cases ·
-      {snapshot.counts.tutorials} Lean-verified reference benchmarks
+      L3={byLevel['3'] ?? 0} (<code>M03</code>), L1={byLevel['1'] ?? 0}, L0={byLevel['0'] ?? 0}
     </p>
 
     <section class="card" aria-label="Filter catalogue" style="margin-bottom: 20px;">
@@ -119,7 +139,7 @@ const generatedDisplay = snapshot.generated_at
             type="search"
             id="race-search"
             name="q"
-            placeholder="e.g. attention, A01, matrix, cache"
+            placeholder="e.g. attention, A01, M03, matrix, cache"
             autocomplete="off"
           />
         </div>
@@ -141,6 +161,17 @@ const generatedDisplay = snapshot.generated_at
             {domains.map((dom) => (
               <option value={dom}>{dom}</option>
             ))}
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="race-maturity">Maturity</label>
+          <select id="race-maturity" name="maturity">
+            <option value="">All levels</option>
+            <option value="3">L3 · Formalised ({byLevel['3'] ?? 0})</option>
+            <option value="2">L2 · Executable ({byLevel['2'] ?? 0})</option>
+            <option value="1">L1 · Specified ({byLevel['1'] ?? 0})</option>
+            <option value="0">L0 · Catalogued ({byLevel['0'] ?? 0})</option>
           </select>
         </div>
 
@@ -171,20 +202,27 @@ const generatedDisplay = snapshot.generated_at
       {snapshot.families.map((fam) => {
         const status = resolveStatus(fam);
         const meta = statusMeta(status);
+        const level = fam.maturity_level ?? 0;
+        const mBadge = maturityBadge(level, fam.maturity_label);
         const approved = openRaceById.get(fam.id);
         const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
-        const searchBlob = `${fam.id} ${fam.title} ${fam.family} ${fam.domain} ${fam.task} ${fam.required_result} ${fam.proposed_work_unit ?? ''}`.toLowerCase();
+        const requiresBwd = Boolean(fam.contract?.requires_backward);
+        const searchBlob = `${fam.id} ${fam.title} ${fam.family} ${fam.domain} ${fam.task} ${fam.required_result} ${fam.proposed_work_unit ?? ''} ${fam.maturity_label ?? ''}`.toLowerCase();
         return (
           <article
             class="race-card"
             data-id={fam.id}
             data-collection={fam.family}
             data-domain={fam.domain}
+            data-maturity={String(level)}
             data-status={status}
             data-search={searchBlob}
           >
             <div class="race-card-top">
-              <span class="race-id tabular">{fam.id}</span>
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <span class="race-id tabular">{fam.id}</span>
+                <span class={mBadge.cls}>{mBadge.text}</span>
+              </div>
               <span class={meta.cls}>
                 <span aria-hidden="true">{meta.symbol}</span> {meta.label}
               </span>
@@ -202,8 +240,8 @@ const generatedDisplay = snapshot.generated_at
                 <dd>{fam.family}</dd>
               </div>
               <div>
-                <dt>Domain</dt>
-                <dd>{fam.domain}</dd>
+                <dt>Gradients</dt>
+                <dd>{requiresBwd ? 'bwd_dag req.' : 'Forward / non-grad'}</dd>
               </div>
               <div>
                 <dt>Cases</dt>
@@ -241,7 +279,7 @@ const generatedDisplay = snapshot.generated_at
     <div id="catalogue-empty" class="card" hidden style="text-align: center; padding: 36px 24px; margin-top: 20px;">
       <h2>No matching families</h2>
       <p style="color: var(--muted); margin: 8px 0 18px;">
-        Try clearing your search or switching collection, domain, or status filters.
+        Try clearing your search or switching collection, domain, maturity, or status filters.
       </p>
       <button type="button" id="empty-reset-btn" class="btn-secondary">Reset filters</button>
     </div>
@@ -251,8 +289,8 @@ const generatedDisplay = snapshot.generated_at
 <style>
   .catalogue-controls {
     display: grid;
-    grid-template-columns: 2fr 1.2fr 1fr 1fr;
-    gap: 14px;
+    grid-template-columns: 1.8fr 1.1fr 0.9fr 1fr 0.9fr;
+    gap: 12px;
     align-items: end;
   }
 
@@ -332,9 +370,10 @@ const generatedDisplay = snapshot.generated_at
 
   .race-card-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
   }
 
   .race-id {
@@ -370,7 +409,7 @@ const generatedDisplay = snapshot.generated_at
 
   .race-meta {
     display: grid;
-    grid-template-columns: 1.3fr 1fr 0.5fr;
+    grid-template-columns: 1.2fr 1fr 0.45fr;
     gap: 10px;
     margin: 4px 0 0;
     padding: 10px 0 0;
@@ -407,7 +446,7 @@ const generatedDisplay = snapshot.generated_at
     padding-inline: 10px;
   }
 
-  @media (max-width: 960px) {
+  @media (max-width: 1020px) {
     .catalogue-controls {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -454,6 +493,7 @@ const generatedDisplay = snapshot.generated_at
   const searchInput = document.getElementById('race-search') as HTMLInputElement | null;
   const colSelect = document.getElementById('race-collection') as HTMLSelectElement | null;
   const domSelect = document.getElementById('race-domain') as HTMLSelectElement | null;
+  const matSelect = document.getElementById('race-maturity') as HTMLSelectElement | null;
   const statusSelect = document.getElementById('race-status') as HTMLSelectElement | null;
   const onlyBookmarked = document.getElementById('only-bookmarked') as HTMLInputElement | null;
   const resetBtn = document.getElementById('reset-filters');
@@ -466,9 +506,7 @@ const generatedDisplay = snapshot.generated_at
   const bookmarks = loadBookmarks();
 
   function syncBookmarkUI(): void {
-    if (bmCountEl) {
-      bmCountEl.textContent = String(bookmarks.size);
-    }
+    if (bmCountEl) bmCountEl.textContent = String(bookmarks.size);
     for (const btn of document.querySelectorAll<HTMLButtonElement>('.bookmark-btn')) {
       const id = btn.dataset.bookmarkId ?? '';
       const active = bookmarks.has(id);
@@ -484,6 +522,7 @@ const generatedDisplay = snapshot.generated_at
     const query = (searchInput?.value ?? '').trim().toLowerCase();
     const col = colSelect?.value ?? '';
     const dom = domSelect?.value ?? '';
+    const mat = matSelect?.value ?? '';
     const st = statusSelect?.value ?? '';
     const bmOnly = Boolean(onlyBookmarked?.checked);
 
@@ -493,25 +532,24 @@ const generatedDisplay = snapshot.generated_at
       const matchesQuery = !query || (card.dataset.search ?? '').includes(query);
       const matchesCol = !col || card.dataset.collection === col;
       const matchesDom = !dom || card.dataset.domain === dom;
+      const matchesMat = !mat || card.dataset.maturity === mat;
       const matchesStatus = !st || card.dataset.status === st;
       const matchesBm = !bmOnly || bookmarks.has(id);
-      const visible = matchesQuery && matchesCol && matchesDom && matchesStatus && matchesBm;
+      const visible =
+        matchesQuery && matchesCol && matchesDom && matchesMat && matchesStatus && matchesBm;
       card.hidden = !visible;
       if (visible) shown += 1;
     }
 
-    if (statusEl) {
-      statusEl.textContent = `Showing ${shown} of ${cards.length} families`;
-    }
-    if (emptyEl) {
-      emptyEl.hidden = shown > 0;
-    }
+    if (statusEl) statusEl.textContent = `Showing ${shown} of ${cards.length} families`;
+    if (emptyEl) emptyEl.hidden = shown > 0;
   }
 
   function resetAll(): void {
     if (searchInput) searchInput.value = '';
     if (colSelect) colSelect.value = '';
     if (domSelect) domSelect.value = '';
+    if (matSelect) matSelect.value = '';
     if (statusSelect) statusSelect.value = '';
     if (onlyBookmarked) onlyBookmarked.checked = false;
     applyFilters();
@@ -524,11 +562,8 @@ const generatedDisplay = snapshot.generated_at
     if (!(btn instanceof HTMLButtonElement)) return;
     const id = btn.dataset.bookmarkId;
     if (!id) return;
-    if (bookmarks.has(id)) {
-      bookmarks.delete(id);
-    } else {
-      bookmarks.add(id);
-    }
+    if (bookmarks.has(id)) bookmarks.delete(id);
+    else bookmarks.add(id);
     saveBookmarks(bookmarks);
     syncBookmarkUI();
     applyFilters();
@@ -537,6 +572,7 @@ const generatedDisplay = snapshot.generated_at
   searchInput?.addEventListener('input', applyFilters);
   colSelect?.addEventListener('change', applyFilters);
   domSelect?.addEventListener('change', applyFilters);
+  matSelect?.addEventListener('change', applyFilters);
   statusSelect?.addEventListener('change', applyFilters);
   onlyBookmarked?.addEventListener('change', applyFilters);
   resetBtn?.addEventListener('click', resetAll);
