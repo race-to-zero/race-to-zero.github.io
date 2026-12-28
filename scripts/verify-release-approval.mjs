@@ -62,6 +62,10 @@ const ALLOWED_POLICY_MODES = new Set([
   'bootstrap_founder_plus_security',
   'multi_maintainer_quorum',
 ]);
+const ALLOWED_GOVERNANCE_MODES = new Set([
+  'bootstrap_founder_governed',
+  'established_decentralised',
+]);
 const ALLOWED_REVIEWER_ROLES = new Set(['founder', 'security_reviewer', 'release_maintainer']);
 const ALLOWED_REVIEWER_STATUSES = new Set(['active', 'revoked']);
 
@@ -100,7 +104,12 @@ const DECISION_REQUIRED_KEYS = [
   'created_utc',
   'expires_utc',
 ];
-const DECISION_ALLOWED_KEYS = new Set([...DECISION_REQUIRED_KEYS, 'authorization_mode', 'notes']);
+const DECISION_ALLOWED_KEYS = new Set([
+  ...DECISION_REQUIRED_KEYS,
+  'governance_mode',
+  'authorization_mode',
+  'notes',
+]);
 const ALLOWED_AUTH_MODES = new Set(['pr_review_approval', 'sole_founder_dispatch_and_commit']);
 const POLICY_STRICTNESS_RANK = new Map([
   ['bootstrap_founder_only', 1],
@@ -129,7 +138,12 @@ const REGISTRY_REQUIRED_KEYS = [
   'governance_policy',
   'reviewers',
 ];
-const REGISTRY_ALLOWED_KEYS = new Set([...REGISTRY_REQUIRED_KEYS, 'notes']);
+const REGISTRY_ALLOWED_KEYS = new Set([
+  ...REGISTRY_REQUIRED_KEYS,
+  'governance_mode',
+  'target_governance_mode',
+  'notes',
+]);
 const REGISTRY_POLICY_REQUIRED_KEYS = [
   'stage_0_policy_mode',
   'min_distinct_orgs',
@@ -853,6 +867,21 @@ function validateReviewerRegistryStrict(registryObj, nowMs) {
   if (!Number.isSafeInteger(registryObj.registry_version) || registryObj.registry_version < 1) {
     fail('reviewer_registry.registry_version must be a positive integer.');
   }
+  if (
+    registryObj.governance_mode !== undefined &&
+    (typeof registryObj.governance_mode !== 'string' ||
+      !ALLOWED_GOVERNANCE_MODES.has(registryObj.governance_mode))
+  ) {
+    fail(`reviewer_registry.governance_mode invalid: ${JSON.stringify(registryObj.governance_mode)}.`);
+  }
+  if (
+    registryObj.target_governance_mode !== undefined &&
+    registryObj.target_governance_mode !== 'established_decentralised'
+  ) {
+    fail(
+      `reviewer_registry.target_governance_mode must be "established_decentralised", got ${JSON.stringify(registryObj.target_governance_mode)}.`,
+    );
+  }
   if (registryObj.notes !== undefined && (typeof registryObj.notes !== 'string' || registryObj.notes.length > 500)) {
     fail('reviewer_registry.notes exceeds 500 chars.');
   }
@@ -960,6 +989,21 @@ function validateApprovalPolicyConsistent(policyObj, regMode, decMode, stage, st
   }
   if (policyObj.schema_version !== 'rtz-approval-policy-v1') {
     fail(`approval_policy_mismatch: invalid schema_version "${policyObj.schema_version}".`);
+  }
+  if (
+    policyObj.governance_mode !== undefined &&
+    (typeof policyObj.governance_mode !== 'string' ||
+      !ALLOWED_GOVERNANCE_MODES.has(policyObj.governance_mode))
+  ) {
+    fail(`approval_policy_mismatch: invalid governance_mode ${JSON.stringify(policyObj.governance_mode)}.`);
+  }
+  if (
+    policyObj.target_governance_mode !== undefined &&
+    policyObj.target_governance_mode !== 'established_decentralised'
+  ) {
+    fail(
+      `approval_policy_mismatch: invalid target_governance_mode ${JSON.stringify(policyObj.target_governance_mode)}.`,
+    );
   }
   const ops = policyObj.operations;
   if (!ops || typeof ops !== 'object' || Array.isArray(ops)) {
@@ -1138,6 +1182,22 @@ export function verifyDecision({
   }
   if (!ALLOWED_POLICY_MODES.has(decision.policy_mode)) {
     fail(`invalid decision.policy_mode: ${JSON.stringify(decision.policy_mode)}.`);
+  }
+  if (
+    decision.governance_mode !== undefined &&
+    (typeof decision.governance_mode !== 'string' ||
+      !ALLOWED_GOVERNANCE_MODES.has(decision.governance_mode))
+  ) {
+    fail(`invalid decision.governance_mode: ${JSON.stringify(decision.governance_mode)}.`);
+  }
+  if (
+    decision.governance_mode !== undefined &&
+    registryObj.governance_mode !== undefined &&
+    decision.governance_mode !== registryObj.governance_mode
+  ) {
+    fail(
+      `governance_mode_mismatch: decision (${decision.governance_mode}) != registry (${registryObj.governance_mode}).`,
+    );
   }
   const authMode = decision.authorization_mode ?? 'pr_review_approval';
   if (typeof authMode !== 'string' || !ALLOWED_AUTH_MODES.has(authMode)) {

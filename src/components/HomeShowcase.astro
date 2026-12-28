@@ -57,7 +57,7 @@ const referenceBenchmarks = [
   {
     id: 'demo-spmv',
     code: 'N03',
-    title: 'Memory reads (sparse rows)',
+    title: 'Sparse row reads (v1 tutorial, solved)',
     unit: 'reads',
     baseline: spmvTut.baseline_cost,
     best: spmvTut.example_cost,
@@ -66,7 +66,7 @@ const referenceBenchmarks = [
     href: '/races/N03/',
     briefHref: '/races/N03/agent.txt',
     summary:
-      'Reorder 8 rows so a tiny 3-slot cache reuses data longer — proven best across all 40,320 row orders.',
+      'Solved 8-row v1 worked example (unranked; distinct from competitive N03 v2) — proven best across all 40,320 row orders.',
   },
   {
     id: 'demo-ternary',
@@ -100,7 +100,7 @@ const referenceBenchmarks = [
 
 const PLAIN_FAMILY_SUMMARIES: Record<string, string> = {
   A01: 'Cut total math in how AI models learn from text, covering both forward and backward passes.',
-  M01: 'Cut memory traffic in word-by-word AI decoding (timing-only at launch; GPU benchmarking is planned for a future release).',
+  M01: 'Cut memory traffic in word-by-word AI decoding (timing-only at launch; official GPU benchmarking is planned for a future release).',
   M02: 'Shrink temporary memory reads and writes during large matrix multiplications in AI training.',
   F02: 'Combine two AI layer steps and their activation into one pass to avoid extra memory trips.',
   F03: 'Stream vocabulary scoring in chunks so AI models avoid storing huge intermediate tables in memory.',
@@ -120,12 +120,15 @@ const spark = buildN03SearchPlotGeometry(
 );
 const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
 
-// Segmented pipeline totals summing strictly to counts.draft_families (144).
+// Segmented pipeline totals counted strictly by UNIQUE FAMILY (never double-counting case A01-1 vs family A01!).
 const pilotIds = ['A01', 'M01', 'M02'];
 const moreIds = ['F02', 'F03', 'S01', 'O02', 'I01', 'G05'];
-const refCount = snapshot.tutorials.length; // 3 Lean-verified reference benchmarks
+const byLevel = snapshot.coverage_summary?.by_level ?? {};
+const formalisedCount = byLevel['3'] ?? snapshot.families.filter((f) => (f.maturity_level ?? 0) >= 3).length;
+const specifiedCount = byLevel['1'] ?? snapshot.families.filter((f) => f.maturity_level === 1).length;
+const cataloguedCount = Math.max(0, counts.draft_families - formalisedCount - specifiedCount);
+const refCount = snapshot.tutorials.length; // 3 unranked worked examples (separate from 144-family bar)
 const pilotCount = pilotIds.length; // 3 pilot launch specs
-const remainingDraftCount = Math.max(0, counts.draft_families - refCount - pilotCount);
 
 const pickFamily = (id: string): FamilyRecord | undefined => familyById.get(id);
 const pilotFamilies = pilotIds.map((id) => pickFamily(id)).filter((f): f is FamilyRecord => Boolean(f));
@@ -145,7 +148,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <p class="maxim-accent">Everyone can inspect the evidence.</p>
       </div>
       <p class="maxim-copy">
-        Everything runs openly through GitHub — no central server, private database, or cloud GPU farm. Contributors use AI chats or local computers to find faster ways to do core computing work, independent operators verify mathematical proofs on CPUs, and anyone can inspect every record and receipt. GPU benchmarking is planned for a future release.
+        Everything runs openly through GitHub — no central server, private database, or cloud GPU farm. Contributors use AI chats or local computers (with optional GPU-assisted private discovery under explicit operator permission) to find lower-work algorithms, independent operators verify mathematical proofs on CPUs, and anyone can inspect every record and receipt. Official GPU benchmarking and autonomous optimiser promotion remain disabled.
       </p>
     </section>
 
@@ -169,35 +172,35 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <p class="showcase-sub tabular">
           {counts.total_cases} workload cases across {counts.collections} collections ·
           {counts.ml_families} ML · {counts.general_families} general computing ·
-          {refCount} Lean-verified reference benchmarks
+          {refCount} unranked worked examples (separate from family counts)
         </p>
 
         <div
           class="seg-bar"
           role="img"
-          aria-label={`${refCount} Lean-verified reference benchmarks, ${pilotCount} pilot launch specs in preparation, and ${remainingDraftCount} remaining draft proposals`}
+          aria-label={`${formalisedCount} Level 3 formalised families, ${specifiedCount} Level 1 specified families, and ${cataloguedCount} Level 0 catalogued families (${counts.draft_families} unique families total)`}
         >
           <span
             class="seg seg-practice"
-            style={`flex-grow: ${Math.max(refCount, 5)}`}
-            title={`${refCount} Lean-verified reference benchmarks`}
+            style={`flex-grow: ${Math.max(formalisedCount, 4)}`}
+            title={`${formalisedCount} Level 3 formalised family (M03)`}
           ></span>
           <span
             class="seg seg-pilot"
-            style={`flex-grow: ${Math.max(pilotCount, 5)}`}
-            title={`${pilotCount} Pilot Launch specs (A01, M01, M02)`}
+            style={`flex-grow: ${Math.max(specifiedCount, 8)}`}
+            title={`${specifiedCount} Level 1 specified families`}
           ></span>
           <span
             class="seg seg-draft"
-            style={`flex-grow: ${remainingDraftCount}`}
-            title={`${remainingDraftCount} remaining draft proposals`}
+            style={`flex-grow: ${cataloguedCount}`}
+            title={`${cataloguedCount} Level 0 catalogued draft families`}
           ></span>
         </div>
 
         <div class="seg-legend tabular" aria-label="Pipeline legend">
-          <span><i class="leg-dot leg-blue" aria-hidden="true"></i>{refCount} Lean-verified (unranked)</span>
-          <span><i class="leg-dot leg-red" aria-hidden="true"></i>{pilotCount} Pilot specs (A01, M01, M02)</span>
-          <span><i class="leg-dot leg-slate" aria-hidden="true"></i>{remainingDraftCount} Draft proposals</span>
+          <span><i class="leg-dot leg-blue" aria-hidden="true"></i>{formalisedCount} L3 Formalised (M03)</span>
+          <span><i class="leg-dot leg-red" aria-hidden="true"></i>{specifiedCount} L1 Specified</span>
+          <span><i class="leg-dot leg-slate" aria-hidden="true"></i>{cataloguedCount} L0 Catalogued</span>
         </div>
 
         <div class="pill-row tabular">
@@ -435,8 +438,8 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <li class="workflow-step">
           <span class="step-num tabular">3</span>
           <div>
-            <strong>Proof before speed via <a href="/join/">/join/</a></strong>
-            <p>Validate locally first. Independent Lean 4 proof replay decides records; GPU benchmarking is planned for a future release on a separate scale.</p>
+            <strong>Proof before speed via <a href="/join/">/join/</a> &amp; PR</strong>
+            <p>Validate locally first, then open a pull request to <code>race-to-zero/submissions</code> when intake opens. Independent Lean 4 proof replay decides records; official GPU benchmarking is planned for a future release on a separate scale.</p>
           </div>
         </li>
       </ol>
@@ -563,7 +566,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
           Someone can beat your record. <span>Your name stays on the graph.</span>
         </p>
         <p style="font-size: 13.5px; color: var(--muted); margin-top: 4px;">
-          Don't trust us. Verify every discovery yourself — formal strict work reduction alone earns a work record; GPU timings stay strictly separate from Lean 4 proofs, Merkle roots, and Sigstore attestations.
+          Don't trust us. Verify every discovery yourself — formal strict work reduction alone earns a work record; GPU timings stay strictly separate from Lean 4 proofs, Merkle roots, and Sigstore attestations. Active governance: <code>bootstrap_founder_governed</code>.
         </p>
       </div>
       <nav class="credit-links" aria-label="Standings, verification, and logs">

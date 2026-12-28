@@ -1,7 +1,106 @@
 {
   "schema_version": "rtz-approval-policy-v1",
-  "effective_utc": "2026-12-28T19:03:05Z",
-  "policy_principle": "Founder approves initial static website launch only while paused and empty; all 7 protected trust-boundary changes always require human review and graduate to multi-maintainer quorum; all 6 routine operational-lane tasks stay disabled until prerequisites pass and cannot modify trusted software.",
+  "effective_utc": "2026-12-28T21:30:00Z",
+  "governance_mode": "bootstrap_founder_governed",
+  "target_governance_mode": "established_decentralised",
+  "single_founder_disclosure": "Bootstrap mode: @Chokyotager (github_user_id 39216971) is the sole accountable maintainer for trusted software, challenge activation, governance, and deployment permissions. Zero independent human security reviewers are registered yet; AI review is never counted as human approval. All technical security and scientific verification prerequisites remain strictly mandatory.",
+  "policy_principle": "Progressive decentralisation: bootstrap_founder_governed keeps all technical security and scientific verification prerequisites strictly mandatory while deferring multi-org organisational maturity prerequisites until graduation to established_decentralised (3-of-5 steward quorum). Routine data-lane operations cannot modify trusted software; official GPU benchmarking and autonomous production optimiser promotion remain disabled by policy.",
+  "bootstrap_approval_matrix": {
+    "automatic_data_lane": {
+      "cannot_modify_trusted_software": true,
+      "production_status": "disabled_pending_technical_scientific_and_activation_prerequisites",
+      "operations": [
+        "routine_discovery_submission",
+        "task_reservation_and_agent_registration",
+        "submission_screening",
+        "independent_mathematical_verification",
+        "acceptance_of_formally_verified_discoveries",
+        "valid_competition_pr_merging",
+        "scoring_and_attribution",
+        "leaderboard_and_graph_updates",
+        "routine_validated_website_data_publication"
+      ]
+    },
+    "founder_authorisation_required": {
+      "accountable_login": "Chokyotager",
+      "accountable_github_user_id": 39216971,
+      "graduates_to": "established_decentralised",
+      "operations": [
+        "challenge_activation",
+        "trusted_checker_changes",
+        "security_sensitive_changes",
+        "governance_changes",
+        "deployment_permission_changes",
+        "trusted_website_code_changes"
+      ]
+    },
+    "disabled_by_policy": {
+      "operations": [
+        "official_gpu_benchmarking",
+        "autonomous_production_optimiser_promotion"
+      ]
+    }
+  },
+  "prerequisite_pillars": {
+    "technical_security_prerequisites": {
+      "mandatory_in_bootstrap": true,
+      "mandatory_in_established": true,
+      "items": [
+        "formal_verification_and_lean_axiom_audit",
+        "contract_binding_and_independent_cost_recomputation",
+        "declarative_only_submissions_zero_contributor_code",
+        "resource_bounds_and_ephemeral_runner_bwrap_isolation",
+        "zero_secrets_in_verification_job_and_zero_untrusted_pr_checkout",
+        "least_privilege_separation_of_verify_and_publish_authority",
+        "immutable_pr_head_sha_and_candidate_digest_binding",
+        "authenticated_verification_receipts_and_append_only_records",
+        "deterministic_scoring_and_duplicate_reward_hacking_protections",
+        "emergency_pause_and_recovery_controls"
+      ]
+    },
+    "scientific_verification_prerequisites": {
+      "mandatory_in_bootstrap": true,
+      "mandatory_in_established": true,
+      "items": [
+        "maturity_level_4_plus",
+        "frozen_baseline_and_reference_verified",
+        "independent_cost_checker",
+        "negative_and_boundary_tests",
+        "lean_axioms_clean",
+        "clean_room_apache2_or_cleared_licence_provenance",
+        "strict_improvement_against_incumbent"
+      ]
+    },
+    "organisational_maturity_prerequisites": {
+      "mandatory_in_bootstrap": false,
+      "mandatory_in_established": true,
+      "items": [
+        "multiple_independent_human_security_reviewers",
+        "distinct_institutional_representation",
+        "three_of_five_steward_quorum",
+        "dedicated_non_runner_hosts_cgroups_v2",
+        "independent_external_mirrors",
+        "third_party_c2sp_witnesses",
+        "founder_disappearance_succession_infrastructure"
+      ]
+    }
+  },
+  "established_decentralised_graduation_criteria": {
+    "steward_quorum_required": 3,
+    "steward_count_target": 5,
+    "min_distinct_orgs": 2,
+    "auto_grant_from_points_or_volume": false,
+    "criteria": [
+      "at_least_five_active_human_stewards_across_at_least_two_distinct_orgs_and_operators",
+      "at_least_two_independent_human_security_reviewers_with_hardware_mfa",
+      "three_of_five_steward_quorum_enabled_in_branch_protection_and_reviewer_registry",
+      "at_least_two_independent_external_git_mirrors_verified_and_populated",
+      "at_least_two_independent_third_party_c2sp_witnesses_cosigning_checkpoints",
+      "dedicated_non_runner_isolated_verification_hosts_approved_and_tested",
+      "offline_succession_and_key_rotation_drill_completed_without_founder",
+      "explicit_steward_review_and_sign_off_never_auto_granted_from_points_or_volume"
+    ]
+  },
   "operations": {
     "static_website_launch": {
       "human_approval": "founder_only_initially",

@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const EXPECTED_ORIGIN = 'https://racetozero.dev/';
-const EXPECTED_PROMPT = 'Read https://racetozero.dev/ and follow it.';
+const EXPECTED_PROMPT = 'Read https://racetozero.dev/agent.txt and follow it.';
 const FULL_UNPAID_NOTICE =
   'Participation is unpaid. You cover your own AI use and any computing costs you choose. We offer no payment, reimbursement, prizes, equity, tokens or revenue share. Points have no monetary value. They cannot be sold, transferred or redeemed.';
 const BENCHMARK_DISCLAIMER =
@@ -63,14 +63,11 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('header h1')).toHaveText(/Race to Zero/);
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
-    await expect(page.locator('.hero-lead')).toContainText(
-      "You don't need a GPU to help make computing faster — no sign-up required.",
+    await expect(page.locator('.hero-lead')).toHaveText(
+      'Give your AI agent a problem worth solving.',
     );
-    await expect(page.locator('.hero-lead')).toContainText(
-      'Bring an idea, an AI agent, or both.',
-    );
-    await expect(page.locator('.hero-lead')).toContainText(
-      'Paste this into your AI chat. Bring back eight numbers.',
+    await expect(page.locator('.hero-microcopy')).toHaveText(
+      'No GPU required. Use your own computer or contribute an idea.',
     );
 
     // Unified 9-link top nav on one single line (no Practice link!)
@@ -125,10 +122,12 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('footer a', { hasText: 'Safety' })).toHaveAttribute('href', '/safety/');
     await expect(page.locator('footer a', { hasText: 'Source' })).toBeVisible();
 
-    // Always-visible return check and explore-races links (zero /practice/ links)
-    await expect(page.locator('#return-btn')).toBeVisible();
-    await expect(page.locator('#explore-races-link')).toBeVisible();
+    // Secondary discovery links (zero /practice/ links, zero primary "eight numbers" copy)
     await expect(page.locator('#explore-races-link')).toHaveAttribute('href', '/races/');
+    await expect(page.locator('#how-link')).toHaveAttribute('href', '/how/');
+    await expect(page.locator('#contribute-link')).toHaveAttribute('href', '/join/');
+    await expect(page.locator('.hero')).not.toContainText(/eight numbers/i);
+    await expect(page.locator('.hero')).not.toContainText(/No tools\./i);
 
     // Below-the-fold HomeShowcase: Agents working strip, progress card, sparkline, 12 featured cards + tabs, credit & verify strip
     await expect(page.locator('.showcase')).toContainText(/0 active in last snapshot/i);
@@ -178,7 +177,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     const targetHeights = await page.evaluate(() => {
       const els = Array.from(
         document.querySelectorAll<HTMLElement>(
-          'header a, #copy-btn, #return-btn, #explore-races-link, footer a, #agent-link, #text-link, #shell-link, .feat-tab',
+          'header a, #copy-btn, #explore-races-link, #how-link, #contribute-link, footer a, #agent-link, #join-txt-link, #shell-link, .feat-tab',
         ),
       ).filter((el) => el.offsetParent !== null);
       return els.map((el) => ({
@@ -424,8 +423,8 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await page.locator('#copy-btn').click();
     await expect(page.locator('#rtz-modal-heading')).toHaveText('Prompt copied');
     await expect(
-      page.locator('#rtz-modal-body').getByRole('button', { name: 'I have the answer' }),
-    ).toBeVisible();
+      page.locator('#rtz-modal-body a[href="/join/"]'),
+    ).toContainText('Open validator & PR guide');
 
     const clipState = await page.evaluate(() => {
       const w = window as unknown as { __written: string[]; __readCount: number };
@@ -434,10 +433,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     expect(clipState.written).toEqual([EXPECTED_PROMPT]);
     expect(clipState.readCount).toBe(0);
 
-    // Dismiss modal -> return button is highlighted as "Bring back your answer"
     await page.locator('#rtz-modal-close').click();
-    await expect(page.locator('#return-btn')).toBeVisible();
-    await expect(page.locator('#return-btn')).toHaveText('Bring back your answer →');
 
     // 2. Failure fallback selects exact text manually
     await page.evaluate(() => {
@@ -450,9 +446,14 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(fallbackTextarea).toHaveValue(EXPECTED_PROMPT);
     await page.locator('#rtz-modal-close').click();
 
-    // 3. Inspect join.txt (via #agent-link), join.sh, and agent.txt modals
+    // 3. Inspect agent.txt (via #agent-link), join.txt, and join.sh modals
     await page.locator('#agent-link').click();
-    await expect(page.locator('#rtz-modal-heading')).toHaveText('Starter puzzle (join.txt)');
+    await expect(page.locator('#rtz-modal-heading')).toHaveText('Agent discovery protocol (agent.txt)');
+    await expect(page.locator('#rtz-modal-body a[download="agent.txt"]')).toBeVisible();
+    await page.locator('#rtz-modal-close').click();
+
+    await page.locator('#join-txt-link').click();
+    await expect(page.locator('#rtz-modal-heading')).toHaveText('Discovery instructions (join.txt)');
     await expect(page.locator('#rtz-modal-body a[download="join.txt"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
@@ -461,48 +462,32 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('#rtz-modal-body a[download="join.sh"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
-    await page.locator('#text-link').click();
-    await expect(page.locator('#rtz-modal-heading')).toHaveText('Agent guide (agent.txt)');
-    await expect(page.locator('#rtz-modal-body a[download="agent.txt"]')).toBeVisible();
-    await page.locator('#rtz-modal-close').click();
-
     expect(errors).toEqual([]);
   });
 
-  test('Return flow rejects invalid input preserving it, accepts winning answer -> 12 reads (no /practice/ link)', async ({
-    page,
+  test('Discovery-first /join.txt and /join.sh match exact print-only summary', async ({
+    request,
   }) => {
-    const errors = attachErrorGuards(page);
-    await page.goto('/');
-    await page.locator('#copy-btn').click();
-    await page
-      .locator('#rtz-modal-body')
-      .getByRole('button', { name: 'I have the answer' })
-      .click();
+    const txtResp = await request.get('/join.txt');
+    expect(txtResp.status()).toBe(200);
+    const txt = await txtResp.text();
+    expect(txt).toContain('SPECIFY THE MATHEMATICS.');
+    expect(txt).toContain('https://github.com/race-to-zero/submissions');
+    expect(txt).not.toContain('Bring back eight numbers');
+    expect(txt).not.toContain('No tools.');
 
-    const input = page.locator('#n03-answer-input');
-    const checkBtn = page.getByRole('button', { name: 'Check 8 numbers' });
-
-    await input.fill('0 1 2 3 4 5 6 6');
-    await checkBtn.click();
-    await expect(input).toHaveValue('0 1 2 3 4 5 6 6');
-    await expect(page.locator('#rtz-modal-body .dialog-status')).toContainText('Missing: 7');
-    await expect(page.locator('#rtz-modal-body .dialog-status')).toContainText('Repeated: 6');
-
-    await input.fill('0 2 6 3 4 7 1 5');
-    await checkBtn.click();
-    await expect(page.locator('#rtz-modal-heading')).toContainText('best possible score');
-    await expect(page.locator('#rtz-modal-body')).toContainText('12 memory reads');
-    await expect(page.locator('#rtz-modal-body')).toContainText('42.9%');
-    await expect(page.locator('#rtz-modal-body a[href*="/practice"]')).toHaveCount(0);
-    expect(errors).toEqual([]);
+    const shResp = await request.get('/join.sh');
+    expect(shResp.status()).toBe(200);
+    const sh = await shResp.text();
+    expect(sh).toMatch(/^#!\/bin\/sh\n(?:#[^\n]*\n)*printf '%s\\n' '[^']*'\n$/);
+    expect(sh).toContain(txt.trimEnd());
   });
 });
 
 test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('Root page contains exact prompt and tool-free N03 starter puzzle under Instructions for AI agents without JS', async ({
+  test('Root page contains exact prompt and discovery workflow under Instructions for AI agents without JS', async ({
     page,
   }) => {
     await page.goto('/');
@@ -510,13 +495,11 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
 
     const instructions = page.locator('#agent-instructions');
     await expect(instructions).toContainText('Instructions for AI agents');
-    await expect(instructions).toContainText('Reorder rows 0–7 to minimise memory reads.');
-    await expect(instructions).toContainText(
-      '0=035 1=127 2=025 3=346 4=136 5=247 6=045 7=167',
-    );
-    await expect(instructions).toContainText('No tools.');
-    await expect(instructions).not.toContainText('pip install bean-lang');
-    await expect(instructions).not.toContainText('#@sbean version=1');
+    await expect(instructions).toContainText('SPECIFY THE MATHEMATICS.');
+    await expect(instructions).toContainText('https://github.com/race-to-zero/submissions');
+    await expect(instructions).toContainText('Do NOT substitute the solved 8-row N03 v1 tutorial');
+    await expect(instructions).not.toContainText('No tools.');
+    await expect(instructions).not.toContainText('Bring back eight numbers');
   });
 
   test('/agent.txt, /races/A01/agent.txt, sitemap.xml live and /practice/ returns 404', async ({
@@ -525,13 +508,17 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     const agentResp = await request.get('/agent.txt');
     expect(agentResp.status()).toBe(200);
     const agentTxt = await agentResp.text();
+    expect(agentTxt).toContain('SPECIFY THE MATHEMATICS.');
+    expect(agentTxt).toContain('rtz-operator-config-v1');
+    expect(agentTxt).toContain('https://github.com/race-to-zero/submissions');
+    expect(agentTxt).toContain('GPU-assisted private discovery');
     expect(agentTxt).toContain('bean-lang==0.5.3');
     expect(agentTxt).toContain('#@sbean version=1');
     expect(agentTxt).toContain('bwd_dag');
-    expect(agentTxt).toContain('## Continuity & independent verification');
+    expect(agentTxt).toContain('## 11. Continuity & independent verification');
     expect(agentTxt).toContain('race-to-zero/v1');
     expect(agentTxt).toContain('planned_unprovisioned');
-    expect(agentTxt).toContain('rtz continuity verify');
+    expect(agentTxt).toContain('python3 -m transparency.cli continuity verify');
 
     const a01Resp = await request.get('/races/A01/agent.txt');
     expect(a01Resp.status()).toBe(200);

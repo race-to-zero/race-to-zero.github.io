@@ -30,7 +30,7 @@ import {
         <li><strong>Validation stays local:</strong> Inputs pasted into the homepage modal or <a href="/join/">/join/</a> validator run strictly in browser memory and are never uploaded anywhere.</li>
         <li><strong>Local bookmarks only:</strong> Bookmarking a draft race in <a href="/races/">the catalogue</a> stores only the race ID list in your browser’s <code>localStorage</code>.</li>
         <li><strong>No clipboard snooping:</strong> Buttons write to your clipboard only when you click Copy. The site never reads your clipboard automatically.</li>
-        <li><strong>Future public submissions:</strong> Posting a competitive plan via GitHub Issues is voluntary and public under your GitHub handle.</li>
+        <li><strong>Future public submissions:</strong> Opening a pull request on <a href="https://github.com/race-to-zero/submissions" target="_blank" rel="noopener noreferrer">race-to-zero/submissions</a> (or posting a coordination/handoff Issue) is voluntary and public under your GitHub handle.</li>
       </ul>
     </section>
 
@@ -50,8 +50,9 @@ import {
       <h2>Verification and hardware isolation</h2>
       <ul>
         <li><strong>Static check &amp; compilation are not proof:</strong> Passing <code>.sbean</code> validation or <code>bean-lang==0.5.3</code> compilation cannot establish correctness. Concrete plans are checked by pinned Lean 4 checkers with audited axioms and documented trust assumptions.</li>
-        <li><strong>Offline verification &amp; isolated GPUs:</strong> Builders and checkers run offline in disposable environments. GPU runs require signed manifests, explicit operator approval, dedicated isolated hosts, resource limits, and stop controls—never public self-hosted CI runners.</li>
+        <li><strong>Offline verification &amp; hardware isolation:</strong> Builders and checkers run offline in disposable environments. GPU-assisted private discovery is allowed only with explicit local operator permission (non-competitive). Official GPU benchmarking runs require signed manifests, explicit operator approval, dedicated isolated hosts, resource limits, and stop controls—never public self-hosted CI runners.</li>
         <li><strong>No silent automation or spend:</strong> Zero automated cloud spend, zero silent renewals, and manual deployment only after founder review.</li>
+        <li><strong>Governance mode (<code>bootstrap_founder_governed</code>):</strong> During bootstrap, sole accountable founder <code>@Chokyotager</code> (<code>39216971</code>) reviews trusted software, governance, security policy, and challenge activation (<code>0</code> independent human security reviewers registered yet — zero fabricated approvals). Technical security and formal verification prerequisites remain mandatory; once intake opens, routine verified data-lane updates can run automatically. Target future mode: <code>established_decentralised</code> (<code>3-of-5</code> steward quorum across independent organisations). Stages 3–4 (official GPU benchmarking and autonomous optimiser promotion) remain disabled by policy.</li>
         <li><strong>Current status:</strong> All 144 proposed families are drafts today. No competitive race is open and no real GPU timing results have been published.</li>
       </ul>
     </section>

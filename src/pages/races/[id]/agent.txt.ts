@@ -6,6 +6,9 @@ import {
   PARTICIPATION_FULL_NOTICE,
   SITE_ORIGIN,
   SOURCE_REPO_URL,
+  SUBMISSIONS_ISSUES_URL,
+  SUBMISSIONS_REPO_URL,
+  toPureAscii,
 } from '../../../config/site';
 import type { FamilyRecord, SnapshotV1 } from '../../../types/snapshot';
 import snapshotRaw from '../../../data/snapshot.json';
@@ -40,6 +43,12 @@ export const GET: APIRoute = ({ props }) => {
   const pkg = family.package_info;
   const isTimingOnly = contract?.cost_metric?.timing_only ?? family.proposed_work_unit === null;
   const hasGmLicenceHold = Array.isArray(family.reference_ids) && family.reference_ids.includes('gm');
+  const hasServedSbean = Boolean(pkg?.reference_sbean_path);
+  const candidatePlaceholder = acceptedKinds.includes('json_plan')
+    ? acceptedKinds.includes('bean') || acceptedKinds.includes('cbean')
+      ? 'candidate.sbean|plan.json'
+      : 'plan.json'
+    : 'candidate.sbean';
   const statusLabel = approved
     ? approved.status
     : contract?.activation_status ?? family.status ?? (isTimingOnly ? 'timing_only' : 'draft');
@@ -76,12 +85,15 @@ export const GET: APIRoute = ({ props }) => {
     `Maturity: Level ${maturityLevel} · ${maturityLabel}`,
     `Activation status: ${statusLabel}${approved ? '' : ' (not open for competitive intake)'}`,
     `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} — ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
-    ...(isTimingOnly ? [`GPU benchmarking: disabled_by_policy — ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`] : []),
+    'GPU-assisted private discovery: allowed ONLY with explicit local operator permission (non-competitive development evidence).',
+    ...(isTimingOnly ? [`Official GPU benchmarking: disabled_by_policy — ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`] : []),
     `Licence status: ${hasGmLicenceHold ? 'HOLD — excluded_pending_legal_review (cites gpu-mode/reference-kernels "gm")' : 'No gm reciprocity hold recorded (see THIRD_PARTY_NOTICES.md)'}`,
     `Spec version: ${specVersion}`,
     `Accepted kinds: ${acceptedKinds.join(', ')}`,
     `Requires backward (bwd_dag in cbean): ${String(requiresBackward)}`,
     `Source repo: ${SOURCE_REPO_URL}`,
+    `Submissions repo (PRs): ${SUBMISSIONS_REPO_URL}`,
+    `Coordination Issues (NOT submissions): ${SUBMISSIONS_ISSUES_URL}`,
     `Family page: ${SITE_ORIGIN}races/${family.id}/`,
     `Validator: ${SITE_ORIGIN}join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`,
     '',
@@ -116,7 +128,7 @@ export const GET: APIRoute = ({ props }) => {
     '',
     `- Family page: ${SITE_ORIGIN}races/${family.id}/`,
     `- Canonical contracts: ${SOURCE_REPO_URL}/blob/main/challenges/contracts/races.json`,
-    `- Spec status: ${pkg?.has_package ? `Executable draft reference package (${pkg.version ?? 'v1'})` : `Specification / catalogue draft only (L${maturityLevel} ${maturityLabel}); no frozen executable harness yet.`}`,
+    `- Spec status: ${hasServedSbean ? `Clean-room draft .sbean package served (${pkg?.version ?? 'v1'})` : `Specification / catalogue draft only (L${maturityLevel} ${maturityLabel}); no downloadable .sbean file served yet.`}`,
     ...(pkg?.has_package
       ? [
           ...(pkg.reference_sbean_path
@@ -136,16 +148,24 @@ export const GET: APIRoute = ({ props }) => {
     approved
       ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}.`
       : `DRAFT / CLOSED: competitive intake is paused (0 open races). Work prepared now is local exploration only.`,
+    ...(family.id === 'N03'
+      ? ['NOTE: The 8-row N03 v1 tutorial above is a solved, unranked worked example. Competitive N03 v2 (64x64, 256x256, 1024x1024) lives under open-algorithm-agents/challenges/N03/v2/ pending founder activation.']
+      : []),
+    ...(family.id === 'O02'
+      ? ['NOTE: Competitive O02 v1 top-k comparator network specs require stable tie-breaking and sound verification (see open-algorithm-agents/challenges/O02/v1/ pending founder activation).']
+      : []),
     ...(isTimingOnly
-      ? [`GPU benchmarking status: disabled_by_policy — ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`]
+      ? [`Official GPU benchmarking status: disabled_by_policy -- ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`]
       : []),
     ...(hasGmLicenceHold
       ? [
           '',
-          'LICENCE HOLD (gm / gpu-mode/reference-kernels):',
-          'This family references "gm" (June 9 Researcher Reciprocity License — Open RAIL adaptation).',
-          'Status: excluded_pending_legal_review. Do NOT import, copy, or redistribute code/test data.',
-          'Rewriting code or outputs does NOT clear licence obligations. Qualified human legal review required before opening.',
+          'LICENCE HOLD (external gm / gpu-mode/reference-kernels):',
+          'This family cites external "gm" (June 9 Researcher Reciprocity License -- Open RAIL adaptation).',
+          'Status: excluded_pending_legal_review. Do NOT import, copy, or redistribute external gm code/test data.',
+          hasServedSbean
+            ? 'The .sbean files served above are clean-room Apache-2.0 specs; competitive activation still awaits qualified human legal review.'
+            : 'Rewriting external code or outputs does NOT clear licence obligations. Qualified human legal review required before opening.',
         ]
       : []),
     ...(missingPrimitives.length > 0
@@ -158,7 +178,7 @@ export const GET: APIRoute = ({ props }) => {
     '## 6. Concrete next step (validation & authoring)',
     '',
     `1. Validate locally at ${SITE_ORIGIN}join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`,
-    '2. Install Bean locally (optional):',
+    '2. Install Bean locally (optional, only with explicit local operator permission):',
     '       pip install bean-lang==0.5.3',
     '3. Draft using this .sbean header template:',
     '',
@@ -171,7 +191,10 @@ export const GET: APIRoute = ({ props }) => {
     '4. Check locally (in open-algorithm-agents):',
     '       python3 -m checkers.bean.sbean check <file.sbean>',
     '       rtz verify-sbean <file.sbean>',
-    '5. No silent uploads. When intake opens, humans explicitly post reviewed plans via GitHub Issues.',
+    '5. No silent uploads or unapproved PRs. When intake opens (and only with explicit local operator allow_pr_submit: true), submit via Pull Request to:',
+    `       ${SUBMISSIONS_REPO_URL}`,
+    `       submissions/${family.id}/v${specVersion}/<SUBMISSION_ID>/{${candidatePlaceholder}, metadata.json, notes.md}`,
+    `   Use Issues (${SUBMISSIONS_ISSUES_URL}) strictly for coordination, questions, reservations, and structured handoffs.`,
     '',
     '## 7. Safety & resource limits',
     '',
@@ -184,7 +207,7 @@ export const GET: APIRoute = ({ props }) => {
           'Bounds: UTF-8, no BOM, no NUL bytes, <= 32,768 bytes, <= 400 lines, nesting depth <= 16, stages <= 16.',
         ]),
     'Blocked statically: oracle, assume, extern, MegaExternNode, prepare_hook,',
-    'custom_inits, prepare hooks, import, #include, .., file://, http://, https://,',
+    'custom_inits, import, #include, .., file://, http://, https://,',
     '__asm__, asm, __global__, __device__, ptx, --allow-, --no-verify, -Xptxas, NaN,',
     'Infinity, duplicate JSON keys inside capsule_json.',
     ...(requiresBackward
@@ -202,7 +225,7 @@ export const GET: APIRoute = ({ props }) => {
     '',
   ].join('\n');
 
-  return new Response(lines, {
+  return new Response(toPureAscii(lines), {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
     },

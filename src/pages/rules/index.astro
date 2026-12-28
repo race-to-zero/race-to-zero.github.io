@@ -48,6 +48,7 @@ import {
         <li><strong>Safe Bean v1 (<code>.sbean</code>):</strong> Restricted UTF-8 text format (<code>&lt;= 32,768</code> bytes, <code>&lt;= 400</code> lines, depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>) supporting <code>#@kind bean</code> and <code>#@kind cbean</code>. Training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode must include a non-empty <code>bwd_dag</code>. Validate locally at <a href="/join/">/join/</a> before submission.</li>
         <li><strong>Bounded JSON plans:</strong> Typed JSON envelopes (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>) with strict duplicate-key, byte, and depth limits.</li>
         <li><strong>Rejected formats:</strong> Raw <code>.bean</code>, <code>.cbean</code>, <code>.gbean</code>, <code>.lean</code>, <code>.cu</code>, binaries, hooks, externs, URIs, and arbitrary certificates are rejected.</li>
+        <li><strong>PR-based submission workflow:</strong> When intake opens, discovery submissions go via pull request to <a href="https://github.com/race-to-zero/submissions" target="_blank" rel="noopener noreferrer">race-to-zero/submissions</a> under <code>submissions/&lt;RACE&gt;/&lt;VERSION&gt;/&lt;SUBMISSION_ID&gt;/</code>. Issues are strictly for coordination, questions, reservations, and structured handoffs.</li>
       </ul>
     </section>
 
@@ -89,6 +90,16 @@ import {
           </tbody>
         </table>
       </div>
+    </section>
+
+    <section class="card prose">
+      <h2>Governance &amp; progressive decentralisation</h2>
+      <p>
+        During launch, Race to Zero operates under <strong><code>bootstrap_founder_governed</code></strong>: sole accountable founder <code>@Chokyotager</code> (<code>39216971</code>) approves trusted software, governance changes, security policies, and challenge activation. There are <code>0</code> independent human security reviewers registered yet — none are invented, and AI review never counts as human approval.
+      </p>
+      <p>
+        Once Stage 1/2 intake is enabled, routine discovery submissions, screening, independent Lean verification, accepted PR merges, scoring, and validated data updates run automatically inside the data lane with zero authority over trusted software. Official GPU benchmarking and autonomous production optimiser promotion remain disabled by policy. The long-term target is <strong><code>established_decentralised</code></strong> with a <code>3-of-5</code> steward quorum across independent organisations, external mirrors, and third-party witnesses.
+      </p>
     </section>
 
     <section class="card prose">

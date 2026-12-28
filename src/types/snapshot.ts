@@ -817,6 +817,8 @@ export interface PublicNotices {
 export interface CapabilitiesV1 {
   schema_version: 'rtz-capabilities-v1';
   effective_utc: string;
+  governance_mode?: 'bootstrap_founder_governed' | 'established_decentralised' | string;
+  target_governance_mode?: 'established_decentralised' | string;
   launch_profile: 'cpu_first_lean' | string;
   gpu_required: boolean;
   autonomous_production_promotion_allowed: boolean;
@@ -864,4 +866,8 @@ export interface SnapshotV1 {
   community?: CommunitySummary;
   continuity?: ContinuitySummary;
   capabilities?: CapabilitiesV1;
+  governance_mode?: 'bootstrap_founder_governed' | 'established_decentralised' | string;
+  target_governance_mode?: 'established_decentralised' | string;
+  submissions_repo_url?: string;
+  activation_matrix_summary?: Record<string, unknown>;
 }

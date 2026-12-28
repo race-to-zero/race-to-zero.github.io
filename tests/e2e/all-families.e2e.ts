@@ -8,6 +8,15 @@ const GM_HOLD_IDS = new Set(['L05', 'L06', 'M01', 'M02', 'M03', 'M04', 'M05', 'M
 const ALL_FAMILY_IDS: string[] = (snapshotRaw as { families: { id: string }[] }).families.map(
   (f) => f.id,
 );
+const JSON_PLAN_IDS = new Set(
+  (
+    snapshotRaw as {
+      families: { id: string; contract?: { accepted_kinds?: string[] } }[];
+    }
+  ).families
+    .filter((f) => f.contract?.accepted_kinds?.includes('json_plan'))
+    .map((f) => f.id),
+);
 
 const SCREENSHOT_DIR =
   (
@@ -37,6 +46,7 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
     page,
   }) => {
     expect(ALL_FAMILY_IDS).toHaveLength(144);
+    expect([...JSON_PLAN_IDS].sort()).toEqual(['A01', 'M03', 'N03', 'O02']);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
@@ -67,7 +77,7 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
         await expect(cbeanBtn, `exact ${id} label on cbean btn`).toContainText(id);
       }
       const jsonBtn = page.locator('#load-sample-btn');
-      if (id === 'A01' || id === 'M03' || id === 'N03') {
+      if (JSON_PLAN_IDS.has(id)) {
         await expect(jsonBtn, `json_plan enabled for ${id}`).toBeEnabled();
       } else {
         await expect(jsonBtn, `json_plan disabled for ${id}`).toBeDisabled();
@@ -202,7 +212,7 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
   test('Per-family agent.txt briefs include all 7 agent essentials and gm licence hold warnings', async ({
     request,
   }) => {
-    for (const id of ['A01', 'B01', 'F01', 'L05', 'M01', 'M03', 'N03']) {
+    for (const id of ['A01', 'B01', 'F01', 'L05', 'M01', 'M03', 'N03', 'O02']) {
       const resp = await request.get(`/races/${id}/agent.txt`);
       expect(resp.status(), `${id}/agent.txt status`).toBe(200);
       const txt = await resp.text();
@@ -218,10 +228,10 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
         expect(txt, `${id}/agent.txt contains "${section}"`).toContain(section);
       }
       if (GM_HOLD_IDS.has(id)) {
-        expect(txt, `${id}/agent.txt gm hold`).toContain('LICENCE HOLD (gm / gpu-mode/reference-kernels)');
+        expect(txt, `${id}/agent.txt gm hold`).toContain('LICENCE HOLD (external gm / gpu-mode/reference-kernels)');
         expect(txt, `${id}/agent.txt reciprocity`).toContain('June 9 Researcher Reciprocity License');
       } else {
-        expect(txt, `${id}/agent.txt no gm hold`).not.toContain('LICENCE HOLD (gm / gpu-mode/reference-kernels)');
+        expect(txt, `${id}/agent.txt no gm hold`).not.toContain('LICENCE HOLD (external gm / gpu-mode/reference-kernels)');
       }
     }
   });

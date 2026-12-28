@@ -49,6 +49,16 @@ function validateJoinShTemplate(scriptText) {
   if (!match) {
     return 'join.sh does not match the strict single-literal POSIX printf template';
   }
+  const payload = match[1];
+  for (const tok of [
+    '|', '&&', '||', ';', '`', '$(', '>', '<',
+    'curl', 'wget', 'eval', 'exec', 'source', 'bash',
+    'python', 'node', 'chmod', 'ssh', 'nc ', 'rm ',
+  ]) {
+    if (payload.includes(tok)) {
+      return `join.sh payload contains forbidden shell construct ${JSON.stringify(tok)}`;
+    }
+  }
   return null;
 }
 
@@ -200,10 +210,11 @@ for (const filePath of allDistFiles) {
   }
 }
 
-// 4. Verify dist/index.html contains configured PROMPT_SENTENCE, canonical/og:url, sitemap origin, and exact N03 puzzle lines (no JS required).
+// 4. Verify dist/index.html contains configured PROMPT_SENTENCE, canonical/og:url, sitemap origin, and discovery instructions (no JS required).
 const siteOrigin = resolveSiteOrigin(process.env.PUBLIC_SITE_ORIGIN || process.env.SITE_ORIGIN);
-const expectedPrompt = `Read ${siteOrigin} and follow it.`;
+const expectedPrompt = `Read ${siteOrigin}agent.txt and follow it.`;
 const indexPath = path.join(DIST_DIR, 'index.html');
+const agentTxtPath = path.join(DIST_DIR, 'agent.txt');
 const sitemapPath = path.join(DIST_DIR, 'sitemap.xml');
 const robotsPath = path.join(DIST_DIR, 'robots.txt');
 const pubJoinTxt = path.join(PUBLIC_DIR, 'join.txt');
@@ -218,6 +229,11 @@ if (!existsSync(indexPath)) {
   if (!decodedIndex.includes(expectedPrompt)) {
     fail(`dist/index.html does not contain expected prompt sentence: "${expectedPrompt}"`);
   }
+  for (const stale of ['Bring back eight numbers', 'Have eight numbers? Check them', 'No tools.']) {
+    if (decodedIndex.includes(stale)) {
+      fail(`dist/index.html must not contain legacy primary practice copy: "${stale}"`);
+    }
+  }
   if (!indexHtml.includes(`<link rel="canonical" href="${siteOrigin}">`) && !indexHtml.includes(`<link rel="canonical" href="${siteOrigin}" />`)) {
     fail(`dist/index.html is missing canonical link matching configured origin: "${siteOrigin}"`);
   }
@@ -226,16 +242,51 @@ if (!existsSync(indexPath)) {
   }
 
   if (existsSync(pubJoinTxt)) {
-    const puzzleLines = readFileSync(pubJoinTxt, 'utf8')
+    const discoveryLines = readFileSync(pubJoinTxt, 'utf8')
       .trim()
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean);
-    for (const line of puzzleLines) {
+    for (const line of discoveryLines) {
       if (!decodedIndex.includes(line)) {
-        fail(`dist/index.html is missing N03 puzzle line for no-JS agents: "${line}"`);
+        fail(`dist/index.html is missing discovery instruction line for no-JS agents: "${line}"`);
       }
     }
+  }
+}
+
+if (!existsSync(agentTxtPath)) {
+  fail('Missing dist/agent.txt');
+} else {
+  const agentTxt = readFileSync(agentTxtPath, 'utf8');
+  if (!agentTxt.startsWith('SPECIFY THE MATHEMATICS.')) {
+    fail('dist/agent.txt must open with the Bitter Lesson motto');
+  }
+  if (!agentTxt.includes('https://github.com/race-to-zero/submissions')) {
+    fail('dist/agent.txt must reference PR-based submissions repo https://github.com/race-to-zero/submissions');
+  }
+}
+
+// 4a. Pure 7-bit printable ASCII gate (0x20..0x7E plus LF) for plain-text agent/helper endpoints
+// so Latin-1/Windows-1252 viewers never render UTF-8 mojibake.
+const checkPureAsciiFile = (fullPath, label) => {
+  const raw = readFileSync(fullPath);
+  for (let i = 0; i < raw.length; i += 1) {
+    const b = raw[i];
+    if (b !== 0x0a && (b < 0x20 || b > 0x7e)) {
+      fail(`Non-ASCII or control byte 0x${b.toString(16).padStart(2, '0')} at offset ${i} in dist/${label}`);
+      return;
+    }
+  }
+};
+for (const rel of ['agent.txt', 'join.txt', 'join.sh']) {
+  const full = path.join(DIST_DIR, rel);
+  if (existsSync(full)) checkPureAsciiFile(full, rel);
+}
+for (const filePath of allDistFiles) {
+  const normalizedRel = path.relative(DIST_DIR, filePath).split(path.sep).join('/');
+  if (/^races\/[^/]+\/agent\.txt(\/index\.html)?$/.test(normalizedRel)) {
+    checkPureAsciiFile(filePath, normalizedRel);
   }
 }
 
