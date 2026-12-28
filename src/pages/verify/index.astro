@@ -25,6 +25,8 @@ interface TransparencyMeta {
 const snapshot = rawSnapshot as unknown as SnapshotV1 & { transparency?: TransparencyMeta };
 const t: TransparencyMeta = snapshot.transparency ?? {};
 const c: ContinuitySummary | undefined = snapshot.continuity;
+const gpuNotice =
+  snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const treeSize = typeof t.tree_size === 'number' ? t.tree_size : 0;
@@ -146,9 +148,10 @@ const formattedTime = snapshot.generated_at
           </p>
         </article>
         <article class="dim-card dim-gpu">
-          <span class="badge badge-timing">4 · Empirical GPU Performance</span>
-          <h3>Separate benchmark disclaimer</h3>
+          <span class="badge badge-timing">4 · Empirical GPU Performance (disabled_by_policy)</span>
+          <h3>{gpuNotice}</h3>
           <p>
+            CPU-based Lean 4.14.0 proof verification works locally today (future public Stage 1–2).
             <em>“{benchmarkDisclaimer}”</em>
           </p>
         </article>

@@ -12,6 +12,16 @@ const snapshot = rawSnapshot as unknown as SnapshotV1;
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
+
+function correctionStatusBadge(status: string): string {
+  if (status === 'reinstated' || status === 'successfully_revalidated' || status === 'reproduced') {
+    return 'badge-open';
+  }
+  if (status === 'withdrawn' || status === 'suspended' || status === 'rejected') {
+    return 'badge-retired';
+  }
+  return 'badge-review';
+}
 ---
 
 <BaseLayout
@@ -148,6 +158,42 @@ const formattedTime = snapshot.generated_at
                       <td>{formatAttribution(h)}</td>
                       <td>{h.next_check}</td>
                       <td>{h.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {snapshot.corrections.length > 0 && (
+          <div class="card" id="log-corrections">
+            <h2>Corrections &amp; reinstatement lifecycle</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Race / Entry</th>
+                    <th>Status</th>
+                    <th>Summary</th>
+                    <th>Recorded</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snapshot.corrections.map((c) => (
+                    <tr id={c.id}>
+                      <td class="tabular">{c.id}</td>
+                      <td class="tabular">
+                        {c.race_id} v{c.spec_version} · <a href={`/entries/${encodeURIComponent(c.entry_id)}/`}>{c.entry_id}</a>
+                      </td>
+                      <td>
+                        <span class={`badge ${correctionStatusBadge(c.status)}`}>
+                          {c.status.replaceAll('_', ' ')}
+                        </span>
+                      </td>
+                      <td>{c.summary}</td>
+                      <td class="tabular"><time datetime={c.recorded_at}>{c.recorded_at.slice(0, 10)}</time></td>
                     </tr>
                   ))}
                 </tbody>

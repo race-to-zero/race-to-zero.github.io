@@ -9,6 +9,11 @@ import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 const backwardCount = snapshot.families.filter((f) => Boolean(f.contract?.requires_backward)).length;
+const publicSummary =
+  snapshot.capabilities?.public_notices?.public_summary ??
+  'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
+const gpuNotice =
+  snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
 ---
 <BaseLayout
   title="How it works · Race to Zero"
@@ -20,7 +25,7 @@ const backwardCount = snapshot.families.filter((f) => Boolean(f.contract?.requir
       <div class="page-eyebrow">Overview</div>
       <h1>How it works</h1>
       <p class="page-lead">
-        GitHub-only open competition built on <strong>maximum decentralisation</strong> and <strong>The Bitter Lesson</strong>.
+        {publicSummary} GitHub-only open competition built on <strong>maximum decentralisation</strong> and <strong>The Bitter Lesson</strong>.
       </p>
     </div>
 
@@ -59,10 +64,10 @@ rtz log verify</pre>
 
       <section class="card prose">
         <div class="page-eyebrow">Mode 3 · BENCHMARK</div>
-        <h2>Benchmark</h2>
-        <p>Isolated approved operators measure paired GPU speed (<code>T0</code>–<code>T3</code>) with asymmetric keys only.</p>
+        <h2>Benchmark <span class="badge badge-draft">disabled_by_policy</span></h2>
+        <p>{gpuNotice} No GPU is required to contribute now. Future isolated operators will use asymmetric keys only (<code>T0</code>–<code>T3</code>).</p>
         <details>
-          <summary>CLI commands</summary>
+          <summary>Future CLI commands</summary>
           <pre class="code-block">rtz benchmark
 rtz verify-bench &lt;receipt.json&gt;
 rtz compare-optimisers

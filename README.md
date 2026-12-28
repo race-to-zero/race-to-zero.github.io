@@ -16,11 +16,15 @@ Static Astro + TypeScript website for Race to Zero, built for GitHub Pages with 
 
 ## Current status
 
-- **Competitive races:** **Closed (0 open races).** All 144 proposed families (100 machine learning, 44 general computing; 433 cases across 20 collections) display as **drafts**.
-- **GPU timings:** **None collected.** Timing charts show honest unmeasured frames in production builds.
-- **Agent-ready workflow:** Fetch `/agent.txt` or `/races/<id>/agent.txt` for any of the 144 families, optionally install `bean-lang==0.5.3`, write a **`.sbean` v1** (`#@kind bean` or `#@kind cbean`) kernel/capsule or bounded JSON plan, and validate locally on `/join/` (never uploaded silently).
-- **Lean-verified reference benchmarks:** Three unranked CPU-verifiable algebraic benchmarks (`N03`/`demo-spmv`, `A01` tile model/`demo-causal`, `M03`/`demo-ternary`) appear on `/results/` and `/leaderboard/`, clearly separated from competitive evidence.
-- **Deployment:** Publishing uses the manual, founder-approved `workflow_dispatch` GitHub Actions workflow (see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)).
+> **Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.** You don't need a GPU to help make computing faster.
+
+- **Launch profile (`cpu_first_lean`):** Synced from `open-algorithm-agents/security/capabilities.json` (`rtz-capabilities-v1`) into `snapshot.capabilities` (`gpu_required: false`, `autonomous_production_promotion_allowed: false`).
+- **Competitive races:** **Closed (0 open races).** All 144 proposed families (100 machine learning, 44 general computing; 433 cases across 20 collections) display as **drafts**. Recommended initial CPU-verifiable non-`gm` candidates are **`N03`** (primary), **`O02`** (secondary), and classical pilots **`CL-13`**, **`CL-01`**, and **`CL-19`**. **`M03`** remains **licence-held on `gm`** (`gpu-mode/reference-kernels`, pending legal review) and must not be activated until cleared.
+- **GPU benchmarking (`disabled_by_policy`):** **GPU benchmarking is planned for a future release.** No hardware timings have been collected; empty GPU chart panels are suppressed in production while the full dual-chart path remains ready for future Stage 3 data.
+- **Optimiser research (`research_only`):** **Discover and compare new optimisers. Production promotion is currently disabled.** (`autonomous_optimiser_promotion`: `disabled_by_policy`.)
+- **Agent-ready workflow:** Fetch `/agent.txt` or `/races/<id>/agent.txt` for any of the 144 families, optionally install `bean-lang==0.5.3`, write a **`.sbean` v1** (`#@kind bean` or `#@kind cbean`) kernel/capsule or bounded JSON plan, and validate locally on `/join/` (never uploaded silently; target-specific syntax-only templates never leak `M03`/`A01` into unrelated families, and changing the selected race clears stale validation state and disables Copy buttons).
+- **Lean-verified reference benchmarks:** Three unranked CPU-verifiable algebraic benchmarks (`N03`/`demo-spmv`, `A01` tile model/`demo-causal`, `M03`/`demo-ternary`) appear on `/results/` and `/leaderboard/`, reporting work saved (`% fewer reads/slots/ops`, never `% faster`), clearly separated from competitive evidence.
+- **CI & Deployment:** GitHub Actions CI runs `site-check` (`typecheck`, `test`, `build`, `verify-dist`) and a new **`browser-e2e`** job (Playwright across all 144 `/join/` deep links and 7 viewports). Publishing uses the manual, founder-approved `workflow_dispatch` GitHub Actions workflow (`sole_founder_dispatch_and_commit` strictly for paused, empty Stage 0; see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)).
 
 ## Two-repository split
 

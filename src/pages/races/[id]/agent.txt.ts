@@ -75,6 +75,8 @@ export const GET: APIRoute = ({ props }) => {
     `Phase: ${family.phase}`,
     `Maturity: Level ${maturityLevel} · ${maturityLabel}`,
     `Activation status: ${statusLabel}${approved ? '' : ' (not open for competitive intake)'}`,
+    `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} — ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
+    ...(isTimingOnly ? [`GPU benchmarking: disabled_by_policy — ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`] : []),
     `Licence status: ${hasGmLicenceHold ? 'HOLD — excluded_pending_legal_review (cites gpu-mode/reference-kernels "gm")' : 'No gm reciprocity hold recorded (see THIRD_PARTY_NOTICES.md)'}`,
     `Spec version: ${specVersion}`,
     `Accepted kinds: ${acceptedKinds.join(', ')}`,
@@ -134,6 +136,9 @@ export const GET: APIRoute = ({ props }) => {
     approved
       ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}.`
       : `DRAFT / CLOSED: competitive intake is paused (0 open races). Work prepared now is local exploration only.`,
+    ...(isTimingOnly
+      ? [`GPU benchmarking status: disabled_by_policy — ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`]
+      : []),
     ...(hasGmLicenceHold
       ? [
           '',

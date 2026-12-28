@@ -291,13 +291,22 @@ export interface GpuTimingResult {
   is_fixture?: boolean;
 }
 
+export type CorrectionLifecycleStatus =
+  | 'requested'
+  | 'pending_verification'
+  | 'rejected'
+  | 'successfully_revalidated'
+  | 'reinstated'
+  | 'withdrawn'
+  | 'suspended';
+
 export interface CorrectionEntry {
   id: string;
   race_id: string;
   spec_version: number;
   entry_id: string;
   previous_entry_id: string | null;
-  status: 'pending' | 'reproduced' | 'withdrawn' | 'superseded' | 'suspended' | 'reinstated';
+  status: CorrectionLifecycleStatus | 'pending' | 'reproduced' | 'superseded';
   summary: string;
   changed_assumption: string;
   discovered_by_handle?: string;
@@ -776,6 +785,53 @@ export interface ContinuitySummary {
   reconstruct_cmd: string;
 }
 
+export type CapabilityStatus =
+  | 'available_locally'
+  | 'awaiting_explicit_release_authorisation'
+  | 'awaiting_infrastructure'
+  | 'awaiting_implementation'
+  | 'research_only'
+  | 'disabled_by_policy';
+
+export interface CapabilityEntry {
+  status: CapabilityStatus | string;
+  enabled_in_production: boolean;
+  available_locally: boolean;
+  gpu_required: boolean;
+  dev_fixtures_isolated?: boolean;
+  summary: string;
+  blockers?: string[];
+  future_release_note?: string;
+}
+
+export interface PublicNotices {
+  public_summary: string;
+  gpu_notice: string;
+  rsi_notice: string;
+  cpu_accessibility_tagline: string;
+}
+
+export interface CapabilitiesV1 {
+  schema_version: 'rtz-capabilities-v1';
+  effective_utc: string;
+  launch_profile: 'cpu_first_lean' | string;
+  gpu_required: boolean;
+  autonomous_production_promotion_allowed: boolean;
+  public_notices: PublicNotices;
+  capabilities: {
+    static_website_launch?: CapabilityEntry;
+    cpu_discovery?: CapabilityEntry;
+    lean_verification?: CapabilityEntry;
+    cpu_proof_reproduction?: CapabilityEntry;
+    competitive_submission?: CapabilityEntry;
+    competitive_scoring?: CapabilityEntry;
+    gpu_benchmarking?: CapabilityEntry;
+    optimiser_research?: CapabilityEntry;
+    autonomous_optimiser_promotion?: CapabilityEntry;
+    [key: string]: CapabilityEntry | undefined;
+  };
+}
+
 export interface SnapshotV1 {
   schema_version: 'rtz-snapshot-v1';
   fixture_mode: FixtureMode;
@@ -804,4 +860,5 @@ export interface SnapshotV1 {
   classical_backlog?: ClassicalBacklog;
   community?: CommunitySummary;
   continuity?: ContinuitySummary;
+  capabilities?: CapabilitiesV1;
 }

@@ -10,6 +10,9 @@ import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 const opt = snapshot.optimiser_discovery;
+const rsiNotice =
+  snapshot.capabilities?.public_notices?.rsi_notice ??
+  'Discover and compare new optimisers. Production promotion is currently disabled.';
 const levels = opt?.levels ?? [
   {
     level: 0,
@@ -50,10 +53,10 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
         The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.
       </blockquote>
       <p class="page-lead">
-        Bounded <code>.obean</code> v1 search strategies (Level 2 MetaBean) scored against immutable, externally verified benchmarks in a research archive.
+        {rsiNotice} Bounded <code>.obean</code> v1 search strategies (Level 2 MetaBean) scored against immutable, externally verified benchmarks in a research archive.
       </p>
       <div class="rsi-actions">
-        <a class="btn-primary" href="/optimisers/">Explore Optimiser Discovery</a>
+        <a class="btn-primary" href="/optimisers/">Explore optimisers</a>
         <a class="btn-secondary" href="/races/">Browse 144 families</a>
         <a class="btn-secondary" href="/join/">Validate .sbean</a>
         <a class="btn-ghost" href="/how/">How it works</a>

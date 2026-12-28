@@ -205,11 +205,20 @@ const gpuSummary = timing
       <div class="card prose">
         <h2>Corrections linked to this entry</h2>
         <ul>
-          {entryCorrections.map((c) => (
-            <li>
-              <strong>{c.status}:</strong> {c.summary} — <em>{c.changed_assumption}</em> ({c.recorded_at.slice(0, 10)})
-            </li>
-          ))}
+          {entryCorrections.map((c) => {
+            const cls =
+              c.status === 'reinstated' || c.status === 'successfully_revalidated' || c.status === 'reproduced'
+                ? 'badge-open'
+                : c.status === 'withdrawn' || c.status === 'suspended' || c.status === 'rejected'
+                  ? 'badge-retired'
+                  : 'badge-review';
+            return (
+              <li>
+                <span class={`badge ${cls}`}>{c.status.replaceAll('_', ' ')}</span>{' '}
+                {c.summary} — <em>{c.changed_assumption}</em> ({c.recorded_at.slice(0, 10)})
+              </li>
+            );
+          })}
         </ul>
       </div>
     )}

@@ -163,8 +163,8 @@ const dimensionsMap: Record<string, { status: string; label?: string; method?: s
   empirical_performance: {
     status: 'unmeasured',
     label: 'Empirical GPU performance',
-    method: 'paired-v1 protocol',
-    detail: 'No isolated GPU measurements executed yet (T0)',
+    method: 'paired-v1 protocol (disabled_by_policy)',
+    detail: 'GPU benchmarking is planned for a future release.',
   },
   independent_reproduction: {
     status: 'unmeasured',
@@ -214,6 +214,17 @@ function formatShape(shape: Record<string, number | string>): string {
     </div>
 
     <ProblemPromptBar raceId={family.id} specVersion={specVersion} />
+
+    {status === 'timing_only' && (
+      <div class="status-banner" role="note" style="margin-bottom: 16px;">
+        <div>
+          <strong>Timing-only family · GPU benchmarking is planned for a future release.</strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            {snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}
+          </div>
+        </div>
+      </div>
+    )}
 
     <section class="card" style="margin-bottom: 20px;">
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">

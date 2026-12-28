@@ -13,6 +13,11 @@ import snapshotRaw from '../../data/snapshot.json';
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 const hasOpenRaces = snapshot.open_races.length > 0 && !snapshot.intake_paused;
 const backwardCount = snapshot.families.filter((f) => Boolean(f.contract?.requires_backward)).length;
+const publicSummary =
+  snapshot.capabilities?.public_notices?.public_summary ??
+  'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
+const gpuNotice =
+  snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
 
 const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
 
@@ -178,7 +183,7 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Local validator &amp; modes</div>
       <h1>Join &amp; validate</h1>
       <p class="page-lead">
-        Validate a Safe Bean v1 (<code>.sbean</code>) kernel or bounded JSON plan locally on your device.
+        {publicSummary} Validate a Safe Bean v1 (<code>.sbean</code>) kernel or bounded JSON plan locally on your device.
       </p>
     </div>
 
@@ -233,10 +238,10 @@ rtz log verify</pre>
 
       <article class="card prose">
         <div class="page-eyebrow">Mode 3 · BENCHMARK</div>
-        <h2>Benchmark</h2>
-        <p>Isolated approved GPU runs (<code>T0</code>–<code>T3</code>, asymmetric keys only).</p>
+        <h2>Benchmark <span class="badge badge-draft">disabled_by_policy</span></h2>
+        <p>{gpuNotice} No GPU is required to contribute now.</p>
         <details>
-          <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--blue); margin-bottom:6px;">CLI commands</summary>
+          <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--blue); margin-bottom:6px;">Future CLI commands</summary>
           <pre class="code-block">rtz benchmark
 rtz verify-bench &lt;receipt.json&gt;
 rtz compare-optimisers
@@ -414,6 +419,20 @@ rtz status · rtz stop</pre>
 
         <div id="sbean-preview-wrap" hidden style="margin-top: 16px;">
           <h3 style="font-size: 18px; margin-bottom: 6px;">Validated .sbean summary</h3>
+          <dl id="sbean-stage-grid" class="val-stage-grid">
+            <div>
+              <dt>1. Syntax validation</dt>
+              <dd id="sbean-stage-syntax">—</dd>
+            </div>
+            <div>
+              <dt>2. Contract validation</dt>
+              <dd id="sbean-stage-contract">—</dd>
+            </div>
+            <div>
+              <dt>3. Formal verification</dt>
+              <dd id="sbean-stage-formal">Offline Lean 4.14.0 replay required — not run in browser</dd>
+            </div>
+          </dl>
           <pre id="sbean-summary" class="code-block"></pre>
         </div>
 
@@ -475,8 +494,22 @@ rtz status · rtz stop</pre>
 
         <div id="payload-preview-wrap" hidden style="margin-top: 18px;">
           <h3 style="font-size: 18px; margin-bottom: 6px;">Exact payload preview (local validation only)</h3>
+          <dl id="json-stage-grid" class="val-stage-grid">
+            <div>
+              <dt>1. Syntax validation</dt>
+              <dd id="json-stage-syntax">—</dd>
+            </div>
+            <div>
+              <dt>2. Contract validation</dt>
+              <dd id="json-stage-contract">—</dd>
+            </div>
+            <div>
+              <dt>3. Formal verification</dt>
+              <dd id="json-stage-formal">Offline Lean 4.14.0 replay required — not run in browser</dd>
+            </div>
+          </dl>
           <p style="font-size: 13px; color: var(--muted); margin-bottom: 8px;">
-            This preview confirms local JSON structure only. Independent Lean 4 verification is still required before any record is awarded.
+            This preview confirms local JSON structure only. Independent Lean 4.14.0 verification is still required before any record is awarded.
           </p>
           <pre id="payload-preview" class="code-block"></pre>
         </div>
@@ -715,6 +748,40 @@ rtz status · rtz stop</pre>
     font-size: 13.5px;
     line-height: 1.5;
   }
+
+  .val-stage-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 8px 12px;
+    margin: 0 0 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  .val-stage-grid dt {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+
+  .val-stage-grid dd {
+    margin: 0;
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .btn-ghost:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+    text-decoration: none;
+  }
 </style>
 
 <script>
@@ -723,6 +790,8 @@ rtz status · rtz stop</pre>
     SAMPLE_SBEAN_CBEAN,
     SBEAN_MAX_BYTES,
     SBEAN_MAX_LINES,
+    buildBeanSyntaxTemplate,
+    buildCbeanSyntaxTemplate,
     validateSbean,
   } from '../../lib/sbean';
 
@@ -750,14 +819,17 @@ rtz status · rtz stop</pre>
   // ---- Safe Bean v1 (.sbean) validator ----
   const sbeanInput = document.getElementById('sbean-input') as HTMLTextAreaElement | null;
   const sbeanMetrics = document.getElementById('sbean-metrics');
-  const loadBeanBtn = document.getElementById('load-sbean-bean');
-  const loadCbeanBtn = document.getElementById('load-sbean-cbean');
+  const loadBeanBtn = document.getElementById('load-sbean-bean') as HTMLButtonElement | null;
+  const loadCbeanBtn = document.getElementById('load-sbean-cbean') as HTMLButtonElement | null;
   const validateSbeanBtn = document.getElementById('validate-sbean-btn');
   const copySbeanBtn = document.getElementById('copy-sbean-btn') as HTMLButtonElement | null;
   const sbeanStatus = document.getElementById('sbean-status');
   const sbeanErrors = document.getElementById('sbean-errors');
   const sbeanPreviewWrap = document.getElementById('sbean-preview-wrap');
   const sbeanSummary = document.getElementById('sbean-summary');
+  const sbeanStageSyntax = document.getElementById('sbean-stage-syntax');
+  const sbeanStageContract = document.getElementById('sbean-stage-contract');
+  const sbeanStageFormal = document.getElementById('sbean-stage-formal');
   const sbeanFallbackWrap = document.getElementById('sbean-fallback-wrap');
   const sbeanFallbackBox = document.getElementById('sbean-fallback-box') as HTMLTextAreaElement | null;
 
@@ -779,6 +851,12 @@ rtz status · rtz stop</pre>
     if (copySbeanBtn) copySbeanBtn.disabled = true;
     if (sbeanPreviewWrap) sbeanPreviewWrap.hidden = true;
     if (sbeanFallbackWrap) sbeanFallbackWrap.hidden = true;
+    if (sbeanSummary) sbeanSummary.textContent = '';
+    if (sbeanStageSyntax) sbeanStageSyntax.textContent = '—';
+    if (sbeanStageContract) sbeanStageContract.textContent = '—';
+    if (sbeanStageFormal) {
+      sbeanStageFormal.textContent = 'Offline Lean 4.14.0 replay required — not run in browser';
+    }
     if (sbeanErrors) {
       sbeanErrors.replaceChildren();
       sbeanErrors.hidden = true;
@@ -794,30 +872,59 @@ rtz status · rtz stop</pre>
   sbeanInput?.addEventListener('input', () => {
     updateSbeanMetrics();
     resetSbeanOutput();
+    setSbeanStatus('', '');
   });
 
   loadBeanBtn?.addEventListener('click', () => {
-    if (!sbeanInput) return;
-    sbeanInput.value = SAMPLE_SBEAN_BEAN;
+    const race = currentRace();
+    if (!sbeanInput || !race || !race.acceptedKinds.includes('bean')) return;
+    sbeanInput.value =
+      race.id === 'M03'
+        ? SAMPLE_SBEAN_BEAN
+        : buildBeanSyntaxTemplate(race.id, race.spec_version);
     updateSbeanMetrics();
     resetSbeanOutput();
-    setSbeanStatus('', '');
+    setSbeanStatus(
+      '',
+      race.id === 'M03'
+        ? 'Loaded genuine M03 example (.sbean bean). Click Validate .sbean locally to check.'
+        : `Inserted ${race.id} v${race.spec_version} syntax-only template (non-solution). Click Validate .sbean locally to check.`,
+    );
   });
 
   loadCbeanBtn?.addEventListener('click', () => {
-    if (!sbeanInput) return;
-    sbeanInput.value = SAMPLE_SBEAN_CBEAN;
+    const race = currentRace();
+    if (!sbeanInput || !race || !race.acceptedKinds.includes('cbean')) return;
+    sbeanInput.value =
+      race.id === 'A01'
+        ? SAMPLE_SBEAN_CBEAN
+        : buildCbeanSyntaxTemplate(race.id, race.spec_version, race.requiresBackward);
     updateSbeanMetrics();
     resetSbeanOutput();
-    setSbeanStatus('', '');
+    setSbeanStatus(
+      '',
+      race.id === 'A01'
+        ? 'Loaded A01 parser fixture (non-solution). Click Validate .sbean locally to check.'
+        : `Inserted ${race.id} v${race.spec_version} syntax-only cbean template (non-solution). Click Validate .sbean locally to check.`,
+    );
   });
 
   validateSbeanBtn?.addEventListener('click', () => {
     resetSbeanOutput();
+    const race = currentRace();
     const raw = sbeanInput?.value ?? '';
-    const res = validateSbean(raw);
+    const res = validateSbean(raw, race ? {
+      expectedRace: race.id,
+      expectedSpecVersion: race.spec_version,
+      acceptedKinds: race.acceptedKinds,
+      requiresBackward: race.requiresBackward,
+    } : undefined);
     if (!res.ok) {
-      setSbeanStatus('error', `Rejected (${res.errors.length} issue${res.errors.length === 1 ? '' : 's'}). Input preserved below.`);
+      const stageSummary = `Syntax: ${res.syntaxOk ? 'PASS' : 'FAIL'} · Contract: ${res.contractOk ? 'PASS' : 'FAIL'} · Formal: Not run in browser`;
+      setSbeanStatus(
+        'error',
+        `Rejected (${res.errors.length} issue${res.errors.length === 1 ? '' : 's'}). ${stageSummary}. Input preserved below.`,
+      );
       if (sbeanErrors) {
         for (const err of res.errors) {
           const li = document.createElement('li');
@@ -833,8 +940,18 @@ rtz status · rtz stop</pre>
     if (copySbeanBtn) copySbeanBtn.disabled = false;
     setSbeanStatus(
       'ok',
-      'Passed client-side .sbean v1 static checks. Offline checkers.bean.sbean validation and Lean 4 replay are still required before any record is awarded.'
+      'Passed syntax and contract checks locally. Offline Lean 4.14.0 replay is still required — not run in browser.',
     );
+    if (sbeanStageSyntax) {
+      sbeanStageSyntax.textContent = 'PASS (.sbean v1 static checks)';
+    }
+    if (sbeanStageContract && res.header) {
+      const holdNote = race?.licenceHoldGm ? ' · LICENCE HOLD (gm pending legal review)' : '';
+      sbeanStageContract.textContent = `PASS (${res.header.race} v${res.header.specVersion}, kind ${res.header.kind}${race?.requiresBackward ? ', bwd_dag present' : ''}${holdNote})`;
+    }
+    if (sbeanStageFormal) {
+      sbeanStageFormal.textContent = 'Offline Lean 4.14.0 replay required — not run in browser';
+    }
     if (sbeanPreviewWrap && sbeanSummary && res.header) {
       sbeanSummary.textContent = [
         `version:      ${res.header.version}`,
@@ -1071,12 +1188,15 @@ rtz status · rtz stop</pre>
   const raceSelect = document.getElementById('join-race') as HTMLSelectElement | null;
   const textarea = document.getElementById('join-json') as HTMLTextAreaElement | null;
   const bytesEl = document.getElementById('join-bytes');
-  const loadSampleBtn = document.getElementById('load-sample-btn');
+  const loadSampleBtn = document.getElementById('load-sample-btn') as HTMLButtonElement | null;
   const validateBtn = document.getElementById('validate-btn');
   const copyPlanBtn = document.getElementById('copy-plan-btn') as HTMLButtonElement | null;
   const statusEl = document.getElementById('join-status');
   const previewWrap = document.getElementById('payload-preview-wrap');
   const previewPre = document.getElementById('payload-preview');
+  const jsonStageSyntax = document.getElementById('json-stage-syntax');
+  const jsonStageContract = document.getElementById('json-stage-contract');
+  const jsonStageFormal = document.getElementById('json-stage-formal');
   const fallbackWrap = document.getElementById('copy-fallback-wrap');
   const fallbackBox = document.getElementById('copy-fallback-box') as HTMLTextAreaElement | null;
   const staleWarn = document.getElementById('stale-warning');
@@ -1166,6 +1286,33 @@ rtz status · rtz stop</pre>
         `#@spec_version ${race.spec_version}`,
         '#@parent none',
       ].join('\n');
+    }
+    if (loadBeanBtn) {
+      const ok = race.acceptedKinds.includes('bean');
+      loadBeanBtn.disabled = !ok;
+      loadBeanBtn.textContent = !ok
+        ? `bean not accepted for ${race.id}`
+        : race.id === 'M03'
+          ? 'Load M03 example (.sbean bean)'
+          : `Insert ${race.id} syntax-only template (non-solution)`;
+    }
+    if (loadCbeanBtn) {
+      const ok = race.acceptedKinds.includes('cbean');
+      loadCbeanBtn.disabled = !ok;
+      loadCbeanBtn.textContent = !ok
+        ? `cbean not accepted for ${race.id}`
+        : race.id === 'A01'
+          ? 'Load A01 parser fixture (non-solution)'
+          : `Insert ${race.id} syntax-only cbean template (non-solution)`;
+    }
+    if (loadSampleBtn) {
+      const ok = race.acceptedKinds.includes('json_plan');
+      loadSampleBtn.disabled = !ok;
+      loadSampleBtn.textContent = !ok
+        ? `json_plan not accepted for ${race.id}`
+        : race.id in SAMPLES
+          ? `Load ${race.id} JSON example`
+          : `Insert ${race.id} JSON template (non-solution)`;
     }
     if (textarea) {
       textarea.placeholder = JSON.stringify({
@@ -1260,17 +1407,30 @@ rtz status · rtz stop</pre>
     lastValidCanonical = '';
     if (copyPlanBtn) copyPlanBtn.disabled = true;
     if (previewWrap) previewWrap.hidden = true;
+    if (previewPre) previewPre.textContent = '';
+    if (jsonStageSyntax) jsonStageSyntax.textContent = '—';
+    if (jsonStageContract) jsonStageContract.textContent = '—';
+    if (jsonStageFormal) {
+      jsonStageFormal.textContent = 'Offline Lean 4.14.0 replay required — not run in browser';
+    }
     if (fallbackWrap) fallbackWrap.hidden = true;
+  }
+
+  function resetAllValidationState(): void {
+    resetSbeanOutput();
+    setSbeanStatus('', '');
+    invalidatePreview();
+    setStatus('', '');
   }
 
   textarea?.addEventListener('input', () => {
     updateByteCount();
     invalidatePreview();
+    setStatus('', '');
   });
 
   raceSelect?.addEventListener('change', () => {
-    invalidatePreview();
-    setStatus('', '');
+    resetAllValidationState();
     if (staleWarn) staleWarn.hidden = true;
     if (queryDiag) queryDiag.hidden = true;
     renderSelectedFamilyCard(currentRace());
@@ -1278,13 +1438,13 @@ rtz status · rtz stop</pre>
 
   loadSampleBtn?.addEventListener('click', () => {
     const race = currentRace();
-    if (!textarea) return;
+    if (!textarea || !race || !race.acceptedKinds.includes('json_plan')) return;
     textarea.value =
-      (race && SAMPLES[race.id]) ||
+      SAMPLES[race.id] ||
       JSON.stringify(
         {
-          race_id: race?.id ?? 'demo-causal',
-          spec_version: race?.spec_version ?? 1,
+          race_id: race.id,
+          spec_version: race.spec_version,
           parent_id: null,
           plan: {},
         },
@@ -1293,6 +1453,12 @@ rtz status · rtz stop</pre>
       );
     updateByteCount();
     invalidatePreview();
+    setStatus(
+      '',
+      race.id in SAMPLES
+        ? `Loaded ${race.id} JSON example. Click Validate JSON locally to check.`
+        : `Inserted ${race.id} v${race.spec_version} JSON template (non-solution). Click Validate JSON locally to check.`,
+    );
   });
 
   validateBtn?.addEventListener('click', () => {
@@ -1366,6 +1532,14 @@ rtz status · rtz stop</pre>
       return;
     }
 
+    if (race && !race.acceptedKinds.includes('json_plan')) {
+      setStatus(
+        'error',
+        `Syntax: PASS · Contract: FAIL — json_plan is not accepted for ${race.id} (accepted: ${race.acceptedKinds.join(', ')}). · Formal: Not run in browser.`,
+      );
+      return;
+    }
+
     const canonical = JSON.stringify(
       {
         race_id: rec.race_id,
@@ -1378,6 +1552,14 @@ rtz status · rtz stop</pre>
     );
     lastValidCanonical = canonical;
 
+    if (jsonStageSyntax) jsonStageSyntax.textContent = 'PASS (bounded JSON envelope checks)';
+    if (jsonStageContract) {
+      const holdNote = race?.licenceHoldGm ? ' · LICENCE HOLD (gm pending legal review)' : '';
+      jsonStageContract.textContent = `PASS (${rec.race_id} v${rec.spec_version}, kind json_plan${holdNote})`;
+    }
+    if (jsonStageFormal) {
+      jsonStageFormal.textContent = 'Offline Lean 4.14.0 replay required — not run in browser';
+    }
     if (previewPre && previewWrap) {
       previewPre.textContent = canonical;
       previewWrap.hidden = false;
@@ -1387,8 +1569,8 @@ rtz status · rtz stop</pre>
     setStatus(
       'ok',
       race?.isDraftPreview
-        ? 'JSON envelope is valid locally (draft preview only — competitive intake is closed and Lean 4 replay is not run here).'
-        : 'JSON envelope is valid locally. Copy the plan and paste it into the GitHub Issue form for review.'
+        ? 'JSON envelope passed syntax and contract checks locally (draft preview only — Lean 4.14.0 replay not run in browser).'
+        : 'JSON envelope passed syntax and contract checks locally. Copy the plan and paste it into the GitHub Issue form for review.'
     );
   });
 

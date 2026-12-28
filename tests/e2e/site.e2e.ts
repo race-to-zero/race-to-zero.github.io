@@ -64,7 +64,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
     await expect(page.locator('.hero-lead')).toContainText(
-      'An open-source effort to cut wasted computer work — no GPU or sign-up required.',
+      "You don't need a GPU to help make computing faster — no sign-up required.",
     );
     await expect(page.locator('.hero-lead')).toContainText(
       'Bring an idea, an AI agent, or both.',
@@ -195,6 +195,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await assertNoHorizontalOverflow(page);
     await page.evaluate(() => window.scrollTo(0, 0));
     await maybeCapture(page, 'home-desktop.png', false);
+    await maybeCapture(page, 'cpu-home-desktop.png', false);
     await maybeCapture(page, 'desktop-home-full.png', true);
     expect(errors).toEqual([]);
   });
@@ -279,6 +280,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'home-mobile.png', false);
+    await maybeCapture(page, 'cpu-home-mobile.png', false);
     await maybeCapture(page, 'mobile-home-full.png', true);
 
     // Menu opens with all 9 links and closes via Escape
@@ -821,6 +823,8 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(drawer).toBeHidden();
 
     await assertNoHorizontalOverflow(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await maybeCapture(page, 'cpu-leaderboard-desktop.png', false);
     await maybeCapture(page, 'leaderboard.png', true);
     expect(errors).toEqual([]);
   });
@@ -840,6 +844,9 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
       'Unmeasured — awaiting first Lean-verified entry after pilot launch',
     );
     await expect(page.locator('body')).toContainText(
+      'GPU benchmarking is planned for a future release.',
+    );
+    await expect(page.locator('body')).not.toContainText(
       'Unmeasured — no isolated GPU runs executed yet',
     );
 
@@ -860,9 +867,17 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('#unmeasured-work-callout')).toContainText(
       /Timing only — no work record/i,
     );
+    await expect(page.locator('#unmeasured-work-sub')).toContainText(
+      'GPU benchmarking is planned for a future release.',
+    );
+    await expect(page.locator('#unmeasured-work-sub')).not.toContainText(
+      'Compare paired GPU timings in the plot below.',
+    );
     await expect(page.locator('[data-pilot-matrix="M01"]')).toBeVisible();
 
+    await page.locator('#unmeasured-work-card').scrollIntoViewIfNeeded();
     await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'cpu-results-desktop.png', false);
     expect(errors).toEqual([]);
   });
 
@@ -985,6 +1000,8 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await maybeCapture(page, 'cpu-rsi-desktop.png', false);
     await maybeCapture(page, 'rsi-desktop.png', true);
     await page.setViewportSize({ width: 320, height: 800 });
     await assertNoHorizontalOverflow(page);

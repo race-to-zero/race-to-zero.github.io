@@ -19,6 +19,14 @@ import { getN03SearchSummary } from '../../lib/n03Solver';
 import { formatAttribution, formatContributorSummary } from '../../lib/attribution';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
+const gpuDisabledByPolicy =
+  snapshot.capabilities?.capabilities?.gpu_benchmarking?.status === 'disabled_by_policy' &&
+  snapshot.gpu_timings.length === 0;
+const gpuNotice =
+  snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
+const publicSummary =
+  snapshot.capabilities?.public_notices?.public_summary ??
+  'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
@@ -135,7 +143,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
       <span class="page-eyebrow">Standings</span>
       <h1>Leaderboard</h1>
       <p class="page-lead">
-        Formal strict reductions on the same version earn records. Team points are separated by category — never ranked by spend, timing, or volume.
+        {publicSummary} Formal strict reductions on the same version earn records. Team points are separated by category — never ranked by spend, timing, or volume.
       </p>
       <div style="margin-top:14px;">
         <VerifyDrawer />
@@ -171,7 +179,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
               <th>Family</th>
               <th>Declared work metric</th>
               <th>Current incumbent</th>
-              <th>GPU status</th>
+              {!gpuDisabledByPolicy && <th>GPU status</th>}
               <th>Race state</th>
             </tr>
           </thead>
@@ -184,11 +192,13 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
                 </td>
                 <td>{row.metric}</td>
                 <td class="tabular">{row.incumbent}</td>
-                <td>
-                  <span class={`badge ${row.gpuStatus === 'Reproduced' ? 'badge-open' : row.gpuStatus === 'Provisional' ? 'badge-review' : row.gpuStatus === 'Failed check' ? 'badge-retired' : 'badge-draft'}`}>
-                    {row.gpuStatus}
-                  </span>
-                </td>
+                {!gpuDisabledByPolicy && (
+                  <td>
+                    <span class={`badge ${row.gpuStatus === 'Reproduced' ? 'badge-open' : row.gpuStatus === 'Provisional' ? 'badge-review' : row.gpuStatus === 'Failed check' ? 'badge-retired' : 'badge-draft'}`}>
+                      {row.gpuStatus}
+                    </span>
+                  </td>
+                )}
                 <td>
                   <span class={`badge ${row.stateBadgeClass}`}>{row.raceState}</span>
                 </td>
@@ -197,6 +207,11 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
           </tbody>
         </table>
       </div>
+      {gpuDisabledByPolicy && (
+        <p class="lb-sub" style="margin-top:10px;">
+          <strong>Roadmap:</strong> {gpuNotice} (<code>disabled_by_policy</code>)
+        </p>
+      )}
     </section>
 
     <section class="card lb-card" aria-labelledby="team-points-heading">

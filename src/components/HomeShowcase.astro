@@ -100,7 +100,7 @@ const referenceBenchmarks = [
 
 const PLAIN_FAMILY_SUMMARIES: Record<string, string> = {
   A01: 'Cut total math in how AI models learn from text, covering both forward and backward passes.',
-  M01: 'Speed up word-by-word AI replies when memory bandwidth is the bottleneck (timing-only at launch).',
+  M01: 'Cut memory traffic in word-by-word AI decoding (timing-only at launch; GPU benchmarking is planned for a future release).',
   M02: 'Shrink temporary memory reads and writes during large matrix multiplications in AI training.',
   F02: 'Combine two AI layer steps and their activation into one pass to avoid extra memory trips.',
   F03: 'Stream vocabulary scoring in chunks so AI models avoid storing huge intermediate tables in memory.',
@@ -145,7 +145,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <p class="maxim-accent">Everyone can inspect the evidence.</p>
       </div>
       <p class="maxim-copy">
-        Everything runs openly through GitHub — no central server, private database, or cloud GPU farm. Contributors use AI chats or local computers to find faster ways to do core computing work, independent operators verify mathematical proofs on CPUs and measure real speed on GPUs, and anyone can inspect every record and receipt.
+        Everything runs openly through GitHub — no central server, private database, or cloud GPU farm. Contributors use AI chats or local computers to find faster ways to do core computing work, independent operators verify mathematical proofs on CPUs, and anyone can inspect every record and receipt. GPU benchmarking is planned for a future release.
       </p>
     </section>
 
@@ -238,7 +238,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         </div>
 
         <div class="showcase-links">
-          <a href="/results/">Speedup Graphs →</a>
+          <a href="/results/">Progress &amp; Work Saved →</a>
           <a href="/leaderboard/">Leaderboard →</a>
           <a href="/contributors/">Contributors →</a>
         </div>
@@ -356,7 +356,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
 
         <div class="spark-actions">
           <a class="btn-primary" href="/races/N03/">Inspect N03 spec →</a>
-          <a class="btn-secondary" href="/results/">All speedup graphs →</a>
+          <a class="btn-secondary" href="/results/">All progress &amp; work saved →</a>
         </div>
       </section>
     </div>
@@ -436,7 +436,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
           <span class="step-num tabular">3</span>
           <div>
             <strong>Proof before speed via <a href="/join/">/join/</a></strong>
-            <p>Validate locally first. Independent Lean 4 proof replay decides records; matched GPU timing runs are tracked on their own separate scale.</p>
+            <p>Validate locally first. Independent Lean 4 proof replay decides records; GPU benchmarking is planned for a future release on a separate scale.</p>
           </div>
         </li>
       </ol>

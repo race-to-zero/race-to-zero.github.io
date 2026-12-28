@@ -10,6 +10,9 @@ import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 const opt = snapshot.optimiser_discovery;
+const rsiNotice =
+  snapshot.capabilities?.public_notices?.rsi_notice ??
+  'Discover and compare new optimisers. Production promotion is currently disabled.';
 const levels = opt?.levels ?? [
   { level: 0, name: 'Implementation', artifact_kind: 'schedule / .sbean cbean', record_rule: 'Empirical timing only (T0–T3); never earns a formal work record.' },
   { level: 1, name: 'Algorithm', artifact_kind: '.sbean bean/cbean or bounded JSON plan', record_rule: 'Formally proved strict reduction via pinned Lean kernel earns a record.' },
@@ -28,7 +31,7 @@ const availableCount = refOptimisers.filter((o) => o.availability === 'available
       <div class="page-eyebrow">Level 2 · MetaBean</div>
       <h1>Optimiser Discovery</h1>
       <p class="page-lead">
-        <strong>Discover better ways to discover.</strong> Bounded <code>.obean</code> v1 search strategies scored on separate eval-count and wall-clock tracks.
+        <strong>Discover better ways to discover.</strong> {rsiNotice} Bounded <code>.obean</code> v1 search strategies scored on separate eval-count and wall-clock tracks.
       </p>
       <p style="font-size: 14.5px; color: var(--ink); margin-top: 10px;">
         <strong>RSI@home principle:</strong> The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.{' '}

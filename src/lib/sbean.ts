@@ -54,8 +54,19 @@ export interface SbeanResourceReport {
   unboundedSymbols: string[];
 }
 
+export interface SbeanValidateOptions {
+  limitsOverride?: ResourceLimitsOverride;
+  expectedRace?: string;
+  expectedSpecVersion?: number;
+  acceptedKinds?: readonly string[];
+  requiresBackward?: boolean;
+}
+
 export interface SbeanValidationResult {
   ok: boolean;
+  syntaxOk: boolean;
+  contractOk: boolean;
+  contractErrors: string[];
   errors: string[];
   warnings: string[];
   header: SbeanHeader | null;
@@ -501,9 +512,10 @@ function auditCapsuleStages(
  */
 export function validateSbean(
   rawSource: string,
-  options?: { limitsOverride?: ResourceLimitsOverride },
+  options?: SbeanValidateOptions,
 ): SbeanValidationResult {
   const errors: string[] = [];
+  const contractErrors: string[] = [];
   const warnings: string[] = [
     'Client-side static check only. Final acceptance requires server-side checkers.bean.sbean validation, semantic checking, and independent Lean 4 kernel replay. Compilation != proof.',
   ];
@@ -519,6 +531,9 @@ export function validateSbean(
   if (typeof rawSource !== 'string') {
     return {
       ok: false,
+      syntaxOk: false,
+      contractOk: true,
+      contractErrors: [],
       errors: ['Provide UTF-8 .sbean text.'],
       warnings,
       header: null,
@@ -809,10 +824,32 @@ export function validateSbean(
       }
     }
 
-    if (raceRequiresBackward(header.race) && !hasBwdDag) {
-      errors.push(
-        `Training race ${header.race} requires a non-empty bwd_dag inside capsule_json (no forward-only shortcuts).`,
-      );
+    const needsBwd = Boolean(options?.requiresBackward) || raceRequiresBackward(header.race);
+    if (needsBwd && !hasBwdDag) {
+      const bwdMsg = `Training race ${header.race} requires a non-empty bwd_dag inside capsule_json (no forward-only shortcuts).`;
+      contractErrors.push(bwdMsg);
+      errors.push(bwdMsg);
+    }
+  }
+
+  const syntaxErrorsCount = errors.length - contractErrors.length;
+  const syntaxOk = syntaxErrorsCount === 0;
+
+  if (header) {
+    if (options?.expectedRace && header.race !== options.expectedRace) {
+      const msg = `Header #@race "${header.race}" does not match selected target "${options.expectedRace}".`;
+      contractErrors.push(msg);
+      errors.push(msg);
+    }
+    if (options?.expectedSpecVersion !== undefined && header.specVersion !== options.expectedSpecVersion) {
+      const msg = `Header #@spec_version ${header.specVersion} does not match current version ${options.expectedSpecVersion} for ${options.expectedRace ?? header.race}.`;
+      contractErrors.push(msg);
+      errors.push(msg);
+    }
+    if (options?.acceptedKinds && !options.acceptedKinds.includes(header.kind)) {
+      const msg = `Kind "${header.kind}" is not accepted for ${options.expectedRace ?? header.race} (accepted: ${options.acceptedKinds.join(', ')}).`;
+      contractErrors.push(msg);
+      errors.push(msg);
     }
   }
 
@@ -823,8 +860,14 @@ export function validateSbean(
     errors.push(...resources.violations);
   }
 
+  const finalSyntaxOk = syntaxOk && (!header || resources.ok);
+  const contractOk = contractErrors.length === 0;
+
   return {
-    ok: errors.length === 0,
+    ok: finalSyntaxOk && contractOk && errors.length === 0,
+    syntaxOk: finalSyntaxOk,
+    contractOk,
+    contractErrors,
     errors,
     warnings,
     header,
@@ -836,6 +879,139 @@ export function validateSbean(
     capsuleJson,
     resources,
   };
+}
+
+/**
+ * Generates a minimal syntax-only `#@kind bean` skeleton (non-solution) for the exact target race ID and version.
+ * Never embeds M03 or A01 payload text for other families.
+ */
+export function buildBeanSyntaxTemplate(raceId: string, specVersion: number): string {
+  const safeName = `r2z_${raceId.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_template`;
+  return [
+    '#@sbean version=1',
+    '#@kind bean',
+    `#@race ${raceId}`,
+    `#@spec_version ${specVersion}`,
+    '#@parent none',
+    `// Syntax-only template (non-solution) for ${raceId} v${specVersion}.`,
+    `bean ${safeName}(x: i32[B, 2]) -> (y: i32[B, 2]) {`,
+    '  par p in 0..B {',
+    '    let x0 = x[p, 0]',
+    '    let x1 = x[p, 1]',
+    '    y[p, 0] := x0',
+    '    y[p, 1] := x1',
+    '  }',
+    '}',
+  ].join('\n');
+}
+
+/**
+ * Generates a minimal syntax-only `#@kind cbean` skeleton (non-solution) for the exact target race ID and version.
+ * Includes a labelled non-solution bwd_dag placeholder when `requiresBackward` is true.
+ */
+export function buildCbeanSyntaxTemplate(
+  raceId: string,
+  specVersion: number,
+  requiresBackward: boolean,
+): string {
+  const safeName = `r2z_${raceId.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_template`;
+  const bwdStages = requiresBackward
+    ? [
+        {
+          control: { cond_id: 0, first: null, kind: 'noop', max_iters: 1, second: null, smem_bytes: 0 },
+          cute_layouts: [],
+          dim_bindings: {},
+          extern_desc: {},
+          extern_kind: null,
+          fallback_bean_spec: null,
+          gbean_v2_text:
+            'version 2\nsig bwd_placeholder(dy: bf16[B, D]) -> (dx: bf16[B, D])\nisa_dict 0:enter_par:1:1.2 1:load_tensor:1:1.6 2:store_out:1:1.5 3:end_block:1:1.4\nconsts 0.0 1.0 -1.0 0.5 2.0 -0.5 0.25 0.1 0.79788456 0.044715 0.70710678 1e-05 -1e+30 10.0 0.01 -2.0\niconsts 0 1 2 -1 4 8 16 32\ngene 0 0 0 0 6 0 0 0 0 1 7 0 1 0 10 0 0 0 2 0 10 0 0 0 3 0 0 0 0 0 3 0 0 0 0 0\n',
+          grid_dims: ['auto', 'auto', 'auto'],
+          inputs: { dy: 'dy' },
+          kind: 'gbean_v2',
+          outputs: { dx: 'dx' },
+          regs_per_thread_est: 64,
+          schedule_ir: null,
+          smem_bytes_override: null,
+          smem_fuse_group: null,
+          stage_id: 'bwd_placeholder_non_solution',
+          workspace_bytes: 0,
+        },
+      ]
+    : [];
+  const capsulePayload = JSON.stringify(
+    {
+      assumptions: [],
+      bwd_dag: {
+        explicit_edges: [],
+        extra_io_inputs: requiresBackward ? [{ dtype: 'bf16', name: 'dy', shape: ['B', 'D'] }] : [],
+        extra_io_outputs: requiresBackward ? [{ dtype: 'bf16', name: 'dx', shape: ['B', 'D'] }] : [],
+        intermediates: [],
+        name: 'bwd',
+        stages: bwdStages,
+      },
+      dim_args: [],
+      format: 'cbean',
+      fwd_dag: {
+        explicit_edges: [],
+        extra_io_inputs: [],
+        extra_io_outputs: [],
+        intermediates: [],
+        name: 'fwd',
+        stages: [
+          {
+            control: { cond_id: 0, first: null, kind: 'noop', max_iters: 1, second: null, smem_bytes: 0 },
+            cute_layouts: [],
+            dim_bindings: {},
+            extern_desc: {},
+            extern_kind: null,
+            fallback_bean_spec: null,
+            gbean_v2_text:
+              'version 2\nsig fwd_placeholder(x: bf16[B, D]) -> (y: bf16[B, D])\nisa_dict 0:enter_par:1:1.2 1:load_tensor:1:1.6 2:store_out:1:1.5 3:end_block:1:1.4\nconsts 0.0 1.0 -1.0 0.5 2.0 -0.5 0.25 0.1 0.79788456 0.044715 0.70710678 1e-05 -1e+30 10.0 0.01 -2.0\niconsts 0 1 2 -1 4 8 16 32\ngene 0 0 0 0 6 0 0 0 0 1 7 0 1 0 10 0 0 0 2 0 10 0 0 0 3 0 0 0 0 0 3 0 0 0 0 0\n',
+            grid_dims: ['auto', 'auto', 'auto'],
+            inputs: { x: 'x' },
+            kind: 'gbean_v2',
+            outputs: { y: 'y' },
+            regs_per_thread_est: 64,
+            schedule_ir: null,
+            smem_bytes_override: null,
+            smem_fuse_group: null,
+            stage_id: 'fwd_placeholder_non_solution',
+            workspace_bytes: 0,
+          },
+        ],
+      },
+      io_sig: {
+        inputs: [{ dtype: 'bf16', name: 'x', shape: ['B', 'D'] }],
+        outputs: [{ dtype: 'bf16', name: 'y', shape: ['B', 'D'] }],
+      },
+      metadata: {
+        description: `Syntax-only template (non-solution) for ${raceId} v${specVersion}.`,
+        is_parser_fixture: true,
+        target_race: raceId,
+      },
+      mut_state: [],
+      name: safeName,
+      state_sig: [],
+      version: 1,
+    },
+    null,
+    2,
+  );
+  return [
+    '#@sbean version=1',
+    '#@kind cbean',
+    `#@race ${raceId}`,
+    `#@spec_version ${specVersion}`,
+    '#@parent none',
+    'cbean 1',
+    `capsule ${safeName}`,
+    'io_sig (x:bf16[B,D]) -> (y:bf16[B,D])',
+    'state_sig ()',
+    'capsule_json <<EOF',
+    capsulePayload,
+    'EOF',
+  ].join('\n');
 }
 
 /**

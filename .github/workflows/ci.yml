@@ -74,3 +74,33 @@ jobs:
 
       - name: Build static site and run dist security gate
         run: npm run build
+
+  browser-e2e:
+    name: Playwright browser E2E (all 144 /join/ flows and 7 viewports)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install frozen dependencies
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Build static site and run dist security gate
+        run: npm run build
+
+      - name: Run Playwright browser E2E suite
+        run: npx playwright test

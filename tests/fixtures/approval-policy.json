@@ -38,7 +38,7 @@
     },
     "approved_gpu_benchmarking": {
       "human_approval": "automated",
-      "production_status": "disabled_pending_prerequisites",
+      "production_status": "disabled_by_policy",
       "cannot_modify_trusted_software": true
     },
     "optimiser_discovery": {

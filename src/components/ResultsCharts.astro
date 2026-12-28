@@ -27,6 +27,25 @@ export interface Props {
 const { snapshot, initialRaceId } = Astro.props;
 const isProduction = snapshot.fixture_mode === 'production';
 const hasData = snapshot.open_races.length > 0 || snapshot.entries.length > 0;
+const gpuDisabledByPolicy =
+  snapshot.capabilities?.capabilities?.gpu_benchmarking?.status === 'disabled_by_policy' &&
+  snapshot.gpu_timings.length === 0;
+const publicNotices = snapshot.capabilities?.public_notices;
+const publicSummary =
+  publicNotices?.public_summary ??
+  'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
+const gpuNotice =
+  publicNotices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
+
+function correctionBadgeClass(status: string): string {
+  if (status === 'reinstated' || status === 'successfully_revalidated' || status === 'reproduced') {
+    return 'badge-open';
+  }
+  if (status === 'withdrawn' || status === 'suspended' || status === 'rejected') {
+    return 'badge-retired';
+  }
+  return 'badge-review';
+}
 const selectedRace =
   (initialRaceId
     ? snapshot.open_races.find((r) => r.id === initialRaceId)
@@ -160,17 +179,20 @@ function decisionLabel(d: string): string {
       <div class="card empty-summary-card">
         <h2>Competitive pilot status: unmeasured</h2>
         <p>
-          No competitive race is open and no verified entries or isolated GPU runs exist in this
-          snapshot. Below are the exact dual-plot frames and frozen pilot workload matrices that
-          will populate once a race passes launch gates.
+          {publicSummary} No competitive race is open and no verified entries exist in this snapshot yet.
         </p>
+        {gpuDisabledByPolicy && (
+          <p class="chart-sub" style="margin-top:6px;">
+            <strong>Roadmap:</strong> {gpuNotice}
+          </p>
+        )}
         <p class="empty-meta tabular">
           Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
           {' · '}
           {snapshot.counts.open_races} open races · {snapshot.counts.draft_families} draft families ({snapshot.counts.total_cases} cases)
         </p>
 
-        <div class="pilot-tabs" role="tablist" aria-label="Select pilot race preview">
+        <div class="pilot-tabs" role="tablist" aria-label="Select pilot race preview" data-gpu-suppressed={String(gpuDisabledByPolicy)} data-gpu-notice={gpuNotice}>
           {pilotRaces.map((r, idx) => (
             <button
               type="button"
@@ -228,53 +250,59 @@ function decisionLabel(d: string): string {
         </div>
       </div>
 
-      <div class="card chart-panel">
-        <div class="line chart-head">
-          <div>
-            <h3>Measured GPU speed <span class="badge badge-draft">Unmeasured</span></h3>
-            <p class="chart-sub">
-              Independent scale (0.5×–2.0×) · dashed 1× baseline reference · paired 95% CI whiskers · regressions shown explicitly.
-            </p>
+      {gpuDisabledByPolicy ? (
+        <aside class="notice-box" role="note" aria-label="GPU benchmarking roadmap">
+          <strong>GPU benchmarking:</strong> {gpuNotice} (<code>disabled_by_policy</code>) — work-reduction records use CPU-based Lean 4.14.0 proofs only.
+        </aside>
+      ) : (
+        <div class="card chart-panel">
+          <div class="line chart-head">
+            <div>
+              <h3>Measured GPU speed <span class="badge badge-draft">Unmeasured</span></h3>
+              <p class="chart-sub">
+                Independent scale (0.5×–2.0×) · dashed 1× baseline reference · paired 95% CI whiskers · regressions shown explicitly.
+              </p>
+            </div>
+            <span class="badge badge-timing">Separate from work record</span>
           </div>
-          <span class="badge badge-timing">Separate from work record</span>
-        </div>
 
-        <div class="results-svg-wrap">
-          <svg viewBox={`0 0 ${svgW} ${gpuH}`} role="img" aria-label="Measured GPU speed chart frame: unmeasured, 1x reference line">
-            {[0.5, 1.0, 1.5, 2.0].map((val) => (
-              <g>
-                <line
-                  x1={svgLeft}
-                  y1={emptyGpuScale(val)}
-                  x2={svgRight}
-                  y2={emptyGpuScale(val)}
-                  stroke={val === 1.0 ? '#CF2936' : '#DCE3F0'}
-                  stroke-width={val === 1.0 ? 2 : 1}
-                  stroke-dasharray={val === 1.0 ? '6 5' : undefined}
-                />
-                <text x={svgLeft - 10} y={emptyGpuScale(val) + 4} text-anchor="end" fill={val === 1.0 ? '#CF2936' : '#525E79'} font-size="12" font-weight={val === 1.0 ? 700 : 400} font-family="ui-monospace, monospace">
-                  {val.toFixed(1)}×
-                </text>
-              </g>
-            ))}
-            <rect x="165" y="68" width="560" height="66" rx="12" fill="#FFFFFF" stroke="#EFB6BC" stroke-width="1.5" />
-            <text x="445" y="107" text-anchor="middle" fill="#8F1A24" font-size="18" font-weight="700" font-family="Arial, sans-serif">
-              Unmeasured — no isolated GPU runs executed yet
-            </text>
-            <text x="445" y={gpuH - 10} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
-              Matched device &amp; precision required (never pooled across cards)
-            </text>
-          </svg>
-        </div>
+          <div class="results-svg-wrap">
+            <svg viewBox={`0 0 ${svgW} ${gpuH}`} role="img" aria-label="Measured GPU speed chart frame: unmeasured, 1x reference line">
+              {[0.5, 1.0, 1.5, 2.0].map((val) => (
+                <g>
+                  <line
+                    x1={svgLeft}
+                    y1={emptyGpuScale(val)}
+                    x2={svgRight}
+                    y2={emptyGpuScale(val)}
+                    stroke={val === 1.0 ? '#CF2936' : '#DCE3F0'}
+                    stroke-width={val === 1.0 ? 2 : 1}
+                    stroke-dasharray={val === 1.0 ? '6 5' : undefined}
+                  />
+                  <text x={svgLeft - 10} y={emptyGpuScale(val) + 4} text-anchor="end" fill={val === 1.0 ? '#CF2936' : '#525E79'} font-size="12" font-weight={val === 1.0 ? 700 : 400} font-family="ui-monospace, monospace">
+                    {val.toFixed(1)}×
+                  </text>
+                </g>
+              ))}
+              <rect x="165" y="68" width="560" height="66" rx="12" fill="#FFFFFF" stroke="#EFB6BC" stroke-width="1.5" />
+              <text x="445" y="107" text-anchor="middle" fill="#8F1A24" font-size="18" font-weight="700" font-family="Arial, sans-serif">
+                Unmeasured — no isolated GPU runs executed yet
+              </text>
+              <text x="445" y={gpuH - 10} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+                Matched device &amp; precision required (never pooled across cards)
+              </text>
+            </svg>
+          </div>
 
-        <div class="legend-row">
-          <span><i class="leg-solid" aria-hidden="true"></i> Reproduced (≥2 operators)</span>
-          <span><i class="leg-hollow" aria-hidden="true"></i> Provisional (1 operator)</span>
-          <span><i class="leg-whisker" aria-hidden="true">│</i> 95% CI whisker</span>
-          <span><i class="leg-fail" aria-hidden="true">×</i> Failed check (no speed claim)</span>
-          <span class="leg-note">Lines break across missing runs or changed setups.</span>
+          <div class="legend-row">
+            <span><i class="leg-solid" aria-hidden="true"></i> Reproduced (≥2 operators)</span>
+            <span><i class="leg-hollow" aria-hidden="true"></i> Provisional (1 operator)</span>
+            <span><i class="leg-whisker" aria-hidden="true">│</i> 95% CI whisker</span>
+            <span><i class="leg-fail" aria-hidden="true">×</i> Failed check (no speed claim)</span>
+            <span class="leg-note">Lines break across missing runs or changed setups.</span>
+          </div>
         </div>
-      </div>
+      )}
 
       <div class="card">
         <h3>Frozen pilot workload matrix (kernel-by-device)</h3>
@@ -748,8 +776,8 @@ function decisionLabel(d: string): string {
             {snapshot.corrections.map((c) => (
               <li class="correction-item">
                 <div class="line">
-                  <span class={`badge badge-${c.status === 'withdrawn' ? 'retired' : c.status === 'reproduced' ? 'open' : 'review'}`}>
-                    {c.status}
+                  <span class={`badge ${correctionBadgeClass(c.status)}`}>
+                    {c.status.replaceAll('_', ' ')}
                   </span>
                   <time class="tabular correction-time" datetime={c.recorded_at}>{c.recorded_at.slice(0, 10)}</time>
                 </div>
@@ -783,6 +811,10 @@ function decisionLabel(d: string): string {
   // Pilot race switcher for honest unmeasured state
   const pilotButtons = document.querySelectorAll<HTMLButtonElement>('[data-pilot-race]');
   if (pilotButtons.length > 0) {
+    const pilotTabsEl = document.querySelector<HTMLElement>('.pilot-tabs');
+    const gpuSuppressed = pilotTabsEl?.dataset.gpuSuppressed === 'true';
+    const gpuNoticeText =
+      pilotTabsEl?.dataset.gpuNotice || 'GPU benchmarking is planned for a future release.';
     const workSub = document.getElementById('unmeasured-work-sub');
     const workBadge = document.getElementById('unmeasured-work-badge');
     const workCallout = document.getElementById('unmeasured-work-callout');
@@ -805,7 +837,9 @@ function decisionLabel(d: string): string {
         }
         if (workSub) {
           workSub.textContent = isTimingOnly
-            ? 'Timing only — no work record is scored on this race. Compare paired GPU timings in the plot below.'
+            ? gpuSuppressed
+              ? `Timing only — no work record is scored on this race. ${gpuNoticeText}`
+              : 'Timing only — no work record is scored on this race. Compare paired GPU timings in the plot below.'
             : `Pilot metric (${raceId}): ${unit}. Cobalt staircase advances strictly on Lean-verified reductions against a fixed baseline.`;
         }
         if (workCallout) {
