@@ -55,6 +55,7 @@ describe('src/lib/escape', () => {
   });
 
   it('allows only safe href schemes and rejects javascript/data/protocol-relative URLs', () => {
+    expect(safeHref('https://racetozero.dev/')).toBe('https://racetozero.dev/');
     expect(safeHref('https://race-to-zero.github.io/')).toBe('https://race-to-zero.github.io/');
     expect(safeHref('/practice/')).toBe('/practice/');
     expect(safeHref('javascript:alert(1)')).toBeNull();

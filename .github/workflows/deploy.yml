@@ -1,14 +1,17 @@
 # Copyright 2026 Race to Zero contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Manual, NON-REBUILDING GitHub Pages deployment workflow (resolves M-07, M-08, L-08).
+# Manual, NON-REBUILDING GitHub Pages deployment workflow (Wave C1: P0 #1-#3, P1 #4, M-07, M-08, L-08).
 # Triggered ONLY via workflow_dispatch (never automatically on push/PR/issue).
-# Downloads an immutable release-candidate artifact from candidate_run_id,
-# cryptographically verifies Sigstore/SLSA v1 attestations via `gh attestation verify`
-# + structured SLSA v1 checks, verifies authenticated distinct-org human PR approvals
-# against the governed reviewer registry and detached rtz-release-decision-v1 record,
-# extracts verified pre-built artifact.tar WITHOUT rebuilding, attests the final
-# github-pages archive, and verifies its SHA-256 immediately before deploy-pages.
+# Security model:
+#   - Verifier code runs strictly from trusted default branch (`main`). NEVER checks out PR B!
+#   - Reads decision.json & test-evidence.json as read-only raw JSON from GitHub REST API at PR HEAD B.
+#   - Rejects any PR B touching security/reviewers.json or reviewer-registry.json.
+#   - Fetches canonical security/reviewers.json independently from open-algorithm-agents at eng_repo_commit_sha.
+#   - Cryptographically verifies Sigstore/SLSA v1 attestations for all 4 candidate subjects via `gh attestation verify`.
+#   - Verifies exact two-commit separation (candidate A !== approval PR HEAD B) and explicit role quorum.
+#   - Extracts pre-built verified artifact.tar WITHOUT rebuilding, attests final github-pages archive,
+#     and asserts its SHA-256 matches immediately before deploy-pages.
 
 name: Deploy GitHub Pages (Manual)
 
@@ -16,15 +19,15 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run_id:
-        description: "Numeric GitHub Actions run ID of the immutable release-candidate.yml build to promote."
+        description: "Numeric GitHub Actions run ID of the immutable release-candidate.yml build (commit A) to promote."
         required: true
         type: string
       release_pr_number:
-        description: "Numeric GitHub PR number carrying authenticated distinct-org human approvals."
+        description: "Numeric GitHub PR number (commit B !== A) carrying authenticated role-checked human approvals."
         required: true
         type: string
       release_decision_path:
-        description: "Repository-relative path to detached rtz-release-decision-v1 JSON file (sibling test-evidence.json and reviewer-registry.json loaded alongside)."
+        description: "Repository-relative path inside PR B to detached rtz-release-decision-v1 JSON file (sibling test-evidence.json read as raw JSON)."
         required: true
         default: "release/decision.json"
         type: string
@@ -38,7 +41,7 @@ concurrency:
 
 jobs:
   build:
-    name: Verify immutable candidate artifact, attestations, and release decision (NO rebuild)
+    name: Verify immutable candidate A, PR B approvals, independent registry, and attestations (NO rebuild)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -85,7 +88,7 @@ jobs:
             }
           '
 
-      - name: Checkout reviewed revision
+      - name: Checkout trusted default branch verifier code (NEVER PR B)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -95,45 +98,6 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Copy validated detached release decision, test evidence, and reviewer registry
-        env:
-          RELEASE_DECISION_PATH: ${{ inputs.release_decision_path }}
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const path = require("node:path");
-            const rel = (process.env.RELEASE_DECISION_PATH || "").trim();
-            const repoRoot = fs.realpathSync(process.cwd());
-            const copyBounded = (relPath, dest) => {
-              const candidate = path.resolve(repoRoot, relPath);
-              if (!candidate.startsWith(repoRoot + path.sep)) {
-                console.error("ERROR: path escapes repository root:", relPath);
-                process.exit(1);
-              }
-              if (!fs.existsSync(candidate)) {
-                console.error("ERROR: required release file does not exist:", relPath);
-                process.exit(1);
-              }
-              const st = fs.lstatSync(candidate);
-              if (st.isSymbolicLink() || !st.isFile()) {
-                console.error("ERROR: release file must be a regular non-symlink file:", relPath);
-                process.exit(1);
-              }
-              const real = fs.realpathSync(candidate);
-              if (!real.startsWith(repoRoot + path.sep)) {
-                console.error("ERROR: resolved path escapes repository root:", relPath);
-                process.exit(1);
-              }
-              fs.copyFileSync(real, dest);
-            };
-            fs.mkdirSync(".release-evidence", { recursive: true });
-            copyBounded(rel, ".release-evidence/decision.json");
-            const dir = path.posix.dirname(rel);
-            const sibling = (name) => (dir === "." ? name : `${dir}/${name}`);
-            copyBounded(sibling("test-evidence.json"), ".release-evidence/test-evidence.json");
-            copyBounded(sibling("reviewer-registry.json"), ".release-evidence/reviewer-registry.json");
-          '
-
       - name: Download immutable release-candidate artifact from candidate_run_id
         uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
@@ -142,20 +106,47 @@ jobs:
           run-id: ${{ inputs.candidate_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Fetch authenticated PR, reviews, and cryptographically verify Sigstore SLSA v1 attestations
+      - name: Extract and validate candidate engineering SHA before trust-root fetch
+        id: cand_meta
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const artEv = JSON.parse(fs.readFileSync(".release-candidate/artifact-evidence.json", "utf8"));
+            if (!/^[0-9a-f]{40}$/.test(artEv.eng_repo_commit_sha || "")) {
+              console.error("ERROR: invalid eng_repo_commit_sha in artifact-evidence.json.");
+              process.exit(1);
+            }
+            if (!/^[0-9a-f]{40}$/.test(artEv.site_repo_commit_sha || "")) {
+              console.error("ERROR: invalid site_repo_commit_sha in artifact-evidence.json.");
+              process.exit(1);
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `eng_repo_commit_sha=${artEv.eng_repo_commit_sha}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `site_repo_commit_sha=${artEv.site_repo_commit_sha}\n`);
+          '
+
+      - name: Checkout independent reviewer trust root from open-algorithm-agents (read-only data)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/open-algorithm-agents
+          ref: ${{ steps.cand_meta.outputs.eng_repo_commit_sha }}
+          path: .trusted-eng-gov
+          persist-credentials: false
+
+      - name: Fetch PR B metadata, reviews, raw JSON evidence (no checkout of PR B), and verify SLSA v1 attestations
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
           RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
+          RELEASE_DECISION_PATH: ${{ inputs.release_decision_path }}
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
           node -e '
-            const { execFileSync } = require("node:child_process");
-            const crypto = require("node:crypto");
             const fs = require("node:fs");
+            const path = require("node:path");
             const repo = (process.env.GITHUB_REPOSITORY_SLUG || "").trim();
             const prNum = (process.env.RELEASE_PR_NUMBER || "").trim();
+            const decPath = (process.env.RELEASE_DECISION_PATH || "").trim();
             const runId = Number(process.env.CANDIDATE_RUN_ID);
             const token = process.env.GITHUB_TOKEN || "";
             if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || !/^[1-9][0-9]*$/.test(prNum) || !Number.isSafeInteger(runId) || runId < 1 || !token) {
@@ -168,16 +159,61 @@ jobs:
               "X-GitHub-Api-Version": "2022-11-28",
               "User-Agent": "race-to-zero-release-gate",
             };
-            const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
-            const trustedWorkflowPath = ".github/workflows/release-candidate.yml";
-            const signerWorkflow = `${repo}/${trustedWorkflowPath}`;
+            const fetchRawAtRef = async (repoPath, ref) => {
+              const encoded = repoPath.split("/").map(encodeURIComponent).join("/");
+              const res = await fetch(
+                `https://api.github.com/repos/${repo}/contents/${encoded}?ref=${encodeURIComponent(ref)}`,
+                { headers: { ...headers, Accept: "application/vnd.github.raw+json" } },
+              );
+              if (!res.ok) {
+                console.error(`ERROR: failed to fetch raw ${repoPath}@${ref}: HTTP ${res.status}`);
+                process.exit(1);
+              }
+              return Buffer.from(await res.arrayBuffer());
+            };
             (async () => {
+              fs.mkdirSync(".release-evidence", { recursive: true });
               const prRes = await fetch(`https://api.github.com/repos/${repo}/pulls/${prNum}`, { headers });
               if (!prRes.ok) {
                 console.error(`ERROR: failed to fetch PR #${prNum}: HTTP ${prRes.status}`);
                 process.exit(1);
               }
               const pr = await prRes.json();
+              const prHeadSha = pr?.head?.sha;
+              if (!/^[0-9a-f]{40}$/.test(prHeadSha || "")) {
+                console.error("ERROR: invalid PR HEAD SHA B.");
+                process.exit(1);
+              }
+
+              // Forbid PR B from modifying reviewer registry files (independent trust root!).
+              for (let page = 1; page <= 10; page += 1) {
+                const filesRes = await fetch(
+                  `https://api.github.com/repos/${repo}/pulls/${prNum}/files?per_page=100&page=${page}`,
+                  { headers },
+                );
+                if (!filesRes.ok) {
+                  console.error(`ERROR: failed to fetch PR #${prNum} files page ${page}: HTTP ${filesRes.status}`);
+                  process.exit(1);
+                }
+                const files = await filesRes.json();
+                if (!Array.isArray(files)) {
+                  console.error("ERROR: unexpected non-array PR files payload.");
+                  process.exit(1);
+                }
+                for (const f of files) {
+                  const fn = String(f?.filename || "").toLowerCase();
+                  if (fn === "security/reviewers.json" || fn.endsWith("/reviewers.json") || fn.endsWith("reviewer-registry.json")) {
+                    console.error(`ERROR: PR B must not modify reviewer registry files: ${f.filename}`);
+                    process.exit(1);
+                  }
+                }
+                if (files.length < 100) break;
+                if (page === 10) {
+                  console.error("ERROR: PR changed files count exceeds pagination bound (1000).");
+                  process.exit(1);
+                }
+              }
+
               const allReviews = [];
               for (let page = 1; page <= 10; page += 1) {
                 const revRes = await fetch(
@@ -201,73 +237,84 @@ jobs:
                 }
               }
 
-              // M-08: cryptographically verify Sigstore/DSSE attestations via `gh attestation verify`
-              // and validate structured SLSA v1 provenance fields (no substring matching).
-              const artEv = JSON.parse(fs.readFileSync(".release-candidate/artifact-evidence.json", "utf8"));
-              const subjects = [
-                ["artifact.tar", ".release-candidate/artifact.tar"],
-                ["dist-manifest.json", ".release-candidate/dist-manifest.json"],
-                ["snapshot.json", ".release-candidate/snapshot.json"],
-              ];
-              const verifiedAttestations = [];
-              for (const [name, filePath] of subjects) {
-                const digest = sha256File(filePath);
-                const verifyRaw = execFileSync(
-                  "gh",
-                  [
-                    "attestation",
-                    "verify",
-                    filePath,
-                    "--repo",
-                    repo,
-                    "--signer-workflow",
-                    signerWorkflow,
-                    "--format",
-                    "json",
-                  ],
-                  { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-                );
-                const outPath = `.release-evidence/gh-attest-${name.replace(/[^a-zA-Z0-9.-]/g, "_")}.json`;
-                fs.writeFileSync(outPath, verifyRaw);
-                const structOut = execFileSync(
-                  "node",
-                  [
-                    "scripts/verify-release-approval.mjs",
-                    "--verify-attestation-output",
-                    outPath,
-                    "--repo",
-                    repo,
-                    "--workflow-path",
-                    trustedWorkflowPath,
-                    "--commit-sha",
-                    artEv.site_repo_commit_sha,
-                    "--run-id",
-                    String(runId),
-                    "--digest",
-                    digest,
-                  ],
-                  { encoding: "utf8" },
-                );
-                verifiedAttestations.push({
-                  subject_name: name,
-                  digest,
-                  slsa: JSON.parse(structOut),
-                });
-              }
-
+              // Read decision.json & sibling test-evidence.json as raw JSON data from PR HEAD B.
+              const decBytes = await fetchRawAtRef(decPath, prHeadSha);
+              const dir = path.posix.dirname(decPath);
+              const testEvPath = dir === "." ? "test-evidence.json" : `${dir}/test-evidence.json`;
+              const testEvBytes = await fetchRawAtRef(testEvPath, prHeadSha);
+              fs.writeFileSync(".release-evidence/decision.json", decBytes);
+              fs.writeFileSync(".release-evidence/test-evidence.json", testEvBytes);
               fs.writeFileSync(".release-evidence/pr.json", JSON.stringify(pr));
               fs.writeFileSync(".release-evidence/reviews.json", JSON.stringify(allReviews));
-              fs.writeFileSync(
-                ".release-evidence/verified-attestations.json",
-                JSON.stringify(verifiedAttestations, null, 2),
-              );
             })().catch((err) => {
               console.error("ERROR:", err);
               process.exit(1);
             });
           '
 
-      - name: Verify artifact.tar parity, reviewer registry, and detached release decision (NO rebuild)
+      - name: Cryptographically verify Sigstore attestations for all 4 candidate subjects (M-08 + P1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+        run: |
+          set -euo pipefail
+          TRUSTED_WORKFLOW_PATH=".github/workflows/release-candidate.yml"
+          SIGNER_WORKFLOW="${GITHUB_REPOSITORY_SLUG}/${TRUSTED_WORKFLOW_PATH}"
+          COMMIT_A="$(node -e '
+            const fs = require("node:fs");
+            const artEv = JSON.parse(fs.readFileSync(".release-candidate/artifact-evidence.json", "utf8"));
+            if (!/^[0-9a-f]{40}$/.test(artEv.site_repo_commit_sha || "")) {
+              console.error("ERROR: invalid site_repo_commit_sha in artifact-evidence.json.");
+              process.exit(1);
+            }
+            process.stdout.write(artEv.site_repo_commit_sha);
+          ')"
+          mkdir -p .release-evidence
+          for spec in \
+            "artifact.tar:.release-candidate/artifact.tar" \
+            "dist-manifest.json:.release-candidate/dist-manifest.json" \
+            "snapshot.json:.release-candidate/snapshot.json" \
+            "artifact-evidence.json:.release-candidate/artifact-evidence.json"
+          do
+            SUBJ_NAME="${spec%%:*}"
+            FILE_PATH="${spec#*:}"
+            DIGEST="$(sha256sum "$FILE_PATH" | awk '{print $1}')"
+            SAFE_NAME="$(printf '%s' "$SUBJ_NAME" | tr -c 'A-Za-z0-9.-' '_')"
+            OUT_PATH=".release-evidence/gh-attest-${SAFE_NAME}.json"
+            gh attestation verify "$FILE_PATH" \
+              --repo "$GITHUB_REPOSITORY_SLUG" \
+              --signer-workflow "$SIGNER_WORKFLOW" \
+              --format json > "$OUT_PATH"
+            node scripts/verify-release-approval.mjs \
+              --verify-attestation-output "$OUT_PATH" \
+              --repo "$GITHUB_REPOSITORY_SLUG" \
+              --workflow-path "$TRUSTED_WORKFLOW_PATH" \
+              --commit-sha "$COMMIT_A" \
+              --run-id "$CANDIDATE_RUN_ID" \
+              --digest "$DIGEST" > ".release-evidence/slsa-${SAFE_NAME}.json"
+          done
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+            const items = [
+              ["artifact.tar", ".release-candidate/artifact.tar"],
+              ["dist-manifest.json", ".release-candidate/dist-manifest.json"],
+              ["snapshot.json", ".release-candidate/snapshot.json"],
+              ["artifact-evidence.json", ".release-candidate/artifact-evidence.json"],
+            ].map(([subject_name, filePath]) => {
+              const safe = subject_name.replace(/[^A-Za-z0-9.-]/g, "_");
+              return {
+                subject_name,
+                digest: sha256File(filePath),
+                slsa: JSON.parse(fs.readFileSync(`.release-evidence/slsa-${safe}.json`, "utf8")),
+              };
+            });
+            fs.writeFileSync(".release-evidence/verified-attestations.json", JSON.stringify(items, null, 2));
+          '
+
+      - name: Verify artifact.tar parity, independent reviewer registry, and two-commit release decision (NO rebuild)
         id: verify_candidate
         env:
           DISPATCHER: ${{ github.actor }}
@@ -299,7 +346,8 @@ jobs:
                 "--manifest", ".release-candidate/dist-manifest.json",
                 "--artifact-evidence", ".release-candidate/artifact-evidence.json",
                 "--test-evidence", ".release-evidence/test-evidence.json",
-                "--reviewer-registry", ".release-evidence/reviewer-registry.json",
+                "--reviewer-registry", ".trusted-eng-gov/security/reviewers.json",
+                "--reviewer-registry-source", "trusted_eng_repo",
                 "--site-sha", artEv.site_repo_commit_sha,
                 "--dispatcher", process.env.DISPATCHER,
                 "--pages-tar-sha", tarParsed.pages_tar_sha256,
@@ -348,7 +396,7 @@ jobs:
     outputs:
       final_pages_tar_sha256: ${{ steps.verify_tar.outputs.final_pages_tar_sha256 }}
     steps:
-      - name: Checkout reviewed revision
+      - name: Checkout trusted default branch verifier code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -424,6 +472,11 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: .verified-bundle/.release-candidate/snapshot.json
+
+      - name: Attest artifact-evidence.json (Sigstore, 4th subject)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: .verified-bundle/.release-candidate/artifact-evidence.json
 
   deploy:
     name: Deploy pre-built verified Pages artifact

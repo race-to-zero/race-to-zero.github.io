@@ -188,9 +188,12 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
 
         <div class="bench-block">
           <div class="bench-header">
-            <h3>Lean-verified reference benchmarks</h3>
+            <h3>Exact integer &amp; tile-plan reference benchmarks</h3>
             <span class="badge badge-open"><span aria-hidden="true">●</span> Lean 4.14.0 · Unranked</span>
           </div>
+          <p style="font-size: 12.5px; color: var(--muted); margin: -4px 0 8px;">
+            Catalogue counts reflect draft coverage, not open races or verified full ML training/FP64 correctness. Only a formally proved strict work reduction earns a work record; GPU timings are reported separately.
+          </p>
           <ul class="bench-list">
             {referenceBenchmarks.map((b) => (
               <li class="bench-item">
@@ -537,7 +540,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
           Someone can beat your record. <span>Your name stays on the graph.</span>
         </p>
         <p style="font-size: 13.5px; color: var(--muted); margin-top: 4px;">
-          Don't trust us. Verify every discovery yourself — Lean 4 proofs, SHA-256 Merkle tree, and Sigstore attestations.
+          Don't trust us. Verify every discovery yourself — formal strict work reduction alone earns a work record; GPU timings stay strictly separate from Lean 4 proofs, Merkle roots, and Sigstore attestations.
         </p>
       </div>
       <nav class="credit-links" aria-label="Standings, verification, and logs">

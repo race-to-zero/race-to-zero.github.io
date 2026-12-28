@@ -62,14 +62,21 @@ Each release uses `.github/workflows/deploy.yml`:
 - **Job 1 (`build`):** runs on a standard GitHub-hosted `ubuntu-latest` runner with read-only permissions (`contents: read`), pinned 40-char Action SHAs, `persist-credentials: false`, and pinned Node from `.nvmrc`. It runs `npm ci`, verifies `src/data/snapshot.json` is `rtz-snapshot-v1` with `fixture_mode === "production"` (and confirms `src/data/dev-fixtures.json` does not exist), runs `npm run typecheck`, `npm test`, and `npm run build` (`verify-dist.mjs`), and uploads `dist/` alone as the Pages artifact.
 - **Job 2 (`deploy`):** waits on `needs: build`, runs in the protected `github-pages` environment with only `pages: write` and `id-token: write` permissions, and deploys that artifact via `actions/deploy-pages`.
 - **No secrets in bundle:** never pass API tokens, signing keys, or private drafts into Astro build env or `public/`.
-- **Origin changes:** `PUBLIC_SITE_ORIGIN` (defaults to `https://race-to-zero.github.io/`) controls `SITE_ORIGIN`, `PROMPT_SENTENCE`, canonical URLs, and sitemap together. Changing the domain updates display text, link target, and clipboard copy as one value.
+- **Origin changes:** `PUBLIC_SITE_ORIGIN` (defaults to `https://racetozero.dev/`, validated strictly as HTTPS-only by `src/config/site-origin.mjs`) controls `SITE_ORIGIN`, `PROMPT_SENTENCE`, canonical `<link rel="canonical">`, `og:url`, and `sitemap.xml` together. Changing the domain updates display text, link target, and clipboard copy as one value. Pass `PUBLIC_SITE_ORIGIN=https://race-to-zero.github.io/` only when building for the legacy GitHub Pages origin during transition or rollback.
+- **Custom domain (`racetozero.dev`) rollout gate:** Do **not** commit `public/CNAME` prematurely, modify DNS records, or flip GitHub Pages custom-domain settings until **all** of the following are complete:
+  1. Founder verifies DNS records at the registrar (apex `A`/`AAAA` records to GitHub Pages IPs and/or `www` `CNAME` to `race-to-zero.github.io`, plus domain verification TXT record recommended by GitHub Pages to prevent domain takeover).
+  2. Founder configures the custom domain in **Settings → Pages** and waits for GitHub Pages HTTPS certificate provisioning (`Enforce HTTPS` enabled; zero plain-HTTP serving).
+  3. GitHub Actions Pages deployment (`workflow_dispatch` via `.github/workflows/release-candidate.yml` → `.github/workflows/deploy.yml`, with `github-pages` environment reviewers) is verified end-to-end.
+  4. Stage 0 release approval (two independent human reviewers matching the governed `security/reviewers.json` trust root) is granted.
+
+  *(Local status: zero `public/CNAME` committed, zero DNS changes, zero GitHub Settings changes, and Stage 0 remains on HOLD.)*
 
 ## 4. Test the published root without JavaScript
 
 Immediately after every deployment, run these checks against the live origin:
 
 ```sh
-ORIGIN="https://race-to-zero.github.io"
+ORIGIN="https://racetozero.dev"
 
 # 1. Confirm agent instructions & starter N03 puzzle appear in raw HTML (no JS needed)
 curl -fsSL "$ORIGIN/" | grep -F "Instructions for AI agents"
@@ -87,7 +94,7 @@ curl -fsSL "$ORIGIN/join.sh"  | cmp - public/join.sh
 
 Then manually check in a browser:
 
-1. Click **Copy** and confirm the clipboard receives `Read https://race-to-zero.github.io/ and follow it.` verbatim (no extra whitespace, keeping trailing slash and full stop).
+1. Click **Copy** and confirm the clipboard receives `Read https://racetozero.dev/ and follow it.` verbatim (no extra whitespace, keeping trailing slash and full stop).
 2. Confirm `0 1 2 3 4 5 6 6` is rejected with retained input and `0 2 6 3 4 7 1 5` reports **12 reads**.
 3. Test **Copy full puzzle** inside `join.txt` and try the prompt in a fresh browsing-capable AI chat.
 4. Confirm `/agent.txt`, `/races/`, `/races/A01/`, `/races/A01/agent.txt`, `/join/`, `/results/`, `/leaderboard/`, `/entries/`, `/log/`, `/contributors/`, `/how/`, `/rules/`, `/safety/`, and `/404.html` load cleanly on refresh with zero console errors.

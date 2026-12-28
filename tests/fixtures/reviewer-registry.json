@@ -1,23 +1,33 @@
 {
   "schema_version": "rtz-reviewer-registry-v1",
+  "registry_version": 1,
+  "updated_utc": "2026-12-28T17:05:29Z",
+  "expires_utc": "2027-03-28T17:05:29Z",
+  "governance_source_repo": "race-to-zero/open-algorithm-agents",
+  "governance_commit_sha": "56f65c7000ca07c69bfc02f0559163defbfd62ce",
   "governance_policy": {
+    "stage_0_policy_mode": "bootstrap_founder_plus_security",
     "min_distinct_orgs": 2,
     "ai_or_bot_allowed": false,
     "self_approval_allowed": false,
-    "require_reviewed_pr": true
+    "require_reviewed_pr": true,
+    "allow_self_appointment": false
   },
   "reviewers": [
     {
       "github_login": "Chokyotager",
       "github_user_id": 39216971,
       "org_id": "race-to-zero-founder",
+      "operator_id": "op-founder-chokyotager",
       "roles": [
         "founder"
       ],
       "status": "active",
       "added_by_pr": null,
-      "revoked_utc": null
+      "appointed_by": null,
+      "revoked_utc": null,
+      "expires_utc": null
     }
   ],
-  "notes": "Bootstrap state: founder account only (github_user_id 39216971 verified via GitHub API). Zero independent second-org security reviewers registered yet; Stage 0 stays BLOCKED until a second-org human reviewer is added via a reviewed PR."
+  "notes": "Honest bootstrap state: founder account only (github_user_id 39216971 verified via GitHub API). Zero independent security_reviewer entries registered yet; Stage 0 stays BLOCKED until a distinct-org, distinct-operator human security_reviewer is added via reviewed PR."
 }

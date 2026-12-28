@@ -1,13 +1,11 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
-function normalizeOrigin(raw: string | undefined): string {
-  const fallback = 'https://race-to-zero.github.io/';
-  const value = (raw ?? '').trim() || fallback;
-  return value.endsWith('/') ? value : `${value}/`;
-}
+import { DEFAULT_SITE_ORIGIN, resolveSiteOrigin } from './site-origin.mjs';
 
-export const SITE_ORIGIN = normalizeOrigin(import.meta.env.PUBLIC_SITE_ORIGIN);
+export { DEFAULT_SITE_ORIGIN, resolveSiteOrigin };
+
+export const SITE_ORIGIN = resolveSiteOrigin(import.meta.env.PUBLIC_SITE_ORIGIN);
 export const PROMPT_SENTENCE = `Read ${SITE_ORIGIN} and follow it.`;
 
 export const GITHUB_ORG_URL = 'https://github.com/race-to-zero';

@@ -40,7 +40,7 @@ export function generateShareCardSvg(input: ShareCardInput): string {
   const metaRight = escapeXml(
     truncateText(
       [input.entryId, input.recordedAt ? input.recordedAt.slice(0, 10) : ''].filter(Boolean).join(' · ') ||
-        'race-to-zero.github.io',
+        'racetozero.dev',
       42,
     ),
   );

@@ -1,11 +1,13 @@
 # Copyright 2026 Race to Zero contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Manual immutable release-candidate builder (resolves M-07).
+# Manual immutable release-candidate builder (resolves M-07 & P1 #4).
 # Triggered ONLY via workflow_dispatch (never automatically on push/PR/issue).
-# Builds dist/, emits pure rtz-dist-manifest-v1, packs deterministic artifact.tar,
-# Sigstore-attests all three subjects, writes rtz-artifact-evidence-v1, and
-# uploads the release-candidate artifact. NEVER deploys and NEVER mutates git.
+# Checks out open-algorithm-agents at the exact pinned eng_repo_commit_sha (read-only),
+# verifies cross-repo data byte parity, builds dist/, emits pure rtz-dist-manifest-v1,
+# packs deterministic artifact.tar, Sigstore-attests artifact.tar, dist-manifest.json,
+# snapshot.json, AND artifact-evidence.json (4 subjects), and uploads the
+# release-candidate artifact. NEVER deploys and NEVER mutates git.
 
 name: Build Release Candidate (Manual)
 
@@ -22,7 +24,7 @@ permissions:
 
 jobs:
   build-candidate:
-    name: Build, pack deterministic artifact.tar, and attest
+    name: Build, verify cross-repo provenance, pack deterministic artifact.tar, and attest
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -39,9 +41,17 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout reviewed revision
+      - name: Checkout reviewed site revision
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+
+      - name: Checkout pinned engineering repository revision (read-only data)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/open-algorithm-agents
+          ref: ${{ inputs.eng_repo_commit_sha }}
+          path: .eng-source
           persist-credentials: false
 
       - name: Set up pinned Node.js
@@ -49,6 +59,18 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+
+      - name: Verify cross-repo byte parity against pinned engineering commit
+        env:
+          ENG_REPO_COMMIT_SHA: ${{ inputs.eng_repo_commit_sha }}
+        run: |
+          mkdir -p .release-candidate
+          node scripts/verify-cross-repo-provenance.mjs \
+            --eng-dir .eng-source \
+            --site-dir . \
+            --eng-sha "$ENG_REPO_COMMIT_SHA" \
+            --verify-git-head \
+            --out .release-candidate/cross-repo-provenance.json
 
       - name: Install frozen dependencies
         run: npm ci
@@ -150,7 +172,7 @@ jobs:
         with:
           subject-path: .release-candidate/snapshot.json
 
-      - name: Write rtz-artifact-evidence-v1 metadata
+      - name: Write rtz-artifact-evidence-v1 metadata with cross_repo_provenance
         env:
           ENG_REPO_COMMIT_SHA: ${{ inputs.eng_repo_commit_sha }}
           SITE_REPO_COMMIT_SHA: ${{ github.sha }}
@@ -170,6 +192,11 @@ jobs:
             const runId = Number(process.env.CANDIDATE_RUN_ID);
             if (!Number.isSafeInteger(runId) || runId < 1) {
               console.error("ERROR: invalid CANDIDATE_RUN_ID.");
+              process.exit(1);
+            }
+            const provWrap = JSON.parse(fs.readFileSync(".release-candidate/cross-repo-provenance.json", "utf8"));
+            if (!provWrap.ok || !provWrap.cross_repo_provenance) {
+              console.error("ERROR: missing verified cross_repo_provenance.");
               process.exit(1);
             }
             const readBundleMeta = (bundlePath, subjectName, expectedDigest) => {
@@ -212,10 +239,11 @@ jobs:
               dist_manifest_sha256: process.env.DIST_MANIFEST_SHA256,
               artifact_tar_sha256: process.env.ARTIFACT_TAR_SHA256,
               candidate_run_id: runId,
-              candidate_workflow: process.env.CANDIDATE_WORKFLOW,
+              candidate_workflow: ".github/workflows/release-candidate.yml",
               candidate_repository: process.env.CANDIDATE_REPOSITORY,
               deterministic_tar: true,
               created_utc: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+              cross_repo_provenance: provWrap.cross_repo_provenance,
               attestations: [
                 readBundleMeta(process.env.BUNDLE_TAR_PATH, "artifact.tar", process.env.ARTIFACT_TAR_SHA256),
                 readBundleMeta(process.env.BUNDLE_MANIFEST_PATH, "dist-manifest.json", process.env.DIST_MANIFEST_SHA256),
@@ -224,6 +252,11 @@ jobs:
             };
             fs.writeFileSync(".release-candidate/artifact-evidence.json", JSON.stringify(evidence, null, 2));
           '
+
+      - name: Attest artifact-evidence.json (Sigstore, 4th subject)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: .release-candidate/artifact-evidence.json
 
       - name: Upload immutable release-candidate artifact (no deploy)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

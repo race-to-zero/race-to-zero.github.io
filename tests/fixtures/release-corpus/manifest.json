@@ -1,7 +1,7 @@
 {
   "schema_version": "rtz-release-corpus-v1",
-  "description": "18 deterministic cross-repo release-gate conformance cases (synthetic, zero secrets).",
-  "case_count": 18,
+  "description": "24 deterministic two-commit (A vs B) cross-repo release-gate conformance cases (synthetic, zero secrets).",
+  "case_count": 24,
   "cases": [
     {
       "case_id": "01_valid_release",
@@ -142,7 +142,7 @@
       "dispatcher": "dispatcher-dave",
       "now_utc": "2026-12-28T15:30:00Z",
       "expected_decision": "BLOCKED",
-      "expected_reason_substring": "founder_launch_approval_required",
+      "expected_reason_substring": "pr_author_self_approval",
       "files": {
         "decision": "cases/08_pr_author_self_approval/decision.json",
         "pr": "cases/08_pr_author_self_approval/pr.json",
@@ -161,7 +161,7 @@
       "dispatcher": "dispatcher-dave",
       "now_utc": "2026-12-28T15:30:00Z",
       "expected_decision": "BLOCKED",
-      "expected_reason_substring": "founder_launch_approval_required",
+      "expected_reason_substring": "dispatcher_self_approval",
       "files": {
         "decision": "cases/09_dispatcher_self_approval/decision.json",
         "pr": "cases/09_dispatcher_self_approval/pr.json",
@@ -180,7 +180,7 @@
       "dispatcher": "dispatcher-dave",
       "now_utc": "2026-12-28T15:30:00Z",
       "expected_decision": "BLOCKED",
-      "expected_reason_substring": "founder_launch_approval_required",
+      "expected_reason_substring": "duplicate_user_operator_or_org",
       "files": {
         "decision": "cases/10_single_or_same_org_reviewer/decision.json",
         "pr": "cases/10_single_or_same_org_reviewer/pr.json",
@@ -199,7 +199,7 @@
       "dispatcher": "dispatcher-dave",
       "now_utc": "2026-12-28T15:30:00Z",
       "expected_decision": "BLOCKED",
-      "expected_reason_substring": "founder_launch_approval_required",
+      "expected_reason_substring": "revoked_by_latest_review:CHANGES_REQUESTED",
       "files": {
         "decision": "cases/11_revoked_review_changes_requested/decision.json",
         "pr": "cases/11_revoked_review_changes_requested/pr.json",
@@ -343,6 +343,120 @@
         "reviewer_registry": "cases/18_detached_false_or_circular_commit/reviewer-registry.json",
         "snapshot": "cases/18_detached_false_or_circular_commit/snapshot.json",
         "artifact_tar": "cases/18_detached_false_or_circular_commit/artifact.tar"
+      }
+    },
+    {
+      "case_id": "19_circular_pr_head_equals_candidate_a",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "circular_pr_head_equals_candidate_a",
+      "files": {
+        "decision": "cases/19_circular_pr_head_equals_candidate_a/decision.json",
+        "pr": "cases/19_circular_pr_head_equals_candidate_a/pr.json",
+        "reviews": "cases/19_circular_pr_head_equals_candidate_a/reviews.json",
+        "test_evidence": "cases/19_circular_pr_head_equals_candidate_a/test-evidence.json",
+        "dist_manifest": "cases/19_circular_pr_head_equals_candidate_a/dist-manifest.json",
+        "artifact_evidence": "cases/19_circular_pr_head_equals_candidate_a/artifact-evidence.json",
+        "reviewer_registry": "cases/19_circular_pr_head_equals_candidate_a/reviewer-registry.json",
+        "snapshot": "cases/19_circular_pr_head_equals_candidate_a/snapshot.json",
+        "artifact_tar": "cases/19_circular_pr_head_equals_candidate_a/artifact.tar"
+      }
+    },
+    {
+      "case_id": "20_renewed_approval_required_after_b_changes",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "stale_commit_id",
+      "files": {
+        "decision": "cases/20_renewed_approval_required_after_b_changes/decision.json",
+        "pr": "cases/20_renewed_approval_required_after_b_changes/pr.json",
+        "reviews": "cases/20_renewed_approval_required_after_b_changes/reviews.json",
+        "test_evidence": "cases/20_renewed_approval_required_after_b_changes/test-evidence.json",
+        "dist_manifest": "cases/20_renewed_approval_required_after_b_changes/dist-manifest.json",
+        "artifact_evidence": "cases/20_renewed_approval_required_after_b_changes/artifact-evidence.json",
+        "reviewer_registry": "cases/20_renewed_approval_required_after_b_changes/reviewer-registry.json",
+        "snapshot": "cases/20_renewed_approval_required_after_b_changes/snapshot.json",
+        "artifact_tar": "cases/20_renewed_approval_required_after_b_changes/artifact.tar"
+      }
+    },
+    {
+      "case_id": "21_two_reviewers_missing_founder_role",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "missing_required_role:founder",
+      "files": {
+        "decision": "cases/21_two_reviewers_missing_founder_role/decision.json",
+        "pr": "cases/21_two_reviewers_missing_founder_role/pr.json",
+        "reviews": "cases/21_two_reviewers_missing_founder_role/reviews.json",
+        "test_evidence": "cases/21_two_reviewers_missing_founder_role/test-evidence.json",
+        "dist_manifest": "cases/21_two_reviewers_missing_founder_role/dist-manifest.json",
+        "artifact_evidence": "cases/21_two_reviewers_missing_founder_role/artifact-evidence.json",
+        "reviewer_registry": "cases/21_two_reviewers_missing_founder_role/reviewer-registry.json",
+        "snapshot": "cases/21_two_reviewers_missing_founder_role/snapshot.json",
+        "artifact_tar": "cases/21_two_reviewers_missing_founder_role/artifact.tar"
+      }
+    },
+    {
+      "case_id": "22_two_reviewers_missing_security_role",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "missing_required_role:security_reviewer",
+      "files": {
+        "decision": "cases/22_two_reviewers_missing_security_role/decision.json",
+        "pr": "cases/22_two_reviewers_missing_security_role/pr.json",
+        "reviews": "cases/22_two_reviewers_missing_security_role/reviews.json",
+        "test_evidence": "cases/22_two_reviewers_missing_security_role/test-evidence.json",
+        "dist_manifest": "cases/22_two_reviewers_missing_security_role/dist-manifest.json",
+        "artifact_evidence": "cases/22_two_reviewers_missing_security_role/artifact-evidence.json",
+        "reviewer_registry": "cases/22_two_reviewers_missing_security_role/reviewer-registry.json",
+        "snapshot": "cases/22_two_reviewers_missing_security_role/snapshot.json",
+        "artifact_tar": "cases/22_two_reviewers_missing_security_role/artifact.tar"
+      }
+    },
+    {
+      "case_id": "23_expired_or_self_appointed_registry",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "reviewer_registry_expired",
+      "files": {
+        "decision": "cases/23_expired_or_self_appointed_registry/decision.json",
+        "pr": "cases/23_expired_or_self_appointed_registry/pr.json",
+        "reviews": "cases/23_expired_or_self_appointed_registry/reviews.json",
+        "test_evidence": "cases/23_expired_or_self_appointed_registry/test-evidence.json",
+        "dist_manifest": "cases/23_expired_or_self_appointed_registry/dist-manifest.json",
+        "artifact_evidence": "cases/23_expired_or_self_appointed_registry/artifact-evidence.json",
+        "reviewer_registry": "cases/23_expired_or_self_appointed_registry/reviewer-registry.json",
+        "snapshot": "cases/23_expired_or_self_appointed_registry/snapshot.json",
+        "artifact_tar": "cases/23_expired_or_self_appointed_registry/artifact.tar"
+      }
+    },
+    {
+      "case_id": "24_cross_repo_provenance_drift",
+      "stage": "stage_0_static_website",
+      "dispatcher": "dispatcher-dave",
+      "now_utc": "2026-12-28T15:30:00Z",
+      "expected_decision": "BLOCKED",
+      "expected_reason_substring": "cross_repo_provenance_reviewer_registry_sha256_mismatch",
+      "files": {
+        "decision": "cases/24_cross_repo_provenance_drift/decision.json",
+        "pr": "cases/24_cross_repo_provenance_drift/pr.json",
+        "reviews": "cases/24_cross_repo_provenance_drift/reviews.json",
+        "test_evidence": "cases/24_cross_repo_provenance_drift/test-evidence.json",
+        "dist_manifest": "cases/24_cross_repo_provenance_drift/dist-manifest.json",
+        "artifact_evidence": "cases/24_cross_repo_provenance_drift/artifact-evidence.json",
+        "reviewer_registry": "cases/24_cross_repo_provenance_drift/reviewer-registry.json",
+        "snapshot": "cases/24_cross_repo_provenance_drift/snapshot.json",
+        "artifact_tar": "cases/24_cross_repo_provenance_drift/artifact.tar"
       }
     }
   ]

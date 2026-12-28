@@ -13,6 +13,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { resolveSiteOrigin } from '../src/config/site-origin.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,12 +27,6 @@ const errors = [];
 
 function fail(msg) {
   errors.push(msg);
-}
-
-function normalizeOrigin(raw) {
-  const fallback = 'https://race-to-zero.github.io/';
-  const value = (raw ?? '').trim() || fallback;
-  return value.endsWith('/') ? value : `${value}/`;
 }
 
 function walkFiles(dir, out = []) {
@@ -187,10 +182,11 @@ for (const filePath of allDistFiles) {
   }
 }
 
-// 4. Verify dist/index.html contains configured PROMPT_SENTENCE and exact N03 puzzle lines (no JS required).
-const siteOrigin = normalizeOrigin(process.env.PUBLIC_SITE_ORIGIN || process.env.SITE_ORIGIN);
+// 4. Verify dist/index.html contains configured PROMPT_SENTENCE, canonical/og:url, sitemap origin, and exact N03 puzzle lines (no JS required).
+const siteOrigin = resolveSiteOrigin(process.env.PUBLIC_SITE_ORIGIN || process.env.SITE_ORIGIN);
 const expectedPrompt = `Read ${siteOrigin} and follow it.`;
 const indexPath = path.join(DIST_DIR, 'index.html');
+const sitemapPath = path.join(DIST_DIR, 'sitemap.xml');
 const pubJoinTxt = path.join(PUBLIC_DIR, 'join.txt');
 
 let indexHtml = '';
@@ -203,6 +199,12 @@ if (!existsSync(indexPath)) {
   if (!decodedIndex.includes(expectedPrompt)) {
     fail(`dist/index.html does not contain expected prompt sentence: "${expectedPrompt}"`);
   }
+  if (!indexHtml.includes(`<link rel="canonical" href="${siteOrigin}">`) && !indexHtml.includes(`<link rel="canonical" href="${siteOrigin}" />`)) {
+    fail(`dist/index.html is missing canonical link matching configured origin: "${siteOrigin}"`);
+  }
+  if (!indexHtml.includes(`<meta property="og:url" content="${siteOrigin}">`) && !indexHtml.includes(`<meta property="og:url" content="${siteOrigin}" />`)) {
+    fail(`dist/index.html is missing og:url matching configured origin: "${siteOrigin}"`);
+  }
 
   if (existsSync(pubJoinTxt)) {
     const puzzleLines = readFileSync(pubJoinTxt, 'utf8')
@@ -214,6 +216,21 @@ if (!existsSync(indexPath)) {
       if (!decodedIndex.includes(line)) {
         fail(`dist/index.html is missing N03 puzzle line for no-JS agents: "${line}"`);
       }
+    }
+  }
+}
+
+if (!existsSync(sitemapPath)) {
+  fail('Missing dist/sitemap.xml');
+} else {
+  const sitemapXml = readFileSync(sitemapPath, 'utf8');
+  if (!sitemapXml.includes(`<loc>${siteOrigin}</loc>`) && !sitemapXml.includes(`<loc>${siteOrigin}agents/</loc>`)) {
+    fail(`dist/sitemap.xml does not use configured origin: "${siteOrigin}"`);
+  }
+  for (const match of sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    if (!match[1].startsWith(siteOrigin)) {
+      fail(`dist/sitemap.xml contains URL outside configured origin "${siteOrigin}": "${match[1]}"`);
+      break;
     }
   }
 }

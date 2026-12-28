@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Fail-closed release approval, deterministic archive packing, SLSA v1
- * attestation verification, and deployable artifact parity verifier.
+ * Fail-closed two-commit (A vs B) release approval, deterministic archive packing,
+ * SLSA v1 attestation verification, independent reviewer trust-root, and explicit
+ * role-quorum verifier (exact parity with open-algorithm-agents/security/release_gates.py).
  * Pure Node 22 stdlib (zero external dependencies).
  *
  * Modes:
@@ -15,8 +16,10 @@
  *     --workflow-path <path> --commit-sha <sha> --run-id <id> --digest <sha256>
  *   --verify-decision --decision <file> --pr <file> --reviews <file>
  *     --snapshot <file> --manifest <file> --artifact-evidence <file>
- *     --test-evidence <file> --site-sha <sha> --dispatcher <login>
- *     [--reviewer-registry <file>] [--pages-tar-sha <sha>] [--now <iso-utc>]
+ *     --test-evidence <file> --reviewer-registry <file>
+ *     [--reviewer-registry-source trusted_eng_repo|governed_registry]
+ *     --site-sha <sha> --dispatcher <login>
+ *     [--pages-tar-sha <sha>] [--now <iso-utc>]
  */
 
 import { execFileSync } from 'node:child_process';
@@ -40,6 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const TRUSTED_CANDIDATE_WORKFLOW = '.github/workflows/release-candidate.yml';
+export const TRUSTED_ENG_REPO = 'race-to-zero/open-algorithm-agents';
 export const SLSA_PROVENANCE_V1_TYPE = 'https://slsa.dev/provenance/v1';
 export const STAGE_0_REQUIRED_TEST_CHECKS = Object.freeze([
   'verify_dist_clean',
@@ -49,11 +53,16 @@ export const STAGE_0_REQUIRED_TEST_CHECKS = Object.freeze([
   'contract_drift_zero',
   'sbean_conformance_13_of_13',
 ]);
+const ALLOWED_REGISTRY_SOURCES = new Set(['trusted_eng_repo', 'governed_registry']);
+const ALLOWED_POLICY_MODES = new Set(['bootstrap_founder_plus_security', 'multi_maintainer_quorum']);
+const ALLOWED_REVIEWER_ROLES = new Set(['founder', 'security_reviewer', 'release_maintainer']);
+const ALLOWED_REVIEWER_STATUSES = new Set(['active', 'revoked']);
 
 const SHA40_RE = /^[0-9a-f]{40}$/;
 const SHA64_RE = /^[0-9a-f]{64}$/;
 const REPO_SLUG_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const ID_TOKEN_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const DIST_PATH_RE = /^(?!\/)(?!.*\\)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\/\/).+$/;
 const AI_OR_BOT_TOKEN_RE =
   /(?:^|[-_])(bot|ai|agent|llm|claude|chatgpt|gpt|gemini|codex|antigravity)(?:$|[-_])/;
@@ -74,6 +83,8 @@ const DECISION_REQUIRED_KEYS = [
   'artifact_tar_sha256',
   'dist_manifest_sha256',
   'artifact_evidence_sha256',
+  'reviewer_registry_sha256',
+  'policy_mode',
   'intake_status',
   'release_pr_repo',
   'release_pr_number',
@@ -85,6 +96,40 @@ const DECISION_REQUIRED_KEYS = [
 const DECISION_ALLOWED_KEYS = new Set([...DECISION_REQUIRED_KEYS, 'notes']);
 const REVIEWER_REQUIRED_KEYS = ['github_login', 'github_user_id', 'org_id'];
 const REVIEWER_ALLOWED_KEYS = new Set(REVIEWER_REQUIRED_KEYS);
+
+const REGISTRY_REQUIRED_KEYS = [
+  'schema_version',
+  'registry_version',
+  'updated_utc',
+  'expires_utc',
+  'governance_source_repo',
+  'governance_commit_sha',
+  'governance_policy',
+  'reviewers',
+];
+const REGISTRY_ALLOWED_KEYS = new Set([...REGISTRY_REQUIRED_KEYS, 'notes']);
+const REGISTRY_POLICY_REQUIRED_KEYS = [
+  'stage_0_policy_mode',
+  'min_distinct_orgs',
+  'ai_or_bot_allowed',
+  'self_approval_allowed',
+  'require_reviewed_pr',
+  'allow_self_appointment',
+];
+const REGISTRY_POLICY_ALLOWED_KEYS = new Set(REGISTRY_POLICY_REQUIRED_KEYS);
+const REGISTRY_ENTRY_REQUIRED_KEYS = [
+  'github_login',
+  'github_user_id',
+  'org_id',
+  'operator_id',
+  'roles',
+  'status',
+  'added_by_pr',
+  'appointed_by',
+  'revoked_utc',
+  'expires_utc',
+];
+const REGISTRY_ENTRY_ALLOWED_KEYS = new Set(REGISTRY_ENTRY_REQUIRED_KEYS);
 
 const ARTIFACT_EVIDENCE_REQUIRED_KEYS = [
   'schema_version',
@@ -98,9 +143,19 @@ const ARTIFACT_EVIDENCE_REQUIRED_KEYS = [
   'candidate_repository',
   'deterministic_tar',
   'created_utc',
+  'cross_repo_provenance',
   'attestations',
 ];
 const ARTIFACT_EVIDENCE_ALLOWED_KEYS = new Set(ARTIFACT_EVIDENCE_REQUIRED_KEYS);
+const CROSS_REPO_PROV_REQUIRED_KEYS = [
+  'eng_repo',
+  'eng_repo_commit_sha',
+  'snapshot_manifest_sha256',
+  'expansion_catalogue_sha256',
+  'contracts_sha256',
+  'reviewer_registry_sha256',
+];
+const CROSS_REPO_PROV_ALLOWED_KEYS = new Set(CROSS_REPO_PROV_REQUIRED_KEYS);
 const ATTESTATION_REQUIRED_KEYS = [
   'subject_name',
   'subject_digest_sha256',
@@ -616,13 +671,8 @@ export function buildManifest(distDir, outPath) {
   assertRegularDirectory(distDir, 'distDir');
   assertOutOutsideDir(distDir, outPath, 'manifest');
   const files = walkRegularFiles(distDir).sort((a, b) => compareCodeUnits(a.path, b.path));
-  if (files.length < 1) {
-    fail(`distDir contains no files: ${distDir}`);
-  }
-  const manifestObj = {
-    schema_version: 'rtz-dist-manifest-v1',
-    files,
-  };
+  if (files.length < 1) fail(`distDir contains no files: ${distDir}`);
+  const manifestObj = { schema_version: 'rtz-dist-manifest-v1', files };
   const jsonBytes = Buffer.from(canonicalJson(manifestObj), 'utf8');
   const distManifestSha256 = sha256Hex(jsonBytes);
   mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
@@ -643,9 +693,7 @@ export function packDeterministicTar(distDir, outPath) {
   assertRegularDirectory(distDir, 'distDir');
   assertOutOutsideDir(distDir, outPath, 'tar');
   const files = walkRegularFiles(distDir);
-  if (files.length < 1) {
-    fail(`distDir contains no files: ${distDir}`);
-  }
+  if (files.length < 1) fail(`distDir contains no files: ${distDir}`);
   const resolvedOut = path.resolve(outPath);
   mkdirSync(path.dirname(resolvedOut), { recursive: true });
   execFileSync(
@@ -689,7 +737,6 @@ export function verifyPagesTar(artifactTar, manifestPath) {
   const expectedMap = parseManifestObject(manifestObj, 'manifest');
   const pagesTarSha256 = sha256File(artifactTar);
 
-  // Inspect entry types and paths BEFORE extraction using GNU tar safe listing.
   const listingBuf = execFileSync('tar', ['--quoting-style=c-maybe', '-tvf', artifactTar], {
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -780,38 +827,112 @@ export function verifyPagesTar(artifactTar, manifestPath) {
   }
 }
 
-function validateReviewerRegistry(registryObj) {
-  if (!registryObj || typeof registryObj !== 'object' || Array.isArray(registryObj)) {
-    fail('reviewer_registry must be a JSON object.');
-  }
+function validateReviewerRegistryStrict(registryObj, nowMs) {
+  assertObjectShape(registryObj, REGISTRY_REQUIRED_KEYS, REGISTRY_ALLOWED_KEYS, 'reviewer_registry');
   if (registryObj.schema_version !== 'rtz-reviewer-registry-v1') {
-    fail(`reviewer_registry.schema_version must be "rtz-reviewer-registry-v1" (got ${JSON.stringify(registryObj.schema_version)}).`);
+    fail(`reviewer_registry.schema_version must be "rtz-reviewer-registry-v1".`);
   }
+  if (!Number.isSafeInteger(registryObj.registry_version) || registryObj.registry_version < 1) {
+    fail('reviewer_registry.registry_version must be a positive integer.');
+  }
+  if (registryObj.notes !== undefined && (typeof registryObj.notes !== 'string' || registryObj.notes.length > 500)) {
+    fail('reviewer_registry.notes exceeds 500 chars.');
+  }
+  const updatedMs = parseUtcIso(registryObj.updated_utc, 'reviewer_registry.updated_utc');
+  const regExpiresMs = parseUtcIso(registryObj.expires_utc, 'reviewer_registry.expires_utc');
+  if (regExpiresMs <= updatedMs) {
+    fail('reviewer_registry.expires_utc must be > updated_utc.');
+  }
+  if (nowMs >= regExpiresMs) {
+    fail(`reviewer_registry_expired: registry expired at ${registryObj.expires_utc}.`);
+  }
+  if (registryObj.governance_source_repo !== TRUSTED_ENG_REPO) {
+    fail(`untrusted_governance_source_repo: expected "${TRUSTED_ENG_REPO}".`);
+  }
+  if (
+    typeof registryObj.governance_commit_sha !== 'string' ||
+    !SHA40_RE.test(registryObj.governance_commit_sha)
+  ) {
+    fail('reviewer_registry.governance_commit_sha must be 40-char lowercase hex.');
+  }
+
+  const pol = registryObj.governance_policy;
+  assertObjectShape(pol, REGISTRY_POLICY_REQUIRED_KEYS, REGISTRY_POLICY_ALLOWED_KEYS, 'reviewer_registry.governance_policy');
+  if (!ALLOWED_POLICY_MODES.has(pol.stage_0_policy_mode)) {
+    fail(`invalid stage_0_policy_mode: ${JSON.stringify(pol.stage_0_policy_mode)}.`);
+  }
+  if (!Number.isSafeInteger(pol.min_distinct_orgs) || pol.min_distinct_orgs < 2) {
+    fail('governance_policy.min_distinct_orgs must be >= 2.');
+  }
+  if (pol.ai_or_bot_allowed !== false) fail('governance_policy.ai_or_bot_allowed must be false.');
+  if (pol.self_approval_allowed !== false) fail('governance_policy.self_approval_allowed must be false.');
+  if (pol.require_reviewed_pr !== true) fail('governance_policy.require_reviewed_pr must be true.');
+  if (pol.allow_self_appointment !== false) fail('governance_policy.allow_self_appointment must be false.');
+
   if (!Array.isArray(registryObj.reviewers)) {
     fail('reviewer_registry.reviewers must be an array.');
   }
-  const byTuple = new Map();
+  const byUserId = new Map();
   for (let idx = 0; idx < registryObj.reviewers.length; idx += 1) {
     const entry = registryObj.reviewers[idx];
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      fail(`reviewer_registry.reviewers[${idx}] must be an object.`);
-    }
-    if (typeof entry.github_login !== 'string' || !entry.github_login.trim()) {
+    assertObjectShape(
+      entry,
+      REGISTRY_ENTRY_REQUIRED_KEYS,
+      REGISTRY_ENTRY_ALLOWED_KEYS,
+      `reviewer_registry.reviewers[${idx}]`,
+    );
+    if (!HANDLE_RE.test(entry.github_login)) {
       fail(`reviewer_registry.reviewers[${idx}].github_login invalid.`);
     }
     if (!Number.isSafeInteger(entry.github_user_id) || entry.github_user_id < 1) {
       fail(`reviewer_registry.reviewers[${idx}].github_user_id invalid.`);
     }
-    if (typeof entry.org_id !== 'string' || !entry.org_id.trim()) {
+    if (typeof entry.org_id !== 'string' || !ID_TOKEN_RE.test(entry.org_id)) {
       fail(`reviewer_registry.reviewers[${idx}].org_id invalid.`);
     }
-    if (typeof entry.status !== 'string' || !entry.status.trim()) {
+    if (typeof entry.operator_id !== 'string' || !ID_TOKEN_RE.test(entry.operator_id)) {
+      fail(`reviewer_registry.reviewers[${idx}].operator_id invalid.`);
+    }
+    if (!Array.isArray(entry.roles) || entry.roles.length < 1) {
+      fail(`reviewer_registry.reviewers[${idx}].roles must be non-empty array.`);
+    }
+    const roleSet = new Set();
+    for (const r of entry.roles) {
+      if (typeof r !== 'string' || !ALLOWED_REVIEWER_ROLES.has(r)) {
+        fail(`reviewer_registry.reviewers[${idx}] has invalid role ${JSON.stringify(r)}.`);
+      }
+      if (roleSet.has(r)) {
+        fail(`reviewer_registry.reviewers[${idx}] has duplicate role "${r}".`);
+      }
+      roleSet.add(r);
+    }
+    if (!ALLOWED_REVIEWER_STATUSES.has(entry.status)) {
       fail(`reviewer_registry.reviewers[${idx}].status invalid.`);
     }
-    const key = `${entry.github_login.toLowerCase()}:${entry.github_user_id}:${entry.org_id.trim().toLowerCase()}`;
-    byTuple.set(key, entry);
+    if (entry.added_by_pr !== null && (!Number.isSafeInteger(entry.added_by_pr) || entry.added_by_pr < 1)) {
+      fail(`reviewer_registry.reviewers[${idx}].added_by_pr invalid.`);
+    }
+    if (entry.appointed_by !== null && (!Number.isSafeInteger(entry.appointed_by) || entry.appointed_by < 1)) {
+      fail(`reviewer_registry.reviewers[${idx}].appointed_by invalid.`);
+    }
+    if (entry.appointed_by !== null && entry.appointed_by === entry.github_user_id) {
+      fail(`self_appointed_reviewer:${entry.github_login}`);
+    }
+    if (entry.added_by_pr !== null && entry.appointed_by === null) {
+      fail(`missing_appointer_for_pr_added_reviewer:${entry.github_login}`);
+    }
+    if (entry.revoked_utc !== null) {
+      parseUtcIso(entry.revoked_utc, `reviewer_registry.reviewers[${idx}].revoked_utc`);
+    }
+    if (entry.expires_utc !== null) {
+      parseUtcIso(entry.expires_utc, `reviewer_registry.reviewers[${idx}].expires_utc`);
+    }
+    if (byUserId.has(entry.github_user_id)) {
+      fail(`duplicate reviewer github_user_id in registry: ${entry.github_user_id}`);
+    }
+    byUserId.set(entry.github_user_id, entry);
   }
-  return byTuple;
+  return { policy: pol, byUserId };
 }
 
 /**
@@ -823,9 +944,10 @@ function validateReviewerRegistry(registryObj) {
  *   manifestPath: string,
  *   artifactEvidencePath: string,
  *   testEvidencePath: string,
+ *   reviewerRegistryPath: string,
+ *   reviewerRegistrySource?: string,
  *   siteSha: string,
  *   dispatcher: string,
- *   reviewerRegistryPath?: string | null,
  *   pagesTarSha?: string | null,
  *   nowIso?: string | null,
  * }} opts
@@ -838,12 +960,22 @@ export function verifyDecision({
   manifestPath,
   artifactEvidencePath,
   testEvidencePath,
+  reviewerRegistryPath,
+  reviewerRegistrySource = 'trusted_eng_repo',
   siteSha,
   dispatcher,
-  reviewerRegistryPath = null,
   pagesTarSha = null,
   nowIso = null,
 }) {
+  if (reviewerRegistrySource === 'evidence_pr') {
+    fail('evidence_pr_untrusted_source: reviewer registry must not come from the evidence/approval PR.');
+  }
+  if (!ALLOWED_REGISTRY_SOURCES.has(reviewerRegistrySource)) {
+    fail(`Invalid --reviewer-registry-source: ${JSON.stringify(reviewerRegistrySource)}`);
+  }
+  if (typeof reviewerRegistryPath !== 'string' || reviewerRegistryPath.length === 0) {
+    fail('missing_reviewer_registry: --reviewer-registry is mandatory.');
+  }
   if (typeof siteSha !== 'string' || !SHA40_RE.test(siteSha)) {
     fail(`Invalid --site-sha (expected 40-char lowercase hex): ${JSON.stringify(siteSha)}`);
   }
@@ -862,18 +994,12 @@ export function verifyDecision({
   assertRegularFile(manifestPath, 'manifest');
   assertRegularFile(artifactEvidencePath, 'artifactEvidence');
   assertRegularFile(testEvidencePath, 'testEvidence');
+  assertRegularFile(reviewerRegistryPath, 'reviewerRegistry');
 
-  let registryByTuple = null;
-  if (reviewerRegistryPath !== null) {
-    assertRegularFile(reviewerRegistryPath, 'reviewerRegistry');
-    const registryObj = parseJsonStrict(
-      readFileSync(reviewerRegistryPath),
-      'reviewer_registry',
-      MAX_DECISION_BYTES,
-      16,
-    );
-    registryByTuple = validateReviewerRegistry(registryObj);
-  }
+  const registryBytes = readFileSync(reviewerRegistryPath);
+  const actualRegistrySha = sha256Hex(registryBytes);
+  const registryObj = parseJsonStrict(registryBytes, 'reviewer_registry', MAX_DECISION_BYTES, 24);
+  const { policy: regPolicy, byUserId: regByUserId } = validateReviewerRegistryStrict(registryObj, nowMs);
 
   const decision = parseJsonStrict(readFileSync(decisionPath), 'decision', MAX_DECISION_BYTES, 32);
   const pr = parseJsonStrict(readFileSync(prPath), 'pr', MAX_API_JSON_BYTES, 64);
@@ -895,19 +1021,27 @@ export function verifyDecision({
     32,
   );
 
-  // 1. Validate detached rtz-release-decision-v1 (strict schema parity).
+  // 1. Validate detached rtz-release-decision-v1 (strict schema parity, candidate commit A).
   assertObjectShape(decision, DECISION_REQUIRED_KEYS, DECISION_ALLOWED_KEYS, 'decision');
   if (decision.notes !== undefined && (typeof decision.notes !== 'string' || decision.notes.length > 500)) {
     fail('decision.notes must be a string of at most 500 characters.');
   }
   if (decision.schema_version !== 'rtz-release-decision-v1') {
-    fail(`decision.schema_version must be "rtz-release-decision-v1" (got ${JSON.stringify(decision.schema_version)}).`);
+    fail(`decision.schema_version must be "rtz-release-decision-v1".`);
   }
   if (decision.detached !== true) {
     fail('decision_must_be_detached: decision.detached must be strictly true.');
   }
   if (decision.stage !== 'stage_0_static_website') {
     fail(`decision.stage must be "stage_0_static_website" (got ${JSON.stringify(decision.stage)}).`);
+  }
+  if (!ALLOWED_POLICY_MODES.has(decision.policy_mode)) {
+    fail(`invalid decision.policy_mode: ${JSON.stringify(decision.policy_mode)}.`);
+  }
+  if (decision.policy_mode !== regPolicy.stage_0_policy_mode) {
+    fail(
+      `policy_mode_mismatch: decision (${decision.policy_mode}) != registry (${regPolicy.stage_0_policy_mode}).`,
+    );
   }
   if (decision.intake_status !== 'paused') {
     fail(`stage_0_requires_paused_intake: decision.intake_status must be "paused" (got ${JSON.stringify(decision.intake_status)}).`);
@@ -940,11 +1074,17 @@ export function verifyDecision({
     'artifact_tar_sha256',
     'dist_manifest_sha256',
     'artifact_evidence_sha256',
+    'reviewer_registry_sha256',
     'test_evidence_sha256',
   ]) {
     if (typeof decision[digestField] !== 'string' || !SHA64_RE.test(decision[digestField])) {
       fail(`decision.${digestField} must be a 64-char lowercase hex SHA-256.`);
     }
+  }
+  if (actualRegistrySha !== decision.reviewer_registry_sha256) {
+    fail(
+      `reviewer_registry_sha256_mismatch (actual ${actualRegistrySha} != decision ${decision.reviewer_registry_sha256}).`,
+    );
   }
 
   const createdMs = parseUtcIso(decision.created_utc, 'decision.created_utc');
@@ -962,7 +1102,7 @@ export function verifyDecision({
     fail(`snapshot.schema_version must be "rtz-snapshot-v1" (got ${JSON.stringify(snapshot.schema_version)}).`);
   }
   if (snapshot.fixture_mode !== 'production') {
-    fail(`snapshot.fixture_mode must be "production" (got ${JSON.stringify(snapshot.fixture_mode)}).`);
+    fail(`snapshot.fixture_mode must be "production".`);
   }
   if (snapshot.intake_paused !== true) {
     fail('stage_0_requires_paused_intake: snapshot.intake_paused must be true.');
@@ -977,19 +1117,15 @@ export function verifyDecision({
   // 3. Validate pure rtz-dist-manifest-v1 canonical SHA-256 binding.
   const distManifestSha256 = canonicalSha256(manifestObj);
   if (distManifestSha256 !== decision.dist_manifest_sha256) {
-    fail(
-      `dist_manifest SHA-256 mismatch (actual ${distManifestSha256} != decision ${decision.dist_manifest_sha256}).`,
-    );
+    fail(`dist_manifest SHA-256 mismatch (actual ${distManifestSha256} != decision ${decision.dist_manifest_sha256}).`);
   }
 
   // 4. Validate artifact.tar SHA-256 binding when passed.
   if (pagesTarSha !== null && pagesTarSha !== decision.artifact_tar_sha256) {
-    fail(
-      `artifact_tar_sha256_mismatch (actual ${pagesTarSha} != decision ${decision.artifact_tar_sha256}).`,
-    );
+    fail(`artifact_tar_sha256_mismatch (actual ${pagesTarSha} != decision ${decision.artifact_tar_sha256}).`);
   }
 
-  // 5. Validate rtz-artifact-evidence-v1 (trusted workflow pinned, zero self-declared booleans).
+  // 5. Validate rtz-artifact-evidence-v1 + cross_repo_provenance (P1 #4).
   assertObjectShape(
     artifactEvidence,
     ARTIFACT_EVIDENCE_REQUIRED_KEYS,
@@ -1003,7 +1139,7 @@ export function verifyDecision({
     fail('artifact_evidence.eng_repo_commit_sha mismatch with decision.');
   }
   if (artifactEvidence.site_repo_commit_sha !== siteSha) {
-    fail('artifact_evidence.site_repo_commit_sha mismatch with --site-sha.');
+    fail('artifact_evidence.site_repo_commit_sha mismatch with candidate commit A.');
   }
   if (artifactEvidence.snapshot_sha256 !== snapshotSha256) {
     fail('artifact_evidence.snapshot_sha256 mismatch with actual snapshot.');
@@ -1018,22 +1154,47 @@ export function verifyDecision({
     fail('candidate_run_id_mismatch: artifact_evidence.candidate_run_id mismatch with decision.');
   }
   if (artifactEvidence.candidate_workflow !== TRUSTED_CANDIDATE_WORKFLOW) {
-    fail(
-      `untrusted_candidate_workflow: expected "${TRUSTED_CANDIDATE_WORKFLOW}", got ${JSON.stringify(artifactEvidence.candidate_workflow)}.`,
-    );
+    fail(`untrusted_candidate_workflow: expected "${TRUSTED_CANDIDATE_WORKFLOW}".`);
   }
   if (
     typeof artifactEvidence.candidate_repository !== 'string' ||
     artifactEvidence.candidate_repository.toLowerCase() !== decision.release_pr_repo.toLowerCase()
   ) {
-    fail(
-      `untrusted_candidate_repository: "${artifactEvidence.candidate_repository}" != "${decision.release_pr_repo}".`,
-    );
+    fail(`untrusted_candidate_repository: "${artifactEvidence.candidate_repository}".`);
   }
   if (artifactEvidence.deterministic_tar !== true) {
     fail('artifact_evidence.deterministic_tar must be true.');
   }
   parseUtcIso(artifactEvidence.created_utc, 'artifact_evidence.created_utc');
+
+  const crp = artifactEvidence.cross_repo_provenance;
+  assertObjectShape(
+    crp,
+    CROSS_REPO_PROV_REQUIRED_KEYS,
+    CROSS_REPO_PROV_ALLOWED_KEYS,
+    'artifact_evidence.cross_repo_provenance',
+  );
+  if (crp.eng_repo !== TRUSTED_ENG_REPO) {
+    fail(`cross_repo_provenance_eng_repo_mismatch: expected "${TRUSTED_ENG_REPO}".`);
+  }
+  if (crp.eng_repo_commit_sha !== decision.eng_repo_commit_sha) {
+    fail('cross_repo_provenance_eng_sha_mismatch: does not match decision.eng_repo_commit_sha.');
+  }
+  for (const field of [
+    'snapshot_manifest_sha256',
+    'expansion_catalogue_sha256',
+    'contracts_sha256',
+    'reviewer_registry_sha256',
+  ]) {
+    if (typeof crp[field] !== 'string' || !SHA64_RE.test(crp[field])) {
+      fail(`cross_repo_provenance.${field} must be 64-char lowercase hex.`);
+    }
+  }
+  if (crp.reviewer_registry_sha256 !== actualRegistrySha) {
+    fail(
+      `cross_repo_provenance_reviewer_registry_sha256_mismatch (${crp.reviewer_registry_sha256} != ${actualRegistrySha}).`,
+    );
+  }
 
   if (!Array.isArray(artifactEvidence.attestations) || artifactEvidence.attestations.length < 3) {
     fail('artifact_evidence.attestations must contain at least 3 verified entries.');
@@ -1047,14 +1208,9 @@ export function verifyDecision({
   const coveredSubjects = new Set();
   for (let idx = 0; idx < artifactEvidence.attestations.length; idx += 1) {
     const att = artifactEvidence.attestations[idx];
-    assertObjectShape(
-      att,
-      ATTESTATION_REQUIRED_KEYS,
-      ATTESTATION_ALLOWED_KEYS,
-      `artifact_evidence.attestations[${idx}]`,
-    );
+    assertObjectShape(att, ATTESTATION_REQUIRED_KEYS, ATTESTATION_ALLOWED_KEYS, `artifact_evidence.attestations[${idx}]`);
     if (!REQUIRED_ATTESTATION_SUBJECTS.has(att.subject_name)) {
-      fail(`artifact_evidence.attestations[${idx}].subject_name invalid: ${JSON.stringify(att.subject_name)}.`);
+      fail(`artifact_evidence.attestations[${idx}].subject_name invalid.`);
     }
     if (typeof att.subject_digest_sha256 !== 'string' || !SHA64_RE.test(att.subject_digest_sha256)) {
       fail(`artifact_evidence.attestations[${idx}].subject_digest_sha256 must be 64-hex.`);
@@ -1062,54 +1218,36 @@ export function verifyDecision({
     if (typeof att.bundle_sha256 !== 'string' || !SHA64_RE.test(att.bundle_sha256)) {
       fail(`artifact_evidence.attestations[${idx}].bundle_sha256 must be 64-hex.`);
     }
-    if (typeof att.predicate_type !== 'string' || att.predicate_type !== SLSA_PROVENANCE_V1_TYPE) {
+    if (att.predicate_type !== SLSA_PROVENANCE_V1_TYPE) {
       fail(`artifact_evidence.attestations[${idx}].predicate_type must be "${SLSA_PROVENANCE_V1_TYPE}".`);
     }
-    if (
-      typeof att.workflow_ref !== 'string' ||
-      !att.workflow_ref.toLowerCase().startsWith(expectedWfRefPrefix)
-    ) {
-      fail(
-        `untrusted_candidate_workflow: attestation[${idx}].workflow_ref "${att.workflow_ref}" must start with "${expectedWfRefPrefix}".`,
-      );
+    if (typeof att.workflow_ref !== 'string' || !att.workflow_ref.toLowerCase().startsWith(expectedWfRefPrefix)) {
+      fail(`untrusted_candidate_workflow: attestation[${idx}].workflow_ref "${att.workflow_ref}".`);
     }
     if (att.commit_sha !== siteSha) {
-      fail(`artifact_evidence.attestations[${idx}].commit_sha mismatch with --site-sha.`);
+      fail(`artifact_evidence.attestations[${idx}].commit_sha mismatch with candidate commit A.`);
     }
     if (att.run_id !== decision.candidate_run_id) {
       fail(`candidate_run_id_mismatch: artifact_evidence.attestations[${idx}].run_id mismatch.`);
     }
     if (typeof att.verified_by !== 'string' || att.verified_by.trim().length < 1 || att.verified_by.length > 200) {
-      fail(`artifact_evidence.attestations[${idx}].verified_by must be a non-empty string (<=200 chars).`);
+      fail(`artifact_evidence.attestations[${idx}].verified_by invalid.`);
     }
-    const expectedDigest = expectedSubjectDigests.get(att.subject_name);
-    if (att.subject_digest_sha256 !== expectedDigest) {
-      fail(
-        `artifact_evidence.attestations[${idx}] digest mismatch for ${att.subject_name} ` +
-          `(${att.subject_digest_sha256} != ${expectedDigest}).`,
-      );
+    if (att.subject_digest_sha256 !== expectedSubjectDigests.get(att.subject_name)) {
+      fail(`artifact_evidence.attestations[${idx}] digest mismatch for ${att.subject_name}.`);
     }
     coveredSubjects.add(att.subject_name);
   }
   for (const subj of REQUIRED_ATTESTATION_SUBJECTS) {
-    if (!coveredSubjects.has(subj)) {
-      fail(`artifact_evidence.attestations missing required subject "${subj}".`);
-    }
+    if (!coveredSubjects.has(subj)) fail(`artifact_evidence.attestations missing subject "${subj}".`);
   }
   const artifactEvidenceSha256 = canonicalSha256(artifactEvidence);
   if (artifactEvidenceSha256 !== decision.artifact_evidence_sha256) {
-    fail(
-      `artifact_evidence SHA-256 mismatch (actual ${artifactEvidenceSha256} != decision ${decision.artifact_evidence_sha256}).`,
-    );
+    fail(`artifact_evidence SHA-256 mismatch.`);
   }
 
   // 6. Validate rtz-test-evidence-v1 (forbids self-declared checks; requires all 6 Stage 0 checks).
-  assertObjectShape(
-    testEvidence,
-    TEST_EVIDENCE_REQUIRED_KEYS,
-    TEST_EVIDENCE_ALLOWED_KEYS,
-    'test_evidence',
-  );
+  assertObjectShape(testEvidence, TEST_EVIDENCE_REQUIRED_KEYS, TEST_EVIDENCE_ALLOWED_KEYS, 'test_evidence');
   if (testEvidence.schema_version !== 'rtz-test-evidence-v1') {
     fail('test_evidence.schema_version must be "rtz-test-evidence-v1".');
   }
@@ -1117,7 +1255,7 @@ export function verifyDecision({
     fail('test_evidence.eng_repo_commit_sha mismatch with decision.');
   }
   if (testEvidence.site_repo_commit_sha !== siteSha) {
-    fail('test_evidence.site_repo_commit_sha mismatch with --site-sha.');
+    fail('test_evidence.site_repo_commit_sha mismatch with candidate commit A.');
   }
   if (testEvidence.snapshot_sha256 !== snapshotSha256) {
     fail('test_evidence.snapshot_sha256 mismatch with actual snapshot.');
@@ -1131,32 +1269,18 @@ export function verifyDecision({
     testEvidence.ai_security_review_status.length < 1 ||
     testEvidence.ai_security_review_status.length > 128
   ) {
-    fail('test_evidence.ai_security_review_status must be a non-empty string (<=128 chars).');
+    fail('test_evidence.ai_security_review_status invalid.');
   }
   if (testEvidence.autonomous_production_promotion_allowed !== false) {
     fail('test_evidence.autonomous_production_promotion_allowed must be strictly false.');
   }
-  if (!Array.isArray(testEvidence.findings)) {
-    fail('test_evidence.findings must be an array.');
-  }
+  if (!Array.isArray(testEvidence.findings)) fail('test_evidence.findings must be an array.');
   for (let idx = 0; idx < testEvidence.findings.length; idx += 1) {
     const f = testEvidence.findings[idx];
     assertObjectShape(f, FINDING_REQUIRED_KEYS, FINDING_ALLOWED_KEYS, `test_evidence.findings[${idx}]`);
-    if (typeof f.id !== 'string' || f.id.length < 1 || f.id.length > 64) {
-      fail(`test_evidence.findings[${idx}].id invalid.`);
-    }
-    if (typeof f.severity !== 'string' || !FINDING_SEVERITIES.has(f.severity)) {
-      fail(`test_evidence.findings[${idx}].severity invalid: ${JSON.stringify(f.severity)}.`);
-    }
-    if (typeof f.resolved !== 'boolean') {
-      fail(`test_evidence.findings[${idx}].resolved must be boolean.`);
-    }
-    if (f.summary !== undefined && (typeof f.summary !== 'string' || f.summary.length > 500)) {
-      fail(`test_evidence.findings[${idx}].summary exceeds 500 chars.`);
-    }
-    if (f.stage !== undefined && (typeof f.stage !== 'string' || f.stage.length > 64)) {
-      fail(`test_evidence.findings[${idx}].stage exceeds 64 chars.`);
-    }
+    if (typeof f.id !== 'string' || f.id.length < 1 || f.id.length > 64) fail(`findings[${idx}].id invalid.`);
+    if (!FINDING_SEVERITIES.has(f.severity)) fail(`findings[${idx}].severity invalid.`);
+    if (typeof f.resolved !== 'boolean') fail(`findings[${idx}].resolved must be boolean.`);
     if ((f.severity === 'critical' || f.severity === 'high') && f.resolved !== true) {
       fail(`unresolved_critical_or_high_finding:${f.id}`);
     }
@@ -1168,9 +1292,7 @@ export function verifyDecision({
     if (FORBIDDEN_TEST_CHECK_KEYS.has(checkKey)) {
       fail(`test_evidence.checks forbids self-declared key "${checkKey}".`);
     }
-    if (typeof checkVal !== 'boolean') {
-      fail(`test_evidence.checks["${checkKey}"] must be boolean.`);
-    }
+    if (typeof checkVal !== 'boolean') fail(`test_evidence.checks["${checkKey}"] must be boolean.`);
   }
   for (const reqCheck of STAGE_0_REQUIRED_TEST_CHECKS) {
     if (testEvidence.checks[reqCheck] !== true) {
@@ -1179,12 +1301,10 @@ export function verifyDecision({
   }
   const testEvidenceSha256 = canonicalSha256(testEvidence);
   if (testEvidenceSha256 !== decision.test_evidence_sha256) {
-    fail(
-      `test_evidence SHA-256 mismatch (actual ${testEvidenceSha256} != decision ${decision.test_evidence_sha256}).`,
-    );
+    fail(`test_evidence SHA-256 mismatch.`);
   }
 
-  // 7. Validate GitHub PR binding.
+  // 7. P0 #1 — Two-commit separation: candidate A vs approval PR HEAD B (B !== A).
   if (!pr || typeof pr !== 'object' || Array.isArray(pr)) fail('pr must be a JSON object.');
   if (pr.number !== decision.release_pr_number) {
     fail(`pr.number (${pr.number}) does not match decision.release_pr_number (${decision.release_pr_number}).`);
@@ -1195,73 +1315,73 @@ export function verifyDecision({
       typeof prBaseRepoFullName !== 'string' ||
       prBaseRepoFullName.toLowerCase() !== decision.release_pr_repo.toLowerCase()
     ) {
-      fail(
-        `pr.base.repo.full_name (${prBaseRepoFullName}) does not match decision.release_pr_repo (${decision.release_pr_repo}).`,
-      );
+      fail(`pr.base.repo.full_name (${prBaseRepoFullName}) != decision.release_pr_repo.`);
     }
   }
-  const prHeadSha = pr.head?.sha;
-  if (typeof prHeadSha !== 'string' || prHeadSha !== siteSha) {
-    fail(`pr.head.sha (${prHeadSha}) does not match --site-sha (${siteSha}).`);
+  const approvalShaB = pr.head?.sha;
+  if (typeof approvalShaB !== 'string' || !SHA40_RE.test(approvalShaB)) {
+    fail(`invalid_approval_pr_head_sha: ${JSON.stringify(approvalShaB)}`);
+  }
+  if (approvalShaB === siteSha) {
+    fail(`circular_pr_head_equals_candidate_a: approval PR HEAD B (${approvalShaB}) must differ from candidate commit A (${siteSha}).`);
   }
   const prAuthorId = pr.user?.id;
   if (!Number.isSafeInteger(prAuthorId) || prAuthorId < 1) {
     fail('pr.user.id must be a positive integer.');
   }
 
-  // 8. Validate authorized human reviewers allowlist + optional governed reviewer registry.
+  // 8. P0 #2 — Validate decision.authorized_human_reviewers strictly against trusted registry.
   if (
     !Array.isArray(decision.authorized_human_reviewers) ||
     decision.authorized_human_reviewers.length < 2
   ) {
     fail('decision.authorized_human_reviewers must contain at least 2 distinct human reviewers.');
   }
-  const authorizedByLoginId = new Map();
-  const seenReviewerTuples = new Set();
+  const authorizedByUserId = new Map();
+  const seenDecisionTuples = new Set();
   for (let idx = 0; idx < decision.authorized_human_reviewers.length; idx += 1) {
     const rev = decision.authorized_human_reviewers[idx];
-    assertObjectShape(
-      rev,
-      REVIEWER_REQUIRED_KEYS,
-      REVIEWER_ALLOWED_KEYS,
-      `decision.authorized_human_reviewers[${idx}]`,
-    );
+    assertObjectShape(rev, REVIEWER_REQUIRED_KEYS, REVIEWER_ALLOWED_KEYS, `decision.authorized_human_reviewers[${idx}]`);
     if (!isValidHumanLogin(rev.github_login)) {
-      fail(
-        `decision.authorized_human_reviewers[${idx}].github_login must be a valid non-bot human GitHub handle.`,
-      );
+      fail(`decision.authorized_human_reviewers[${idx}].github_login invalid or bot/AI.`);
     }
     if (!Number.isSafeInteger(rev.github_user_id) || rev.github_user_id < 1) {
-      fail(`decision.authorized_human_reviewers[${idx}].github_user_id must be a positive integer.`);
+      fail(`decision.authorized_human_reviewers[${idx}].github_user_id invalid.`);
     }
     if (typeof rev.org_id !== 'string' || rev.org_id.trim().length < 1 || rev.org_id.length > 128) {
-      fail(`decision.authorized_human_reviewers[${idx}].org_id must be a non-empty string (<=128 chars).`);
+      fail(`decision.authorized_human_reviewers[${idx}].org_id invalid.`);
     }
-    const orgTrim = rev.org_id.trim();
-    const tupleKey = `${rev.github_login.toLowerCase()}:${rev.github_user_id}:${orgTrim.toLowerCase()}`;
-    if (seenReviewerTuples.has(tupleKey)) {
-      fail(`decision.authorized_human_reviewers contains duplicate entry at index ${idx}.`);
+    const tupleKey = `${rev.github_login.toLowerCase()}:${rev.github_user_id}:${rev.org_id.trim().toLowerCase()}`;
+    if (seenDecisionTuples.has(tupleKey)) {
+      fail(`duplicate decision.authorized_human_reviewers entry at index ${idx}.`);
     }
-    if (registryByTuple !== null) {
-      const regEntry = registryByTuple.get(tupleKey);
-      if (!regEntry) {
-        fail(`unregistered_reviewer_in_registry:${rev.github_login}`);
-      }
-      if (regEntry.status === 'revoked') {
-        fail(`reviewer_revoked_in_registry:${rev.github_login}`);
-      }
-      if (regEntry.status !== 'active') {
-        fail(`reviewer_not_active_in_registry:${rev.github_login}`);
-      }
+    seenDecisionTuples.add(tupleKey);
+
+    const regEntry = regByUserId.get(rev.github_user_id);
+    if (!regEntry) fail(`unregistered_reviewer_in_registry:${rev.github_login}`);
+    if (regEntry.github_login.toLowerCase() !== rev.github_login.toLowerCase()) {
+      fail(`reviewer_login_mismatch_with_registry:${rev.github_login}`);
     }
-    seenReviewerTuples.add(tupleKey);
-    authorizedByLoginId.set(`${rev.github_login.toLowerCase()}:${rev.github_user_id}`, orgTrim);
+    if (regEntry.org_id.toLowerCase() !== rev.org_id.trim().toLowerCase()) {
+      fail(`reviewer_org_mismatch_with_registry:${rev.github_login}`);
+    }
+    if (regEntry.status === 'revoked' || regEntry.revoked_utc !== null) {
+      fail(`reviewer_revoked_in_registry:${rev.github_login}`);
+    }
+    if (regEntry.status !== 'active') {
+      fail(`reviewer_not_active_in_registry:${rev.github_login}`);
+    }
+    if (regEntry.expires_utc !== null) {
+      const revExpMs = parseUtcIso(regEntry.expires_utc, `reviewer_expires_utc:${rev.github_login}`);
+      if (nowMs >= revExpMs) fail(`reviewer_expired_in_registry:${rev.github_login}`);
+    }
+    // Roles, org_id, and operator_id are read exclusively from the trusted registry!
+    authorizedByUserId.set(regEntry.github_user_id, regEntry);
   }
 
-  // 9. Evaluate authenticated GitHub PR reviews (latest substantive state per user on siteSha;
-  //    requires >= 2 qualifying human approvers from DISTINCT org_ids).
+  // 9. P0 #1 + P0 #3 — Evaluate latest substantive GitHub reviews strictly on approval PR HEAD B.
   if (!Array.isArray(reviews)) fail('reviews must be a JSON array.');
-  const latestByUserOnCommit = new Map();
+  const latestByUserOnB = new Map();
   const rejectionReasons = [];
 
   for (let idx = 0; idx < reviews.length; idx += 1) {
@@ -1270,16 +1390,16 @@ export function verifyDecision({
     const state = typeof r.state === 'string' ? r.state.toUpperCase() : '';
     if (state === 'COMMENTED' || state === 'PENDING') continue;
 
-    if (r.commit_id !== siteSha) {
+    if (r.commit_id !== approvalShaB) {
       if (state === 'APPROVED') {
-        rejectionReasons.push(`review[${idx}]: stale_commit_id ${r.commit_id}`);
+        rejectionReasons.push(`stale_commit_id:${r.commit_id}`);
       }
       continue;
     }
 
     const user = r.user;
     if (!user || typeof user !== 'object' || !Number.isSafeInteger(user.id) || user.id < 1) {
-      if (state === 'APPROVED') rejectionReasons.push(`review[${idx}]: missing valid user object`);
+      if (state === 'APPROVED') rejectionReasons.push(`review[${idx}]:missing_user`);
       continue;
     }
 
@@ -1288,79 +1408,122 @@ export function verifyDecision({
         ? Date.parse(r.submitted_at)
         : idx;
 
-    const prev = latestByUserOnCommit.get(user.id);
+    const prev = latestByUserOnB.get(user.id);
     if (!prev || submittedMs >= prev.submittedMs) {
-      latestByUserOnCommit.set(user.id, { review: r, state, submittedMs, idx });
+      latestByUserOnB.set(user.id, { review: r, state, submittedMs, idx });
     }
   }
 
   const qualifying = [];
-  const distinctOrgs = new Set();
+  const seenUsers = new Set();
+  const seenOps = new Set();
+  const seenOrgs = new Set();
   const dispatcherLower = dispatcher.toLowerCase();
-  for (const entry of latestByUserOnCommit.values()) {
+
+  for (const entry of latestByUserOnB.values()) {
     const { review, state, idx } = entry;
-    if (state !== 'APPROVED') continue;
     const user = review.user;
+    if (state !== 'APPROVED') {
+      rejectionReasons.push(`revoked_by_latest_review:${state}`);
+      continue;
+    }
     if (user.type !== 'User') {
-      rejectionReasons.push(`review[${idx}]: user.type must be "User" (got ${JSON.stringify(user.type)})`);
+      rejectionReasons.push(`non_user_reviewer_type:${user.type}`);
       continue;
     }
     if (!isValidHumanLogin(user.login)) {
-      rejectionReasons.push(`review[${idx}]: rejected bot/AI/invalid login "${user.login}"`);
+      rejectionReasons.push(`bot_or_ai_login:${user.login}`);
       continue;
     }
     if (user.id === prAuthorId) {
-      rejectionReasons.push(`review[${idx}]: author self-approval forbidden (user.id=${user.id})`);
+      rejectionReasons.push(`pr_author_self_approval:${user.login}`);
       continue;
     }
     if (user.login.toLowerCase() === dispatcherLower) {
-      rejectionReasons.push(`review[${idx}]: dispatcher self-approval forbidden (${user.login})`);
+      rejectionReasons.push(`dispatcher_self_approval:${user.login}`);
       continue;
     }
-    const key = `${user.login.toLowerCase()}:${user.id}`;
-    const orgId = authorizedByLoginId.get(key);
-    if (!orgId) {
-      rejectionReasons.push(`review[${idx}]: reviewer (${user.login}, id=${user.id}) not in authorized_human_reviewers`);
+    const regEntry = authorizedByUserId.get(user.id);
+    if (!regEntry) {
+      rejectionReasons.push(`unauthorised_reviewer:${user.login}`);
       continue;
     }
-    const orgNorm = orgId.toLowerCase();
-    if (distinctOrgs.has(orgNorm)) {
-      rejectionReasons.push(`review[${idx}]: duplicate org_id "${orgId}" does not add independent quorum`);
+    if (regEntry.github_login.toLowerCase() !== user.login.toLowerCase()) {
+      rejectionReasons.push(`reviewer_login_spoof:${user.login}`);
       continue;
     }
-    distinctOrgs.add(orgNorm);
+    const opNorm = regEntry.operator_id.toLowerCase();
+    const orgNorm = regEntry.org_id.toLowerCase();
+    if (seenUsers.has(regEntry.github_user_id) || seenOps.has(opNorm) || seenOrgs.has(orgNorm)) {
+      rejectionReasons.push(`duplicate_user_operator_or_org:${regEntry.github_login}`);
+      continue;
+    }
+    seenUsers.add(regEntry.github_user_id);
+    seenOps.add(opNorm);
+    seenOrgs.add(orgNorm);
     qualifying.push({
-      github_login: user.login,
-      github_user_id: user.id,
-      org_id: orgId,
+      github_login: regEntry.github_login,
+      github_user_id: regEntry.github_user_id,
+      org_id: regEntry.org_id,
+      operator_id: regEntry.operator_id,
+      roles: [...regEntry.roles],
       commit_id: review.commit_id,
     });
   }
 
-  if (qualifying.length < 2) {
-    const suffix = rejectionReasons.length > 0 ? ` Rejections: ${rejectionReasons.join('; ')}` : '';
-    fail(
-      `founder_launch_approval_required: need >= 2 distinct-org independent human APPROVED GitHub PR reviews for commit ${siteSha} ` +
-        `(found ${qualifying.length}).${suffix}`,
+  // P0 #3 — Explicit role enforcement (NOT raw reviewer count!).
+  if (decision.policy_mode === 'bootstrap_founder_plus_security') {
+    const founders = qualifying.filter((q) => q.roles.includes('founder'));
+    const secReviewers = qualifying.filter((q) => q.roles.includes('security_reviewer'));
+    const hasDistinctPair = founders.some((f) =>
+      secReviewers.some(
+        (s) =>
+          s.github_user_id !== f.github_user_id &&
+          s.operator_id.toLowerCase() !== f.operator_id.toLowerCase() &&
+          s.org_id.toLowerCase() !== f.org_id.toLowerCase(),
+      ),
     );
+    if (founders.length < 1) {
+      rejectionReasons.push('missing_required_role:founder');
+    }
+    if (secReviewers.length < 1) {
+      rejectionReasons.push('missing_required_role:security_reviewer');
+    }
+    if (!hasDistinctPair) {
+      const detail = rejectionReasons.length > 0 ? ` Details: ${rejectionReasons.join('; ')}` : '';
+      fail(`bootstrap_founder_plus_security_not_satisfied.${detail}`);
+    }
+  } else {
+    const maintainers = qualifying.filter(
+      (q) => q.roles.includes('security_reviewer') || q.roles.includes('release_maintainer'),
+    );
+    if (maintainers.length < regPolicy.min_distinct_orgs) {
+      const detail = rejectionReasons.length > 0 ? ` Details: ${rejectionReasons.join('; ')}` : '';
+      fail(
+        `multi_maintainer_quorum_not_satisfied (found ${maintainers.length}/${regPolicy.min_distinct_orgs}).${detail}`,
+      );
+    }
   }
 
   return {
     ok: true,
     detached: true,
+    policy_mode: decision.policy_mode,
     stage: decision.stage,
     intake_status: decision.intake_status,
     candidate_run_id: decision.candidate_run_id,
+    candidate_commit_a: siteSha,
+    approval_pr_head_b: approvalShaB,
     release_pr_repo: decision.release_pr_repo,
     release_pr_number: decision.release_pr_number,
-    site_repo_commit_sha: decision.site_repo_commit_sha,
     eng_repo_commit_sha: decision.eng_repo_commit_sha,
     snapshot_sha256: snapshotSha256,
     dist_manifest_sha256: distManifestSha256,
     artifact_evidence_sha256: artifactEvidenceSha256,
+    reviewer_registry_sha256: actualRegistrySha,
+    reviewer_registry_source: reviewerRegistrySource,
     test_evidence_sha256: testEvidenceSha256,
     pages_tar_sha256: pagesTarSha,
-    reviewer_registry_checked: registryByTuple !== null,
     qualifying_human_approvers: qualifying,
   };
 }
@@ -1376,9 +1539,7 @@ function parseFlags(argv) {
       flags.set(name, true);
     } else {
       const val = argv[i + 1];
-      if (val === undefined || val.startsWith('--')) {
-        fail(`Missing value for flag --${name}`);
-      }
+      if (val === undefined || val.startsWith('--')) fail(`Missing value for flag --${name}`);
       flags.set(name, val);
       i += 1;
     }
@@ -1388,9 +1549,7 @@ function parseFlags(argv) {
 
 function requireFlag(flags, name) {
   const val = flags.get(name);
-  if (typeof val !== 'string' || val.length === 0) {
-    fail(`Missing required flag --${name}`);
-  }
+  if (typeof val !== 'string' || val.length === 0) fail(`Missing required flag --${name}`);
   return val;
 }
 
@@ -1434,11 +1593,12 @@ function main(argv) {
       manifestPath: requireFlag(flags, 'manifest'),
       artifactEvidencePath: requireFlag(flags, 'artifact-evidence'),
       testEvidencePath: requireFlag(flags, 'test-evidence'),
+      reviewerRegistryPath: requireFlag(flags, 'reviewer-registry'),
+      reviewerRegistrySource: flags.has('reviewer-registry-source')
+        ? requireFlag(flags, 'reviewer-registry-source')
+        : 'trusted_eng_repo',
       siteSha: requireFlag(flags, 'site-sha'),
       dispatcher: requireFlag(flags, 'dispatcher'),
-      reviewerRegistryPath: flags.has('reviewer-registry')
-        ? requireFlag(flags, 'reviewer-registry')
-        : null,
       pagesTarSha: flags.has('pages-tar-sha') ? requireFlag(flags, 'pages-tar-sha') : null,
       nowIso: flags.has('now') ? requireFlag(flags, 'now') : null,
     });

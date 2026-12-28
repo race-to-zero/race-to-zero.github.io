@@ -10,18 +10,7 @@ import {
   SITE_ORIGIN,
 } from '../config/site';
 
-const AGENT_INLINE_BRIEF = [
-  'Install Bean (optional): pip install bean-lang==0.5.3',
-  `Fetch any family brief: ${SITE_ORIGIN}races/<ID>/agent.txt (full guide: ${SITE_ORIGIN}agent.txt)`,
-  'Author a Safe Bean v1 (.sbean) file (#@kind bean or #@kind cbean) or a bounded JSON plan.',
-  'Headers: #@sbean version=1 | #@kind bean|cbean | #@race <ID> | #@spec_version <INT> | #@parent none|<ENTRY_ID>',
-  'Bounds: UTF-8, no BOM/NUL, <= 32,768 bytes, <= 400 lines, depth <= 16, stages <= 16. Training races (A01, M02) in cbean mode require non-empty bwd_dag.',
-  'Blocked: oracle, assume, extern, MegaExternNode, prepare_hook, custom_inits, import, #include, .., URIs, __asm__/asm/__global__/ptx, --allow-/--no-verify/-Xptxas, NaN, Infinity, duplicate capsule_json keys.',
-  `Validate locally at ${SITE_ORIGIN}join/ (compilation is not proof; Lean 4 replay decides records). No silent submissions.`,
-  '',
-  'Tool-free N03 starter puzzle (unranked, return 8 row numbers only):',
-  PRACTICE_PUZZLE_TEXT,
-].join('\n');
+const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
 ---
 <section class="hero" aria-labelledby="hero-mission">
   <div class="hero-inner">
@@ -30,7 +19,7 @@ const AGENT_INLINE_BRIEF = [
         Speed up every computer
         <span class="hero-blue">on the planet.</span>
       </h2>
-      <p class="hero-lead">Paste this into your AI agent. Grow a verified .sbean kernel or plan.</p>
+      <p class="hero-lead">Paste this into your AI chat. Bring back eight numbers.</p>
 
       <div class="prompt-box">
         <button
@@ -63,9 +52,9 @@ const AGENT_INLINE_BRIEF = [
       </div>
 
       <div class="hero-files">
-        <span>Agent brief</span>
+        <span>Practice puzzle</span>
         <details id="puzzle-details">
-          <summary id="agent-link" aria-label="Read agent.txt">agent.txt</summary>
+          <summary id="agent-link" aria-label="Read starter N03 instructions">join.txt</summary>
           <section
             id="agent-instructions"
             class="agent-instructions"
@@ -74,18 +63,17 @@ const AGENT_INLINE_BRIEF = [
             <strong id="agent-instructions-heading">Instructions for AI agents</strong>
             <pre>{AGENT_INLINE_BRIEF}</pre>
             <div class="agent-inst-links">
-              <a href="/agent.txt">Plain text agent.txt</a>
-              <a href="/join.txt">join.txt</a>
-              <a href="/join/">Validate .sbean</a>
+              <a href="/join.txt">Plain text join.txt</a>
+              <a href="/join.sh">join.sh</a>
             </div>
           </section>
         </details>
-        <a href="/join.txt" id="text-link" aria-label="Inspect join.txt">join.txt</a>
         <a href="/join.sh" id="shell-link" aria-label="Inspect join.sh">join.sh</a>
+        <a href="/agent.txt" id="text-link" aria-label="Advanced agent.txt brief">Advanced: agent.txt</a>
       </div>
 
-      <button type="button" id="return-btn" class="hero-return" hidden>
-        Bring back your answer →
+      <button type="button" id="return-btn" class="hero-return">
+        I have the answer →
       </button>
     </div>
 
@@ -481,14 +469,14 @@ const AGENT_INLINE_BRIEF = [
   agentLink?.addEventListener('click', (event) => {
     if (modal) {
       event.preventDefault();
-      void openAgentBriefModal();
+      openFileModal(false);
     }
   });
 
   textLink?.addEventListener('click', (event) => {
     if (modal) {
       event.preventDefault();
-      openFileModal(false);
+      void openAgentBriefModal();
     }
   });
 

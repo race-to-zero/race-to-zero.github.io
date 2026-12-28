@@ -44,9 +44,10 @@ const availableCount = refOptimisers.filter((o) => o.availability === 'available
 
     <div class="status-banner" role="status">
       <div>
-        <strong>Research-archive-only · Zero auto-deployment</strong>
+        <strong>Bounded research archive · Zero auto-deployment today</strong>
         <div style="font-size: 14px; margin-top: 2px;">
-          {opt?.disclaimer ?? 'Level 2 optimiser benchmarks measure empirical search efficiency on frozen suites. They never earn Level 1 formal work records or Level 0 GPU speed claims.'}
+          {opt?.disclaimer ?? 'Level 2 optimiser benchmarks measure empirical search efficiency on frozen suites. They never earn Level 1 formal work records or Level 0 GPU speed claims.'}{' '}
+          Eventual autonomous promotion is a future, independently gated objective.
         </div>
       </div>
       <a class="btn-secondary" href="/races/">Browse 144 families</a>

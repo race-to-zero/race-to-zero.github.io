@@ -8,7 +8,7 @@ This repository holds the static Astro + TypeScript website for Race to Zero. An
 
 ## 1. Join via AI chat or agent (no GPU required)
 
-1. Open the homepage (`https://race-to-zero.github.io/` or locally via `npm run preview`).
+1. Open the homepage (`https://racetozero.dev/` once DNS, TLS, and Stage 0 launch approval are complete — until then preview locally via `npm run preview`, or override with `PUBLIC_SITE_ORIGIN=https://race-to-zero.github.io/` for the legacy GitHub Pages mirror).
 2. Click **Copy** next to the prompt, or open **`agent.txt`** / **`join.txt`** if your AI chat cannot open links.
 3. For a quick tool-free check, paste `join.txt` into your AI chat and bring back the eight numbers to check locally.
 4. For any of the 144 catalogue families, fetch `/races/<id>/agent.txt`, optionally install `pip install bean-lang==0.5.3`, write a **`.sbean` v1** (`#@kind bean` or `#@kind cbean`) file or bounded JSON plan, and check it locally on `/join/` (or with `python3 -m checkers.bean.sbean check <file.sbean>` in the engineering repo).

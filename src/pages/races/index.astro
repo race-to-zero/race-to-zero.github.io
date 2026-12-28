@@ -144,6 +144,18 @@ const generatedDisplay = snapshot.generated_at
       </div>
     )}
 
+    <div class="status-banner" role="status" style="background: #f5f7ff; border-color: #c7d2fe;">
+      <div>
+        <strong>Scientific integrity: what counts as verified</strong>
+        <div style="font-size: 13.5px; margin-top: 4px; line-height: 1.5;">
+          <strong>Catalogue coverage</strong> ({snapshot.counts.draft_families} existing families / {snapshot.counts.total_cases} cases; {expansionTotalIds} expansion IDs → {expansionUniqueCount} unique canonical) is distinct from{' '}
+          <strong>executable draft specifications</strong> (Python pilot prototypes),{' '}
+          <strong>formally verified partial properties</strong> (<code>ClassicalPilots.lean</code> &amp; <code>ExpansionPilots.lean</code> prove discrete checker laws only — <em>not</em> full ML training, autograd, or FP64 correctness), and{' '}
+          <strong>complete challenge verification</strong> (currently <code>M03</code> exact integer tutorial/draft only; 0 open competitive races). Only a formally proved strict work reduction earns a work record; GPU timings remain strictly separate.
+        </div>
+      </div>
+    </div>
+
     <section class="stat-strip" aria-label="Registry counts">
       <div class="stat-tile stat-open">
         <span class="stat-label">Open now</span>

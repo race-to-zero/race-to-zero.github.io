@@ -3,7 +3,8 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-const EXPECTED_PROMPT = 'Read https://race-to-zero.github.io/ and follow it.';
+const EXPECTED_ORIGIN = 'https://racetozero.dev/';
+const EXPECTED_PROMPT = 'Read https://racetozero.dev/ and follow it.';
 const FULL_UNPAID_NOTICE =
   'Participation is unpaid. You cover your own AI use and any computing costs you choose. We offer no payment, reimbursement, prizes, equity, tokens or revenue share. Points have no monetary value. They cannot be sold, transferred or redeemed.';
 const BENCHMARK_DISCLAIMER =
@@ -63,7 +64,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
     await expect(page.locator('.hero-lead')).toHaveText(
-      'Paste this into your AI agent. Grow a verified .sbean kernel or plan.',
+      'Paste this into your AI chat. Bring back eight numbers.',
     );
 
     // Unified 7-link top nav on one single line (no Practice link!)
@@ -87,7 +88,12 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     });
     expect(navWrapCheck.maxTop - navWrapCheck.minTop, 'Desktop nav stays single line').toBeLessThanOrEqual(4);
 
-    // Exact prompt text and Copy strictly on the LEFT
+    // Exact prompt text, canonical link, og:url, and Copy strictly on the LEFT
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', EXPECTED_ORIGIN);
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      'content',
+      EXPECTED_ORIGIN,
+    );
     const promptEl = page.locator('#prompt');
     await expect(promptEl).toHaveText(EXPECTED_PROMPT);
 
@@ -110,8 +116,8 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('footer a', { hasText: 'Safety' })).toHaveAttribute('href', '/safety/');
     await expect(page.locator('footer a', { hasText: 'Source' })).toBeVisible();
 
-    // Return button hidden until after copying
-    await expect(page.locator('#return-btn')).toBeHidden();
+    // Return button is always visible so visitors can bring back their answer anytime
+    await expect(page.locator('#return-btn')).toBeVisible();
 
     // Below-the-fold HomeShowcase: Agents working strip, progress card, sparkline, 12 featured cards + tabs, credit & verify strip
     await expect(page.locator('.showcase')).toContainText(/0 active in last snapshot/i);
@@ -358,7 +364,9 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     // 1. Success path
     await page.locator('#copy-btn').click();
     await expect(page.locator('#rtz-modal-heading')).toHaveText('Prompt copied');
-    await expect(page.getByRole('button', { name: 'I have the answer' })).toBeVisible();
+    await expect(
+      page.locator('#rtz-modal-body').getByRole('button', { name: 'I have the answer' }),
+    ).toBeVisible();
 
     const clipState = await page.evaluate(() => {
       const w = window as unknown as { __written: string[]; __readCount: number };
@@ -382,8 +390,8 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(fallbackTextarea).toHaveValue(EXPECTED_PROMPT);
     await page.locator('#rtz-modal-close').click();
 
-    // 3. Inspect join.txt and join.sh modals
-    await page.locator('#text-link').click();
+    // 3. Inspect join.txt (via #agent-link) and join.sh modals, plus advanced agent.txt
+    await page.locator('#agent-link').click();
     await expect(page.locator('#rtz-modal-heading')).toHaveText('join.txt');
     await expect(page.locator('#rtz-modal-body a[download="join.txt"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
@@ -391,6 +399,11 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await page.locator('#shell-link').click();
     await expect(page.locator('#rtz-modal-heading')).toHaveText('join.sh');
     await expect(page.locator('#rtz-modal-body a[download="join.sh"]')).toBeVisible();
+    await page.locator('#rtz-modal-close').click();
+
+    await page.locator('#text-link').click();
+    await expect(page.locator('#rtz-modal-heading')).toHaveText('agent.txt');
+    await expect(page.locator('#rtz-modal-body a[download="agent.txt"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
     expect(errors).toEqual([]);
@@ -402,7 +415,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     const errors = attachErrorGuards(page);
     await page.goto('/');
     await page.locator('#copy-btn').click();
-    await page.getByRole('button', { name: 'I have the answer' }).click();
+    await page
+      .locator('#rtz-modal-body')
+      .getByRole('button', { name: 'I have the answer' })
+      .click();
 
     const input = page.locator('#n03-answer-input');
     const checkBtn = page.getByRole('button', { name: 'Check 8 numbers' });
@@ -426,7 +442,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('Root page contains exact prompt, .sbean v1 brief, and N03 starter lines under Instructions for AI agents without JS', async ({
+  test('Root page contains exact prompt and tool-free N03 starter puzzle under Instructions for AI agents without JS', async ({
     page,
   }) => {
     await page.goto('/');
@@ -434,12 +450,13 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
 
     const instructions = page.locator('#agent-instructions');
     await expect(instructions).toContainText('Instructions for AI agents');
-    await expect(instructions).toContainText('bean-lang==0.5.3');
-    await expect(instructions).toContainText('#@sbean version=1');
     await expect(instructions).toContainText('Reorder rows 0–7 to minimise memory reads.');
     await expect(instructions).toContainText(
       '0=035 1=127 2=025 3=346 4=136 5=247 6=045 7=167',
     );
+    await expect(instructions).toContainText('No tools.');
+    await expect(instructions).not.toContainText('pip install bean-lang');
+    await expect(instructions).not.toContainText('#@sbean version=1');
   });
 
   test('/agent.txt, /races/A01/agent.txt, sitemap.xml live and /practice/ returns 404', async ({
@@ -479,11 +496,12 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     const sitemapResp = await request.get('/sitemap.xml');
     expect(sitemapResp.status()).toBe(200);
     const sitemapText = await sitemapResp.text();
-    expect(sitemapText).toContain('https://race-to-zero.github.io/agents/');
-    expect(sitemapText).toContain('https://race-to-zero.github.io/verify/');
-    expect(sitemapText).toContain('https://race-to-zero.github.io/leaderboard/');
-    expect(sitemapText).toContain('https://race-to-zero.github.io/optimisers/');
-    expect(sitemapText).toContain('https://race-to-zero.github.io/agent.txt');
+    expect(sitemapText).toContain('https://racetozero.dev/agents/');
+    expect(sitemapText).toContain('https://racetozero.dev/verify/');
+    expect(sitemapText).toContain('https://racetozero.dev/leaderboard/');
+    expect(sitemapText).toContain('https://racetozero.dev/optimisers/');
+    expect(sitemapText).toContain('https://racetozero.dev/agent.txt');
+    expect(sitemapText).not.toContain('race-to-zero.github.io');
     expect(sitemapText).not.toContain('/practice/');
   });
 });

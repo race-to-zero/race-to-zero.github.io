@@ -65,7 +65,7 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
       <h2>Hard guardrails that optimisers can never touch</h2>
       <ul>
         <li>
-          <strong>Research-archive-only:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment of evolved optimisers into production runners, checkers, or scoring paths.
+          <strong>Bounded research archive today:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment of evolved optimisers into production runners, checkers, or scoring paths. Eventual autonomous promotion is a future, independently gated objective requiring separate verification and approval.
         </li>
         <li>
           <strong>Immutable rules:</strong> evolved <code>.obean</code> strategies cannot modify evaluators, Lean verifiers, cost metrics, resource ceilings, hardware harnesses, or security policies.

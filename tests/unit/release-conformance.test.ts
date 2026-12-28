@@ -45,11 +45,11 @@ function sha256File(filePath: string): string {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
-describe('cross-repo release conformance corpus (18 deterministic cases)', () => {
-  it('contains all 18 canonical rtz-release-corpus-v1 cases', () => {
+describe('cross-repo release conformance corpus (24 deterministic two-commit A/B cases)', () => {
+  it('contains all 24 canonical rtz-release-corpus-v1 cases', () => {
     expect(manifest.schema_version).toBe('rtz-release-corpus-v1');
-    expect(manifest.case_count).toBe(18);
-    expect(manifest.cases).toHaveLength(18);
+    expect(manifest.case_count).toBe(24);
+    expect(manifest.cases).toHaveLength(24);
   });
 
   for (const tc of manifest.cases) {
@@ -66,7 +66,7 @@ describe('cross-repo release conformance corpus (18 deterministic cases)', () =>
         : path.join(CORPUS_DIR, 'missing-artifact-evidence.json');
       const reviewerRegistryPath = tc.files.reviewer_registry
         ? path.join(CORPUS_DIR, tc.files.reviewer_registry)
-        : null;
+        : path.join(CORPUS_DIR, 'missing-reviewer-registry.json');
 
       const decision = JSON.parse(readFileSync(decisionPath, 'utf8')) as {
         site_repo_commit_sha: string;
@@ -84,6 +84,7 @@ describe('cross-repo release conformance corpus (18 deterministic cases)', () =>
           artifactEvidencePath,
           testEvidencePath,
           reviewerRegistryPath,
+          reviewerRegistrySource: 'trusted_eng_repo',
           siteSha: decision.site_repo_commit_sha,
           dispatcher: tc.dispatcher,
           pagesTarSha,
@@ -94,7 +95,7 @@ describe('cross-repo release conformance corpus (18 deterministic cases)', () =>
       if (tc.expected_decision === 'PASS') {
         const res = runCase();
         expect(res.ok).toBe(true);
-        expect(res.reviewer_registry_checked).toBe(true);
+        expect(res.candidate_commit_a).not.toBe(res.approval_pr_head_b);
         expect(res.qualifying_human_approvers.length).toBeGreaterThanOrEqual(2);
       } else {
         expect(() => runCase()).toThrow(Error);

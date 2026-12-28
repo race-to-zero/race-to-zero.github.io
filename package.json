@@ -5,7 +5,7 @@
   "type": "module",
   "license": "Apache-2.0",
   "description": "Static Astro + TypeScript website for Race to Zero (race-to-zero.github.io).",
-  "homepage": "https://race-to-zero.github.io/",
+  "homepage": "https://racetozero.dev/",
   "repository": {
     "type": "git",
     "url": "https://github.com/race-to-zero/race-to-zero.github.io.git"
