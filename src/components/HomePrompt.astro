@@ -17,7 +17,10 @@ import {
         Speed up every computer
         <span class="hero-blue">on the planet.</span>
       </h2>
-      <p class="hero-lead">Paste this into your AI chat. Bring back eight numbers.</p>
+      <p class="hero-lead">
+        Try a 1-minute open-source puzzle to cut wasted computer work — no coding or sign-up.
+        <span class="hero-lead-action">Paste this into your AI chat and bring back eight numbers.</span>
+      </p>
 
       <div class="prompt-box">
         <button
@@ -49,10 +52,22 @@ import {
         >Read <a id="root-link" href={SITE_ORIGIN}>{SITE_ORIGIN}</a> and follow it.</div>
       </div>
 
+      <div class="hero-actions">
+        <button type="button" id="return-btn" class="hero-return">
+          Have eight numbers? Check them →
+        </button>
+        <span class="hero-sep" aria-hidden="true">·</span>
+        <a href="/practice/" id="play-here-link" class="hero-play-link">
+          No AI handy? Play here →
+        </a>
+      </div>
+
       <div class="hero-files">
-        <span>Practice puzzle</span>
+        <span>See what your AI will read:</span>
         <details id="puzzle-details">
-          <summary id="text-link" aria-label="Read join.txt">join.txt</summary>
+          <summary id="text-link" aria-label="Read the exact puzzle in join.txt">
+            Read the puzzle (join.txt)
+          </summary>
           <section
             id="agent-instructions"
             class="agent-instructions"
@@ -63,12 +78,11 @@ import {
             <a href="/join.txt">Plain text</a>
           </section>
         </details>
-        <a href="/join.sh" id="shell-link" aria-label="Inspect join.sh">join.sh</a>
+        <span class="hero-sep" aria-hidden="true">·</span>
+        <a href="/join.sh" id="shell-link" aria-label="Inspect optional terminal script join.sh">
+          Terminal script (join.sh)
+        </a>
       </div>
-
-      <button type="button" id="return-btn" class="hero-return" hidden>
-        Bring back your answer →
-      </button>
     </div>
 
     <div class="duo" aria-hidden="true">
@@ -226,9 +240,10 @@ import {
     }
   }
 
-  function revealReturnButton(): void {
+  function highlightReturnButton(): void {
     if (returnBtn instanceof HTMLButtonElement) {
-      returnBtn.hidden = false;
+      returnBtn.classList.add('is-ready');
+      returnBtn.textContent = 'Bring back your answer →';
     }
   }
 
@@ -252,12 +267,12 @@ import {
   function openFileModal(isShell: boolean): void {
     const name = isShell ? 'join.sh' : 'join.txt';
     const data = isShell ? PRACTICE_SCRIPT_SOURCE : `${PRACTICE_PUZZLE_TEXT}\n`;
-    openModal(name);
+    openModal(isShell ? 'Terminal script (join.sh)' : 'What your AI reads (join.txt)');
     addEl(
       'p',
       isShell
-        ? 'Optional helper for terminal users. It only prints the practice puzzle to standard output. Nothing runs when you view or download it.'
-        : 'This is the complete practice puzzle. You can paste it into any AI chat, even if it cannot open links.'
+        ? 'Optional helper for people using a command line. All it does is print the exact puzzle text — no downloads, installs, logins, or uploads. Nothing runs when you view or download it.'
+        : 'Here is the exact text your AI sees — nothing hidden, no downloads, and no tools. It asks your AI to arrange 8 rows so a tiny 3-slot memory reuses numbers longer and makes fewer memory trips. You can paste it directly into any AI chat, even if it cannot open links.'
     );
     addEl('pre', data);
 
@@ -282,8 +297,11 @@ import {
   }
 
   function openAnswerModal(initialValue = ''): void {
-    openModal('Bring back your answer');
-    addEl('p', 'Paste the eight numbers your AI gave you. We will check them here on your device.');
+    openModal('Check your eight numbers');
+    addEl(
+      'p',
+      'Paste the eight numbers your AI gave you (each number from 0 to 7 once). We will score them right here on your device.'
+    );
 
     const label = document.createElement('label');
     label.htmlFor = 'n03-answer-input';
@@ -324,37 +342,37 @@ import {
 
       let title = 'Try another order';
       if (reads === N03_BEST) {
-        title = 'You matched the best result!';
+        title = 'You matched the best possible score!';
       } else if (saved > 0) {
-        title = `You saved ${saved} ${saved === 1 ? 'read' : 'reads'}!`;
+        title = `You saved ${saved} memory ${saved === 1 ? 'read' : 'reads'}!`;
       } else if (saved === 0) {
-        title = 'You matched the starting score';
+        title = 'You tied the starting score';
       } else {
-        title = `${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than baseline`;
+        title = `${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order`;
       }
 
       openModal(title);
       addEl(
         'p',
-        `Order ${parsed.order.join(' ')} needs ${reads} modelled block reads. The starting order (0 1 2 3 4 5 6 7) needs ${N03_BASELINE} reads.`
+        `Your order (${parsed.order.join(' ')}) takes ${reads} memory reads in this practice model, compared with ${N03_BASELINE} reads for the starting order (0 1 2 3 4 5 6 7).`
       );
       if (saved > 0) {
         addEl(
           'p',
-          `That is ${pct}% fewer memory reads in this fixed three-block LRU practice puzzle.`
+          `That cuts ${pct}% of memory trips by grouping rows that reuse the same 3 recent data slots — the same core idea that helps real computers run faster.`
         );
       } else if (saved === 0) {
         addEl(
           'p',
-          'That is the same read count as the starting order. Putting rows with shared blocks next to each other can reduce misses.'
+          'That matches the starting order. Putting rows with shared numbers next to each other keeps them in short-term memory longer.'
         );
       } else {
         addEl(
           'p',
-          `That is ${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order (${((Math.abs(saved) * 100) / N03_BASELINE).toFixed(1)}% higher). Try grouping rows that share blocks.`
+          `That takes ${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order (${((Math.abs(saved) * 100) / N03_BASELINE).toFixed(1)}% higher). Try grouping rows that share numbers.`
         );
       }
-      addEl('p', 'Practice only. Your answer stays on this device.', 'dialog-note');
+      addEl('p', 'Practice only — your answer stays on your device and is never uploaded.', 'dialog-note');
 
       const resultActions = addActionsRow();
       const seeLink = document.createElement('a');
@@ -378,14 +396,14 @@ import {
 
   async function copyTextFlow(text: string, isFullPuzzle: boolean): Promise<void> {
     const ok = await tryWriteClipboard(text);
-    revealReturnButton();
+    highlightReturnButton();
 
     if (isFullPuzzle) {
       openModal(ok ? 'Puzzle copied' : 'Copy the puzzle');
       addEl(
         'p',
         ok
-          ? 'Paste it into your usual AI chat and send it. Keep this page open.'
+          ? 'Paste it into ChatGPT, Claude, Gemini, or any AI chat and send it. Keep this page open.'
           : 'Clipboard access was unavailable. Select and copy the puzzle text below, then paste it into your AI chat.'
       );
     } else {
@@ -393,7 +411,7 @@ import {
       addEl(
         'p',
         ok
-          ? 'Paste it into your usual AI chat and send it. Keep this page open.'
+          ? 'Paste it into ChatGPT, Claude, Gemini, or any AI chat and send it. Keep this page open.'
           : 'Clipboard access was unavailable. Select and copy the exact text below, then paste it into your AI chat.'
       );
     }
@@ -406,7 +424,7 @@ import {
 
     addEl(
       'p',
-      'When your AI returns eight numbers from 0 to 7, bring them back here to check on this device.',
+      'Your AI will read a short memory-ordering puzzle from this page and return eight numbers (0 to 7). Bring them back here to check — nothing leaves your device.',
       'dialog-note'
     );
 

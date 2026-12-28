@@ -4,14 +4,20 @@
 
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HomePrompt from '../components/HomePrompt.astro';
+import HomeRaces from '../components/HomeRaces.astro';
 import FileModal from '../components/FileModal.astro';
+import rawSnapshot from '../data/snapshot.json';
+import type { SnapshotV1 } from '../types/snapshot';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
 ---
 <BaseLayout
   title="Race to Zero · Speed up every computer on the planet"
-  description="Paste one short prompt into your AI chat, bring back eight numbers, and check a local practice puzzle on your device. Participation is unpaid."
+  description="Try a 1-minute open-source puzzle to cut wasted computer work — no coding or sign-up. Paste one prompt into your AI chat, bring back eight numbers, and explore 144 proposed computing races. Participation is unpaid."
   canonicalPath="/"
   isHome={true}
 >
   <HomePrompt />
+  <HomeRaces snapshot={snapshot} />
   <FileModal slot="modal" />
 </BaseLayout>

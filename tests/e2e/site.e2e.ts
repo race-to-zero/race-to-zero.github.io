@@ -58,8 +58,11 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     await expect(page.locator('header h1')).toHaveText(/Race to Zero/);
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
-    await expect(page.locator('.hero-lead')).toHaveText(
-      'Paste this into your AI chat. Bring back eight numbers.',
+    await expect(page.locator('.hero-lead')).toContainText(
+      'Try a 1-minute open-source puzzle to cut wasted computer work — no coding or sign-up.',
+    );
+    await expect(page.locator('.hero-lead')).toContainText(
+      'Paste this into your AI chat and bring back eight numbers.',
     );
 
     // Header links: How it works, Practice, GitHub
@@ -86,6 +89,17 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     // Landing page stays free of charts, dashboards, logs, or signup
     await expect(page.locator('#practice-plot')).toHaveCount(0);
     await expect(page.locator('#practice-tiles')).toHaveCount(0);
+
+    // Landing page races section below the hero presents real snapshot counts and links
+    const racesSection = page.locator('.home-races');
+    await expect(racesSection).toBeVisible();
+    await expect(racesSection).toContainText('Core computing work, broken into verifiable races');
+    await expect(racesSection.locator('a[href="/practice/#task=demo-spmv"]')).toBeVisible();
+    await expect(racesSection.locator('a[href="/races/A01/"]')).toBeVisible();
+    await expect(racesSection.locator('.home-status-num.is-accent')).toHaveText('0');
+    await expect(racesSection).toContainText('144');
+    await expect(racesSection).toContainText('433 cases');
+
     await expect(page.locator('footer')).toContainText(
       'Participation is unpaid. Your usual AI costs apply.',
     );
@@ -93,14 +107,16 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     await expect(page.locator('footer a', { hasText: 'Safety' })).toHaveAttribute('href', '/safety/');
     await expect(page.locator('footer a', { hasText: 'Source' })).toBeVisible();
 
-    // Return button hidden until after copying
-    await expect(page.locator('#return-btn')).toBeHidden();
+    // Always-visible return check and play-without-AI links
+    await expect(page.locator('#return-btn')).toBeVisible();
+    await expect(page.locator('#play-here-link')).toBeVisible();
+    await expect(page.locator('#play-here-link')).toHaveAttribute('href', '/practice/');
 
     // Check 44px touch targets for interactive controls on homepage
     const targetHeights = await page.evaluate(() => {
       const els = Array.from(
         document.querySelectorAll<HTMLElement>(
-          'header a, #copy-btn, footer a, #text-link, #shell-link',
+          'header a, #copy-btn, #return-btn, #play-here-link, footer a, #text-link, #shell-link',
         ),
       ).filter((el) => el.offsetParent !== null);
       return els.map((el) => ({
@@ -116,6 +132,7 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
 
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'desktop-home.png', false);
+    await maybeCapture(page, 'desktop-home-full.png', true);
     expect(errors).toEqual([]);
   });
 
@@ -158,6 +175,7 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
 
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'mobile-home.png', false);
+    await maybeCapture(page, 'mobile-home-full.png', true);
 
     // Menu opens and closes via Escape
     await menuToggle.click();
@@ -238,7 +256,7 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     await page.locator('#copy-btn').click();
     await expect(page.locator('#rtz-modal-heading')).toHaveText('Prompt copied');
     await expect(page.locator('#rtz-modal-body')).toContainText(
-      'Paste it into your usual AI chat and send it. Keep this page open.',
+      'Paste it into ChatGPT, Claude, Gemini, or any AI chat and send it. Keep this page open.',
     );
     await expect(page.getByRole('button', { name: 'I have the answer' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'My AI cannot open links' })).toBeVisible();
@@ -250,9 +268,10 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     expect(clipState.written).toEqual([EXPECTED_PROMPT]);
     expect(clipState.readCount).toBe(0);
 
-    // Dismiss modal -> "Bring back your answer" button is now revealed
+    // Dismiss modal -> return button is highlighted as "Bring back your answer"
     await page.locator('#rtz-modal-close').click();
     await expect(page.locator('#return-btn')).toBeVisible();
+    await expect(page.locator('#return-btn')).toHaveText('Bring back your answer →');
 
     // 2. Failure fallback selects exact text manually and does NOT claim "Prompt copied"
     await page.evaluate(() => {
@@ -273,14 +292,16 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
 
     // 3. Inspect join.txt and join.sh modals
     await page.locator('#text-link').click();
-    await expect(page.locator('#rtz-modal-heading')).toHaveText('join.txt');
+    await expect(page.locator('#rtz-modal-heading')).toHaveText('What your AI reads (join.txt)');
     await expect(page.getByRole('button', { name: 'Copy full puzzle' })).toBeVisible();
     await expect(page.locator('#rtz-modal-body a[download="join.txt"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
     await page.locator('#shell-link').click();
-    await expect(page.locator('#rtz-modal-heading')).toHaveText('join.sh');
-    await expect(page.locator('#rtz-modal-body')).toContainText('only prints the practice puzzle');
+    await expect(page.locator('#rtz-modal-heading')).toHaveText('Terminal script (join.sh)');
+    await expect(page.locator('#rtz-modal-body')).toContainText(
+      'All it does is print the exact puzzle text',
+    );
     await expect(page.locator('#rtz-modal-body a[download="join.sh"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
@@ -308,8 +329,8 @@ test.describe('Landing page visual, responsive, and copy/return flows', () => {
     // Valid winning answer -> 12 reads + "See how it works"
     await input.fill('0 2 6 3 4 7 1 5');
     await checkBtn.click();
-    await expect(page.locator('#rtz-modal-heading')).toContainText('best result');
-    await expect(page.locator('#rtz-modal-body')).toContainText('12 modelled block reads');
+    await expect(page.locator('#rtz-modal-heading')).toContainText('best possible score');
+    await expect(page.locator('#rtz-modal-body')).toContainText('12 memory reads');
     await expect(page.locator('#rtz-modal-body')).toContainText('42.9%');
 
     const seeLink = page.getByRole('link', { name: 'See how it works' });
