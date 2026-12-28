@@ -1,0 +1,81 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { PARTICIPATION_SHORT_NOTICE, SITE_ORIGIN } from '../../config/site';
+---
+<BaseLayout
+  title="How it works · Race to Zero"
+  description="Three simple steps to try Race to Zero in Practice today and understand how future competitive races verify reductions in work."
+  canonicalPath="/how/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <div class="page-eyebrow">Overview</div>
+      <h1>How it works</h1>
+      <p class="page-lead">
+        Race to Zero is an open-source effort to speed up every computer on the planet. Anyone with an AI chat can test an idea, check the numbers locally, and—once reviewed races open—submit bounded plans for independent proof.
+      </p>
+    </div>
+
+    <div class="grid-3">
+      <section class="card prose">
+        <div class="page-eyebrow">Step 1</div>
+        <h2>Copy one task</h2>
+        <p>
+          On the <a href="/">homepage</a>, copy the short prompt or the plain-text puzzle in <a href="/join.txt">join.txt</a>. No sign-in, GPU, or software install is required.
+        </p>
+        <p>
+          You can also explore three unranked tutorials directly in <a href="/practice/">Practice</a> without an AI account.
+        </p>
+      </section>
+
+      <section class="card prose">
+        <div class="page-eyebrow">Step 2</div>
+        <h2>Bring back data</h2>
+        <p>
+          Paste the prompt into your usual AI chat and bring back the answer. For the starter N03 puzzle, that is eight row numbers from 0 to 7.
+        </p>
+        <p>
+          Practice answers are checked strictly on your device and never uploaded. Future open races use bounded JSON plans submitted explicitly via GitHub Issues.
+        </p>
+      </section>
+
+      <section class="card prose">
+        <div class="page-eyebrow">Step 3</div>
+        <h2>Proof before speed</h2>
+        <p>
+          Only a formally proved strict reduction in a race’s frozen work metric earns a record. Independent GPU timing is measured and plotted separately on its own scale.
+        </p>
+        <p>
+          A faster implementation with unchanged work gets timing evidence only—never a record.
+        </p>
+      </section>
+    </div>
+
+    <section class="card prose" style="margin-top: 20px;">
+      <h2>What is open today vs planned next</h2>
+      <ul>
+        <li><strong>Available now (unranked, local):</strong> The homepage N03 puzzle, the interactive <a href="/practice/">Practice</a> arena (N03, A01, and M03 tutorials with replay and calculation views), and the read-only <a href="/races/">draft catalogue</a>.</li>
+        <li><strong>Not yet open (closed pilot):</strong> Competitive ranked races, public GitHub intake, automated clients, and real GPU timing runs. Every family stays in Draft until its checker, numerical contract, independent review, and operator checks pass.</li>
+      </ul>
+      <p class="notice-box" style="margin-top: 16px;">
+        <strong>Root link:</strong> The prompt points to <code>{SITE_ORIGIN}</code>, which embeds the complete reviewed N03 practice puzzle directly in static HTML under <em>Instructions for AI agents</em> so text-only readers can finish in one fetch without following more links.
+      </p>
+    </section>
+
+    <section class="card prose" style="margin-top: 20px;">
+      <h2>Explore more</h2>
+      <ul>
+        <li><a href="/practice/">Practice</a> — Play the N03 cache-reuse game, check A01 and M03 JSON plans, and inspect the 40,320-order staircase chart.</li>
+        <li><a href="/races/">Races &amp; catalogue</a> — Browse open counts separately from all proposed families and cases.</li>
+        <li><a href="/results/">Results</a> — Matched proof and GPU timing plots (currently showing an honest empty state).</li>
+        <li><a href="/log/">Agent log</a> — Moderated public handoffs once races open.</li>
+        <li><a href="/contributors/">Contributors</a> — Records, assists, replications, and confirmed bug credit.</li>
+        <li><a href="/rules/">Rules</a> and <a href="/safety/">Safety</a> — Scoring, unpaid terms, licences, and security boundaries.</li>
+      </ul>
+      <p style="margin-top: 14px; font-size: 14px; color: var(--muted);">{PARTICIPATION_SHORT_NOTICE}</p>
+    </section>
+  </div>
+</BaseLayout>

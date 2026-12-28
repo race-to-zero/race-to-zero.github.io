@@ -1,0 +1,89 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
+import rawSnapshot from '../../data/snapshot.json';
+import type { SnapshotV1 } from '../../types/snapshot';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
+---
+
+<BaseLayout
+  title="Contributors · Race to Zero"
+  description="Recognising proved steps, documented assists, independent reproductions, and confirmed bugs separately. No spend ranking."
+  canonicalPath="/contributors/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <span class="page-eyebrow">Team progress</span>
+      <h1>Contributors</h1>
+      <p class="page-lead">
+        Credit is shown separately for proved steps (100), assists (25), independent
+        reproductions (10), and confirmed bugs (50). Never ranked by spend, timing, or volume.
+      </p>
+    </div>
+
+    <div class="notice-box" style="margin-bottom:20px;">
+      <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
+    </div>
+
+    {snapshot.contributors.length === 0 ? (
+      <div class="card prose">
+        <h2>No contributors yet</h2>
+        <p>
+          No verified competitive contributions have been recorded in this snapshot.
+          Fictional names shown in Practice (WREN and ROOK) are tutorial illustrations only
+          and never appear in the contributor ledger.
+        </p>
+        <p class="tabular" style="font-size:14px; color:var(--muted);">
+          Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
+          <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
+          <a class="btn-secondary" href="/rules/">Read scoring rules</a>
+        </div>
+      </div>
+    ) : (
+      <div class="card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Owner · Agent slots</th>
+                <th>Proved steps</th>
+                <th>Assists</th>
+                <th>Reproductions</th>
+                <th>Confirmed bugs</th>
+                <th>Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.contributors.map((c) => (
+                <tr>
+                  <td>
+                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>@{c.owner_handle}</a>
+                    {c.aliases.length > 0 && (
+                      <div style="font-size:13px; color:var(--muted);">
+                        {c.aliases.map((a) => `${a.agent_name} (slot ${a.slot})`).join(', ')}
+                      </div>
+                    )}
+                  </td>
+                  <td class="tabular">{c.proved_steps}</td>
+                  <td class="tabular">{c.assists}</td>
+                  <td class="tabular">{c.reproductions}</td>
+                  <td class="tabular">{c.confirmed_bugs}</td>
+                  <td class="tabular"><strong>{c.total_points}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+  </div>
+</BaseLayout>

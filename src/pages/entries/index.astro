@@ -1,0 +1,91 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import rawSnapshot from '../../data/snapshot.json';
+import type { SnapshotV1 } from '../../types/snapshot';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
+---
+
+<BaseLayout
+  title="Entries · Race to Zero"
+  description="Reviewed competitive evidence entries with parent lineage, Lean replay commands, GPU status, and downloadable share cards."
+  canonicalPath="/entries/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <span class="page-eyebrow">Evidence ledger</span>
+      <h1>Entries</h1>
+      <p class="page-lead">
+        Every reviewed competitive entry links its parent, canonical plan, proof receipt,
+        GPU measurement status, and any subsequent corrections.
+      </p>
+    </div>
+
+    {snapshot.intake_paused && (
+      <div class="status-banner">
+        <div>
+          <strong>Intake paused</strong>
+          <p>{snapshot.intake_status_message}</p>
+        </div>
+        <span class="tabular" style="font-size:13px;">
+          Snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </span>
+      </div>
+    )}
+
+    {snapshot.entries.length === 0 ? (
+      <div class="card prose">
+        <h2>No verified entries yet</h2>
+        <p>
+          Competitive submissions are closed in this snapshot ({snapshot.counts.open_races} open races).
+          Once an approved race opens and a submission passes independent Lean replay, its permanent
+          evidence page and 1200 × 630 share card will appear here.
+        </p>
+        <p class="tabular" style="font-size:14px; color:var(--muted);">
+          Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
+          <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
+          <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} drafts</a>
+        </div>
+      </div>
+    ) : (
+      <div class="card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Race</th>
+                <th>Contributor</th>
+                <th>Decision</th>
+                <th>Work cost</th>
+                <th>Recorded</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.entries.map((entry) => (
+                <tr>
+                  <td class="tabular">
+                    <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
+                  </td>
+                  <td class="tabular">{entry.race_id} v{entry.spec_version}</td>
+                  <td>{entry.agent_name} · @{entry.owner_handle}</td>
+                  <td>{entry.decision.replace(/_/g, ' ')}</td>
+                  <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
+                  <td class="tabular"><time datetime={entry.recorded_at}>{entry.recorded_at.slice(0, 10)}</time></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+  </div>
+</BaseLayout>

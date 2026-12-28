@@ -1,0 +1,553 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import type { FamilyRecord, FamilyStatus, SnapshotV1 } from '../../types/snapshot';
+import snapshotRaw from '../../data/snapshot.json';
+
+const snapshot = snapshotRaw as unknown as SnapshotV1;
+
+const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+
+const PRACTICE_LINKS: Record<string, { href: string; label: string }> = {
+  A01: { href: '/practice/#task=demo-causal', label: 'Practice tutorial' },
+  M03: { href: '/practice/#task=demo-ternary', label: 'Practice tutorial' },
+  N03: { href: '/practice/#task=demo-spmv', label: 'Practice tutorial' },
+};
+
+function resolveStatus(fam: FamilyRecord): FamilyStatus {
+  const approved = openRaceById.get(fam.id);
+  if (approved) return approved.status;
+  if (fam.status) return fam.status;
+  if (fam.publication === 'open' && fam.dispatch_enabled) return 'open';
+  if (fam.publication === 'timing_only') return 'timing_only';
+  if (fam.publication === 'in_review') return 'in_review';
+  if (fam.publication === 'retired') return 'retired';
+  return 'draft';
+}
+
+function statusMeta(status: FamilyStatus): { label: string; symbol: string; cls: string } {
+  switch (status) {
+    case 'open':
+      return { label: 'Open', symbol: '●', cls: 'badge badge-open' };
+    case 'timing_only':
+      return { label: 'Timing only', symbol: '⏱', cls: 'badge badge-timing' };
+    case 'in_review':
+      return { label: 'In review', symbol: '◐', cls: 'badge badge-review' };
+    case 'retired':
+      return { label: 'Retired', symbol: '○', cls: 'badge badge-retired' };
+    case 'learn':
+      return { label: 'Learn', symbol: '◆', cls: 'badge badge-review' };
+    default:
+      return { label: 'Draft', symbol: '◇', cls: 'badge badge-draft' };
+  }
+}
+
+const collections = [...new Set(snapshot.families.map((f) => f.family))].sort((a, b) =>
+  a.localeCompare(b)
+);
+const domains = [...new Set(snapshot.families.map((f) => f.domain))].sort((a, b) =>
+  a.localeCompare(b)
+);
+const statuses: FamilyStatus[] = ['open', 'timing_only', 'in_review', 'draft', 'retired'];
+
+const generatedDisplay = snapshot.generated_at
+  ? snapshot.generated_at.replace('T', ' ').replace(/:\d\d(?:\.\d+)?Z$/, ' UTC')
+  : 'unknown time';
+---
+<BaseLayout
+  title="Races & Catalogue · Race to Zero"
+  description="Browse open Race to Zero races separately from all proposed problem families, collections, and workload cases."
+  canonicalPath="/races/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <div class="page-eyebrow">Catalogue</div>
+      <h1>Races &amp; catalogue</h1>
+      <p class="page-lead">
+        Explore proposed computational families and benchmark cases. Drafts accept no competitive submissions and earn no points—bookmark them locally or try the linked Practice tutorials.
+      </p>
+    </div>
+
+    {snapshot.intake_paused && (
+      <div class="status-banner" role="status">
+        <div>
+          <strong>Competitive intake is paused</strong>
+          <div style="font-size: 14px; margin-top: 2px;">
+            {snapshot.intake_status_message} Snapshot: <span class="tabular">{generatedDisplay}</span>.
+          </div>
+        </div>
+        <a class="btn-secondary" href="/practice/">Try Practice</a>
+      </div>
+    )}
+
+    <section class="stat-strip" aria-label="Registry counts">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Open now</span>
+        <span class="stat-value">{snapshot.counts.open_races}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Proposed families</span>
+        <span class="stat-value">{snapshot.counts.draft_families}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">ML families</span>
+        <span class="stat-value">{snapshot.counts.ml_families}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">General computing</span>
+        <span class="stat-value">{snapshot.counts.general_families}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Workload cases</span>
+        <span class="stat-value">{snapshot.counts.total_cases}</span>
+      </div>
+    </section>
+
+    <p style="font-size: 14px; color: var(--muted); margin-bottom: 18px;" class="tabular">
+      Open now: <strong>{snapshot.counts.open_races}</strong> ·
+      {snapshot.counts.draft_families} proposed families across {snapshot.counts.collections} collections ·
+      {snapshot.counts.ml_families} ML ·
+      {snapshot.counts.general_families} general computing ·
+      {snapshot.counts.total_cases} cases ·
+      {snapshot.counts.tutorials} local tutorials
+    </p>
+
+    <section class="card" aria-label="Filter catalogue" style="margin-bottom: 20px;">
+      <form id="catalogue-filters" class="catalogue-controls" onsubmit="return false;">
+        <div class="filter-field filter-search">
+          <label for="race-search">Search goal, name, or ID</label>
+          <input
+            type="search"
+            id="race-search"
+            name="q"
+            placeholder="e.g. attention, A01, matrix, cache"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="filter-field">
+          <label for="race-collection">Collection ({collections.length})</label>
+          <select id="race-collection" name="collection">
+            <option value="">All collections</option>
+            {collections.map((col) => (
+              <option value={col}>{col}</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="race-domain">Domain</label>
+          <select id="race-domain" name="domain">
+            <option value="">All domains</option>
+            {domains.map((dom) => (
+              <option value={dom}>{dom}</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="race-status">Status</label>
+          <select id="race-status" name="status">
+            <option value="">All statuses</option>
+            {statuses.map((st) => (
+              <option value={st}>{statusMeta(st).label}</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="filter-actions">
+          <label class="bookmark-toggle" for="only-bookmarked">
+            <input type="checkbox" id="only-bookmarked" />
+            <span>Bookmarked (<span id="bookmark-count" class="tabular">0</span>)</span>
+          </label>
+          <button type="button" id="reset-filters" class="btn-secondary">Reset filters</button>
+        </div>
+      </form>
+      <p id="filter-status" class="filter-status tabular" role="status" aria-live="polite">
+        Showing {snapshot.families.length} of {snapshot.families.length} families
+      </p>
+    </section>
+
+    <div id="catalogue-list" class="race-grid">
+      {snapshot.families.map((fam) => {
+        const status = resolveStatus(fam);
+        const meta = statusMeta(status);
+        const approved = openRaceById.get(fam.id);
+        const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
+        const practiceLink = PRACTICE_LINKS[fam.id];
+        const searchBlob = `${fam.id} ${fam.title} ${fam.family} ${fam.domain} ${fam.task} ${fam.required_result} ${fam.proposed_work_unit ?? ''}`.toLowerCase();
+        return (
+          <article
+            class="race-card"
+            data-id={fam.id}
+            data-collection={fam.family}
+            data-domain={fam.domain}
+            data-status={status}
+            data-search={searchBlob}
+          >
+            <div class="race-card-top">
+              <span class="race-id tabular">{fam.id}</span>
+              <span class={meta.cls}>
+                <span aria-hidden="true">{meta.symbol}</span> {meta.label}
+              </span>
+            </div>
+
+            <h2 class="race-title">
+              <a href={`/races/${fam.id}/`}>{fam.title}</a>
+            </h2>
+
+            <p class="race-summary">{fam.task}</p>
+
+            <dl class="race-meta tabular">
+              <div>
+                <dt>Collection</dt>
+                <dd>{fam.family}</dd>
+              </div>
+              <div>
+                <dt>Domain</dt>
+                <dd>{fam.domain}</dd>
+              </div>
+              <div>
+                <dt>Cases</dt>
+                <dd>{fam.cases.length}</dd>
+              </div>
+            </dl>
+
+            <div class="race-card-actions">
+              <a class="btn-secondary" href={`/races/${fam.id}/`}>View details</a>
+              {canJoin && approved && (
+                <a
+                  class="btn-primary"
+                  href={`/join/?race=${encodeURIComponent(approved.id)}&version=${approved.spec_version}`}
+                >
+                  Join
+                </a>
+              )}
+              {!canJoin && practiceLink && (
+                <a class="btn-ghost" href={practiceLink.href}>{practiceLink.label}</a>
+              )}
+              <button
+                type="button"
+                class="btn-ghost bookmark-btn"
+                data-bookmark-id={fam.id}
+                aria-pressed="false"
+                aria-label={`Bookmark ${fam.id} locally`}
+              >
+                <span aria-hidden="true" class="bm-icon">☆</span>
+                <span class="bm-text">Bookmark</span>
+              </button>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+
+    <div id="catalogue-empty" class="card" hidden style="text-align: center; padding: 36px 24px; margin-top: 20px;">
+      <h2>No matching families</h2>
+      <p style="color: var(--muted); margin: 8px 0 18px;">
+        Try clearing your search or switching collection, domain, or status filters.
+      </p>
+      <button type="button" id="empty-reset-btn" class="btn-secondary">Reset filters</button>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .catalogue-controls {
+    display: grid;
+    grid-template-columns: 2fr 1.2fr 1fr 1fr;
+    gap: 14px;
+    align-items: end;
+  }
+
+  .filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .filter-field label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .filter-field input,
+  .filter-field select {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #c5cee5;
+    border-radius: 10px;
+    background: var(--white);
+    font-size: 14px;
+  }
+
+  .filter-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+
+  .bookmark-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .bookmark-toggle input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--blue);
+  }
+
+  .filter-status {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .race-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .race-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px 22px;
+    background: var(--white);
+    border: 1px solid var(--card-border);
+    border-radius: 18px;
+    box-shadow: 0 4px 12px #152c7205;
+  }
+
+  .race-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .race-id {
+    font: 700 14px/1 var(--mono);
+    color: #354787;
+    background: #eef2ff;
+    padding: 5px 9px;
+    border-radius: 8px;
+  }
+
+  .race-title {
+    font-size: 20px;
+    line-height: 1.2;
+    margin: 0;
+  }
+
+  .race-title a {
+    color: var(--ink);
+  }
+
+  .race-title a:hover {
+    color: var(--blue);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .race-summary {
+    color: #465372;
+    font-size: 14px;
+    line-height: 1.5;
+    flex: 1 0 auto;
+  }
+
+  .race-meta {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr 0.5fr;
+    gap: 10px;
+    margin: 4px 0 0;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  .race-meta dt {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 700;
+  }
+
+  .race-meta dd {
+    margin: 2px 0 0;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .race-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .bookmark-btn[aria-pressed='true'] {
+    color: var(--blue);
+    background: #edf1ff;
+    border-radius: 10px;
+    padding-inline: 10px;
+  }
+
+  @media (max-width: 960px) {
+    .catalogue-controls {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .race-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .catalogue-controls {
+      grid-template-columns: 1fr;
+    }
+
+    .race-meta {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>
+
+<script>
+  const STORAGE_KEY = 'rtz-bookmarked-families';
+
+  function loadBookmarks(): Set<string> {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return new Set();
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return new Set();
+      return new Set(parsed.filter((item): item is string => typeof item === 'string'));
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveBookmarks(set: Set<string>): void {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...set].sort()));
+    } catch {
+      // Ignore storage quota or private-mode failures.
+    }
+  }
+
+  const searchInput = document.getElementById('race-search') as HTMLInputElement | null;
+  const colSelect = document.getElementById('race-collection') as HTMLSelectElement | null;
+  const domSelect = document.getElementById('race-domain') as HTMLSelectElement | null;
+  const statusSelect = document.getElementById('race-status') as HTMLSelectElement | null;
+  const onlyBookmarked = document.getElementById('only-bookmarked') as HTMLInputElement | null;
+  const resetBtn = document.getElementById('reset-filters');
+  const emptyResetBtn = document.getElementById('empty-reset-btn');
+  const statusEl = document.getElementById('filter-status');
+  const bmCountEl = document.getElementById('bookmark-count');
+  const emptyEl = document.getElementById('catalogue-empty');
+  const cards = [...document.querySelectorAll<HTMLElement>('#catalogue-list .race-card')];
+
+  const bookmarks = loadBookmarks();
+
+  function syncBookmarkUI(): void {
+    if (bmCountEl) {
+      bmCountEl.textContent = String(bookmarks.size);
+    }
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('.bookmark-btn')) {
+      const id = btn.dataset.bookmarkId ?? '';
+      const active = bookmarks.has(id);
+      btn.setAttribute('aria-pressed', String(active));
+      const icon = btn.querySelector('.bm-icon');
+      const label = btn.querySelector('.bm-text');
+      if (icon) icon.textContent = active ? '★' : '☆';
+      if (label) label.textContent = active ? 'Bookmarked' : 'Bookmark';
+    }
+  }
+
+  function applyFilters(): void {
+    const query = (searchInput?.value ?? '').trim().toLowerCase();
+    const col = colSelect?.value ?? '';
+    const dom = domSelect?.value ?? '';
+    const st = statusSelect?.value ?? '';
+    const bmOnly = Boolean(onlyBookmarked?.checked);
+
+    let shown = 0;
+    for (const card of cards) {
+      const id = card.dataset.id ?? '';
+      const matchesQuery = !query || (card.dataset.search ?? '').includes(query);
+      const matchesCol = !col || card.dataset.collection === col;
+      const matchesDom = !dom || card.dataset.domain === dom;
+      const matchesStatus = !st || card.dataset.status === st;
+      const matchesBm = !bmOnly || bookmarks.has(id);
+      const visible = matchesQuery && matchesCol && matchesDom && matchesStatus && matchesBm;
+      card.hidden = !visible;
+      if (visible) shown += 1;
+    }
+
+    if (statusEl) {
+      statusEl.textContent = `Showing ${shown} of ${cards.length} families`;
+    }
+    if (emptyEl) {
+      emptyEl.hidden = shown > 0;
+    }
+  }
+
+  function resetAll(): void {
+    if (searchInput) searchInput.value = '';
+    if (colSelect) colSelect.value = '';
+    if (domSelect) domSelect.value = '';
+    if (statusSelect) statusSelect.value = '';
+    if (onlyBookmarked) onlyBookmarked.checked = false;
+    applyFilters();
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const btn = target.closest('.bookmark-btn');
+    if (!(btn instanceof HTMLButtonElement)) return;
+    const id = btn.dataset.bookmarkId;
+    if (!id) return;
+    if (bookmarks.has(id)) {
+      bookmarks.delete(id);
+    } else {
+      bookmarks.add(id);
+    }
+    saveBookmarks(bookmarks);
+    syncBookmarkUI();
+    applyFilters();
+  });
+
+  searchInput?.addEventListener('input', applyFilters);
+  colSelect?.addEventListener('change', applyFilters);
+  domSelect?.addEventListener('change', applyFilters);
+  statusSelect?.addEventListener('change', applyFilters);
+  onlyBookmarked?.addEventListener('change', applyFilters);
+  resetBtn?.addEventListener('click', resetAll);
+  emptyResetBtn?.addEventListener('click', resetAll);
+
+  syncBookmarkUI();
+  applyFilters();
+</script>

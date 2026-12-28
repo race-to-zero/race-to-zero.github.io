@@ -1,0 +1,101 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Manual, founder-approved GitHub Pages deployment workflow.
+# Triggered ONLY via workflow_dispatch (never automatically on push/PR/issue).
+# Separates a strictly read-only build job from the protected deploy job,
+# publishing dist/ alone.
+
+name: Deploy GitHub Pages (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_release:
+        description: "Confirm two independent reviews, passing CI, and founder approval for this revision"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify dist (read-only)
+    if: ${{ inputs.confirm_release == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout reviewed revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+
+      - name: Install frozen dependencies
+        run: npm ci
+
+      - name: Enforce production-only snapshot before build
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const p = "src/data/snapshot.json";
+            if (!fs.existsSync(p)) {
+              console.error("ERROR: src/data/snapshot.json is missing.");
+              process.exit(1);
+            }
+            const data = JSON.parse(fs.readFileSync(p, "utf8"));
+            if (data.schema_version !== "rtz-snapshot-v1" || data.fixture_mode !== "production") {
+              console.error("ERROR: refusing to deploy non-production snapshot.");
+              process.exit(1);
+            }
+            if (fs.existsSync("src/data/dev-fixtures.json")) {
+              console.error("ERROR: src/data/dev-fixtures.json must not exist during release build.");
+              process.exit(1);
+            }
+          '
+
+      - name: Run Astro and TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build static site and run verify-dist gate
+        run: npm run build
+
+      - name: Upload dist/ artifact only
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy verified Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

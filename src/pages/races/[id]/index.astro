@@ -1,0 +1,386 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { PARTICIPATION_SHORT_NOTICE } from '../../../config/site';
+import type {
+  ApprovedRace,
+  EvidenceEntry,
+  FamilyRecord,
+  FamilyStatus,
+  ReferenceEntry,
+  SnapshotV1,
+} from '../../../types/snapshot';
+import snapshotRaw from '../../../data/snapshot.json';
+
+const snapshot = snapshotRaw as unknown as SnapshotV1;
+
+export function getStaticPaths() {
+  const snap = snapshotRaw as unknown as SnapshotV1;
+  return snap.families.map((family) => ({
+    params: { id: family.id },
+    props: { family },
+  }));
+}
+
+interface Props {
+  family: FamilyRecord;
+}
+
+const { family } = Astro.props;
+
+const approved: ApprovedRace | undefined = snapshot.open_races.find(
+  (r) => r.id === family.id
+);
+const entries: EvidenceEntry[] = snapshot.entries.filter(
+  (e) => e.race_id === family.id
+);
+
+const status: FamilyStatus = approved
+  ? approved.status
+  : family.status ??
+    (family.publication === 'open' && family.dispatch_enabled
+      ? 'open'
+      : family.publication === 'timing_only'
+        ? 'timing_only'
+        : family.publication === 'in_review'
+          ? 'in_review'
+          : family.publication === 'retired'
+            ? 'retired'
+            : 'draft');
+
+const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
+
+function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: string } {
+  switch (st) {
+    case 'open':
+      return { label: 'Open', symbol: '●', cls: 'badge badge-open' };
+    case 'timing_only':
+      return { label: 'Timing only', symbol: '⏱', cls: 'badge badge-timing' };
+    case 'in_review':
+      return { label: 'In review', symbol: '◐', cls: 'badge badge-review' };
+    case 'retired':
+      return { label: 'Retired', symbol: '○', cls: 'badge badge-retired' };
+    case 'learn':
+      return { label: 'Learn', symbol: '◆', cls: 'badge badge-review' };
+    default:
+      return { label: 'Draft', symbol: '◇', cls: 'badge badge-draft' };
+  }
+}
+
+const meta = statusMeta(status);
+
+const PRACTICE_LINKS: Record<string, { href: string; label: string; note: string }> = {
+  A01: {
+    href: '/practice/#task=demo-causal',
+    label: 'Practise A01 causal tiling tutorial',
+    note: 'The local A01 tutorial uses a fixed 512-row causal mask (147,456 → 143,360 forward slots). It is unranked and separate from full training.',
+  },
+  M03: {
+    href: '/practice/#task=demo-ternary',
+    label: 'Practise M03 ternary GEMV tutorial',
+    note: 'The local M03 tutorial uses a fixed 16 × 32 ternary matrix (80 → 48 additions/subtractions). It is unranked.',
+  },
+  N03: {
+    href: '/practice/#task=demo-spmv',
+    label: 'Practise N03 sparse row order tutorial',
+    note: 'The local N03 tutorial uses 8 fixed rows and an empty 3-block LRU cache (21 → 12 reads across all 40,320 orders). It is unranked.',
+  },
+};
+
+const practice = PRACTICE_LINKS[family.id];
+
+const blockers: string[] =
+  family.blockers && family.blockers.length > 0
+    ? family.blockers
+    : [
+        'Frozen task specification, numerical contract, and resource limits not yet approved',
+        'Sound Lean checker and independent axiom verification not yet reviewed for this family',
+        'Pinned baseline, reference outputs, and hardware confirmation suite not yet ready',
+        'Two independent reviewer sign-offs required before opening competitive intake',
+      ];
+
+const resolvedRefs: { id: string; ref: ReferenceEntry }[] = [];
+for (const refId of family.reference_ids) {
+  const ref = snapshot.references[refId];
+  if (ref) {
+    resolvedRefs.push({ id: refId, ref });
+  }
+}
+
+function formatShape(shape: Record<string, number | string>): string {
+  return Object.entries(shape)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
+}
+---
+<BaseLayout
+  title={`${family.id} · ${family.title} · Race to Zero`}
+  description={`${family.task} Status: ${meta.label}. ${family.cases.length} proposed workload cases.`}
+  canonicalPath={`/races/${family.id}/`}
+>
+  <div class="page-shell">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/races/">Races &amp; catalogue</a>
+      <span aria-hidden="true">/</span>
+      <span class="tabular">{family.id}</span>
+    </nav>
+
+    <div class="page-header">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px;">
+        <span class="race-id-lg tabular">{family.id}</span>
+        <span class={meta.cls}>
+          <span aria-hidden="true">{meta.symbol}</span> {meta.label}
+        </span>
+        <span class="badge badge-draft">{family.domain}</span>
+        <span class="badge badge-draft">{family.family}</span>
+        {family.spec_version !== undefined && (
+          <span class="badge badge-draft tabular">v{family.spec_version}</span>
+        )}
+      </div>
+      <h1>{family.title}</h1>
+      <p class="page-lead">{family.task}</p>
+    </div>
+
+    <section class="card" style="margin-bottom: 20px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
+        {canJoin && approved ? (
+          <a
+            class="btn-primary"
+            href={`/join/?race=${encodeURIComponent(approved.id)}&version=${approved.spec_version}`}
+          >
+            Join this race
+          </a>
+        ) : (
+          <button
+            type="button"
+            id="detail-bookmark-btn"
+            class="btn-secondary"
+            data-bookmark-id={family.id}
+            aria-pressed="false"
+          >
+            <span aria-hidden="true" class="bm-icon">☆</span>
+            <span class="bm-text">Bookmark locally</span>
+          </button>
+        )}
+
+        {practice && (
+          <a class="btn-primary" href={practice.href}>{practice.label}</a>
+        )}
+
+        <a class="btn-ghost" href="/races/">← Back to catalogue</a>
+      </div>
+
+      {!canJoin && (
+        <p style="margin-top: 12px; font-size: 14px; color: var(--muted);">
+          This family is currently <strong>{meta.label}</strong>. It earns no competitive points and accepts no submissions until all launch gates pass.
+          {practice ? ` ${practice.note}` : ''}
+        </p>
+      )}
+      {canJoin && (
+        <p style="margin-top: 12px; font-size: 14px; color: var(--muted);">
+          {PARTICIPATION_SHORT_NOTICE}
+        </p>
+      )}
+    </section>
+
+    <div class="grid-2">
+      <section class="card prose">
+        <h2>Proposed work metric &amp; required result</h2>
+        <dl class="detail-dl">
+          <div>
+            <dt>Proposed work metric</dt>
+            <dd>{family.proposed_work_unit ?? 'Not yet frozen (timing-only or draft objective)'}</dd>
+          </div>
+          <div>
+            <dt>Required result</dt>
+            <dd>{family.required_result}</dd>
+          </div>
+          <div>
+            <dt>Phase</dt>
+            <dd>{family.phase}</dd>
+          </div>
+          <div>
+            <dt>Record eligibility</dt>
+            <dd>{family.record_enabled ? 'Enabled (approved race)' : 'Disabled (draft)'}</dd>
+          </div>
+          <div>
+            <dt>Hardware dispatch</dt>
+            <dd>{family.dispatch_enabled ? 'Enabled (operator-approved)' : 'Disabled (draft)'}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="card prose">
+        <h2>{canJoin ? 'Approval notes' : 'What blocks opening'}</h2>
+        {canJoin && approved ? (
+          <ul>
+            <li>Approved specification version <strong class="tabular">v{approved.spec_version}</strong>.</li>
+            <li>Target precision: {approved.precision}</li>
+            <li>Target device: {approved.device_target}</li>
+            <li>Allowed choices: {approved.allowed_choices}</li>
+          </ul>
+        ) : (
+          <ul>
+            {blockers.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+
+    <section class="card" style="margin-top: 20px;">
+      <h2>Workload cases (<span class="tabular">{family.cases.length}</span>)</h2>
+      <p style="font-size: 14px; color: var(--muted); margin-bottom: 14px;">
+        Shape variants stay grouped under this single family rather than inflating the family count.
+      </p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Case ID</th>
+              <th scope="col">Shape / parameters</th>
+            </tr>
+          </thead>
+          <tbody>
+            {family.cases.map((c) => (
+              <tr>
+                <td><code>{c.case_id}</code></td>
+                <td class="tabular">{formatShape(c.shape)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid-2" style="margin-top: 20px;">
+      <section class="card prose">
+        <h2>Record history</h2>
+        {entries.length === 0 ? (
+          <p style="color: var(--muted);">
+            No accepted records yet for {family.id}. Once a race version opens and a formally proved strict reduction passes review, steps will appear here and in <a href="/results/">Results</a>.
+          </p>
+        ) : (
+          <ul>
+            {entries.map((entry) => (
+              <li>
+                <a href={`/entries/${entry.id}/`}>{entry.id}</a> — {entry.agent_name} · @{entry.owner_handle}
+                {entry.work_cost !== null && (
+                  <span class="tabular"> ({entry.work_cost})</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section class="card prose">
+        <h2>Research references</h2>
+        {resolvedRefs.length === 0 ? (
+          <p style="color: var(--muted);">No external references listed for this family yet.</p>
+        ) : (
+          <ul>
+            {resolvedRefs.map(({ id, ref }) => (
+              <li>
+                <a href={ref.url} target="_blank" rel="noopener noreferrer">
+                  {ref.name}
+                  <span class="sr-only"> (opens in a new tab)</span>
+                </a>
+                {` `}
+                <span style="font-size: 13px; color: var(--muted);">({id})</span>
+                {ref.note && <div style="font-size: 13px; color: var(--muted);">{ref.note}</div>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .race-id-lg {
+    font: 700 15px/1 var(--mono);
+    color: #354787;
+    background: #eef2ff;
+    padding: 6px 11px;
+    border-radius: 9px;
+  }
+
+  .detail-dl {
+    margin: 0;
+    display: grid;
+    gap: 12px;
+  }
+
+  .detail-dl dt {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+
+  .detail-dl dd {
+    margin: 2px 0 0;
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  #detail-bookmark-btn[aria-pressed='true'] {
+    border-color: var(--blue);
+    color: var(--blue);
+    background: #edf1ff;
+  }
+</style>
+
+<script>
+  const STORAGE_KEY = 'rtz-bookmarked-families';
+  const btn = document.getElementById('detail-bookmark-btn');
+
+  function loadBookmarks(): Set<string> {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return new Set();
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return new Set();
+      return new Set(parsed.filter((item): item is string => typeof item === 'string'));
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveBookmarks(set: Set<string>): void {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...set].sort()));
+    } catch {
+      // Ignore storage quota or private-mode failures.
+    }
+  }
+
+  if (btn instanceof HTMLButtonElement) {
+    const id = btn.dataset.bookmarkId ?? '';
+    const render = () => {
+      const active = loadBookmarks().has(id);
+      btn.setAttribute('aria-pressed', String(active));
+      const icon = btn.querySelector('.bm-icon');
+      const text = btn.querySelector('.bm-text');
+      if (icon) icon.textContent = active ? '★' : '☆';
+      if (text) text.textContent = active ? 'Bookmarked locally' : 'Bookmark locally';
+    };
+    render();
+    btn.addEventListener('click', () => {
+      const set = loadBookmarks();
+      if (set.has(id)) {
+        set.delete(id);
+      } else {
+        set.add(id);
+      }
+      saveBookmarks(set);
+      render();
+    });
+  }
+</script>

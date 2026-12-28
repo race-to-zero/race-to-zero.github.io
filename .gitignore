@@ -1,0 +1,24 @@
+# Dependencies & build output
+node_modules/
+dist/
+.astro/
+
+# Test artifacts
+playwright-report/
+test-results/
+coverage/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local development fixtures (never commit into production data)
+src/data/dev-fixtures.json
+
+# OS / editor metadata
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.log

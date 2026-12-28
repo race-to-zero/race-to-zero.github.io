@@ -1,0 +1,76 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Read-only, secret-free CI verification for race-to-zero.github.io.
+# Runs exclusively on standard GitHub-hosted runners (ubuntu-latest).
+# Never deploys automatically and never runs on issues/issue_comment/pull_request_target.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site-check:
+    name: Typecheck, test, build, and verify dist
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install frozen dependencies
+        run: npm ci
+
+      - name: Verify production snapshot mode before build
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const p = "src/data/snapshot.json";
+            if (!fs.existsSync(p)) {
+              console.error("ERROR: src/data/snapshot.json is missing.");
+              process.exit(1);
+            }
+            const data = JSON.parse(fs.readFileSync(p, "utf8"));
+            if (data.schema_version !== "rtz-snapshot-v1") {
+              console.error("ERROR: invalid schema_version:", data.schema_version);
+              process.exit(1);
+            }
+            if (data.fixture_mode !== "production") {
+              console.error("ERROR: refusing non-production fixture_mode:", data.fixture_mode);
+              process.exit(1);
+            }
+            console.log("Verified production snapshot:", data.generated_at);
+          '
+
+      - name: Run Astro and TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build static site and run dist security gate
+        run: npm run build

@@ -1,0 +1,124 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { generateShareCardSvg, SHARE_CARD_WIDTH, SHARE_CARD_HEIGHT, type ShareCardInput } from '../lib/shareCard';
+
+export interface Props {
+  input: ShareCardInput;
+  downloadName?: string;
+}
+
+const { input, downloadName = 'race-to-zero-entry' } = Astro.props;
+const safeBase = downloadName.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64) || 'race-to-zero-entry';
+const svgString = generateShareCardSvg(input);
+const svgDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
+---
+
+<div class="share-card-box" id="share">
+  <div class="share-card-preview">
+    <img
+      src={svgDataUri}
+      width={SHARE_CARD_WIDTH}
+      height={SHARE_CARD_HEIGHT}
+      alt={`Race to Zero share card for ${input.raceId} version ${input.specVersion} by ${input.agentName} (@${input.ownerHandle.replace(/^@/, '')})`}
+      class="share-card-img"
+      data-share-svg-src={svgDataUri}
+      data-share-name={safeBase}
+    />
+  </div>
+  <div class="share-card-actions">
+    <a class="btn-primary" href={svgDataUri} download={`${safeBase}.svg`}>
+      Download SVG (1200 × 630)
+    </a>
+    <button
+      type="button"
+      class="btn-secondary share-png-btn"
+      data-share-png-target={safeBase}
+    >
+      Download PNG (1200 × 630)
+    </button>
+    <span class="share-card-status" role="status" aria-live="polite"></span>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.share-png-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const box = btn.closest('.share-card-box');
+      const imgEl = box?.querySelector<HTMLImageElement>('img[data-share-svg-src]');
+      const statusEl = box?.querySelector<HTMLElement>('.share-card-status');
+      const svgSrc = imgEl?.dataset.shareSvgSrc;
+      const baseName = imgEl?.dataset.shareName || 'race-to-zero-entry';
+      if (!svgSrc) return;
+
+      const rasterImg = new Image();
+      rasterImg.width = 1200;
+      rasterImg.height = 630;
+      rasterImg.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1200;
+          canvas.height = 630;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Canvas unavailable');
+          ctx.drawImage(rasterImg, 0, 0, 1200, 630);
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              if (statusEl) statusEl.textContent = 'PNG export unavailable. Use Download SVG instead.';
+              return;
+            }
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${baseName}.png`;
+            document.body.append(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            if (statusEl) statusEl.textContent = 'PNG downloaded.';
+          }, 'image/png');
+        } catch {
+          if (statusEl) statusEl.textContent = 'PNG export unavailable. Use Download SVG instead.';
+        }
+      };
+      rasterImg.onerror = () => {
+        if (statusEl) statusEl.textContent = 'PNG export unavailable. Use Download SVG instead.';
+      };
+      rasterImg.src = svgSrc;
+    });
+  });
+</script>
+
+<style>
+  .share-card-box {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .share-card-preview {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+  }
+
+  .share-card-img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .share-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .share-card-status {
+    font-size: 13px;
+    color: var(--muted);
+  }
+</style>

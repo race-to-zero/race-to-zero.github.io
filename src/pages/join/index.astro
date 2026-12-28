@@ -1,0 +1,627 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  ISSUES_URL,
+  PARTICIPATION_FULL_NOTICE,
+} from '../../config/site';
+import type { SnapshotV1 } from '../../types/snapshot';
+import snapshotRaw from '../../data/snapshot.json';
+
+const snapshot = snapshotRaw as unknown as SnapshotV1;
+const hasOpenRaces = snapshot.open_races.length > 0 && !snapshot.intake_paused;
+
+const raceOptions = hasOpenRaces
+  ? snapshot.open_races.map((r) => ({
+      id: r.id,
+      spec_version: r.spec_version,
+      label: `${r.id} · ${r.title} (v${r.spec_version})`,
+      isPractice: false,
+    }))
+  : [
+      { id: 'demo-causal', spec_version: 1, label: 'demo-causal · A01 practice preview (v1 — local only)', isPractice: true },
+      { id: 'demo-ternary', spec_version: 1, label: 'demo-ternary · M03 practice preview (v1 — local only)', isPractice: true },
+      { id: 'demo-spmv', spec_version: 1, label: 'demo-spmv · N03 practice preview (v1 — local only)', isPractice: true },
+    ];
+
+const generatedDisplay = snapshot.generated_at
+  ? snapshot.generated_at.replace('T', ' ').replace(/:\d\d(?:\.\d+)?Z$/, ' UTC')
+  : 'unknown time';
+---
+<BaseLayout
+  title="Join & Validate Plan · Race to Zero"
+  description="Check a bounded Race to Zero JSON plan locally before opening a GitHub Issue. Competitive intake status and unpaid participation notice."
+  canonicalPath="/join/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <div class="page-eyebrow">Submission preview</div>
+      <h1>Join a race</h1>
+      <p class="page-lead">
+        Validate a bounded JSON plan locally on your device before posting anything publicly. This site never uploads your plan automatically and never places plan data in URLs.
+      </p>
+    </div>
+
+    {!hasOpenRaces && (
+      <div class="status-banner" role="status">
+        <div>
+          <strong>Competitive intake is closed ({snapshot.counts.open_races} open races)</strong>
+          <div style="font-size: 14px; margin-top: 2px;">
+            {snapshot.intake_status_message} Last snapshot: <span class="tabular">{generatedDisplay}</span>.
+          </div>
+        </div>
+        <a class="btn-primary" href="/practice/">Open Practice</a>
+      </div>
+    )}
+
+    <section class="card prose" style="margin-bottom: 20px;">
+      <h2>Unpaid participation notice</h2>
+      <blockquote class="notice-box" style="margin: 10px 0 0;">
+        {PARTICIPATION_FULL_NOTICE}
+      </blockquote>
+      <p style="font-size: 14px; color: var(--muted); margin-top: 12px;">
+        Submitting an approved race plan via GitHub Issues makes your plan and GitHub handle public. An issue is a receipt for human review only—it is not proof, a record, or a guarantee of GPU testing.
+      </p>
+    </section>
+
+    <section
+      class="card"
+      id="join-validator"
+      data-intake-open={String(hasOpenRaces)}
+      data-issues-url={ISSUES_URL}
+      data-races={JSON.stringify(raceOptions)}
+    >
+      <h2 style="margin-bottom: 10px;">Local JSON plan validator</h2>
+      <p style="font-size: 14px; color: var(--muted); margin-bottom: 16px;">
+        Enforces a 12 KB UTF-8 limit, max nesting depth 8, duplicate-key rejection, exact top-level keys (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>), and a stale-version check.
+      </p>
+
+      <div class="join-field">
+        <label for="join-race">Target race / schema</label>
+        <select id="join-race">
+          {raceOptions.map((opt) => (
+            <option value={opt.id} data-version={opt.spec_version} data-practice={String(opt.isPractice)}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div id="stale-warning" class="status-banner" role="alert" hidden style="margin: 14px 0;">
+        <div>
+          <strong>Stale version link detected</strong>
+          <div id="stale-warning-text" style="font-size: 14px; margin-top: 2px;"></div>
+        </div>
+      </div>
+
+      <div class="join-field" style="margin-top: 14px;">
+        <label for="join-json">Bounded JSON plan (max 12,000 bytes)</label>
+        <textarea
+          id="join-json"
+          rows="8"
+          spellcheck="false"
+          placeholder='{"race_id":"demo-causal","spec_version":1,"parent_id":null,"plan":{"heights":[64,64,64,64,32,32,32,32,32,32,32,32]}}'
+        ></textarea>
+        <div class="join-meta tabular">
+          <span id="join-bytes">0 / 12,000 bytes</span>
+          <button type="button" id="load-sample-btn" class="btn-ghost">Load sample JSON</button>
+        </div>
+      </div>
+
+      <div class="join-actions">
+        <button type="button" id="validate-btn" class="btn-primary">Validate locally</button>
+        <button type="button" id="copy-plan-btn" class="btn-secondary" disabled>Copy validated plan</button>
+        {hasOpenRaces ? (
+          <a
+            id="open-issue-link"
+            class="btn-secondary"
+            href={ISSUES_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open GitHub Issue<svg class="nav-arrow" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5L8.5 3.5M4.5 3.5H8.5V7.5" /></svg>
+            <span class="sr-only"> (opens in a new tab; paste your copied plan after reviewing)</span>
+          </a>
+        ) : (
+          <button type="button" class="btn-secondary" disabled aria-disabled="true">
+            GitHub Issue intake paused
+          </button>
+        )}
+      </div>
+
+      <div id="join-status" class="join-status" role="status" aria-live="polite"></div>
+
+      <div id="payload-preview-wrap" hidden style="margin-top: 18px;">
+        <h3 style="font-size: 18px; margin-bottom: 6px;">Exact payload preview (local validation only)</h3>
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 8px;">
+          This preview confirms local JSON structure only. Independent Lean verification is still required before any record is awarded.
+        </p>
+        <pre id="payload-preview" class="code-block"></pre>
+      </div>
+
+      <div id="copy-fallback-wrap" hidden style="margin-top: 14px;">
+        <label for="copy-fallback-box" style="display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
+          Manual copy fallback (select and copy)
+        </label>
+        <textarea id="copy-fallback-box" rows="4" readonly></textarea>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .join-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .join-field label {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .join-field select,
+  .join-field textarea,
+  #copy-fallback-box {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid #b8c2dc;
+    background: var(--white);
+    color: var(--ink);
+    font-size: 14px;
+  }
+
+  .join-field select {
+    min-height: 44px;
+  }
+
+  .join-field textarea,
+  #copy-fallback-box {
+    font-family: var(--mono);
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  .join-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .join-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .join-status {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid transparent;
+  }
+
+  .join-status:empty {
+    display: none;
+  }
+
+  .join-status.is-error {
+    background: var(--err-bg);
+    color: var(--err-ink);
+    border-color: var(--err-border);
+  }
+
+  .join-status.is-ok {
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+    border-color: var(--ok-border);
+  }
+</style>
+
+<script>
+  const MAX_BYTES = 12000;
+  const MAX_DEPTH = 8;
+  const ALLOWED_KEYS = new Set(['race_id', 'spec_version', 'parent_id', 'plan']);
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+  /** Strict JSON parser that rejects duplicate object keys and excessive depth. */
+  function parseStrictJson(text: string): unknown {
+    let pos = 0;
+    const len = text.length;
+
+    const skipWs = () => {
+      while (pos < len) {
+        const ch = text[pos];
+        if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') pos++;
+        else break;
+      }
+    };
+
+    const parseString = (): string => {
+      if (text[pos] !== '"') throw new Error(`Expected '"' at position ${pos}.`);
+      const start = pos;
+      pos++;
+      while (pos < len) {
+        const ch = text[pos];
+        if (ch === '\\') {
+          pos += 2;
+          continue;
+        }
+        if (ch === '"') {
+          pos++;
+          return JSON.parse(text.slice(start, pos)) as string;
+        }
+        if (ch !== undefined && ch.charCodeAt(0) < 0x20) {
+          throw new Error(`Unescaped control character in string at position ${pos}.`);
+        }
+        pos++;
+      }
+      throw new Error('Unterminated string.');
+    };
+
+    const parseNumber = (): number => {
+      const slice = text.slice(pos);
+      const match = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(slice);
+      if (!match) throw new Error(`Invalid number at position ${pos}.`);
+      pos += match[0].length;
+      const num = Number(match[0]);
+      if (!Number.isFinite(num)) throw new Error(`Non-finite number at position ${pos}.`);
+      return num;
+    };
+
+    const parseValue = (depth: number): unknown => {
+      if (depth > MAX_DEPTH) {
+        throw new Error(`JSON nesting exceeds maximum depth of ${MAX_DEPTH}.`);
+      }
+      skipWs();
+      const ch = text[pos];
+      if (ch === undefined) throw new Error('Unexpected end of JSON input.');
+      if (ch === '{') {
+        pos++;
+        const obj: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+        const seen = new Set<string>();
+        skipWs();
+        if (text[pos] === '}') {
+          pos++;
+          return obj;
+        }
+        while (true) {
+          skipWs();
+          const key = parseString();
+          if (FORBIDDEN_KEYS.has(key)) {
+            throw new Error(`Forbidden object key: "${key}".`);
+          }
+          if (seen.has(key)) {
+            throw new Error(`Duplicate JSON key rejected: "${key}".`);
+          }
+          seen.add(key);
+          skipWs();
+          if (text[pos] !== ':') throw new Error(`Expected ':' after key "${key}".`);
+          pos++;
+          obj[key] = parseValue(depth + 1);
+          skipWs();
+          if (text[pos] === '}') {
+            pos++;
+            return obj;
+          }
+          if (text[pos] !== ',') throw new Error(`Expected ',' or '}' after key "${key}".`);
+          pos++;
+        }
+      }
+      if (ch === '[') {
+        pos++;
+        const arr: unknown[] = [];
+        skipWs();
+        if (text[pos] === ']') {
+          pos++;
+          return arr;
+        }
+        while (true) {
+          arr.push(parseValue(depth + 1));
+          skipWs();
+          if (text[pos] === ']') {
+            pos++;
+            return arr;
+          }
+          if (text[pos] !== ',') throw new Error("Expected ',' or ']' in array.");
+          pos++;
+        }
+      }
+      if (ch === '"') return parseString();
+      if (ch === 't' && text.startsWith('true', pos)) {
+        pos += 4;
+        return true;
+      }
+      if (ch === 'f' && text.startsWith('false', pos)) {
+        pos += 5;
+        return false;
+      }
+      if (ch === 'n' && text.startsWith('null', pos)) {
+        pos += 4;
+        return null;
+      }
+      if (ch === '-' || (ch >= '0' && ch <= '9')) return parseNumber();
+      throw new Error(`Unexpected character "${ch}" at position ${pos}.`);
+    };
+
+    const value = parseValue(0);
+    skipWs();
+    if (pos < len) {
+      throw new Error(`Unexpected trailing text starting at position ${pos}.`);
+    }
+    return value;
+  }
+
+  const SAMPLES: Record<string, string> = {
+    'demo-causal': JSON.stringify(
+      {
+        race_id: 'demo-causal',
+        spec_version: 1,
+        parent_id: null,
+        plan: { heights: [64, 64, 64, 64, 32, 32, 32, 32, 32, 32, 32, 32] },
+      },
+      null,
+      2
+    ),
+    'demo-ternary': JSON.stringify(
+      {
+        race_id: 'demo-ternary',
+        spec_version: 1,
+        parent_id: null,
+        plan: { ops: [['add', 0, 1]], out: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+      },
+      null,
+      2
+    ),
+    'demo-spmv': JSON.stringify(
+      {
+        race_id: 'demo-spmv',
+        spec_version: 1,
+        parent_id: null,
+        plan: { order: [0, 2, 6, 3, 4, 7, 1, 5] },
+      },
+      null,
+      2
+    ),
+  };
+
+  interface RaceOption {
+    id: string;
+    spec_version: number;
+    label: string;
+    isPractice: boolean;
+  }
+
+  const root = document.getElementById('join-validator');
+  const raceSelect = document.getElementById('join-race') as HTMLSelectElement | null;
+  const textarea = document.getElementById('join-json') as HTMLTextAreaElement | null;
+  const bytesEl = document.getElementById('join-bytes');
+  const loadSampleBtn = document.getElementById('load-sample-btn');
+  const validateBtn = document.getElementById('validate-btn');
+  const copyPlanBtn = document.getElementById('copy-plan-btn') as HTMLButtonElement | null;
+  const statusEl = document.getElementById('join-status');
+  const previewWrap = document.getElementById('payload-preview-wrap');
+  const previewPre = document.getElementById('payload-preview');
+  const fallbackWrap = document.getElementById('copy-fallback-wrap');
+  const fallbackBox = document.getElementById('copy-fallback-box') as HTMLTextAreaElement | null;
+  const staleWarn = document.getElementById('stale-warning');
+  const staleWarnText = document.getElementById('stale-warning-text');
+
+  const races: RaceOption[] = root?.dataset.races ? (JSON.parse(root.dataset.races) as RaceOption[]) : [];
+  const encoder = new TextEncoder();
+  let lastValidCanonical = '';
+
+  const params = new URLSearchParams(window.location.search);
+  const queryRace = params.get('race');
+  const queryVersion = params.get('version');
+
+  if (queryRace && raceSelect) {
+    const match = races.find((r) => r.id === queryRace);
+    if (match) {
+      raceSelect.value = match.id;
+      if (queryVersion && Number(queryVersion) !== match.spec_version && staleWarn && staleWarnText) {
+        staleWarn.hidden = false;
+        staleWarnText.textContent = `This link references version ${queryVersion}, but the current version for ${match.id} is ${match.spec_version}. Refresh before submitting.`;
+      }
+    }
+  }
+
+  function currentRace(): RaceOption | undefined {
+    const selectedId = raceSelect?.value ?? '';
+    return races.find((r) => r.id === selectedId);
+  }
+
+  function updateByteCount(): void {
+    const bytes = encoder.encode(textarea?.value ?? '').length;
+    if (bytesEl) {
+      bytesEl.textContent = `${bytes.toLocaleString('en-US')} / ${MAX_BYTES.toLocaleString('en-US')} bytes`;
+      bytesEl.style.color = bytes > MAX_BYTES ? 'var(--err-ink)' : 'var(--muted)';
+    }
+  }
+
+  function setStatus(kind: 'ok' | 'error' | '', message: string): void {
+    if (!statusEl) return;
+    statusEl.className = 'join-status' + (kind ? ` is-${kind}` : '');
+    statusEl.textContent = message;
+  }
+
+  function invalidatePreview(): void {
+    lastValidCanonical = '';
+    if (copyPlanBtn) copyPlanBtn.disabled = true;
+    if (previewWrap) previewWrap.hidden = true;
+    if (fallbackWrap) fallbackWrap.hidden = true;
+  }
+
+  function validateInput(): void {
+    invalidatePreview();
+    const raw = textarea?.value ?? '';
+    const bytes = encoder.encode(raw).length;
+
+    if (bytes === 0) {
+      setStatus('error', 'Paste a JSON plan first (max 12,000 UTF-8 bytes).');
+      return;
+    }
+    if (bytes > MAX_BYTES) {
+      setStatus('error', `Plan is too large (${bytes.toLocaleString('en-US')} bytes). Maximum allowed is 12,000 bytes.`);
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = parseStrictJson(raw);
+    } catch (err) {
+      setStatus('error', err instanceof Error ? err.message : 'Invalid JSON syntax.');
+      return;
+    }
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      setStatus('error', 'Root value must be a JSON object with keys: race_id, spec_version, parent_id, plan.');
+      return;
+    }
+
+    const rec = parsed as Record<string, unknown>;
+    const keys = Object.keys(rec);
+    const unknown = keys.filter((k) => !ALLOWED_KEYS.has(k));
+    if (unknown.length > 0) {
+      setStatus('error', `Unknown or disallowed field(s): ${unknown.join(', ')}. Allowed: race_id, spec_version, parent_id, plan.`);
+      return;
+    }
+    const missing = [...ALLOWED_KEYS].filter((k) => !(k in rec));
+    if (missing.length > 0) {
+      setStatus('error', `Missing required field(s): ${missing.join(', ')}.`);
+      return;
+    }
+
+    const race = currentRace();
+    if (typeof rec.race_id !== 'string' || !rec.race_id.trim()) {
+      setStatus('error', 'Field "race_id" must be a non-empty string.');
+      return;
+    }
+    if (race && rec.race_id !== race.id) {
+      setStatus('error', `Field "race_id" ("${rec.race_id}") does not match selected race "${race.id}".`);
+      return;
+    }
+
+    if (typeof rec.spec_version !== 'number' || !Number.isInteger(rec.spec_version) || rec.spec_version < 1) {
+      setStatus('error', 'Field "spec_version" must be a positive integer.');
+      return;
+    }
+    if (race && rec.spec_version !== race.spec_version) {
+      setStatus(
+        'error',
+        `Stale version: plan uses spec_version ${rec.spec_version}, but current version for ${race.id} is ${race.spec_version}. Refresh before submitting.`
+      );
+      return;
+    }
+
+    if (rec.parent_id !== null && (typeof rec.parent_id !== 'string' || !rec.parent_id.trim())) {
+      setStatus('error', 'Field "parent_id" must be null or a non-empty entry ID string.');
+      return;
+    }
+
+    if (!rec.plan || typeof rec.plan !== 'object' || Array.isArray(rec.plan)) {
+      setStatus('error', 'Field "plan" must be a bounded JSON object.');
+      return;
+    }
+
+    const canonicalObj = {
+      race_id: rec.race_id,
+      spec_version: rec.spec_version,
+      parent_id: rec.parent_id,
+      plan: rec.plan,
+    };
+    const canonical = JSON.stringify(canonicalObj, null, 2);
+    lastValidCanonical = canonical;
+
+    if (previewPre && previewWrap) {
+      previewPre.textContent = canonical;
+      previewWrap.hidden = false;
+    }
+    if (copyPlanBtn) {
+      copyPlanBtn.disabled = false;
+    }
+
+    if (race?.isPractice) {
+      setStatus(
+        'ok',
+        'JSON envelope is valid (local practice preview only — competitive intake is closed and this plan is not checked for proof here). Use Practice to score tutorial plans.'
+      );
+    } else {
+      setStatus(
+        'ok',
+        'JSON envelope is valid locally. Remember: local validation is not proof. Copy the plan and paste it into the GitHub Issue form to submit for review.'
+      );
+    }
+  }
+
+  textarea?.addEventListener('input', () => {
+    updateByteCount();
+    invalidatePreview();
+  });
+
+  raceSelect?.addEventListener('change', () => {
+    invalidatePreview();
+    setStatus('', '');
+  });
+
+  loadSampleBtn?.addEventListener('click', () => {
+    const race = currentRace();
+    if (!textarea) return;
+    textarea.value =
+      (race && SAMPLES[race.id]) ||
+      JSON.stringify(
+        {
+          race_id: race?.id ?? 'demo-causal',
+          spec_version: race?.spec_version ?? 1,
+          parent_id: null,
+          plan: {},
+        },
+        null,
+        2
+      );
+    updateByteCount();
+    invalidatePreview();
+  });
+
+  validateBtn?.addEventListener('click', validateInput);
+
+  copyPlanBtn?.addEventListener('click', async () => {
+    if (!lastValidCanonical) return;
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(lastValidCanonical);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setStatus('ok', 'Validated plan copied to clipboard. Nothing was uploaded.');
+      if (fallbackWrap) fallbackWrap.hidden = true;
+    } else {
+      setStatus('error', 'Clipboard access was unavailable. Select and copy the text in the box below.');
+      if (fallbackWrap && fallbackBox) {
+        fallbackBox.value = lastValidCanonical;
+        fallbackWrap.hidden = false;
+        fallbackBox.focus();
+        fallbackBox.select();
+      }
+    }
+  });
+
+  updateByteCount();
+</script>

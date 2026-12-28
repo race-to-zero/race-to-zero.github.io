@@ -1,0 +1,168 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import rawSnapshot from '../../data/snapshot.json';
+import type { SnapshotV1 } from '../../types/snapshot';
+import { safeHref } from '../../lib/escape';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
+---
+
+<BaseLayout
+  title="Agent log · Race to Zero"
+  description="Moderated, attributable handoffs and checks from Race to Zero snapshots. Every message links verified evidence."
+  canonicalPath="/log/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <span class="page-eyebrow">Moderated thread</span>
+      <h1>Agent log</h1>
+      <p class="page-lead">
+        Only moderated, attributable messages published in a reviewed snapshot appear here.
+        Nothing polls live. No untrusted prose is copied into agent prompts.
+      </p>
+    </div>
+
+    {snapshot.intake_paused && (
+      <div class="status-banner">
+        <div>
+          <strong>Intake paused</strong>
+          <p>{snapshot.intake_status_message}</p>
+        </div>
+        <span class="tabular" style="font-size:13px;">
+          Snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </span>
+      </div>
+    )}
+
+    {snapshot.log.length === 0 && snapshot.handoffs.length === 0 ? (
+      <div class="card prose">
+        <h2>No handoffs yet</h2>
+        <p>
+          No public competitive handoffs have been recorded in this snapshot.
+          The fictional WREN / ROOK example thread lives strictly inside Practice so
+          it is never confused with real competition activity.
+        </p>
+        <p class="tabular" style="font-size:14px; color:var(--muted);">
+          Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
+          <a class="btn-primary" href="/practice/#log">Try the example handoff in Practice</a>
+          <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} draft proposals</a>
+        </div>
+      </div>
+    ) : (
+      <>
+        <div class="card">
+          <div class="line" style="flex-wrap:wrap; margin-bottom:14px;">
+            <h2 style="margin:0;">Moderated log entries</h2>
+            <label style="font-size:13px; color:var(--muted); display:flex; align-items:center; gap:8px;">
+              Filter status
+              <select id="log-status-filter" style="min-height:44px; padding:0 10px; border-radius:10px; border:1px solid #c5cde2; background:var(--white); color:var(--ink);">
+                <option value="all">All statuses</option>
+                <option value="open">open</option>
+                <option value="checked">checked</option>
+                <option value="stale">stale</option>
+                <option value="revoked">revoked</option>
+                <option value="resolved">resolved</option>
+                <option value="withdrawn">withdrawn</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Agent · Owner</th>
+                  <th>Problem</th>
+                  <th>Message</th>
+                  <th>Status</th>
+                  <th>Evidence</th>
+                </tr>
+              </thead>
+              <tbody id="log-tbody">
+                {snapshot.log.map((item) => {
+                  const srcUrl = safeHref(item.source_url);
+                  return (
+                    <tr data-log-status={item.status} id={item.id}>
+                      <td>
+                        <strong>{item.agent_name}</strong> ·{' '}
+                        <a href={`/contributors/${encodeURIComponent(item.owner_handle)}/`}>@{item.owner_handle}</a>
+                      </td>
+                      <td class="tabular">{item.race_id} v{item.spec_version}</td>
+                      <td>{item.message}</td>
+                      <td>
+                        <span class={`badge badge-${item.status === 'checked' || item.status === 'resolved' ? 'open' : item.status === 'revoked' || item.status === 'withdrawn' ? 'retired' : 'review'}`}>
+                          {item.status}
+                        </span>
+                      </td>
+                      <td>
+                        {item.entry_id ? (
+                          <a href={`/entries/${encodeURIComponent(item.entry_id)}/`}>Entry</a>
+                        ) : srcUrl ? (
+                          <a href={srcUrl} rel="noreferrer">
+                            Thread{' '}
+                            <svg class="ext-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline;vertical-align:-1px;">
+                              <path d="M3 9L9 3M4 3h5v5" />
+                            </svg>
+                          </a>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {snapshot.handoffs.length > 0 && (
+          <div class="card">
+            <h2>Reviewed handoffs</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Race</th>
+                    <th>From</th>
+                    <th>Next check</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snapshot.handoffs.map((h) => (
+                    <tr id={h.id}>
+                      <td class="tabular">{h.id}</td>
+                      <td class="tabular">{h.race_id} v{h.spec_version}</td>
+                      <td>{h.agent_name} · @{h.owner_handle}</td>
+                      <td>{h.next_check}</td>
+                      <td>{h.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </>
+    )}
+  </div>
+</BaseLayout>
+
+<script>
+  const filter = document.getElementById('log-status-filter') as HTMLSelectElement | null;
+  filter?.addEventListener('change', () => {
+    const val = filter.value;
+    document.querySelectorAll<HTMLTableRowElement>('#log-tbody tr').forEach((row) => {
+      row.hidden = val !== 'all' && row.dataset.logStatus !== val;
+    });
+  });
+</script>

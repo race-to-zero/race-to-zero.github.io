@@ -1,0 +1,1088 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import type { SnapshotV1 } from '../types/snapshot';
+import { buildDualChartSeries, buildLinearScale } from '../lib/charts';
+
+export interface Props {
+  snapshot: SnapshotV1;
+  initialRaceId?: string;
+}
+
+const { snapshot, initialRaceId } = Astro.props;
+const isProduction = snapshot.fixture_mode === 'production';
+const hasData = snapshot.open_races.length > 0 || snapshot.entries.length > 0;
+const selectedRace =
+  (initialRaceId
+    ? snapshot.open_races.find((r) => r.id === initialRaceId)
+    : undefined) ?? snapshot.open_races[0] ?? null;
+
+const chartData =
+  hasData && selectedRace ? buildDualChartSeries(snapshot, selectedRace.id) : null;
+
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
+
+const safeSnapshotJson = hasData
+  ? JSON.stringify({
+      open_races: snapshot.open_races,
+      entries: snapshot.entries,
+      gpu_timings: snapshot.gpu_timings,
+      corrections: snapshot.corrections,
+      generated_at: snapshot.generated_at,
+    }).replace(/</g, '\\u003c')
+  : '';
+
+// Build static SVG geometry for SSR initial paint when data is present
+const svgW = 860;
+const svgLeft = 64;
+const svgRight = 830;
+const workH = 220;
+const gpuH = 240;
+
+const xScale = chartData
+  ? buildLinearScale(chartData.minTimeMs, chartData.maxTimeMs, svgLeft, svgRight)
+  : (v: number) => v;
+
+const workYMax = Math.max(
+  10,
+  ...(chartData?.workPoints.map((p) => p.progressPct) ?? [0]),
+);
+const workYScale = buildLinearScale(0, Math.ceil(workYMax / 5) * 5 || 10, workH - 36, 20);
+
+const gpuValues = (chartData?.gpuPoints ?? [])
+  .flatMap((p) => [p.value, p.ciLow, p.ciHigh])
+  .filter((v): v is number => v !== null && Number.isFinite(v));
+const gpuMin = gpuValues.length > 0 ? Math.min(0.9, ...gpuValues) : 0.8;
+const gpuMax = gpuValues.length > 0 ? Math.max(1.1, ...gpuValues) : 1.3;
+const gpuYScale = buildLinearScale(gpuMin, gpuMax, gpuH - 36, 20);
+
+const heatmapDevices = chartData?.devices ?? [];
+const heatmapCases = selectedRace?.cases.map((c) => c.case_id) ?? [];
+const heatmapMap = new Map<string, { ratio: number | null; status: string }>();
+if (chartData) {
+  for (const pt of chartData.gpuPoints) {
+    for (const ps of pt.timing.per_shape) {
+      const key = `${ps.case_id}||${pt.timing.device}`;
+      heatmapMap.set(key, { ratio: ps.median_ratio, status: ps.status });
+    }
+  }
+}
+
+function decisionLabel(d: string): string {
+  return d.replace(/_/g, ' ');
+}
+---
+
+<section class="results-root">
+  {!isProduction && (
+    <div class="fixture-warning-banner" role="alert">
+      <strong>Preview data warning:</strong> This view displays synthetic non-production preview records for UI verification only.
+    </div>
+  )}
+
+  {snapshot.intake_paused && (
+    <div class="status-banner">
+      <div>
+        <strong>Intake paused</strong>
+        <p>{snapshot.intake_status_message}</p>
+      </div>
+      <span class="tabular snapshot-stamp">
+        Snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+      </span>
+    </div>
+  )}
+
+  {!hasData ? (
+    <div class="card empty-results">
+      <h2>No competitive results yet</h2>
+      <p>
+        No competitive race is open and no verified entries have been published in this snapshot.
+        Proved work savings and matched GPU timings will appear here only after a reviewed race
+        opens and an entry passes independent Lean replay.
+      </p>
+      <p class="empty-meta tabular">
+        Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        {' · '}
+        {snapshot.counts.open_races} open races · {snapshot.counts.draft_families} draft families ({snapshot.counts.total_cases} cases)
+      </p>
+      <div class="empty-actions">
+        <a class="btn-primary" href="/practice/">Try Practice puzzles</a>
+        <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} draft proposals</a>
+      </div>
+
+      <div class="grid-2 empty-preview-grid">
+        <div class="empty-series-box">
+          <h3>Proved work saved</h3>
+          <p>
+            Cobalt staircase plotted against a fixed starting baseline using exact units.
+            Suppressed on timing-only races. Unmeasured until a race opens.
+          </p>
+        </div>
+        <div class="empty-series-box">
+          <h3>Measured GPU speed</h3>
+          <p>
+            Vermilion paired speed ratios on a separate plot and scale with 95% confidence whiskers,
+            1× reference, hollow provisional vs solid reproduced markers, and visible regressions.
+            Unmeasured until isolated GPU runs exist.
+          </p>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div class="results-active" id="results-app" data-selected-race={selectedRace?.id ?? ''}>
+      <div class="results-toolbar">
+        <div class="results-filter-group">
+          <label for="results-race-select">Race</label>
+          <select id="results-race-select">
+            {snapshot.open_races.map((r) => (
+              <option value={r.id} selected={r.id === selectedRace?.id}>
+                {r.id} v{r.spec_version} — {r.title}
+                {r.status === 'timing_only' ? ' (timing only)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div class="results-filter-group">
+          <label for="results-device-select">Device</label>
+          <select id="results-device-select">
+            <option value="all">All devices</option>
+            {heatmapDevices.map((d) => (
+              <option value={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="results-filter-group">
+          <label for="results-precision-select">Precision</label>
+          <select id="results-precision-select">
+            <option value="all">All precisions</option>
+            {(chartData?.precisions ?? []).map((p) => (
+              <option value={p}>{p}</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="results-mode-toggle" role="group" aria-label="GPU metric display">
+          <button type="button" class="btn-secondary is-selected" data-gpu-mode="speedup">
+            Speedup (×)
+          </button>
+          <button type="button" class="btn-secondary" data-gpu-mode="latency">
+            Latency (ms)
+          </button>
+        </div>
+      </div>
+
+      {selectedRace && (
+        <div class="card race-summary-bar">
+          <div>
+            <span class="badge badge-review">{selectedRace.id} · v{selectedRace.spec_version}</span>
+            {selectedRace.status === 'timing_only' && (
+              <span class="badge badge-timing">Timing only · no work record</span>
+            )}
+            <h2>{selectedRace.title}</h2>
+            <p>{selectedRace.summary}</p>
+          </div>
+          <p class="race-meta tabular">
+            Target: {selectedRace.device_target} · Precision: {selectedRace.precision}
+            <br />
+            Last updated: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+          </p>
+        </div>
+      )}
+
+      <div class="replay-bar" aria-label="Chronological replay controls">
+        <button type="button" class="btn-secondary" id="results-step-prev">← Step back</button>
+        <button type="button" class="btn-primary" id="results-play-toggle">Play replay</button>
+        <button type="button" class="btn-secondary" id="results-step-next">Step forward →</button>
+        <button type="button" class="btn-ghost" id="results-jump-latest">Jump to latest</button>
+        <span id="results-replay-status" class="replay-status" role="status" aria-live="polite">
+          Showing latest snapshot. Use arrow keys on charts to inspect entries.
+        </span>
+      </div>
+
+      <div class="card chart-panel" id="work-chart-card" hidden={!(chartData?.showWorkChart ?? false)}>
+        <div class="line chart-head">
+          <div>
+            <h3>Proved work saved</h3>
+            <p class="chart-sub">
+              Fixed baseline: <strong class="tabular">{selectedRace?.baseline_cost?.toLocaleString('en-US') ?? '—'} {selectedRace?.work_unit ?? ''}</strong>.
+              Only accepted strict reductions advance the cobalt staircase.
+            </p>
+          </div>
+          <span class="badge badge-review">Proved · {selectedRace?.work_unit ?? 'units'}</span>
+        </div>
+
+        <div class="results-svg-wrap" tabindex="0" id="work-chart-focus" aria-label="Proved work saved staircase chart. Use Left and Right arrow keys to inspect entries.">
+          <svg id="work-chart-svg" viewBox={`0 0 ${svgW} ${workH}`} role="img" aria-label="Proved work saved staircase">
+            <line x1={svgLeft} y1={workH - 36} x2={svgRight} y2={workH - 36} stroke="#C8D3ED" />
+            <text x={svgLeft - 10} y={workH - 32} text-anchor="end" fill="#525E79" font-size="12">0%</text>
+            <text x={svgLeft - 10} y={24} text-anchor="end" fill="#525E79" font-size="12">{Math.ceil(workYMax / 5) * 5 || 10}%</text>
+            {chartData && chartData.workPoints.length > 0 && (
+              <path
+                fill="none"
+                stroke="#304BFF"
+                stroke-width="3"
+                d={`M${svgLeft} ${workYScale(0)}${chartData.workPoints
+                  .map((pt) => `H${xScale(pt.timestampMs).toFixed(1)}V${workYScale(pt.progressPct).toFixed(1)}`)
+                  .join('')}H${svgRight}`}
+              />
+            )}
+            {chartData?.workPoints.map((pt) => (
+              <circle
+                cx={xScale(pt.timestampMs)}
+                cy={workYScale(pt.progressPct)}
+                r="6"
+                fill="#304BFF"
+                stroke="#FFFFFF"
+                stroke-width="2"
+              />
+            ))}
+          </svg>
+        </div>
+      </div>
+
+      <div class="card chart-panel" id="gpu-chart-card">
+        <div class="line chart-head">
+          <div>
+            <h3>Measured GPU speed</h3>
+            <p class="chart-sub" id="gpu-chart-sub">
+              Independent scale · 1× reference · 95% CI whiskers · Hollow = provisional (1 operator) · Solid = reproduced (≥2 operators) · × = failed check (no speed claim)
+            </p>
+          </div>
+          <button type="button" class="btn-secondary" id="results-download-csv">Download CSV</button>
+        </div>
+
+        <div class="results-svg-wrap" tabindex="0" id="gpu-chart-focus" aria-label="Measured GPU speed chart. Use Left and Right arrow keys to inspect runs.">
+          <svg id="gpu-chart-svg" viewBox={`0 0 ${svgW} ${gpuH}`} role="img" aria-label="Measured GPU speed plot">
+            <line x1={svgLeft} y1={gpuYScale(1)} x2={svgRight} y2={gpuYScale(1)} stroke="#525E79" stroke-dasharray="5 5" />
+            <text x={svgLeft - 10} y={gpuYScale(1) + 4} text-anchor="end" fill="#525E79" font-size="12">1×</text>
+            {chartData?.gpuSegments.map((seg) =>
+              seg.length > 1 ? (
+                <polyline
+                  fill="none"
+                  stroke="#CF2936"
+                  stroke-width="2.5"
+                  points={seg
+                    .filter((p) => p.value !== null)
+                    .map((p) => `${xScale(p.timestampMs).toFixed(1)},${gpuYScale(p.value!).toFixed(1)}`)
+                    .join(' ')}
+                />
+              ) : null,
+            )}
+            {chartData?.gpuPoints.map((pt) => {
+              const cx = xScale(pt.timestampMs);
+              if (pt.isFailed || pt.value === null) {
+                return (
+                  <g>
+                    <line x1={cx - 6} y1={gpuYScale(1) - 6} x2={cx + 6} y2={gpuYScale(1) + 6} stroke="#8F1A24" stroke-width="2.5" />
+                    <line x1={cx + 6} y1={gpuYScale(1) - 6} x2={cx - 6} y2={gpuYScale(1) + 6} stroke="#8F1A24" stroke-width="2.5" />
+                  </g>
+                );
+              }
+              const cy = gpuYScale(pt.value);
+              return (
+                <g>
+                  {pt.ciLow !== null && pt.ciHigh !== null && (
+                    <line x1={cx} y1={gpuYScale(pt.ciLow)} x2={cx} y2={gpuYScale(pt.ciHigh)} stroke="#CF2936" stroke-width="2" />
+                  )}
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r="6"
+                    fill={pt.isReproduced ? '#CF2936' : '#FFFFFF'}
+                    stroke="#CF2936"
+                    stroke-width="2.5"
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        <div class="legend-row">
+          <span><i class="leg-solid" aria-hidden="true"></i> Reproduced (≥2 operators)</span>
+          <span><i class="leg-hollow" aria-hidden="true"></i> Provisional (1 operator)</span>
+          <span><i class="leg-fail" aria-hidden="true">×</i> Failed check (no speed claim)</span>
+          <span class="leg-note">Lines break across missing runs or changed setups.</span>
+        </div>
+      </div>
+
+      <div class="card inspector-card" id="results-inspector" aria-live="polite">
+        <h3>Selected step details</h3>
+        <p id="inspector-empty">Select a point on either chart, use Left/Right arrow keys, or pick a row below.</p>
+        <div id="inspector-body" hidden></div>
+      </div>
+
+      <div class="card">
+        <h3>Kernel-by-device heatmap</h3>
+        <p class="chart-sub">A dash (—) means untested on that device.</p>
+        <div class="table-wrap">
+          <table class="data-table heatmap-table" id="heatmap-table">
+            <thead>
+              <tr>
+                <th>Case</th>
+                {heatmapDevices.map((d) => (
+                  <th>{d}</th>
+                ))}
+                {heatmapDevices.length === 0 && <th>Device</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {heatmapCases.map((caseId) => (
+                <tr>
+                  <td class="tabular"><code>{caseId}</code></td>
+                  {heatmapDevices.map((dev) => {
+                    const cell = heatmapMap.get(`${caseId}||${dev}`);
+                    if (!cell || cell.status === 'untested') return <td class="hm-untested">—</td>;
+                    if (cell.status === 'failed' || cell.ratio === null) return <td class="hm-fail">Failed</td>;
+                    const cls = cell.ratio >= 1.05 ? 'hm-gain' : cell.ratio < 1 ? 'hm-regress' : 'hm-even';
+                    return <td class={`tabular ${cls}`}>{cell.ratio.toFixed(2)}×</td>;
+                  })}
+                  {heatmapDevices.length === 0 && <td class="hm-untested">—</td>}
+                </tr>
+              ))}
+              {heatmapCases.length === 0 && (
+                <tr><td colspan="2">No shape measurements yet.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Forward / backward &amp; evidence table</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Entry</th>
+                <th>Contributor</th>
+                <th>Decision</th>
+                <th>Work cost</th>
+                <th>Device / Precision</th>
+                <th>Speedup</th>
+                <th>Fwd / Bwd ms</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="results-data-tbody">
+              {snapshot.entries.map((entry) => {
+                const entryTimings = snapshot.gpu_timings.filter((g) => g.entry_id === entry.id);
+                const rows = entryTimings.length > 0 ? entryTimings : [null];
+                return rows.map((t) => (
+                  <tr>
+                    <td class="tabular">
+                      <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
+                    </td>
+                    <td>{entry.agent_name} · @{entry.owner_handle}</td>
+                    <td>{decisionLabel(entry.decision)}</td>
+                    <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
+                    <td>{t ? `${t.device} / ${t.precision}` : '—'}</td>
+                    <td class="tabular">
+                      {t && t.checks_passed && t.median_ratio !== null
+                        ? `${t.median_ratio.toFixed(2)}×${t.is_regression ? ' (slower)' : ''}`
+                        : t && !t.checks_passed
+                          ? `${t.operator_status === 'quarantined' ? 'Quarantined' : 'Failed check'}`
+                          : 'Pending'}
+                    </td>
+                    <td class="tabular">
+                      {t && t.forward_ms !== null && t.backward_ms !== null
+                        ? `${t.forward_ms.toFixed(2)} / ${t.backward_ms.toFixed(2)}`
+                        : '—'}
+                    </td>
+                    <td>{t ? t.operator_status : entry.status}</td>
+                  </tr>
+                ));
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="corrections">
+        <h3>Changes and corrections</h3>
+        {snapshot.corrections.length === 0 ? (
+          <p class="chart-sub">No corrections or withdrawals recorded in this snapshot.</p>
+        ) : (
+          <ul class="corrections-list">
+            {snapshot.corrections.map((c) => (
+              <li class="correction-item">
+                <div class="line">
+                  <span class={`badge badge-${c.status === 'withdrawn' ? 'retired' : c.status === 'reproduced' ? 'open' : 'review'}`}>
+                    {c.status}
+                  </span>
+                  <time class="tabular correction-time" datetime={c.recorded_at}>{c.recorded_at.slice(0, 10)}</time>
+                </div>
+                <p class="correction-summary">{c.summary}</p>
+                <p class="chart-sub">
+                  Changed assumption: {c.changed_assumption}
+                  {c.discovered_by_handle && ` · Found by ${c.discovered_by_agent ? `${c.discovered_by_agent} · ` : ''}@${c.discovered_by_handle}`}
+                </p>
+                <p class="correction-links">
+                  <a href={`/entries/${encodeURIComponent(c.entry_id)}/`}>Entry {c.entry_id}</a>
+                  {c.previous_entry_id && (
+                    <> · Previous: <a href={`/entries/${encodeURIComponent(c.previous_entry_id)}/`}>{c.previous_entry_id}</a></>
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <script type="application/json" id="results-data" is:inline set:html={safeSnapshotJson}></script>
+    </div>
+  )}
+</section>
+
+<script>
+  import type { SnapshotV1, GpuTimingResult } from '../types/snapshot';
+  import { buildDualChartSeries, buildLinearScale, buildTimingCsv } from '../lib/charts';
+
+  const dataEl = document.getElementById('results-data');
+  if (dataEl?.textContent) {
+    const raw = JSON.parse(dataEl.textContent) as Partial<SnapshotV1>;
+    const snapshot: SnapshotV1 = {
+      schema_version: 'rtz-snapshot-v1',
+      fixture_mode: 'production',
+      generated_at: raw.generated_at ?? '',
+      intake_paused: true,
+      intake_status_message: '',
+      counts: {
+        open_races: 0,
+        timing_only_races: 0,
+        draft_families: 0,
+        ml_families: 0,
+        general_families: 0,
+        collections: 0,
+        total_cases: 0,
+        tutorials: 0,
+      },
+      tutorials: [],
+      families: [],
+      references: {},
+      open_races: raw.open_races ?? [],
+      entries: raw.entries ?? [],
+      gpu_timings: raw.gpu_timings ?? [],
+      corrections: raw.corrections ?? [],
+      log: [],
+      contributors: [],
+      handoffs: [],
+    };
+
+    const raceSelect = document.getElementById('results-race-select') as HTMLSelectElement | null;
+    const devSelect = document.getElementById('results-device-select') as HTMLSelectElement | null;
+    const precSelect = document.getElementById('results-precision-select') as HTMLSelectElement | null;
+    const workSvg = document.getElementById('work-chart-svg') as SVGSVGElement | null;
+    const gpuSvg = document.getElementById('gpu-chart-svg') as SVGSVGElement | null;
+    const workCard = document.getElementById('work-chart-card');
+    const replayStatus = document.getElementById('results-replay-status');
+    const playBtn = document.getElementById('results-play-toggle');
+    const inspectorEmpty = document.getElementById('inspector-empty');
+    const inspectorBody = document.getElementById('inspector-body');
+
+    let mode: 'speedup' | 'latency' = 'speedup';
+    let cursorIdx = -1;
+    let playTimer: number | null = null;
+    let currentTimings: GpuTimingResult[] = [];
+
+    const makeSvg = <K extends keyof SVGElementTagNameMap>(
+      tag: K,
+      attrs: Record<string, string | number>,
+      text?: string,
+    ) => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      if (text !== undefined) el.textContent = text;
+      return el;
+    };
+
+    function getSeries() {
+      const raceId = raceSelect?.value ?? snapshot.open_races[0]?.id ?? '';
+      return buildDualChartSeries(snapshot, raceId, {
+        device: devSelect?.value ?? 'all',
+        precision: precSelect?.value ?? 'all',
+        mode,
+      });
+    }
+
+    function updateInspector(series: ReturnType<typeof getSeries>) {
+      if (!inspectorEmpty || !inspectorBody) return;
+      const entryId =
+        cursorIdx >= 0 && cursorIdx < series.timelineIds.length
+          ? series.timelineIds[cursorIdx]
+          : undefined;
+      if (!entryId) {
+        inspectorEmpty.hidden = false;
+        inspectorBody.hidden = true;
+        return;
+      }
+      const entry = snapshot.entries.find((e) => e.id === entryId);
+      const timing = series.gpuPoints.find((p) => p.timing.entry_id === entryId)?.timing;
+      inspectorEmpty.hidden = true;
+      inspectorBody.hidden = false;
+      inspectorBody.replaceChildren();
+
+      const h = document.createElement('p');
+      const strong = document.createElement('strong');
+      strong.textContent = entry ? `${entry.agent_name} · @${entry.owner_handle} (${entry.id})` : entryId;
+      h.append(strong);
+      inspectorBody.append(h);
+
+      if (entry) {
+        const summary = document.createElement('p');
+        summary.textContent = `${entry.decision.replace(/_/g, ' ')} · ${entry.summary}`;
+        inspectorBody.append(summary);
+        if (entry.change_note) {
+          const note = document.createElement('p');
+          note.className = 'chart-sub';
+          note.textContent = `Change: ${entry.change_note}`;
+          inspectorBody.append(note);
+        }
+      }
+
+      if (timing) {
+        const tp = document.createElement('p');
+        tp.className = 'tabular';
+        tp.textContent = timing.checks_passed && timing.median_ratio !== null
+          ? `GPU (${timing.device}, ${timing.precision}, ${timing.operator_status}): ${timing.median_ratio.toFixed(2)}×${timing.is_regression ? ' (regression)' : ''}${timing.ci95_low !== null && timing.ci95_high !== null ? ` [95% CI ${timing.ci95_low.toFixed(2)}–${timing.ci95_high.toFixed(2)}×]` : ''}`
+          : `GPU check failed: ${timing.failed_check_reason ?? 'no speed claim'}`;
+        inspectorBody.append(tp);
+      }
+
+      const links = document.createElement('div');
+      links.className = 'inspector-links';
+      const replayLink = document.createElement('a');
+      replayLink.href = `/entries/${encodeURIComponent(entryId)}/`;
+      replayLink.textContent = 'Replay proof →';
+      const buildLink = document.createElement('a');
+      buildLink.href = `/join/?parent=${encodeURIComponent(entryId)}`;
+      buildLink.textContent = 'Build on this →';
+      const shareLink = document.createElement('a');
+      shareLink.href = `/entries/${encodeURIComponent(entryId)}/#share`;
+      shareLink.textContent = 'Share →';
+      links.append(replayLink, buildLink, shareLink);
+      inspectorBody.append(links);
+    }
+
+    function render() {
+      const series = getSeries();
+      currentTimings = series.gpuPoints.map((p) => p.timing);
+      if (workCard) workCard.hidden = !series.showWorkChart;
+
+      if (cursorIdx >= series.timelineIds.length) {
+        cursorIdx = series.timelineIds.length - 1;
+      }
+
+      const L = 64;
+      const R = 830;
+      const xScale = buildLinearScale(series.minTimeMs, series.maxTimeMs, L, R);
+
+      const selectedId = cursorIdx >= 0 ? series.timelineIds[cursorIdx] : null;
+      const selectedPointMs = selectedId
+        ? series.workPoints.find((p) => p.entry.id === selectedId)?.timestampMs ??
+          series.gpuPoints.find((p) => p.timing.entry_id === selectedId)?.timestampMs ??
+          null
+        : null;
+
+      if (workSvg && series.showWorkChart) {
+        const H = 220;
+        const maxPct = Math.ceil(Math.max(10, ...series.workPoints.map((p) => p.progressPct)) / 5) * 5 || 10;
+        const yScale = buildLinearScale(0, maxPct, H - 36, 20);
+        workSvg.replaceChildren();
+        workSvg.append(makeSvg('line', { x1: L, y1: H - 36, x2: R, y2: H - 36, stroke: '#C8D3ED' }));
+        workSvg.append(makeSvg('text', { x: L - 10, y: H - 32, 'text-anchor': 'end', fill: '#525E79', 'font-size': 12 }, '0%'));
+        workSvg.append(makeSvg('text', { x: L - 10, y: 24, 'text-anchor': 'end', fill: '#525E79', 'font-size': 12 }, `${maxPct}%`));
+
+        const visibleWork = cursorIdx >= 0
+          ? series.workPoints.filter((p) => selectedPointMs === null || p.timestampMs <= selectedPointMs)
+          : series.workPoints;
+        if (visibleWork.length > 0) {
+          const d = `M${L} ${yScale(0)}${visibleWork.map((pt) => `H${xScale(pt.timestampMs).toFixed(1)}V${yScale(pt.progressPct).toFixed(1)}`).join('')}H${R}`;
+          workSvg.append(makeSvg('path', { d, fill: 'none', stroke: '#304BFF', 'stroke-width': 3 }));
+        }
+        if (selectedPointMs !== null) {
+          const cx = xScale(selectedPointMs);
+          workSvg.append(makeSvg('line', { x1: cx, y1: 14, x2: cx, y2: H - 32, stroke: '#304BFF', 'stroke-dasharray': '3 3', opacity: 0.6 }));
+        }
+        for (const pt of visibleWork) {
+          const c = makeSvg('circle', {
+            cx: xScale(pt.timestampMs),
+            cy: yScale(pt.progressPct),
+            r: pt.entry.id === selectedId ? 8 : 6,
+            fill: '#304BFF',
+            stroke: '#FFFFFF',
+            'stroke-width': 2,
+          });
+          c.style.cursor = 'pointer';
+          c.addEventListener('click', () => {
+            cursorIdx = series.timelineIds.indexOf(pt.entry.id);
+            render();
+          });
+          workSvg.append(c);
+        }
+      }
+
+      if (gpuSvg) {
+        const H = 240;
+        const vals = series.gpuPoints
+          .flatMap((p) => [p.value, p.ciLow, p.ciHigh])
+          .filter((v): v is number => v !== null && Number.isFinite(v));
+        const refVal = mode === 'speedup' ? 1 : vals[0] ?? 1;
+        const vMin = vals.length > 0 ? Math.min(mode === 'speedup' ? 0.9 : vals[0]!, ...vals) : 0.8;
+        const vMax = vals.length > 0 ? Math.max(mode === 'speedup' ? 1.1 : vals[0]!, ...vals) : 1.3;
+        const yScale = buildLinearScale(vMin, vMax === vMin ? vMin + 1 : vMax, H - 36, 20);
+        gpuSvg.replaceChildren();
+        gpuSvg.append(makeSvg('line', { x1: L, y1: yScale(refVal), x2: R, y2: yScale(refVal), stroke: '#525E79', 'stroke-dasharray': '5 5' }));
+        gpuSvg.append(
+          makeSvg(
+            'text',
+            { x: L - 10, y: yScale(refVal) + 4, 'text-anchor': 'end', fill: '#525E79', 'font-size': 12 },
+            mode === 'speedup' ? '1×' : `${refVal.toFixed(1)}ms`,
+          ),
+        );
+        if (selectedPointMs !== null) {
+          const cx = xScale(selectedPointMs);
+          gpuSvg.append(makeSvg('line', { x1: cx, y1: 14, x2: cx, y2: H - 32, stroke: '#CF2936', 'stroke-dasharray': '3 3', opacity: 0.6 }));
+        }
+        for (const seg of series.gpuSegments) {
+          const filtered = seg.filter((p) => p.value !== null && (selectedPointMs === null || p.timestampMs <= selectedPointMs));
+          if (filtered.length > 1) {
+            gpuSvg.append(
+              makeSvg('polyline', {
+                fill: 'none',
+                stroke: '#CF2936',
+                'stroke-width': 2.5,
+                points: filtered.map((p) => `${xScale(p.timestampMs).toFixed(1)},${yScale(p.value!).toFixed(1)}`).join(' '),
+              }),
+            );
+          }
+        }
+        for (const pt of series.gpuPoints) {
+          if (selectedPointMs !== null && pt.timestampMs > selectedPointMs) continue;
+          const cx = xScale(pt.timestampMs);
+          const isSelected = pt.timing.entry_id === selectedId;
+          if (pt.isFailed || pt.value === null) {
+            const g = makeSvg('g', {});
+            g.append(makeSvg('line', { x1: cx - 6, y1: yScale(refVal) - 6, x2: cx + 6, y2: yScale(refVal) + 6, stroke: '#8F1A24', 'stroke-width': 2.5 }));
+            g.append(makeSvg('line', { x1: cx + 6, y1: yScale(refVal) - 6, x2: cx - 6, y2: yScale(refVal) + 6, stroke: '#8F1A24', 'stroke-width': 2.5 }));
+            g.style.cursor = 'pointer';
+            g.addEventListener('click', () => {
+              cursorIdx = series.timelineIds.indexOf(pt.timing.entry_id);
+              render();
+            });
+            gpuSvg.append(g);
+            continue;
+          }
+          const cy = yScale(pt.value);
+          if (pt.ciLow !== null && pt.ciHigh !== null) {
+            gpuSvg.append(makeSvg('line', { x1: cx, y1: yScale(pt.ciLow), x2: cx, y2: yScale(pt.ciHigh), stroke: '#CF2936', 'stroke-width': 2 }));
+          }
+          const circle = makeSvg('circle', {
+            cx,
+            cy,
+            r: isSelected ? 8 : 6,
+            fill: pt.isReproduced ? '#CF2936' : '#FFFFFF',
+            stroke: '#CF2936',
+            'stroke-width': 2.5,
+          });
+          circle.style.cursor = 'pointer';
+          circle.addEventListener('click', () => {
+            cursorIdx = series.timelineIds.indexOf(pt.timing.entry_id);
+            render();
+          });
+          gpuSvg.append(circle);
+        }
+      }
+
+      if (replayStatus) {
+        replayStatus.textContent =
+          cursorIdx >= 0 && series.timelineIds.length > 0
+            ? `Step ${cursorIdx + 1} of ${series.timelineIds.length}: ${series.timelineIds[cursorIdx]}`
+            : `Showing latest snapshot (${series.timelineIds.length} timeline step(s)).`;
+      }
+      updateInspector(series);
+    }
+
+    function stopPlay() {
+      if (playTimer !== null) {
+        window.clearInterval(playTimer);
+        playTimer = null;
+      }
+      if (playBtn) playBtn.textContent = 'Play replay';
+    }
+
+    function stepBy(delta: number) {
+      const series = getSeries();
+      if (series.timelineIds.length === 0) return;
+      if (cursorIdx < 0) cursorIdx = delta >= 0 ? 0 : series.timelineIds.length - 1;
+      else cursorIdx = Math.max(0, Math.min(series.timelineIds.length - 1, cursorIdx + delta));
+      render();
+    }
+
+    raceSelect?.addEventListener('change', () => {
+      stopPlay();
+      cursorIdx = -1;
+      render();
+    });
+    devSelect?.addEventListener('change', render);
+    precSelect?.addEventListener('change', render);
+    document.querySelectorAll<HTMLButtonElement>('[data-gpu-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.gpuMode === 'latency' ? 'latency' : 'speedup';
+        document.querySelectorAll('[data-gpu-mode]').forEach((b) =>
+          b.classList.toggle('is-selected', b === btn),
+        );
+        render();
+      });
+    });
+
+    document.getElementById('results-step-prev')?.addEventListener('click', () => {
+      stopPlay();
+      stepBy(-1);
+    });
+    document.getElementById('results-step-next')?.addEventListener('click', () => {
+      stopPlay();
+      stepBy(1);
+    });
+    document.getElementById('results-jump-latest')?.addEventListener('click', () => {
+      stopPlay();
+      cursorIdx = -1;
+      render();
+    });
+    playBtn?.addEventListener('click', () => {
+      const series = getSeries();
+      if (series.timelineIds.length === 0) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        cursorIdx = series.timelineIds.length - 1;
+        render();
+        return;
+      }
+      if (playTimer !== null) {
+        stopPlay();
+        return;
+      }
+      if (cursorIdx < 0 || cursorIdx >= series.timelineIds.length - 1) cursorIdx = 0;
+      if (playBtn) playBtn.textContent = 'Pause replay';
+      render();
+      playTimer = window.setInterval(() => {
+        const s = getSeries();
+        if (cursorIdx >= s.timelineIds.length - 1) {
+          stopPlay();
+          return;
+        }
+        cursorIdx++;
+        render();
+      }, 400);
+    });
+
+    for (const id of ['work-chart-focus', 'gpu-chart-focus']) {
+      document.getElementById(id)?.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          stopPlay();
+          stepBy(1);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          stopPlay();
+          stepBy(-1);
+        }
+      });
+    }
+
+    document.getElementById('results-download-csv')?.addEventListener('click', () => {
+      const csv = buildTimingCsv(currentTimings);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `race-to-zero-timings-${raceSelect?.value || 'snapshot'}.csv`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    render();
+  }
+</script>
+
+<style>
+  .fixture-warning-banner {
+    padding: 14px 18px;
+    border-radius: 14px;
+    border: 2px solid var(--red);
+    background: var(--err-bg);
+    color: var(--err-ink);
+    margin-bottom: 18px;
+    font-size: 14px;
+  }
+
+  .snapshot-stamp {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .empty-results h2 {
+    font-size: 28px;
+    margin-bottom: 10px;
+  }
+
+  .empty-results p {
+    color: var(--muted);
+    max-width: 46rem;
+    line-height: 1.55;
+    margin-bottom: 12px;
+  }
+
+  .empty-meta {
+    color: var(--ink) !important;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 18px 0 24px;
+  }
+
+  .empty-preview-grid {
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+
+  .empty-series-box {
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+
+  .empty-series-box h3 {
+    font-size: 17px;
+    margin-bottom: 6px;
+  }
+
+  .empty-series-box p {
+    font-size: 14px;
+    margin-bottom: 0;
+  }
+
+  .results-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--white);
+    border: 1px solid var(--card-border);
+    margin-bottom: 18px;
+  }
+
+  .results-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .results-filter-group select {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #c5cde2;
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  .results-mode-toggle {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .results-mode-toggle .is-selected {
+    background: #e5ebff;
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  .race-summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .race-summary-bar h2 {
+    margin-top: 8px;
+  }
+
+  .race-meta {
+    font-size: 13px;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  .replay-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 16px 0;
+  }
+
+  .replay-status {
+    font-size: 13px;
+    color: var(--muted);
+    margin-left: 6px;
+  }
+
+  .chart-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    margin-bottom: 12px;
+  }
+
+  .results-root :global(.chart-sub) {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .results-svg-wrap {
+    border-radius: 12px;
+    background: var(--paper);
+    padding: 8px;
+  }
+
+  .results-svg-wrap svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+
+  .leg-solid,
+  .leg-hollow {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 2px solid var(--red);
+    vertical-align: -1px;
+    margin-right: 5px;
+  }
+
+  .leg-solid {
+    background: var(--red);
+  }
+
+  .leg-fail {
+    color: #8f1a24;
+    font-weight: 700;
+    font-style: normal;
+    margin-right: 4px;
+  }
+
+  .results-root :global(.inspector-links) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 10px;
+  }
+
+  .results-root :global(.inspector-links a) {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .results-root :global(.hm-untested) {
+    color: var(--muted);
+  }
+
+  .results-root :global(.hm-gain) {
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+    font-weight: 700;
+  }
+
+  .results-root :global(.hm-regress) {
+    background: var(--err-bg);
+    color: var(--err-ink);
+    font-weight: 700;
+  }
+
+  .results-root :global(.hm-even) {
+    background: #eef2ff;
+    color: var(--ink);
+  }
+
+  .results-root :global(.hm-fail) {
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+    font-weight: 700;
+  }
+
+  .corrections-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .results-root :global(.correction-item) {
+    border-top: 1px solid var(--line);
+    padding: 14px 0;
+  }
+
+  .results-root :global(.correction-item:first-child) {
+    border-top: 0;
+  }
+
+  .results-root :global(.correction-time) {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .results-root :global(.correction-summary) {
+    margin-top: 6px;
+    font-weight: 600;
+  }
+
+  .results-root :global(.correction-links) {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+
+  @media (max-width: 720px) {
+    .results-mode-toggle {
+      margin-left: 0;
+    }
+
+    .race-meta {
+      text-align: left;
+    }
+  }
+</style>

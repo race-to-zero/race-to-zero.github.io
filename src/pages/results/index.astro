@@ -1,0 +1,30 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ResultsCharts from '../../components/ResultsCharts.astro';
+import rawSnapshot from '../../data/snapshot.json';
+import type { SnapshotV1 } from '../../types/snapshot';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+---
+
+<BaseLayout
+  title="Results · Race to Zero"
+  description="Proved work savings, matched GPU timing measurements, confidence intervals, and public corrections from reviewed Race to Zero snapshots."
+  canonicalPath="/results/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <span class="page-eyebrow">Verified progress</span>
+      <h1>Results</h1>
+      <p class="page-lead">
+        Formal work reductions and paired GPU timings are plotted separately on matched workloads.
+        Practice examples never appear here.
+      </p>
+    </div>
+
+    <ResultsCharts snapshot={snapshot} />
+  </div>
+</BaseLayout>

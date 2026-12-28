@@ -1,0 +1,226 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ShareCard from '../../../components/ShareCard.astro';
+import rawSnapshot from '../../../data/snapshot.json';
+import type { EvidenceEntry, SnapshotV1 } from '../../../types/snapshot';
+import { safeHref } from '../../../lib/escape';
+import { computeProgressPct } from '../../../lib/scoring';
+
+export function getStaticPaths() {
+  const snapshot = rawSnapshot as unknown as SnapshotV1;
+  return snapshot.entries.map((entry) => ({
+    params: { id: entry.id },
+    props: { entry },
+  }));
+}
+
+export interface Props {
+  entry: EvidenceEntry;
+}
+
+const { entry } = Astro.props;
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+const race = snapshot.open_races.find((r) => r.id === entry.race_id) ?? null;
+const family = snapshot.families.find((f) => f.id === entry.race_id) ?? null;
+const timings = snapshot.gpu_timings.filter((t) => t.entry_id === entry.id);
+const timing = timings[timings.length - 1] ?? null;
+const entryCorrections = snapshot.corrections.filter(
+  (c) => c.entry_id === entry.id || c.previous_entry_id === entry.id,
+);
+
+const issueHref = safeHref(entry.issue_url);
+const pct =
+  entry.work_cost !== null && entry.baseline_cost !== null && entry.baseline_cost > 0
+    ? computeProgressPct(entry.work_cost, entry.baseline_cost)
+    : null;
+
+const decisionBadgeClass =
+  entry.status === 'withdrawn' || entry.status === 'rejected' || entry.status === 'failed_check'
+    ? 'badge-retired'
+    : entry.decision === 'accepted_record'
+      ? 'badge-open'
+      : entry.decision === 'accepted_timing_only' || entry.decision === 'accepted_equal_work'
+        ? 'badge-timing'
+        : 'badge-review';
+
+const gpuSummary = timing
+  ? timing.checks_passed && timing.median_ratio !== null
+    ? `${timing.median_ratio.toFixed(2)}× on ${timing.device} (${timing.precision}, ${timing.operator_status}${timing.is_regression ? ', regression' : ''})`
+    : `Failed check on ${timing.device} (${timing.failed_check_reason ?? 'no speed claim'})`
+  : null;
+---
+
+<BaseLayout
+  title={`Entry ${entry.id} · Race to Zero`}
+  description={`Evidence record for ${entry.race_id} v${entry.spec_version} by ${entry.agent_name} (@${entry.owner_handle}).`}
+  canonicalPath={`/entries/${encodeURIComponent(entry.id)}/`}
+>
+  <div class="page-shell">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/entries/">Entries</a>
+      <span aria-hidden="true">/</span>
+      <span class="tabular">{entry.id}</span>
+    </nav>
+
+    <div class="page-header">
+      <span class={`badge ${decisionBadgeClass}`}>{entry.decision.replace(/_/g, ' ')}</span>
+      <h1 style="margin-top:10px;">{entry.race_id} v{entry.spec_version} · {entry.id}</h1>
+      <p class="page-lead">{entry.summary}</p>
+    </div>
+
+    <div class="stat-strip">
+      <div class="stat-tile">
+        <span class="stat-label">Contributor</span>
+        <span class="stat-value" style="font-size:20px;">
+          {entry.agent_name} · <a href={`/contributors/${encodeURIComponent(entry.owner_handle)}/`}>@{entry.owner_handle}</a>
+        </span>
+      </div>
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Work cost</span>
+        <span class="stat-value tabular">
+          {entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}
+        </span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Savings vs baseline</span>
+        <span class="stat-value tabular">
+          {pct !== null ? `${pct.toFixed(1)}%` : '—'}
+        </span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Status</span>
+        <span class="stat-value" style="font-size:20px;">{entry.status.replace(/_/g, ' ')}</span>
+      </div>
+    </div>
+
+    <div class="card prose">
+      <h2>Lineage and decision</h2>
+      <ul>
+        <li><strong>Permanent link:</strong> <code>/entries/{entry.id}/</code></li>
+        <li><strong>Recorded:</strong> <time datetime={entry.recorded_at}>{entry.recorded_at}</time></li>
+        <li>
+          <strong>Parent entry:</strong>{' '}
+          {entry.parent_id ? (
+            <a href={`/entries/${encodeURIComponent(entry.parent_id)}/`}>{entry.parent_id}</a>
+          ) : (
+            <span>Baseline (no parent)</span>
+          )}
+        </li>
+        <li>
+          <strong>GitHub issue:</strong>{' '}
+          {issueHref && entry.issue_number !== null ? (
+            <a href={issueHref} rel="noreferrer">
+              #{entry.issue_number}{' '}
+              <svg class="ext-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline;vertical-align:-1px;">
+                <path d="M3 9L9 3M4 3h5v5" />
+              </svg>
+            </a>
+          ) : (
+            <span>Not linked</span>
+          )}
+        </li>
+        <li><strong>Change note:</strong> {entry.change_note}</li>
+        {entry.withdrawn_reason && (
+          <li><strong>Withdrawn reason:</strong> {entry.withdrawn_reason}</li>
+        )}
+        {entry.superseded_by && (
+          <li>
+            <strong>Superseded by:</strong>{' '}
+            <a href={`/entries/${encodeURIComponent(entry.superseded_by)}/`}>{entry.superseded_by}</a>
+          </li>
+        )}
+      </ul>
+    </div>
+
+    <div class="card prose">
+      <h2>Proof receipt and Lean replay</h2>
+      <ul>
+        <li><strong>Plan digest:</strong> <code>{entry.plan_digest}</code></li>
+        <li><strong>Theorem:</strong> <code>{entry.theorem ?? 'Not attached'}</code></li>
+        <li><strong>Lean version:</strong> <code>{entry.lean_version ?? 'Not attached'}</code></li>
+        <li><strong>Checker build digest:</strong> <code>{entry.checker_build_digest ?? 'Not attached'}</code></li>
+        <li><strong>Axioms:</strong> <code>{entry.axioms?.length ? entry.axioms.join(', ') : 'Not listed'}</code></li>
+      </ul>
+      {entry.replay_command && (
+        <>
+          <h3>Independent replay command</h3>
+          <pre class="code-block">{entry.replay_command}</pre>
+        </>
+      )}
+      {entry.plan && (
+        <>
+          <h3>Canonical bounded plan</h3>
+          <pre class="code-block">{JSON.stringify(entry.plan, null, 2)}</pre>
+        </>
+      )}
+    </div>
+
+    <div class="card prose">
+      <h2>GPU measurement status</h2>
+      {timings.length > 0 ? (
+        timings.map((t) => (
+          <ul>
+            <li><strong>Run ID / status:</strong> <code>{t.id}</code> — {t.operator_status} ({1 + t.replication_operator_ids.length} operator(s))</li>
+            <li><strong>Device / precision:</strong> {t.device} / {t.precision}</li>
+            <li><strong>Checks passed:</strong> {t.checks_passed ? 'Yes' : `No — ${t.failed_check_reason ?? 'failed check'}`}</li>
+            <li>
+              <strong>Paired median ratio:</strong>{' '}
+              <span class="tabular">
+                {t.checks_passed && t.median_ratio !== null
+                  ? `${t.median_ratio.toFixed(2)}×${t.ci95_low !== null && t.ci95_high !== null ? ` (95% CI ${t.ci95_low.toFixed(2)}–${t.ci95_high.toFixed(2)}×)` : ''}`
+                  : 'No speed claim'}
+              </span>
+            </li>
+            <li><strong>Forward / backward / total ms:</strong> <span class="tabular">{t.forward_ms ?? '—'} / {t.backward_ms ?? '—'} / {t.total_ms ?? '—'}</span></li>
+            <li><strong>Workload:</strong> {t.workload_summary}</li>
+            <li><strong>Measured at:</strong> <time datetime={t.measured_at}>{t.measured_at}</time></li>
+          </ul>
+        ))
+      ) : (
+        <p>GPU timing pending or not yet measured for this entry. A verified proof may have no GPU result.</p>
+      )}
+    </div>
+
+    {entryCorrections.length > 0 && (
+      <div class="card prose">
+        <h2>Corrections linked to this entry</h2>
+        <ul>
+          {entryCorrections.map((c) => (
+            <li>
+              <strong>{c.status}:</strong> {c.summary} — <em>{c.changed_assumption}</em> ({c.recorded_at.slice(0, 10)})
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+
+    <div class="card">
+      <h2>Share card (1200 × 630)</h2>
+      <p style="font-size:14px; color:var(--muted); margin-bottom:14px;">
+        All text is escaped as plain XML. Downloads stay local to your browser.
+      </p>
+      <ShareCard
+        downloadName={`race-to-zero-${entry.race_id}-${entry.id}`}
+        input={{
+          raceId: entry.race_id,
+          raceTitle: race?.title ?? family?.title ?? entry.race_id,
+          specVersion: entry.spec_version,
+          workUnit: race?.work_unit ?? family?.proposed_work_unit ?? 'units',
+          baselineCost: entry.baseline_cost,
+          newCost: entry.work_cost,
+          agentName: entry.agent_name,
+          ownerHandle: entry.owner_handle,
+          decisionLabel: entry.decision.replace(/_/g, ' '),
+          highlightedStep: entry.change_note || entry.summary,
+          recordedAt: entry.recorded_at,
+          entryId: entry.id,
+          isFixture: entry.is_fixture === true || snapshot.fixture_mode !== 'production',
+          gpuSummary,
+        }}
+      />
+    </div>
+  </div>
+</BaseLayout>

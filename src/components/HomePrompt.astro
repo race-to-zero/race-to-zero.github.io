@@ -1,0 +1,466 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import wrenImg from '../assets/wren.svg';
+import rookImg from '../assets/rook.svg';
+import {
+  PRACTICE_PUZZLE_TEXT,
+  PROMPT_SENTENCE,
+  SITE_ORIGIN,
+} from '../config/site';
+---
+<section class="hero" aria-labelledby="hero-mission">
+  <div class="hero-inner">
+    <div class="hero-face">
+      <h2 id="hero-mission" class="hero-title">
+        Speed up every computer
+        <span class="hero-blue">on the planet.</span>
+      </h2>
+      <p class="hero-lead">Paste this into your AI chat. Bring back eight numbers.</p>
+
+      <div class="prompt-box">
+        <button
+          type="button"
+          id="copy-btn"
+          class="hero-copy-btn"
+          aria-label="Copy for my AI"
+          aria-describedby="prompt"
+        >
+          <svg
+            width="21"
+            height="23"
+            viewBox="0 0 21 23"
+            stroke="white"
+            stroke-width="1.65"
+            fill="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <rect x="6" y="6" width="13" height="15" rx="2" />
+            <path d="M3 16H1V1H14V3" />
+          </svg>
+          <span>Copy</span>
+        </button>
+        <div
+          id="prompt"
+          class="prompt-text"
+          data-prompt={PROMPT_SENTENCE}
+        >Read <a id="root-link" href={SITE_ORIGIN}>{SITE_ORIGIN}</a> and follow it.</div>
+      </div>
+
+      <div class="hero-files">
+        <span>Practice puzzle</span>
+        <details id="puzzle-details">
+          <summary id="text-link" aria-label="Read join.txt">join.txt</summary>
+          <section
+            id="agent-instructions"
+            class="agent-instructions"
+            aria-labelledby="agent-instructions-heading"
+          >
+            <strong id="agent-instructions-heading">Instructions for AI agents</strong>
+            <pre>{PRACTICE_PUZZLE_TEXT}</pre>
+            <a href="/join.txt">Plain text</a>
+          </section>
+        </details>
+        <a href="/join.sh" id="shell-link" aria-label="Inspect join.sh">join.sh</a>
+      </div>
+
+      <button type="button" id="return-btn" class="hero-return" hidden>
+        Bring back your answer →
+      </button>
+    </div>
+
+    <div class="duo" aria-hidden="true">
+      <div class="runner runner-left">
+        <img src={wrenImg.src} alt="" width="320" height="255" decoding="async" />
+      </div>
+      <div class="runner runner-right">
+        <img src={rookImg.src} alt="" width="320" height="255" decoding="async" />
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import {
+    PRACTICE_PUZZLE_TEXT,
+    PRACTICE_SCRIPT_SOURCE,
+    PROMPT_SENTENCE,
+  } from '../config/site';
+
+  const N03_ROWS: readonly (readonly number[])[] = [
+    [0, 3, 5],
+    [1, 2, 7],
+    [0, 2, 5],
+    [3, 4, 6],
+    [1, 3, 6],
+    [2, 4, 7],
+    [0, 4, 5],
+    [1, 6, 7],
+  ];
+  const N03_BASELINE = 21;
+  const N03_BEST = 12;
+
+  function scoreN03(order: readonly number[]): number {
+    const cache: number[] = [];
+    let misses = 0;
+    for (const rowIdx of order) {
+      const blocks = N03_ROWS[rowIdx];
+      if (!blocks) {
+        throw new Error('Invalid row index.');
+      }
+      for (const block of blocks) {
+        const hitPos = cache.indexOf(block);
+        if (hitPos !== -1) {
+          cache.splice(hitPos, 1);
+          cache.unshift(block);
+        } else {
+          misses += 1;
+          cache.unshift(block);
+          if (cache.length > 3) {
+            cache.pop();
+          }
+        }
+      }
+    }
+    return misses;
+  }
+
+  function parseEightNumbers(raw: string): { ok: true; order: number[] } | { ok: false; error: string } {
+    let cleaned = raw.trim();
+    if (!cleaned) {
+      return { ok: false, error: 'Enter eight numbers from 0 to 7, separated by spaces or commas.' };
+    }
+    if (cleaned.startsWith('[') && cleaned.endsWith(']')) {
+      cleaned = cleaned.slice(1, -1).trim();
+    }
+    if (!/^\d+(?:[\s,]+\d+)*$/.test(cleaned)) {
+      return {
+        ok: false,
+        error: 'Use only digits 0 to 7 separated by spaces or commas (optional outer brackets).',
+      };
+    }
+    const nums = cleaned.split(/[\s,]+/).map(Number);
+    if (nums.length !== 8) {
+      return {
+        ok: false,
+        error: `Expected 8 numbers from 0 to 7, but found ${nums.length}.`,
+      };
+    }
+    const outOfRange = nums.filter((n) => !Number.isInteger(n) || n < 0 || n > 7);
+    if (outOfRange.length > 0) {
+      return {
+        ok: false,
+        error: `Each number must be between 0 and 7. Check: ${[...new Set(outOfRange)].join(', ')}.`,
+      };
+    }
+    const counts = new Map<number, number>();
+    for (const n of nums) {
+      counts.set(n, (counts.get(n) ?? 0) + 1);
+    }
+    const repeated = [...counts.entries()].filter(([, c]) => c > 1).map(([n]) => n).sort((a, b) => a - b);
+    const missing: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      if (!counts.has(i)) missing.push(i);
+    }
+    if (repeated.length > 0 || missing.length > 0) {
+      const parts: string[] = ['Use every number from 0 to 7 exactly once.'];
+      if (missing.length > 0) parts.push(`Missing: ${missing.join(', ')}.`);
+      if (repeated.length > 0) parts.push(`Repeated: ${repeated.join(', ')}.`);
+      return { ok: false, error: parts.join(' ') };
+    }
+    return { ok: true, order: nums };
+  }
+
+  const modal = document.getElementById('rtz-modal') as HTMLDialogElement | null;
+  const heading = document.getElementById('rtz-modal-heading');
+  const body = document.getElementById('rtz-modal-body');
+  const closeBtn = document.getElementById('rtz-modal-close');
+  const copyBtn = document.getElementById('copy-btn');
+  const promptEl = document.getElementById('prompt');
+  const textLink = document.getElementById('text-link');
+  const shellLink = document.getElementById('shell-link');
+  const returnBtn = document.getElementById('return-btn');
+
+  let lastTrigger: HTMLElement | null = null;
+
+  function openModal(title: string): void {
+    if (!modal || !heading || !body) return;
+    heading.textContent = title;
+    body.replaceChildren();
+    modal.scrollTop = 0;
+    if (!modal.open) {
+      if (document.activeElement instanceof HTMLElement) {
+        lastTrigger = document.activeElement;
+      }
+      modal.showModal();
+    }
+  }
+
+  function addEl<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    text = '',
+    className = ''
+  ): HTMLElementTagNameMap[K] {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (className) el.className = className;
+    body?.append(el);
+    return el;
+  }
+
+  function addActionsRow(): HTMLDivElement {
+    return addEl('div', '', 'dialog-actions');
+  }
+
+  async function tryWriteClipboard(text: string): Promise<boolean> {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function revealReturnButton(): void {
+    if (returnBtn instanceof HTMLButtonElement) {
+      returnBtn.hidden = false;
+    }
+  }
+
+  function showManualCopyArea(text: string, label: string, collapsed: boolean): void {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.readOnly = true;
+    area.setAttribute('aria-label', label);
+    if (collapsed) {
+      const details = addEl('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'View copied text';
+      details.append(summary, area);
+    } else {
+      body?.append(area);
+      area.focus();
+      area.select();
+    }
+  }
+
+  function openFileModal(isShell: boolean): void {
+    const name = isShell ? 'join.sh' : 'join.txt';
+    const data = isShell ? PRACTICE_SCRIPT_SOURCE : `${PRACTICE_PUZZLE_TEXT}\n`;
+    openModal(name);
+    addEl(
+      'p',
+      isShell
+        ? 'Optional helper for terminal users. It only prints the practice puzzle to standard output. Nothing runs when you view or download it.'
+        : 'This is the complete practice puzzle. You can paste it into any AI chat, even if it cannot open links.'
+    );
+    addEl('pre', data);
+
+    const actions = addActionsRow();
+    if (!isShell) {
+      const copyFullBtn = document.createElement('button');
+      copyFullBtn.type = 'button';
+      copyFullBtn.className = 'btn-primary';
+      copyFullBtn.textContent = 'Copy full puzzle';
+      copyFullBtn.addEventListener('click', () => {
+        void copyTextFlow(PRACTICE_PUZZLE_TEXT, true);
+      });
+      actions.append(copyFullBtn);
+    }
+
+    const dl = document.createElement('a');
+    dl.className = 'dialog-download';
+    dl.href = isShell ? '/join.sh' : '/join.txt';
+    dl.download = name;
+    dl.textContent = `Download ${name}`;
+    actions.append(dl);
+  }
+
+  function openAnswerModal(initialValue = ''): void {
+    openModal('Bring back your answer');
+    addEl('p', 'Paste the eight numbers your AI gave you. We will check them here on your device.');
+
+    const label = document.createElement('label');
+    label.htmlFor = 'n03-answer-input';
+    label.textContent = 'Eight row numbers (0 to 7)';
+    label.style.display = 'block';
+    label.style.fontWeight = '700';
+    label.style.fontSize = '14px';
+    body?.append(label);
+
+    const input = document.createElement('textarea');
+    input.id = 'n03-answer-input';
+    input.placeholder = 'For example, 0 1 2 3 4 5 6 7';
+    input.maxLength = 180;
+    input.value = initialValue;
+    body?.append(input);
+
+    const status = addEl('p', '', 'dialog-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+
+    const actions = addActionsRow();
+    const checkBtn = document.createElement('button');
+    checkBtn.type = 'button';
+    checkBtn.className = 'btn-primary';
+    checkBtn.textContent = 'Check my answer';
+
+    const validateAndShow = () => {
+      const parsed = parseEightNumbers(input.value);
+      if (!parsed.ok) {
+        status.textContent = parsed.error;
+        input.focus();
+        return;
+      }
+      const submittedValue = input.value;
+      const reads = scoreN03(parsed.order);
+      const saved = N03_BASELINE - reads;
+      const pct = ((saved * 100) / N03_BASELINE).toFixed(1);
+
+      let title = 'Try another order';
+      if (reads === N03_BEST) {
+        title = 'You matched the best result!';
+      } else if (saved > 0) {
+        title = `You saved ${saved} ${saved === 1 ? 'read' : 'reads'}!`;
+      } else if (saved === 0) {
+        title = 'You matched the starting score';
+      } else {
+        title = `${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than baseline`;
+      }
+
+      openModal(title);
+      addEl(
+        'p',
+        `Order ${parsed.order.join(' ')} needs ${reads} modelled block reads. The starting order (0 1 2 3 4 5 6 7) needs ${N03_BASELINE} reads.`
+      );
+      if (saved > 0) {
+        addEl(
+          'p',
+          `That is ${pct}% fewer memory reads in this fixed three-block LRU practice puzzle.`
+        );
+      } else if (saved === 0) {
+        addEl(
+          'p',
+          'That is the same read count as the starting order. Putting rows with shared blocks next to each other can reduce misses.'
+        );
+      } else {
+        addEl(
+          'p',
+          `That is ${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order (${((Math.abs(saved) * 100) / N03_BASELINE).toFixed(1)}% higher). Try grouping rows that share blocks.`
+        );
+      }
+      addEl('p', 'Practice only. Your answer stays on this device.', 'dialog-note');
+
+      const resultActions = addActionsRow();
+      const seeLink = document.createElement('a');
+      seeLink.className = 'btn-primary';
+      seeLink.href = `/practice/#order=${parsed.order.join(',')}`;
+      seeLink.textContent = 'See how it works';
+      resultActions.append(seeLink);
+
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'btn-secondary';
+      retryBtn.textContent = 'Try another answer';
+      retryBtn.addEventListener('click', () => openAnswerModal(submittedValue));
+      resultActions.append(retryBtn);
+    };
+
+    checkBtn.addEventListener('click', validateAndShow);
+    actions.append(checkBtn);
+    input.focus();
+  }
+
+  async function copyTextFlow(text: string, isFullPuzzle: boolean): Promise<void> {
+    const ok = await tryWriteClipboard(text);
+    revealReturnButton();
+
+    if (isFullPuzzle) {
+      openModal(ok ? 'Puzzle copied' : 'Copy the puzzle');
+      addEl(
+        'p',
+        ok
+          ? 'Paste it into your usual AI chat and send it. Keep this page open.'
+          : 'Clipboard access was unavailable. Select and copy the puzzle text below, then paste it into your AI chat.'
+      );
+    } else {
+      openModal(ok ? 'Prompt copied' : 'Copy the prompt');
+      addEl(
+        'p',
+        ok
+          ? 'Paste it into your usual AI chat and send it. Keep this page open.'
+          : 'Clipboard access was unavailable. Select and copy the exact text below, then paste it into your AI chat.'
+      );
+    }
+
+    showManualCopyArea(
+      text,
+      isFullPuzzle ? 'Full practice puzzle text' : 'Exact prompt sentence',
+      ok
+    );
+
+    addEl(
+      'p',
+      'When your AI returns eight numbers from 0 to 7, bring them back here to check on this device.',
+      'dialog-note'
+    );
+
+    const actions = addActionsRow();
+    const answerBtn = document.createElement('button');
+    answerBtn.type = 'button';
+    answerBtn.className = 'btn-primary';
+    answerBtn.textContent = 'I have the answer';
+    answerBtn.addEventListener('click', () => openAnswerModal());
+    actions.append(answerBtn);
+
+    if (!isFullPuzzle) {
+      const noLinkBtn = document.createElement('button');
+      noLinkBtn.type = 'button';
+      noLinkBtn.className = 'btn-secondary';
+      noLinkBtn.textContent = 'My AI cannot open links';
+      noLinkBtn.addEventListener('click', () => openFileModal(false));
+      actions.append(noLinkBtn);
+    }
+  }
+
+  if (modal) {
+    modal.addEventListener('close', () => {
+      if (lastTrigger && lastTrigger.isConnected) {
+        lastTrigger.focus();
+      }
+      lastTrigger = null;
+    });
+  }
+
+  closeBtn?.addEventListener('click', () => {
+    modal?.close();
+  });
+
+  copyBtn?.addEventListener('click', () => {
+    const text = promptEl?.getAttribute('data-prompt') || PROMPT_SENTENCE;
+    void copyTextFlow(text, false);
+  });
+
+  textLink?.addEventListener('click', (event) => {
+    if (modal) {
+      event.preventDefault();
+      openFileModal(false);
+    }
+  });
+
+  shellLink?.addEventListener('click', (event) => {
+    if (modal) {
+      event.preventDefault();
+      openFileModal(true);
+    }
+  });
+
+  returnBtn?.addEventListener('click', () => {
+    openAnswerModal();
+  });
+</script>

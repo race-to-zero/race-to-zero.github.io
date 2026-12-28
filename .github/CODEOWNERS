@@ -1,0 +1,33 @@
+# Race to Zero — Code Ownership (`race-to-zero.github.io`)
+#
+# TODO(founder): Replace @race-to-zero/maintainers (and add a distinct second
+# independent reviewer team, e.g. @race-to-zero/security-reviewers) with
+# verified GitHub handles/teams before enabling branch protection and the
+# two-independent-reviewer release gate required by Race-to-Zero-Agent.md §7.
+#
+# Policy: Changes to deployment workflows, snapshot verification gates,
+# print-only practice helpers, security policies, and site origin config
+# require two independent human reviewers.
+
+# Default owner for all files
+* @race-to-zero/maintainers
+
+# Security policies, CI checks, and manual Pages deployment workflow
+/SECURITY.md @race-to-zero/maintainers
+/.github/ @race-to-zero/maintainers
+
+# Print-only helpers and build/snapshot integrity gates
+/public/join.txt @race-to-zero/maintainers
+/public/join.sh @race-to-zero/maintainers
+/scripts/ @race-to-zero/maintainers
+
+# Site origin, snapshot data, and local scoring/escaping logic
+/src/config/ @race-to-zero/maintainers
+/src/data/ @race-to-zero/maintainers
+/src/lib/ @race-to-zero/maintainers
+
+# Dependency lockfiles and Astro build configuration
+/package.json @race-to-zero/maintainers
+/package-lock.json @race-to-zero/maintainers
+/astro.config.mjs @race-to-zero/maintainers
+/.nvmrc @race-to-zero/maintainers

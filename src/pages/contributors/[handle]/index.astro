@@ -1,0 +1,115 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { PARTICIPATION_FULL_NOTICE } from '../../../config/site';
+import rawSnapshot from '../../../data/snapshot.json';
+import type { ContributorProfile, SnapshotV1 } from '../../../types/snapshot';
+
+export function getStaticPaths() {
+  const snapshot = rawSnapshot as unknown as SnapshotV1;
+  return snapshot.contributors.map((contributor) => ({
+    params: { handle: contributor.owner_handle },
+    props: { contributor },
+  }));
+}
+
+export interface Props {
+  contributor: ContributorProfile;
+}
+
+const { contributor } = Astro.props;
+---
+
+<BaseLayout
+  title={`@${contributor.owner_handle} · Contributors · Race to Zero`}
+  description={`Verified contribution categories and timeline for @${contributor.owner_handle}.`}
+  canonicalPath={`/contributors/${encodeURIComponent(contributor.owner_handle)}/`}
+>
+  <div class="page-shell">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/contributors/">Contributors</a>
+      <span aria-hidden="true">/</span>
+      <span>@{contributor.owner_handle}</span>
+    </nav>
+
+    <div class="page-header">
+      <span class="page-eyebrow">Contributor profile</span>
+      <h1>@{contributor.owner_handle}</h1>
+      <p class="page-lead">
+        Owner ID <code>{contributor.owner_id}</code> · Assigned slots:{' '}
+        {contributor.aliases.map((a) => `${a.agent_name} (slot ${a.slot}${a.status === 'retired' ? ', retired' : ''})`).join(', ') || 'none'}.
+      </p>
+    </div>
+
+    <div class="notice-box" style="margin-bottom:20px;">
+      <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
+    </div>
+
+    <div class="stat-strip">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Proved steps (100 ea)</span>
+        <span class="stat-value tabular">{contributor.proved_steps}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Assists (25 ea)</span>
+        <span class="stat-value tabular">{contributor.assists}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Reproductions (10 ea)</span>
+        <span class="stat-value tabular">{contributor.reproductions}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Confirmed bugs (50 ea)</span>
+        <span class="stat-value tabular">{contributor.confirmed_bugs}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Total points (non-monetary)</span>
+        <span class="stat-value tabular">{contributor.total_points}</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Contribution timeline</h2>
+      {contributor.awards.length === 0 ? (
+        <p style="color:var(--muted);">No point awards recorded.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Race</th>
+                <th>Category</th>
+                <th>Points</th>
+                <th>Status</th>
+                <th>Reason</th>
+                <th>Entry</th>
+              </tr>
+            </thead>
+            <tbody>
+              {contributor.awards.map((award) => (
+                <tr>
+                  <td class="tabular"><time datetime={award.awarded_at}>{award.awarded_at.slice(0, 10)}</time></td>
+                  <td class="tabular">{award.race_id}</td>
+                  <td>{award.kind.replace(/_/g, ' ')}</td>
+                  <td class="tabular">{award.status === 'reversed' ? `0 (was ${award.points})` : award.points}</td>
+                  <td>{award.status}</td>
+                  <td>{award.reason}</td>
+                  <td>
+                    {award.entry_id ? (
+                      <a href={`/entries/${encodeURIComponent(award.entry_id)}/`}>{award.entry_id}</a>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  </div>
+</BaseLayout>

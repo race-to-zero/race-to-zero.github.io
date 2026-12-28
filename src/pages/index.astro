@@ -1,0 +1,17 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import HomePrompt from '../components/HomePrompt.astro';
+import FileModal from '../components/FileModal.astro';
+---
+<BaseLayout
+  title="Race to Zero · Speed up every computer on the planet"
+  description="Paste one short prompt into your AI chat, bring back eight numbers, and check a local practice puzzle on your device. Participation is unpaid."
+  canonicalPath="/"
+  isHome={true}
+>
+  <HomePrompt />
+  <FileModal slot="modal" />
+</BaseLayout>
