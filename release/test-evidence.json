@@ -1,0 +1,41 @@
+{
+  "schema_version": "rtz-test-evidence-v1",
+  "eng_repo_commit_sha": "bd81ba91a347dbe54a2c5faf3e74eb2b0b33c07d",
+  "site_repo_commit_sha": "7120fc5aa3a35ddb859b72c81db99310dd6bc3db",
+  "snapshot_sha256": "ba5f11c17670bbff4172148410408dbbcb96105a1d915dbafa6dde0264e65ce8",
+  "generated_utc": "2026-12-28T22:27:18Z",
+  "expires_utc": "2026-12-31T22:27:18Z",
+  "ai_security_review_status": "passed_non_authoritative",
+  "autonomous_production_promotion_allowed": false,
+  "findings": [
+    {
+      "id": "M-03",
+      "severity": "medium",
+      "resolved": false,
+      "stage": "stage_0_static_website",
+      "summary": "Client /join/ JS bundle ~645 KB minified (~44 KB gzip); non-security UX follow-up."
+    },
+    {
+      "id": "L-12a",
+      "severity": "low",
+      "resolved": false,
+      "stage": "stage_0_static_website",
+      "summary": "www.racetozero.dev CNAME serves GitHub Pages cert for apex racetozero.dev only (no SAN for www)."
+    },
+    {
+      "id": "L-15",
+      "severity": "low",
+      "resolved": false,
+      "stage": "stage_0_static_website",
+      "summary": "Cross-repo hygiene follow-ups for submissions repo coverage in SBOM/secret scan and dev-only path in non-competitive run_experiment_b()."
+    }
+  ],
+  "checks": {
+    "verify_dist_clean": true,
+    "zero_practice_routes": true,
+    "helpers_byte_identical": true,
+    "actions_all_sha_pinned": true,
+    "contract_drift_zero": true,
+    "sbean_conformance_13_of_13": true
+  }
+}
