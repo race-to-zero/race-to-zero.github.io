@@ -520,6 +520,73 @@ export interface CoverageSummary {
   counts: Record<string, number>;
 }
 
+export interface FamilyAliasEntry {
+  display_aliases: string[];
+  search_tokens: string[];
+  scope_label: 'full' | 'partial' | string;
+  partial_note: string | null;
+  related_classical_ids: string[];
+}
+
+export interface FamilyAliasesMap {
+  schema_version: string;
+  aliases: Record<string, FamilyAliasEntry>;
+}
+
+export type ClassicalEvaluationTrack =
+  | 'exact_proved_work'
+  | 'approximate_proved_bound'
+  | 'quality_at_fixed_budget'
+  | 'timing_only'
+  | string;
+
+export interface ClassicalOverlap {
+  family_id: string;
+  relationship: string;
+  note: string;
+}
+
+export interface ClassicalProposal {
+  id: string;
+  area_id: string;
+  area: string;
+  title: string;
+  starting_methods: string[];
+  search_aliases: string[];
+  check_summary: string;
+  proposed_work_unit: string | null;
+  evaluation_track: ClassicalEvaluationTrack;
+  publication: string;
+  official_race_id: string | null;
+  record_enabled: boolean;
+  dispatch_enabled: boolean;
+  overlaps_existing_families: ClassicalOverlap[];
+  bean_expressibility: string;
+  missing_bean_primitives: string[];
+  pilot: boolean;
+  pilot_package_path: string | null;
+  research_queue: boolean;
+  status: string;
+  notes?: string;
+}
+
+export interface ClassicalAreaSummary {
+  area_id: string;
+  name: string;
+  proposal_ids: string[];
+}
+
+export interface ClassicalBacklog {
+  schema_version: string;
+  title: string;
+  proposal_count: number;
+  area_count: number;
+  pilot_ids: string[];
+  research_queue_ids: string[];
+  areas: ClassicalAreaSummary[];
+  proposals: ClassicalProposal[];
+}
+
 export interface SnapshotCounts {
   open_races: number;
   timing_only_races: number;
@@ -554,4 +621,6 @@ export interface SnapshotV1 {
   optimiser_discovery?: OptimiserDiscoverySummary;
   performance_evidence?: PerformanceEvidenceSummary;
   coverage_summary?: CoverageSummary;
+  family_aliases?: FamilyAliasesMap;
+  classical_backlog?: ClassicalBacklog;
 }

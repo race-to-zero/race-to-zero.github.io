@@ -774,6 +774,33 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
       'true',
     );
 
+    // Searchable aliases + separated classical draft backlog (42 proposals, 0 official race IDs)
+    await expect(page.locator('#classical-list .classical-card')).toHaveCount(42);
+    await page.locator('#race-search').fill('A*');
+    await expect(page.locator('article.race-card[data-id="G02"]')).toBeVisible();
+    await expect(page.locator('article.classical-card[data-classical-id="CL-01"]')).toBeVisible();
+    await page.locator('#race-search').fill('Kruskal');
+    await expect(page.locator('article.race-card[data-id="G08"]')).toBeVisible();
+    await page.locator('#race-search').fill('E-Means');
+    await expect(page.locator('article.classical-card[data-classical-id="CL-10"]')).toBeVisible();
+    await expect(page.locator('article.classical-card[data-classical-id="CL-10"]')).toContainText(
+      'Pending objective agreement',
+    );
+    await expect(page.locator('article.race-card[data-id="K03"]')).toBeVisible();
+    await expect(page.locator('article.race-card[data-id="K03"]')).toContainText('Partial scope');
+    await page.locator('#race-search').fill('Edit distance');
+    await expect(page.locator('article.classical-card[data-classical-id="CL-19"]')).toBeVisible();
+    await expect(page.locator('article.classical-card[data-classical-id="CL-19"]')).toContainText(
+      'Pilot draft',
+    );
+    await page.locator('#reset-filters').click();
+
+    await page.setViewportSize({ width: 320, height: 800 });
+    await assertNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     await page.goto('/races/A01/');
     await expect(page.locator('h1')).toContainText('Causal SDPA training');
     await expect(page.locator('#copy-brief-btn')).toBeVisible();

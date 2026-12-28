@@ -3,6 +3,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  beanExpressibilityLabel,
+  buildClassicalSearchText,
+  buildFamilySearchText,
+  evaluationTrackMeta,
+  getClassicalBacklog,
+  getClassicalProposals,
+  getFamilyAlias,
+} from '../../lib/snapshot';
 import type { FamilyRecord, FamilyStatus, SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
@@ -13,6 +22,12 @@ const byLevel = cov?.by_level ?? {};
 const backwardCount =
   cov?.counts?.requires_backward ??
   snapshot.families.filter((f) => Boolean(f.contract?.requires_backward)).length;
+
+const classicalBacklog = getClassicalBacklog(snapshot);
+const classicalProposals = getClassicalProposals(snapshot);
+const classicalAreas = classicalBacklog?.areas ?? [];
+const pilotCount = classicalProposals.filter((p) => p.pilot).length;
+const researchCount = classicalProposals.filter((p) => p.research_queue).length;
 
 function resolveStatus(fam: FamilyRecord): FamilyStatus {
   const approved = openRaceById.get(fam.id);
@@ -59,6 +74,7 @@ const domains = [...new Set(snapshot.families.map((f) => f.domain))].sort((a, b)
   a.localeCompare(b)
 );
 const statuses: FamilyStatus[] = ['open', 'timing_only', 'in_review', 'draft', 'retired'];
+const classicalTracks = ['exact_proved_work', 'approximate_proved_bound', 'quality_at_fixed_budget', 'timing_only'];
 
 const generatedDisplay = snapshot.generated_at
   ? snapshot.generated_at.replace('T', ' ').replace(/:\d\d(?:\.\d+)?Z$/, ' UTC')
@@ -66,7 +82,7 @@ const generatedDisplay = snapshot.generated_at
 ---
 <BaseLayout
   title="Races & Catalogue · Race to Zero"
-  description="Browse open Race to Zero races separately from all 144 proposed problem families, maturity levels 0–5, and 433 workload cases."
+  description="Browse open Race to Zero races separately from all 144 proposed problem families (433 cases) and the 42 curated classical algorithms draft proposals."
   canonicalPath="/races/"
 >
   <div class="page-shell">
@@ -74,7 +90,7 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Catalogue</div>
       <h1>Races &amp; catalogue</h1>
       <p class="page-lead">
-        Explore all proposed computational families with honest Maturity Levels (<code>L0</code>–<code>L5</code>) kept separate from operational activation status. Fetch any family’s <code>agent.txt</code> brief to author a safe <code>.sbean</code> kernel with <code>bean-lang==0.5.3</code>.
+        Explore all proposed computational families with honest Maturity Levels (<code>L0</code>–<code>L5</code>) kept separate from operational activation status, plus a clearly separated curated classical algorithms draft backlog. Fetch any family’s <code>agent.txt</code> brief to author a safe <code>.sbean</code> kernel with <code>bean-lang==0.5.3</code>.
       </p>
     </div>
 
@@ -129,17 +145,23 @@ const generatedDisplay = snapshot.generated_at
       {backwardCount} requiring backward (<code>bwd_dag</code>) ·
       {snapshot.counts.total_cases} cases ·
       L3={byLevel['3'] ?? 0} (<code>M03</code>), L1={byLevel['1'] ?? 0}, L0={byLevel['0'] ?? 0}
+      {classicalProposals.length > 0 && (
+        <span>
+          {' '}· Separate draft queue:{' '}
+          <a href="#classical-backlog">{classicalProposals.length} classical algorithms draft proposals</a>
+        </span>
+      )}
     </p>
 
     <section class="card" aria-label="Filter catalogue" style="margin-bottom: 20px;">
       <form id="catalogue-filters" class="catalogue-controls" onsubmit="return false;">
         <div class="filter-field filter-search">
-          <label for="race-search">Search goal, name, or ID</label>
+          <label for="race-search">Search goal, alias, method, or ID</label>
           <input
             type="search"
             id="race-search"
             name="q"
-            placeholder="e.g. attention, A01, M03, matrix, cache"
+            placeholder="e.g. A*, BFS, Dijkstra, Kruskal, K-means, E-Means, Edit distance, A01"
             autocomplete="off"
           />
         </div>
@@ -195,6 +217,7 @@ const generatedDisplay = snapshot.generated_at
       </form>
       <p id="filter-status" class="filter-status tabular" role="status" aria-live="polite">
         Showing {snapshot.families.length} of {snapshot.families.length} families
+        {classicalProposals.length > 0 && ` · ${classicalProposals.length} of ${classicalProposals.length} classical draft proposals`}
       </p>
     </section>
 
@@ -207,7 +230,8 @@ const generatedDisplay = snapshot.generated_at
         const approved = openRaceById.get(fam.id);
         const canJoin = Boolean(approved && approved.status === 'open' && approved.dispatch_enabled);
         const requiresBwd = Boolean(fam.contract?.requires_backward);
-        const searchBlob = `${fam.id} ${fam.title} ${fam.family} ${fam.domain} ${fam.task} ${fam.required_result} ${fam.proposed_work_unit ?? ''} ${fam.maturity_label ?? ''}`.toLowerCase();
+        const alias = getFamilyAlias(snapshot, fam.id);
+        const searchBlob = buildFamilySearchText(snapshot, fam);
         return (
           <article
             class="race-card"
@@ -219,9 +243,12 @@ const generatedDisplay = snapshot.generated_at
             data-search={searchBlob}
           >
             <div class="race-card-top">
-              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;">
                 <span class="race-id tabular">{fam.id}</span>
                 <span class={mBadge.cls}>{mBadge.text}</span>
+                {alias?.scope_label === 'partial' && (
+                  <span class="badge badge-timing">Partial scope</span>
+                )}
               </div>
               <span class={meta.cls}>
                 <span aria-hidden="true">{meta.symbol}</span> {meta.label}
@@ -233,6 +260,32 @@ const generatedDisplay = snapshot.generated_at
             </h2>
 
             <p class="race-summary">{fam.task}</p>
+
+            {alias && alias.display_aliases.length > 0 && (
+              <div class="alias-block">
+                <span class="alias-label">Aliases:</span>
+                {alias.display_aliases.map((name) => (
+                  <span class="alias-chip">{name}</span>
+                ))}
+              </div>
+            )}
+
+            {alias?.scope_label === 'partial' && alias.partial_note && (
+              <p class="partial-note">
+                <strong>Scope note:</strong> {alias.partial_note}
+                {alias.related_classical_ids.length > 0 && (
+                  <span>
+                    {' '}See{' '}
+                    {alias.related_classical_ids.map((cid, idx) => (
+                      <>
+                        {idx > 0 && ', '}
+                        <a href={`#classical-${cid}`}>{cid}</a>
+                      </>
+                    ))}.
+                  </span>
+                )}
+              </p>
+            )}
 
             <dl class="race-meta tabular">
               <div>
@@ -277,12 +330,155 @@ const generatedDisplay = snapshot.generated_at
     </div>
 
     <div id="catalogue-empty" class="card" hidden style="text-align: center; padding: 36px 24px; margin-top: 20px;">
-      <h2>No matching families</h2>
+      <h2>No matching existing families</h2>
       <p style="color: var(--muted); margin: 8px 0 18px;">
-        Try clearing your search or switching collection, domain, maturity, or status filters.
+        Check the classical draft backlog below, or reset your filters.
       </p>
       <button type="button" id="empty-reset-btn" class="btn-secondary">Reset filters</button>
     </div>
+
+    {classicalProposals.length > 0 && (
+      <section id="classical-backlog" class="classical-section" aria-labelledby="classical-heading">
+        <div class="classical-header">
+          <div class="page-eyebrow">Separate draft queue · Not counted in 144 existing families</div>
+          <h2 id="classical-heading">Classical algorithms · Curated draft backlog</h2>
+          <p class="classical-lead">
+            <strong>{classicalProposals.length} curated draft proposals</strong> across{' '}
+            <strong>{classicalAreas.length} areas</strong>, tracked separately from the{' '}
+            {snapshot.counts.draft_families} proposed ML/general families and {snapshot.counts.total_cases} workload cases above.
+            Every proposal carries <code>official_race_id: null</code>, <code>record_enabled: false</code>, and{' '}
+            <code>dispatch_enabled: false</code> until its mathematical specification, verifier, and baseline are formally approved.
+          </p>
+        </div>
+
+        <div class="card classical-controls-card" aria-label="Filter classical draft backlog">
+          <div class="classical-controls">
+            <div class="filter-field">
+              <label for="classical-area">Area ({classicalAreas.length})</label>
+              <select id="classical-area">
+                <option value="">All 7 areas</option>
+                {classicalAreas.map((area) => (
+                  <option value={area.area_id}>{area.area_id} · {area.name} ({area.proposal_ids.length})</option>
+                ))}
+              </select>
+            </div>
+
+            <div class="filter-field">
+              <label for="classical-track">Evaluation track</label>
+              <select id="classical-track">
+                <option value="">All tracks</option>
+                {classicalTracks.map((tr) => (
+                  <option value={tr}>{evaluationTrackMeta(tr).label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div class="classical-toggles">
+              <label class="bookmark-toggle" for="only-pilots">
+                <input type="checkbox" id="only-pilots" />
+                <span>Pilot drafts ({pilotCount})</span>
+              </label>
+              <label class="bookmark-toggle" for="only-research">
+                <input type="checkbox" id="only-research" />
+                <span>Research queue ({researchCount})</span>
+              </label>
+            </div>
+          </div>
+          <p id="classical-status" class="filter-status tabular" role="status" aria-live="polite">
+            Showing {classicalProposals.length} of {classicalProposals.length} classical draft proposals
+          </p>
+        </div>
+
+        <div id="classical-list" class="race-grid">
+          {classicalProposals.map((prop) => {
+            const track = evaluationTrackMeta(prop.evaluation_track);
+            const searchBlob = buildClassicalSearchText(prop);
+            return (
+              <article
+                id={`classical-${prop.id}`}
+                class:list={['race-card', 'classical-card', prop.pilot && 'classical-pilot', prop.research_queue && 'classical-research']}
+                data-classical-id={prop.id}
+                data-area={prop.area_id}
+                data-track={prop.evaluation_track}
+                data-pilot={String(prop.pilot)}
+                data-research={String(prop.research_queue)}
+                data-search={searchBlob}
+              >
+                <div class="race-card-top">
+                  <div class="classical-badges">
+                    <span class="race-id tabular">{prop.id}</span>
+                    <span class="badge badge-draft">Draft · No official race ID</span>
+                    {prop.pilot && <span class="badge badge-open">Pilot draft</span>}
+                    {prop.research_queue && (
+                      <span class="badge badge-review">Research queue · Pending objective agreement</span>
+                    )}
+                  </div>
+                  <span class={track.cls}>{track.label}</span>
+                </div>
+
+                <h3 class="classical-title">{prop.title}</h3>
+                <p class="classical-area-label">{prop.area_id} · {prop.area}</p>
+
+                <p class="race-summary">{prop.check_summary}</p>
+
+                {prop.starting_methods.length > 0 && (
+                  <div class="alias-block">
+                    <span class="alias-label">Starting methods:</span>
+                    {prop.starting_methods.map((method) => (
+                      <span class="alias-chip">{method}</span>
+                    ))}
+                  </div>
+                )}
+
+                <dl class="classical-dl">
+                  <div>
+                    <dt>Proposed work unit</dt>
+                    <dd>{prop.proposed_work_unit ?? 'Pending objective agreement'}</dd>
+                  </div>
+                  <div>
+                    <dt>Bean / .sbean status</dt>
+                    <dd>{beanExpressibilityLabel(prop.bean_expressibility)}</dd>
+                  </div>
+                </dl>
+
+                {prop.missing_bean_primitives.length > 0 && (
+                  <div class="alias-block">
+                    <span class="alias-label">Missing primitives:</span>
+                    {prop.missing_bean_primitives.map((prim) => (
+                      <code class="prim-chip">{prim}</code>
+                    ))}
+                  </div>
+                )}
+
+                {prop.overlaps_existing_families.length > 0 && (
+                  <div class="overlap-box">
+                    <span class="alias-label">Related existing families:</span>
+                    {prop.overlaps_existing_families.map((ov) => (
+                      <p class="overlap-line">
+                        <a href={`/races/${ov.family_id}/`} class="tabular"><strong>{ov.family_id}</strong></a>{' '}
+                        <span class="overlap-rel">({ov.relationship.replaceAll('_', ' ')})</span> — {ov.note}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {prop.notes && (
+                  <p class="classical-note">{prop.notes}</p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+
+        <div id="classical-empty" class="card" hidden style="text-align: center; padding: 32px 24px; margin-top: 20px;">
+          <h3>No matching classical draft proposals</h3>
+          <p style="color: var(--muted); margin: 8px 0 16px;">
+            Clear the search query or area/track filters to view all {classicalProposals.length} curated proposals.
+          </p>
+          <button type="button" id="classical-reset-btn" class="btn-secondary">Reset filters</button>
+        </div>
+      </section>
+    )}
   </div>
 </BaseLayout>
 
@@ -361,11 +557,14 @@ const generatedDisplay = snapshot.generated_at
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
+    max-width: 100%;
     padding: 20px 22px;
     background: var(--white);
     border: 1px solid var(--card-border);
     border-radius: 18px;
     box-shadow: 0 4px 12px #152c7205;
+    overflow-wrap: anywhere;
   }
 
   .race-card-top {
@@ -374,6 +573,7 @@ const generatedDisplay = snapshot.generated_at
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    min-width: 0;
   }
 
   .race-id {
@@ -405,6 +605,60 @@ const generatedDisplay = snapshot.generated_at
     font-size: 14px;
     line-height: 1.5;
     flex: 1 0 auto;
+    margin: 0;
+  }
+
+  .alias-block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    min-width: 0;
+  }
+
+  .alias-label {
+    font-weight: 700;
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .alias-chip {
+    background: #f2f5fd;
+    color: #2c3a67;
+    border: 1px solid #d9e1f6;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .prim-chip {
+    font: 600 11px/1.3 var(--mono);
+    background: #f6f8ff;
+    color: #3c486b;
+    border: 1px dashed #c8d2ec;
+    border-radius: 6px;
+    padding: 2px 6px;
+    overflow-wrap: anywhere;
+  }
+
+  .partial-note {
+    margin: 0;
+    padding: 8px 10px;
+    border-left: 3px solid #d97706;
+    background: #fffbeb;
+    color: #5f370e;
+    font-size: 12.5px;
+    line-height: 1.45;
+    border-radius: 0 8px 8px 0;
+  }
+
+  .partial-note a {
+    color: #1e3a8a;
+    font-weight: 700;
   }
 
   .race-meta {
@@ -446,8 +700,140 @@ const generatedDisplay = snapshot.generated_at
     padding-inline: 10px;
   }
 
+  .classical-section {
+    margin-top: 44px;
+    padding-top: 28px;
+    border-top: 2px solid #d5ddf3;
+  }
+
+  .classical-header {
+    margin-bottom: 18px;
+  }
+
+  .classical-header h2 {
+    font-size: clamp(24px, 3vw, 32px);
+    margin: 6px 0 8px;
+  }
+
+  .classical-lead {
+    color: #465372;
+    font-size: 15px;
+    line-height: 1.55;
+    max-width: 78ch;
+  }
+
+  .classical-controls-card {
+    margin-bottom: 18px;
+  }
+
+  .classical-controls {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr auto;
+    gap: 12px;
+    align-items: end;
+  }
+
+  .classical-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .classical-card {
+    background: #fbfcff;
+    border-style: dashed;
+    border-color: #c5d0ec;
+  }
+
+  .classical-pilot {
+    border-style: solid;
+    border-color: #93b4fb;
+    background: #f8faff;
+  }
+
+  .classical-research {
+    border-style: solid;
+    border-color: #eab308;
+    background: #fffdf5;
+  }
+
+  .classical-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .classical-title {
+    font-size: 19px;
+    line-height: 1.25;
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .classical-area-label {
+    margin: -4px 0 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .classical-dl {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 10px;
+    margin: 2px 0 0;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  .classical-dl dt {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 700;
+  }
+
+  .classical-dl dd {
+    margin: 2px 0 0;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .overlap-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #f1f4fc;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .overlap-line {
+    margin: 0;
+    color: #364366;
+  }
+
+  .overlap-rel {
+    color: var(--muted);
+  }
+
+  .classical-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
   @media (max-width: 1020px) {
-    .catalogue-controls {
+    .catalogue-controls,
+    .classical-controls {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
@@ -457,12 +843,24 @@ const generatedDisplay = snapshot.generated_at
   }
 
   @media (max-width: 600px) {
-    .catalogue-controls {
+    .catalogue-controls,
+    .classical-controls,
+    .classical-dl {
       grid-template-columns: 1fr;
     }
 
     .race-meta {
       grid-template-columns: 1fr 1fr;
+    }
+
+    .race-card {
+      padding: 16px;
+    }
+
+    .badge {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      max-width: 100%;
     }
   }
 </style>
@@ -503,6 +901,15 @@ const generatedDisplay = snapshot.generated_at
   const emptyEl = document.getElementById('catalogue-empty');
   const cards = [...document.querySelectorAll<HTMLElement>('#catalogue-list .race-card')];
 
+  const classicalAreaSelect = document.getElementById('classical-area') as HTMLSelectElement | null;
+  const classicalTrackSelect = document.getElementById('classical-track') as HTMLSelectElement | null;
+  const onlyPilots = document.getElementById('only-pilots') as HTMLInputElement | null;
+  const onlyResearch = document.getElementById('only-research') as HTMLInputElement | null;
+  const classicalStatusEl = document.getElementById('classical-status');
+  const classicalEmptyEl = document.getElementById('classical-empty');
+  const classicalResetBtn = document.getElementById('classical-reset-btn');
+  const classicalCards = [...document.querySelectorAll<HTMLElement>('#classical-list .classical-card')];
+
   const bookmarks = loadBookmarks();
 
   function syncBookmarkUI(): void {
@@ -541,8 +948,36 @@ const generatedDisplay = snapshot.generated_at
       if (visible) shown += 1;
     }
 
-    if (statusEl) statusEl.textContent = `Showing ${shown} of ${cards.length} families`;
+    const cArea = classicalAreaSelect?.value ?? '';
+    const cTrack = classicalTrackSelect?.value ?? '';
+    const cPilot = Boolean(onlyPilots?.checked);
+    const cResearch = Boolean(onlyResearch?.checked);
+
+    let cShown = 0;
+    for (const cCard of classicalCards) {
+      const matchesQuery = !query || (cCard.dataset.search ?? '').includes(query);
+      const matchesArea = !cArea || cCard.dataset.area === cArea;
+      const matchesTrack = !cTrack || cCard.dataset.track === cTrack;
+      const matchesPilot = !cPilot || cCard.dataset.pilot === 'true';
+      const matchesResearch = !cResearch || cCard.dataset.research === 'true';
+      const visible =
+        matchesQuery && matchesArea && matchesTrack && matchesPilot && matchesResearch;
+      cCard.hidden = !visible;
+      if (visible) cShown += 1;
+    }
+
+    if (statusEl) {
+      const suffix =
+        classicalCards.length > 0
+          ? ` · ${cShown} of ${classicalCards.length} classical draft proposals`
+          : '';
+      statusEl.textContent = `Showing ${shown} of ${cards.length} families${suffix}`;
+    }
     if (emptyEl) emptyEl.hidden = shown > 0;
+    if (classicalStatusEl) {
+      classicalStatusEl.textContent = `Showing ${cShown} of ${classicalCards.length} classical draft proposals`;
+    }
+    if (classicalEmptyEl) classicalEmptyEl.hidden = cShown > 0;
   }
 
   function resetAll(): void {
@@ -552,6 +987,10 @@ const generatedDisplay = snapshot.generated_at
     if (matSelect) matSelect.value = '';
     if (statusSelect) statusSelect.value = '';
     if (onlyBookmarked) onlyBookmarked.checked = false;
+    if (classicalAreaSelect) classicalAreaSelect.value = '';
+    if (classicalTrackSelect) classicalTrackSelect.value = '';
+    if (onlyPilots) onlyPilots.checked = false;
+    if (onlyResearch) onlyResearch.checked = false;
     applyFilters();
   }
 
@@ -575,8 +1014,13 @@ const generatedDisplay = snapshot.generated_at
   matSelect?.addEventListener('change', applyFilters);
   statusSelect?.addEventListener('change', applyFilters);
   onlyBookmarked?.addEventListener('change', applyFilters);
+  classicalAreaSelect?.addEventListener('change', applyFilters);
+  classicalTrackSelect?.addEventListener('change', applyFilters);
+  onlyPilots?.addEventListener('change', applyFilters);
+  onlyResearch?.addEventListener('change', applyFilters);
   resetBtn?.addEventListener('click', resetAll);
   emptyResetBtn?.addEventListener('click', resetAll);
+  classicalResetBtn?.addEventListener('click', resetAll);
 
   syncBookmarkUI();
   applyFilters();
