@@ -45,10 +45,6 @@ function sha256(buf: Uint8Array | string): string {
   return createHash('sha256').update(buf).digest('hex');
 }
 
-function canonicalSha(obj: unknown): string {
-  return sha256(canonicalJson(obj));
-}
-
 const tempDirs: string[] = [];
 
 function createFixture() {
@@ -198,6 +194,9 @@ function createFixture() {
     checks: fullChecks,
   };
 
+  const artifactEvidenceJson = JSON.stringify(artifactEvidenceObj);
+  const testEvidenceJson = JSON.stringify(testEvidenceObj);
+
   const decisionObj = {
     schema_version: 'rtz-release-decision-v1',
     detached: true,
@@ -208,7 +207,7 @@ function createFixture() {
     snapshot_sha256: snapshotSha,
     artifact_tar_sha256: tarRes.pages_tar_sha256,
     dist_manifest_sha256: manifestRes.dist_manifest_sha256,
-    artifact_evidence_sha256: canonicalSha(artifactEvidenceObj),
+    artifact_evidence_sha256: sha256(artifactEvidenceJson),
     reviewer_registry_sha256: registrySha,
     policy_mode: 'bootstrap_founder_plus_security',
     intake_status: 'paused',
@@ -218,7 +217,7 @@ function createFixture() {
       { github_login: 'sec-reviewer', github_user_id: 2002, org_id: 'org-independent-sec' },
       { github_login: 'founder-bob', github_user_id: 2003, org_id: 'org-founder' },
     ],
-    test_evidence_sha256: canonicalSha(testEvidenceObj),
+    test_evidence_sha256: sha256(testEvidenceJson),
     created_utc: '2026-12-28T15:10:00Z',
     expires_utc: '2026-12-29T15:10:00Z',
   };
@@ -254,8 +253,8 @@ function createFixture() {
   writeFileSync(decisionPath, JSON.stringify(decisionObj));
   writeFileSync(prPath, JSON.stringify(prObj));
   writeFileSync(reviewsPath, JSON.stringify(reviewsArr));
-  writeFileSync(artifactEvidencePath, JSON.stringify(artifactEvidenceObj));
-  writeFileSync(testEvidencePath, JSON.stringify(testEvidenceObj));
+  writeFileSync(artifactEvidencePath, artifactEvidenceJson);
+  writeFileSync(testEvidencePath, testEvidenceJson);
 
   const verify = (overrides: Record<string, unknown> = {}) =>
     verifyDecision({
@@ -347,13 +346,14 @@ describe('verify-release-approval (Wave C1b: two-commit A/B, trust root, roles, 
     writeFileSync(fx.reviewerRegistryPath, tfBytes);
     const artEv = structuredClone(fx.artifactEvidenceObj);
     artEv.cross_repo_provenance.reviewer_registry_sha256 = tfSha;
-    writeFileSync(fx.artifactEvidencePath, JSON.stringify(artEv));
+    const artEvJson = JSON.stringify(artEv);
+    writeFileSync(fx.artifactEvidencePath, artEvJson);
     writeFileSync(
       fx.decisionPath,
       JSON.stringify({
         ...fx.decisionObj,
         reviewer_registry_sha256: tfSha,
-        artifact_evidence_sha256: canonicalSha(artEv),
+        artifact_evidence_sha256: sha256(artEvJson),
       }),
     );
     expect(() => fx.verify()).toThrow(/missing_required_role:security_reviewer/);

@@ -281,10 +281,6 @@ export function canonicalJson(value) {
   fail(`Canonical JSON rejects unsupported type: ${typeof value}`);
 }
 
-function canonicalSha256(value) {
-  return sha256Hex(Buffer.from(canonicalJson(value), 'utf8'));
-}
-
 function assertObjectShape(obj, requiredKeys, allowedKeys, label) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
     fail(`${label} must be a JSON object.`);
@@ -1111,16 +1107,19 @@ export function verifyDecision({
   const reviews = parseJsonStrict(readFileSync(reviewsPath), 'reviews', MAX_API_JSON_BYTES, 64);
   const snapshotBytes = readFileSync(snapshotPath);
   const snapshot = parseJsonStrict(snapshotBytes, 'snapshot', MAX_API_JSON_BYTES, 48);
-  const manifestObj = parseJsonStrict(readFileSync(manifestPath), 'manifest', MAX_API_JSON_BYTES, 16);
+  const manifestBytes = readFileSync(manifestPath);
+  const manifestObj = parseJsonStrict(manifestBytes, 'manifest', MAX_API_JSON_BYTES, 16);
   parseManifestObject(manifestObj, 'manifest');
+  const artifactEvidenceBytes = readFileSync(artifactEvidencePath);
   const artifactEvidence = parseJsonStrict(
-    readFileSync(artifactEvidencePath),
+    artifactEvidenceBytes,
     'artifact_evidence',
     MAX_DECISION_BYTES,
     32,
   );
+  const testEvidenceBytes = readFileSync(testEvidencePath);
   const testEvidence = parseJsonStrict(
-    readFileSync(testEvidencePath),
+    testEvidenceBytes,
     'test_evidence',
     MAX_DECISION_BYTES,
     32,
@@ -1344,8 +1343,8 @@ export function verifyDecision({
     fail(`snapshot SHA-256 mismatch (actual ${snapshotSha256} != decision ${decision.snapshot_sha256}).`);
   }
 
-  // 3. Validate pure rtz-dist-manifest-v1 canonical SHA-256 binding.
-  const distManifestSha256 = canonicalSha256(manifestObj);
+  // 3. Validate pure rtz-dist-manifest-v1 raw-byte SHA-256 binding.
+  const distManifestSha256 = sha256Hex(manifestBytes);
   if (distManifestSha256 !== decision.dist_manifest_sha256) {
     fail(`dist_manifest SHA-256 mismatch (actual ${distManifestSha256} != decision ${decision.dist_manifest_sha256}).`);
   }
@@ -1471,7 +1470,7 @@ export function verifyDecision({
   for (const subj of REQUIRED_ATTESTATION_SUBJECTS) {
     if (!coveredSubjects.has(subj)) fail(`artifact_evidence.attestations missing subject "${subj}".`);
   }
-  const artifactEvidenceSha256 = canonicalSha256(artifactEvidence);
+  const artifactEvidenceSha256 = sha256Hex(artifactEvidenceBytes);
   if (artifactEvidenceSha256 !== decision.artifact_evidence_sha256) {
     fail(`artifact_evidence SHA-256 mismatch.`);
   }
@@ -1529,7 +1528,7 @@ export function verifyDecision({
       fail(`mandatory_stage0_test_check_failed_or_missing:${reqCheck}`);
     }
   }
-  const testEvidenceSha256 = canonicalSha256(testEvidence);
+  const testEvidenceSha256 = sha256Hex(testEvidenceBytes);
   if (testEvidenceSha256 !== decision.test_evidence_sha256) {
     fail(`test_evidence SHA-256 mismatch.`);
   }
