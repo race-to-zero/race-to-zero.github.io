@@ -411,6 +411,7 @@ jobs:
             .release-candidate/snapshot.json
             .release-candidate/artifact-evidence.json
             .release-evidence/
+          include-hidden-files: true
           retention-days: 90
           if-no-files-found: error
 

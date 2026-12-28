@@ -263,5 +263,6 @@ jobs:
         with:
           name: release-candidate
           path: .release-candidate
+          include-hidden-files: true
           retention-days: 90
           if-no-files-found: error
