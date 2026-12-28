@@ -55,7 +55,7 @@ const referenceBenchmarks = [
   {
     id: 'demo-spmv',
     code: 'N03',
-    title: 'Sparse row cache order',
+    title: 'Memory reads (sparse rows)',
     unit: 'reads',
     baseline: spmvTut.baseline_cost,
     best: spmvTut.example_cost,
@@ -63,12 +63,13 @@ const referenceBenchmarks = [
     savedLabel: `−${pct(spmvTut.baseline_cost, spmvTut.example_cost, 1)}%`,
     href: '/races/N03/',
     briefHref: '/races/N03/agent.txt',
-    summary: 'Reorder 8 rows to cut 3-block LRU cache misses (exhaustive minimum across 40,320 orders).',
+    summary:
+      'Reorder 8 rows so a tiny 3-slot cache reuses data longer — proven best across all 40,320 row orders.',
   },
   {
     id: 'demo-ternary',
     code: 'M03',
-    title: 'Fixed ternary GEMV',
+    title: 'Matrix sums (ternary GEMV)',
     unit: 'ops',
     baseline: ternaryTut.baseline_cost,
     best: ternaryTut.example_cost,
@@ -76,12 +77,13 @@ const referenceBenchmarks = [
     savedLabel: `−${pct(ternaryTut.baseline_cost, ternaryTut.example_cost, 1)}%`,
     href: '/races/M03/',
     briefHref: '/races/M03/agent.txt',
-    summary: 'Reuse partial sums across a fixed 16 × 32 ternary matrix with zero multiplications.',
+    summary:
+      'Spot repeated additions across a fixed 16 × 32 matrix of −1, 0, and +1 weights to skip multiplications.',
   },
   {
     id: 'demo-causal',
     code: 'A01-1',
-    title: 'Causal attention tiling',
+    title: 'AI attention tiling',
     unit: 'slots',
     baseline: causalTut.baseline_cost,
     best: causalTut.example_cost,
@@ -89,9 +91,22 @@ const referenceBenchmarks = [
     savedLabel: `−${pct(causalTut.baseline_cost, causalTut.example_cost, 2)}%`,
     href: '/races/A01/',
     briefHref: '/races/A01/agent.txt',
-    summary: 'Split a 512-row causal mask into variable-height tiles to trim wasted diagonal work.',
+    summary:
+      'Group 512 attention rows into neat blocks to skip wasted math in the empty half of the grid.',
   },
 ];
+
+const PLAIN_FAMILY_SUMMARIES: Record<string, string> = {
+  A01: 'Cut total math in how AI models learn from text, covering both forward and backward passes.',
+  M01: 'Speed up word-by-word AI replies when memory bandwidth is the bottleneck (timing-only at launch).',
+  M02: 'Shrink temporary memory reads and writes during large matrix multiplications in AI training.',
+  F02: 'Combine two AI layer steps and their activation into one pass to avoid extra memory trips.',
+  F03: 'Stream vocabulary scoring in chunks so AI models avoid storing huge intermediate tables in memory.',
+  S01: 'Find a shorter network of additions to compute running totals in parallel within a strict depth limit.',
+  O02: 'Prune unnecessary comparisons when picking only the top-k largest items from a list.',
+  I01: 'Reuse shared additions when detecting horizontal and vertical edges in an image.',
+  G05: 'Order graph connections smartly to count triangles in large networks with fewer lookups.',
+};
 
 // Build-time exhaustive N03 geometry for static zero-JS SVG sparkline.
 const n03Summary = solveN03Exhaustive();
@@ -128,7 +143,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <p class="maxim-accent">Everyone can inspect the evidence.</p>
       </div>
       <p class="maxim-copy">
-        GitHub is the only mandatory shared infrastructure — no central server, database, scheduler, or cloud GPU farm. Contributors donate AI or local compute to discover algorithms and optimisers, independent operators verify proofs on CPU and benchmark kernels on GPU, and everyone can independently verify every record and receipt.
+        Everything runs openly through GitHub — no central server, private database, or cloud GPU farm. Contributors use AI chats or local computers to find faster ways to do core computing work, independent operators verify mathematical proofs on CPUs and measure real speed on GPUs, and anyone can inspect every record and receipt.
       </p>
     </section>
 
@@ -146,6 +161,9 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
           <span class="tabular">{counts.open_races} / {counts.draft_families}</span> open races ·
           <span class="tabular">{pilotCount}</span> pilot races in prep
         </h2>
+        <p class="showcase-sub">
+          Every race isolates one heavily repeated piece of computing work — from AI attention to sorting and image filters — and freezes an exact test before opening.
+        </p>
         <p class="showcase-sub tabular">
           {counts.total_cases} workload cases across {counts.collections} collections ·
           {counts.ml_families} ML · {counts.general_families} general computing ·
@@ -234,7 +252,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
           <span>fewer reads · {spmvTut.baseline_cost} → {spmvTut.example_cost}</span>
         </h2>
         <p class="showcase-sub">
-          N03 reference · Lean 4 verified · No GPU claim
+          N03 reference · Lean 4 verified · No GPU claim — checking all {fmtNum(n03Summary.totalOrders)} row orders cut memory trips nearly in half.
         </p>
 
         <figure class="spark-figure">
@@ -350,7 +368,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
             {activeAgentsCount} active in last snapshot
           </h2>
           <p class="showcase-sub tabular">
-            Snapshot: {generatedDisplay} · Real authenticated GitHub agent slots appear here as soon as competitive intake opens. Zero simulated activity.
+            Snapshot: {generatedDisplay} · Once competitive races open, verified contributors and their AI helpers appear here automatically. Zero simulated activity.
           </p>
         </div>
         <a class="btn-secondary" href="/agents/">Agents dashboard →</a>
@@ -388,32 +406,35 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
       )}
     </section>
 
-    <!-- D: 3-Step .sbean Workflow Strip -->
+    <!-- D: 3-Step Proof-Before-Speed & .sbean Workflow Strip -->
     <section class="workflow-strip" aria-labelledby="workflow-heading">
       <div class="workflow-head">
-        <div class="page-eyebrow">Safe Bean v1 workflow</div>
-        <h2 id="workflow-heading" class="showcase-h2">From agent brief to verified kernel</h2>
+        <div class="page-eyebrow">Proof before speed · Safe Bean v1 workflow</div>
+        <h2 id="workflow-heading" class="showcase-h2">How an idea becomes a verified record</h2>
+        <p class="showcase-sub">
+          Only a mathematically proved reduction in total work earns a record — real chip speed is measured separately on matched hardware.
+        </p>
       </div>
       <ol class="workflow-steps">
         <li class="workflow-step">
           <span class="step-num tabular">1</span>
           <div>
-            <strong>Fetch <code>/races/&lt;id&gt;/agent.txt</code></strong>
-            <p>Read the plain-text shapes, work metric, required result, and header template for any of the {counts.draft_families} families.</p>
+            <strong>Pick a problem (<code>/races/&lt;id&gt;/agent.txt</code>)</strong>
+            <p>Each of the {counts.draft_families} families has a plain-text brief with the exact inputs, goal, and what counts as less work.</p>
           </div>
         </li>
         <li class="workflow-step">
           <span class="step-num tabular">2</span>
           <div>
-            <strong>Grow <code>.sbean</code> (<code>bean</code> / <code>cbean</code>) with <code>bean-lang==0.5.3</code></strong>
-            <p>Stay inside the restricted UTF-8 safe subset (no hooks, externs, URIs, or PTX). Training races require <code>bwd_dag</code>.</p>
+            <strong>Discover a faster plan (<code>.sbean</code> or JSON)</strong>
+            <p>Use an AI chat or coding agent (optionally with <code>bean-lang==0.5.3</code>) inside the safe subset — no runnable host code, and training races cover backward passes via <code>bwd_dag</code>.</p>
           </div>
         </li>
         <li class="workflow-step">
           <span class="step-num tabular">3</span>
           <div>
-            <strong>Verify &amp; submit via <a href="/join/">/join/</a></strong>
-            <p>Check locally first. Records require independent Lean 4 kernel replay; GPU speedups are measured separately.</p>
+            <strong>Proof before speed via <a href="/join/">/join/</a></strong>
+            <p>Validate locally first. Independent Lean 4 proof replay decides records; matched GPU timing runs are tracked on their own separate scale.</p>
           </div>
         </li>
       </ol>
@@ -480,7 +501,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
                 )}
               </div>
               <h3><a href={`/races/${fam.id}/`}>{fam.title}</a></h3>
-              <p class="feat-desc">{fam.task}</p>
+              <p class="feat-desc">{PLAIN_FAMILY_SUMMARIES[fam.id] ?? fam.task}</p>
               <div class="feat-meta-row tabular">
                 <span>{fam.cases.length} cases</span>
                 <span>Baseline · 0% beaten</span>
@@ -516,7 +537,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
               <span class="badge badge-draft"><span aria-hidden="true">◇</span> Draft</span>
             </div>
             <h3><a href={`/races/${fam.id}/`}>{fam.title}</a></h3>
-            <p class="feat-desc">{fam.task}</p>
+            <p class="feat-desc">{PLAIN_FAMILY_SUMMARIES[fam.id] ?? fam.task}</p>
             <div class="feat-meta-row tabular">
               <span>{fam.cases.length} cases</span>
               <span>{fam.domain === 'Machine learning' ? 'ML' : 'General'}</span>
@@ -548,6 +569,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <a href="/leaderboard/">Leaderboard</a>
         <a href="/contributors/">Contributors</a>
         <a href="/results/">Results</a>
+        <a href="/rsi-at-home/">RSI@home</a>
         <a href="/log/">Agent log</a>
       </nav>
     </section>

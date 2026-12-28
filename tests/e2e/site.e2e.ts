@@ -63,7 +63,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('header h1')).toHaveText(/Race to Zero/);
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
-    await expect(page.locator('.hero-lead')).toHaveText(
+    await expect(page.locator('.hero-lead')).toContainText(
+      'An open-source effort to cut wasted computer work — no GPU or sign-up required.',
+    );
+    await expect(page.locator('.hero-lead')).toContainText(
       'Paste this into your AI chat. Bring back eight numbers.',
     );
 
@@ -116,8 +119,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('footer a', { hasText: 'Safety' })).toHaveAttribute('href', '/safety/');
     await expect(page.locator('footer a', { hasText: 'Source' })).toBeVisible();
 
-    // Return button is always visible so visitors can bring back their answer anytime
+    // Always-visible return check and explore-races links (zero /practice/ links)
     await expect(page.locator('#return-btn')).toBeVisible();
+    await expect(page.locator('#explore-races-link')).toBeVisible();
+    await expect(page.locator('#explore-races-link')).toHaveAttribute('href', '/races/');
 
     // Below-the-fold HomeShowcase: Agents working strip, progress card, sparkline, 12 featured cards + tabs, credit & verify strip
     await expect(page.locator('.showcase')).toContainText(/0 active in last snapshot/i);
@@ -157,6 +162,8 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       "Don't trust us. Verify every discovery yourself",
     );
     await expect(page.locator('.credit-strip a[href="/verify/"]')).toBeVisible();
+    await expect(page.locator('.credit-strip a[href="/rsi-at-home/"]')).toBeVisible();
+    await expect(page.locator('.workflow-strip')).toContainText(/Proof before speed/i);
     await expect(page.locator('.showcase')).toContainText('Contributors provide discoveries.');
     await expect(page.locator('.showcase')).toContainText('Independent operators establish performance.');
     await expect(page.locator('.showcase')).toContainText('Everyone can inspect the evidence.');
@@ -165,7 +172,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     const targetHeights = await page.evaluate(() => {
       const els = Array.from(
         document.querySelectorAll<HTMLElement>(
-          'header a, #copy-btn, footer a, #agent-link, #text-link, #shell-link, .feat-tab',
+          'header a, #copy-btn, #return-btn, #explore-races-link, footer a, #agent-link, #text-link, #shell-link, .feat-tab',
         ),
       ).filter((el) => el.offsetParent !== null);
       return els.map((el) => ({
@@ -247,6 +254,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'mobile-home.png', false);
+    await maybeCapture(page, 'mobile-home-full.png', true);
 
     // Menu opens with all 7 links and closes via Escape
     await menuToggle.click();
@@ -375,9 +383,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     expect(clipState.written).toEqual([EXPECTED_PROMPT]);
     expect(clipState.readCount).toBe(0);
 
-    // Dismiss modal -> "Bring back your answer" button is now revealed
+    // Dismiss modal -> return button is highlighted as "Bring back your answer"
     await page.locator('#rtz-modal-close').click();
     await expect(page.locator('#return-btn')).toBeVisible();
+    await expect(page.locator('#return-btn')).toHaveText('Bring back your answer →');
 
     // 2. Failure fallback selects exact text manually
     await page.evaluate(() => {
@@ -390,19 +399,19 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(fallbackTextarea).toHaveValue(EXPECTED_PROMPT);
     await page.locator('#rtz-modal-close').click();
 
-    // 3. Inspect join.txt (via #agent-link) and join.sh modals, plus advanced agent.txt
+    // 3. Inspect join.txt (via #agent-link), join.sh, and agent.txt modals
     await page.locator('#agent-link').click();
-    await expect(page.locator('#rtz-modal-heading')).toHaveText('join.txt');
+    await expect(page.locator('#rtz-modal-heading')).toHaveText('Starter puzzle (join.txt)');
     await expect(page.locator('#rtz-modal-body a[download="join.txt"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
     await page.locator('#shell-link').click();
-    await expect(page.locator('#rtz-modal-heading')).toHaveText('join.sh');
+    await expect(page.locator('#rtz-modal-heading')).toHaveText('Terminal script (join.sh)');
     await expect(page.locator('#rtz-modal-body a[download="join.sh"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
     await page.locator('#text-link').click();
-    await expect(page.locator('#rtz-modal-heading')).toHaveText('agent.txt');
+    await expect(page.locator('#rtz-modal-heading')).toHaveText('Agent guide (agent.txt)');
     await expect(page.locator('#rtz-modal-body a[download="agent.txt"]')).toBeVisible();
     await page.locator('#rtz-modal-close').click();
 
@@ -431,8 +440,8 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 
     await input.fill('0 2 6 3 4 7 1 5');
     await checkBtn.click();
-    await expect(page.locator('#rtz-modal-heading')).toContainText('best result');
-    await expect(page.locator('#rtz-modal-body')).toContainText('12 modelled block reads');
+    await expect(page.locator('#rtz-modal-heading')).toContainText('best possible score');
+    await expect(page.locator('#rtz-modal-body')).toContainText('12 memory reads');
     await expect(page.locator('#rtz-modal-body')).toContainText('42.9%');
     await expect(page.locator('#rtz-modal-body a[href*="/practice"]')).toHaveCount(0);
     expect(errors).toEqual([]);

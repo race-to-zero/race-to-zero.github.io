@@ -422,6 +422,7 @@ textarea:focus-visible,
   align-items: center;
   overflow: hidden;
   background: linear-gradient(180deg, #fff 5%, #f6f8ff 93%);
+  border-bottom: 1px solid var(--line);
 }
 
 .hero::before {
@@ -471,11 +472,19 @@ textarea:focus-visible,
 
 .hero-lead {
   order: 2;
-  margin: 22px auto 28px;
-  max-width: 32em;
+  margin: 20px auto 26px;
+  max-width: min(36em, 58%);
   color: #465372;
-  font: 400 clamp(16px, 1.42vw, 20px) / 1.48 var(--roboto);
-  letter-spacing: -0.015em;
+  font: 400 clamp(15px, 1.32vw, 18px) / 1.5 var(--roboto);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.hero-lead-action {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .prompt-box {
@@ -543,20 +552,62 @@ textarea:focus-visible,
   white-space: nowrap;
 }
 
-.hero-files {
+.hero-actions {
   order: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
+  gap: 2px 10px;
+  max-width: min(38em, 58%);
+  margin: 12px auto 0;
+}
+
+.hero-sep {
+  color: #9ba7c2;
+  user-select: none;
+}
+
+.hero-return,
+.hero-explore-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--blue);
+  border-radius: 10px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.hero-return:hover,
+.hero-explore-link:hover {
+  color: var(--link-hover);
+  background: #e9edfa;
+}
+
+.hero-return.is-ready {
+  background: #e9edfa;
+  color: var(--link-hover);
+}
+
+.hero-files {
+  order: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: 0 14px;
-  margin: 10px auto 0;
+  max-width: min(48em, 64%);
+  margin: 2px auto 0;
   color: #526083;
-  font: 400 14px/1.45 var(--roboto);
+  font: 400 13.5px/1.45 var(--roboto);
 }
 
 .hero-files > span {
-  margin-right: 0;
+  margin-right: 2px;
 }
 
 .hero-files details {
@@ -575,7 +626,7 @@ textarea:focus-visible,
   align-items: center;
   min-height: 44px;
   margin: 0;
-  font: 400 14px/1.4 var(--roboto);
+  font: 400 13.5px/1.4 var(--roboto);
   color: #354a87;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -636,22 +687,6 @@ textarea:focus-visible,
   display: flex;
   flex-wrap: wrap;
   gap: 0 18px;
-}
-
-.hero-return {
-  order: 6;
-  margin: 10px auto 0;
-  min-height: 44px;
-  padding: 0 16px;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--blue);
-  border-radius: 10px;
-}
-
-.hero-return:hover {
-  color: var(--link-hover);
-  background: #e9edfa;
 }
 
 .duo {
@@ -2079,9 +2114,9 @@ dialog.rtz-dialog::backdrop {
   .hero-lead {
     order: 2;
     margin: 14px auto 0;
-    max-width: min(21em, 94%);
-    font-size: clamp(16px, 4.3vw, 19px);
-    line-height: 1.42;
+    max-width: min(24em, 94%);
+    font-size: clamp(15px, 4vw, 18px);
+    line-height: 1.44;
   }
 
   .duo {
@@ -2130,11 +2165,29 @@ dialog.rtz-dialog::backdrop {
     overflow-wrap: anywhere;
   }
 
-  .hero-files {
+  .hero-actions {
     order: 5;
-    gap: 0 10px;
-    margin-top: 6px;
+    flex-direction: column;
+    gap: 0;
+    max-width: 100%;
+    margin-top: 8px;
+  }
+
+  .hero-sep {
+    display: none;
+  }
+
+  .hero-files {
+    order: 6;
+    max-width: 100%;
+    gap: 0 14px;
+    margin-top: 4px;
     font-size: 13px;
+  }
+
+  .hero-files > span {
+    width: 100%;
+    margin: 0 0 2px;
   }
 
   .hero-files details {

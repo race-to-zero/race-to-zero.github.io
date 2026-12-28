@@ -19,7 +19,10 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
         Speed up every computer
         <span class="hero-blue">on the planet.</span>
       </h2>
-      <p class="hero-lead">Paste this into your AI chat. Bring back eight numbers.</p>
+      <p class="hero-lead">
+        An open-source effort to cut wasted computer work — no GPU or sign-up required.
+        <span class="hero-lead-action">Paste this into your AI chat. Bring back eight numbers.</span>
+      </p>
 
       <div class="prompt-box">
         <button
@@ -51,10 +54,22 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
         >Read <a id="root-link" href={SITE_ORIGIN}>{SITE_ORIGIN}</a> and follow it.</div>
       </div>
 
+      <div class="hero-actions">
+        <button type="button" id="return-btn" class="hero-return">
+          Have eight numbers? Check them →
+        </button>
+        <span class="hero-sep" aria-hidden="true">·</span>
+        <a href="/races/" id="explore-races-link" class="hero-explore-link">
+          Explore all 144 races →
+        </a>
+      </div>
+
       <div class="hero-files">
-        <span>Practice puzzle</span>
+        <span>See what your AI will read:</span>
         <details id="puzzle-details">
-          <summary id="agent-link" aria-label="Read starter N03 instructions">join.txt</summary>
+          <summary id="agent-link" aria-label="Read the starter puzzle in join.txt">
+            Starter puzzle (join.txt)
+          </summary>
           <section
             id="agent-instructions"
             class="agent-instructions"
@@ -68,13 +83,13 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
             </div>
           </section>
         </details>
-        <a href="/join.sh" id="shell-link" aria-label="Inspect join.sh">join.sh</a>
-        <a href="/agent.txt" id="text-link" aria-label="Advanced agent.txt brief">Advanced: agent.txt</a>
+        <a href="/join.sh" id="shell-link" aria-label="Inspect optional terminal script join.sh">
+          Terminal script (join.sh)
+        </a>
+        <a href="/agent.txt" id="text-link" aria-label="Read the full agent guide in agent.txt">
+          Agent guide (agent.txt)
+        </a>
       </div>
-
-      <button type="button" id="return-btn" class="hero-return">
-        I have the answer →
-      </button>
     </div>
 
     <div class="duo" aria-hidden="true">
@@ -224,9 +239,10 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
     }
   }
 
-  function revealReturnButton(): void {
+  function highlightReturnButton(): void {
     if (returnBtn instanceof HTMLButtonElement) {
-      returnBtn.hidden = false;
+      returnBtn.classList.add('is-ready');
+      returnBtn.textContent = 'Bring back your answer →';
     }
   }
 
@@ -248,8 +264,11 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
   }
 
   async function openAgentBriefModal(): Promise<void> {
-    openModal('agent.txt');
-    addEl('p', 'Complete plain-text brief covering bean-lang==0.5.3, the Safe Bean v1 (.sbean) contract, all 144 families, and validation rules.');
+    openModal('Agent guide (agent.txt)');
+    addEl(
+      'p',
+      'Everything your AI coding agent needs in plain text — nothing hidden, no logins, and no automatic installs. Covers all 144 computing problems, the safe .sbean plan format, optional bean-lang==0.5.3, and the tool-free starter puzzle.'
+    );
     const pre = addEl('pre', 'Loading /agent.txt…');
     let text = document.querySelector('#agent-instructions pre')?.textContent ?? '';
     try {
@@ -280,12 +299,12 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
   function openFileModal(isShell: boolean): void {
     const name = isShell ? 'join.sh' : 'join.txt';
     const data = isShell ? PRACTICE_SCRIPT_SOURCE : `${PRACTICE_PUZZLE_TEXT}\n`;
-    openModal(name);
+    openModal(isShell ? 'Terminal script (join.sh)' : 'Starter puzzle (join.txt)');
     addEl(
       'p',
       isShell
-        ? 'Optional helper for terminal users. It only prints the starter N03 puzzle to standard output. Nothing runs when you view or download it.'
-        : 'Complete tool-free starter N03 puzzle (unranked). Paste it into any AI chat, even if it cannot open links.'
+        ? 'Optional helper for people using a command line. All it does is print the exact starter puzzle — no downloads, installs, logins, or uploads. Viewing or downloading it does not run anything.'
+        : 'Here is the exact tool-free starter puzzle your AI sees — nothing hidden, no downloads, and no tools. It asks your AI to arrange 8 rows so a tiny 3-slot memory reuses numbers longer and makes fewer trips to memory. You can paste it into any AI chat, even if it cannot open links.'
     );
     addEl('pre', data);
 
@@ -311,7 +330,10 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
 
   function openAnswerModal(initialValue = ''): void {
     openModal('Check your answer');
-    addEl('p', 'Paste the eight numbers your AI returned for the N03 starter puzzle, or jump straight to the .sbean / JSON validator for any family.');
+    addEl(
+      'p',
+      'Paste the eight numbers your AI returned for the starter puzzle (each number from 0 to 7 once) to score them on your device, or open the validator for a .sbean or JSON plan.'
+    );
 
     const label = document.createElement('label');
     label.htmlFor = 'n03-answer-input';
@@ -356,24 +378,27 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
       const pct = ((saved * 100) / N03_BASELINE).toFixed(1);
 
       let title = 'Try another order';
-      if (reads === N03_BEST) title = 'You matched the best result!';
-      else if (saved > 0) title = `You saved ${saved} ${saved === 1 ? 'read' : 'reads'}!`;
-      else if (saved === 0) title = 'You matched the starting score';
-      else title = `${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than baseline`;
+      if (reads === N03_BEST) title = 'You matched the best possible score!';
+      else if (saved > 0) title = `You saved ${saved} memory ${saved === 1 ? 'read' : 'reads'}!`;
+      else if (saved === 0) title = 'You tied the starting score';
+      else title = `${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order`;
 
       openModal(title);
       addEl(
         'p',
-        `Order ${parsed.order.join(' ')} needs ${reads} modelled block reads. The starting order (0 1 2 3 4 5 6 7) needs ${N03_BASELINE} reads.`
+        `Your order (${parsed.order.join(' ')}) takes ${reads} memory reads in this reference model, compared with ${N03_BASELINE} reads for the starting order (0 1 2 3 4 5 6 7).`
       );
       if (saved > 0) {
-        addEl('p', `That is ${pct}% fewer memory reads in this Lean-verified N03 reference benchmark.`);
+        addEl(
+          'p',
+          `That cuts ${pct}% of memory trips by grouping rows that reuse the same 3 recent data slots — the same core idea that helps real computers run faster.`
+        );
       } else if (saved === 0) {
-        addEl('p', 'That is the same read count as the starting order. Grouping rows with shared blocks reduces misses.');
+        addEl('p', 'That matches the starting order. Putting rows with shared numbers next to each other keeps them in short-term memory longer.');
       } else {
-        addEl('p', `That is ${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order. Try grouping rows that share blocks.`);
+        addEl('p', `That takes ${Math.abs(saved)} more ${Math.abs(saved) === 1 ? 'read' : 'reads'} than the starting order. Try grouping rows that share numbers.`);
       }
-      addEl('p', 'Unranked reference check. Your answer stays on this device.', 'dialog-note');
+      addEl('p', 'Unranked starter check — your answer stays on your device and is never uploaded.', 'dialog-note');
 
       const resultActions = addActionsRow();
       const specLink = document.createElement('a');
@@ -402,7 +427,7 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
 
   async function copyTextFlow(text: string, label: 'prompt' | 'agent brief' | 'starter puzzle'): Promise<void> {
     const ok = await tryWriteClipboard(text);
-    revealReturnButton();
+    highlightReturnButton();
 
     const title =
       label === 'prompt'
@@ -415,14 +440,14 @@ const AGENT_INLINE_BRIEF = PRACTICE_PUZZLE_TEXT;
     addEl(
       'p',
       ok
-        ? 'Paste it into your usual AI agent and send it. Keep this page open.'
-        : 'Clipboard access was unavailable. Select and copy the exact text below, then paste it into your AI agent.'
+        ? 'Paste it into ChatGPT, Claude, Gemini, or your AI coding agent and hit send. Keep this page open.'
+        : 'Clipboard access was unavailable. Select and copy the exact text below, then paste it into your AI chat or coding agent.'
     );
 
     showManualCopyArea(text, `Exact ${label} text`, ok);
     addEl(
       'p',
-      'Return with a .sbean file, a bounded JSON plan, or eight N03 starter numbers to check locally on this device.',
+      'Bring back eight starter numbers (0 to 7), a bounded JSON plan, or a .sbean file to check right here — nothing leaves your device.',
       'dialog-note'
     );
 
