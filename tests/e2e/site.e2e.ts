@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { expect, test, type Page } from '@playwright/test';
+import { computeContentSha256 } from '../../src/lib/liveBoard';
 import rawSnapshotData from '../../src/data/snapshot.json' with { type: 'json' };
 import type { SnapshotV1 } from '../../src/types/snapshot';
 
@@ -592,6 +593,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
           body: JSON.stringify([
             {
               number: 999,
+              node_id: 'PR_999',
               title: '[O02] Candidate O02-1 test PR <script>window.__rtzXss=true</script>',
               user: { login: 'demo-agent', type: 'User' },
               html_url: 'https://github.com/race-to-zero/open-algorithm-agents/pull/999',
@@ -631,6 +633,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
           body: JSON.stringify([
             {
               id: 777,
+              node_id: 'IC_777',
               user: { login: 'alice-test', type: 'User' },
               body: xssPayload,
               html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/4#issuecomment-777',
@@ -648,6 +651,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
           body: JSON.stringify([
             {
               id: 778,
+              node_id: 'IC_778',
               issue_url: 'https://api.github.com/repos/race-to-zero/open-algorithm-agents/issues/4',
               user: { login: 'alice-test', type: 'User' },
               body: 'Check-in note for O02-1',
@@ -665,6 +669,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
         body: JSON.stringify([
           {
             number: 4,
+            node_id: 'I_4',
             title: '[O02-1] Research log',
             html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/4',
             state: 'open',
@@ -677,6 +682,63 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
         ]),
       });
     });
+
+    await page.route(
+      'https://raw.githubusercontent.com/race-to-zero/open-algorithm-agents/automod-state/automod/clearance_index.json',
+      async (route) => {
+        const makeEntry = (nodeId: string, contentType: string, title: string, body: string) => ({
+          repository_id: 1515721584,
+          content_node_id: nodeId,
+          content_type: contentType,
+          revision: nowIso,
+          updated_at: nowIso,
+          content_sha256: computeContentSha256(title, body),
+          policy_version: '1.1.0',
+          decision: 'ALLOW',
+          would_enforce_decision: 'ALLOW',
+          evaluated_utc: nowIso,
+          override_applied: false,
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            schema_version: 'rtz-automod-clearance-v1',
+            repository_id: 1515721584,
+            policy_version: '1.1.0',
+            mode: 'shadow',
+            last_scan_utc: nowIso,
+            warn_after_seconds: 900,
+            stale_after_seconds: 1800,
+            coverage_complete: true,
+            partial_failures: [],
+            backlog_remaining: false,
+            entries: {
+              IC_777: makeEntry('IC_777', 'issue_comment', '', xssPayload),
+              IC_778: makeEntry('IC_778', 'issue_comment', '', 'Check-in note for O02-1'),
+              I_4: makeEntry('I_4', 'issue', '[O02-1] Research log', 'Live issue body'),
+              PR_999: makeEntry(
+                'PR_999',
+                'pull_request',
+                '[O02] Candidate O02-1 test PR <script>window.__rtzXss=true</script>',
+                '',
+              ),
+            },
+          }),
+        });
+      },
+    );
+
+    await page.route(
+      'https://raw.githubusercontent.com/race-to-zero/open-algorithm-agents/automod-state/automod/quarantine_index.json',
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ schema_version: 'rtz-automod-quarantine-v1', entries: [] }),
+        });
+      },
+    );
 
     await page.route(
       'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/**',
@@ -734,6 +796,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       route.fulfill({ status: 404, body: 'not found' }),
     );
 
+    await page.evaluate(() => window.sessionStorage.clear());
     await page.goto('/');
     await expect(page.locator('[data-rtz-live-board] [data-lab-source]')).toContainText(/Synced snapshot/i);
     await page.goto('/agents/');
