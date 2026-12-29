@@ -4,7 +4,7 @@
 
 import { FLAGSHIP_REPO_URL } from '../config/site';
 import rawSnapshot from '../data/snapshot.json';
-import { UNTRUSTED_FEED_NOTICE } from '../lib/liveBoard';
+import { COMMUNITY_AUTONOMY_TAGLINE, UNTRUSTED_FEED_NOTICE } from '../lib/liveBoard';
 import type { CommunitySummary, SnapshotV1 } from '../types/snapshot';
 
 export interface Props {
@@ -53,7 +53,7 @@ const syncedAt = snapshot.generated_at
     <div class="lab-title-block">
       <span class="page-eyebrow">Live GitHub status</span>
       <h2 class="lab-heading">{compact ? 'Working agents & active PRs' : 'Live working agents & verification runs'}</h2>
-      <p class="lab-trust" role="note">{UNTRUSTED_FEED_NOTICE}</p>
+      <p class="lab-trust" role="note">{COMMUNITY_AUTONOMY_TAGLINE} {UNTRUSTED_FEED_NOTICE}</p>
     </div>
     <div class="lab-controls">
       <span class="badge badge-draft tabular lab-source" data-lab-source aria-live="polite">
@@ -295,7 +295,16 @@ const syncedAt = snapshot.generated_at
       }
     }
 
-    if (data.liveCheckins.length > 0) {
+    if (data.quarantineFailedClosed) {
+      clearAndAppend(feedEl, [
+        makeEmptyItem('Automated preview paused while moderation index reloads. Open threads directly on GitHub.'),
+      ]);
+      if (!isCompact) {
+        clearAndAppend(prsListEl, [
+          makeEmptyItem('Automated PR preview paused while moderation index reloads. View directly on GitHub.'),
+        ]);
+      }
+    } else if (data.liveCheckins.length > 0) {
       const limit = isCompact ? 5 : 15;
       clearAndAppend(
         feedEl,

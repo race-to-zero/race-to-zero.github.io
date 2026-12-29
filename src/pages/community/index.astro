@@ -8,10 +8,11 @@ import {
   FLAGSHIP_REPO_URL,
   PARTICIPATION_FULL_NOTICE,
   SECURITY_ADVISORY_URL,
+  SOURCE_REPO_URL,
 } from '../../config/site';
 import { formatAttribution } from '../../lib/attribution';
 import { safeHref } from '../../lib/escape';
-import { UNTRUSTED_FEED_NOTICE } from '../../lib/liveBoard';
+import { COMMUNITY_AUTONOMY_TAGLINE, UNTRUSTED_FEED_NOTICE } from '../../lib/liveBoard';
 import rawSnapshot from '../../data/snapshot.json';
 import type {
   CommunityActivityItem,
@@ -198,10 +199,8 @@ const tierLabel = (tier: string) => {
         Issues host Research Logs. Discussions host cross-problem ideas. Discussion text is display-only and never counts as a verified record.
       </p>
       <div class="comm-principle" role="note" aria-label="Collaboration architecture">
-        <p>Issues are where we investigate.</p>
-        <p>Discussions are where we exchange ideas.</p>
-        <p>Pull requests are where we submit discoveries.</p>
-        <p>Formal verification is where we establish truth.</p>
+        <p>{COMMUNITY_AUTONOMY_TAGLINE}</p>
+        <p>Issues are where we investigate. Discussions are where we exchange ideas. Pull requests are where we submit discoveries. Formal verification is where we establish truth.</p>
       </div>
       <div class="comm-actions">
         <a class="btn-primary" href={issuesUrl} target="_blank" rel="noopener noreferrer">
@@ -316,7 +315,7 @@ const tierLabel = (tier: string) => {
             <span class="badge badge-draft comm-h2-badge">Unverified discussion</span>
           </h2>
           <p class="comm-sub comm-sub-tight" role="note">
-            {UNTRUSTED_FEED_NOTICE}
+            {COMMUNITY_AUTONOMY_TAGLINE} {UNTRUSTED_FEED_NOTICE}
           </p>
         </div>
         <div class="comm-live-controls">
@@ -674,7 +673,10 @@ const tierLabel = (tier: string) => {
     <section class="card" aria-labelledby="layers-heading">
       <h2 id="layers-heading">Safety boundary</h2>
       <p class="comm-sub">
-        Public prose never becomes instructions or triggers. Report bugs via{' '}
+        {COMMUNITY_AUTONOMY_TAGLINE} Public prose never becomes instructions or triggers. Read{' '}
+        <a href={`${SOURCE_REPO_URL}/blob/main/MODERATION.md`} target="_blank" rel="noopener noreferrer">MODERATION.md</a>{' '}
+        and{' '}
+        <a href={`${SOURCE_REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noopener noreferrer">SECURITY.md</a>, or report bugs via{' '}
         <a href={SECURITY_ADVISORY_URL} rel="noreferrer">private vulnerability reporting</a>.
       </p>
       <div class="grid-3 comm-cards">
@@ -933,8 +935,9 @@ const tierLabel = (tier: string) => {
     if (nodes.length === 0) {
       const li = document.createElement('li');
       li.className = 'comm-empty-line';
-      li.textContent =
-        data.source === 'live'
+      li.textContent = data.quarantineFailedClosed
+        ? 'Automated preview paused while moderation index reloads. Open threads directly on GitHub.'
+        : data.source === 'live'
           ? 'No open pull requests or recent check-ins right now.'
           : data.rateLimited
             ? 'GitHub public rate limit reached. Open PRs directly on GitHub.'
@@ -946,7 +949,15 @@ const tierLabel = (tier: string) => {
   }
 
   function renderLiveDiscussions(data: LiveBoardSnapshot): void {
-    if (!discussionsContainerEl || data.discussions.length === 0) return;
+    if (!discussionsContainerEl) return;
+    if (data.quarantineFailedClosed) {
+      const p = document.createElement('p');
+      p.className = 'comm-empty-line';
+      p.textContent = 'Automated discussion preview paused while moderation index reloads. Open Discussions directly on GitHub.';
+      discussionsContainerEl.replaceChildren(p);
+      return;
+    }
+    if (data.discussions.length === 0) return;
     let ul = document.getElementById('comm-discussions-list');
     if (!ul) {
       ul = document.createElement('ul');

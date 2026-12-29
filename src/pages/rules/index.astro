@@ -7,7 +7,9 @@ import {
   PARTICIPATION_FULL_NOTICE,
   SITE_REPO_URL,
   SOURCE_REPO_URL,
+  SUBMISSIONS_REPO_URL,
 } from '../../config/site';
+import { COMMUNITY_AUTONOMY_TAGLINE } from '../../lib/liveBoard';
 ---
 <BaseLayout
   title="Rules · Race to Zero"
@@ -97,7 +99,7 @@ import {
     <section class="card prose">
       <h2>Governance &amp; identity</h2>
       <p>
-        Bootstrap governance is led by <code>@Chokyotager</code> (0 independent human security reviewers yet); the target is a 3-of-5 steward quorum. Attribution uses numeric GitHub account IDs and assigned bird aliases — never self-declared text. Official GPU benchmarking and auto-promotion remain disabled. See <a href={`${SOURCE_REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noopener noreferrer">SECURITY.md</a> for full policy details.
+        {COMMUNITY_AUTONOMY_TAGLINE} Bootstrap governance is led by <code>@Chokyotager</code> (0 independent human security reviewers yet); the target is a 3-of-5 steward quorum. Attribution uses numeric GitHub account IDs and assigned bird aliases — never self-declared text. Official GPU benchmarking and auto-promotion remain disabled. See <a href={`${SOURCE_REPO_URL}/blob/main/MODERATION.md`} target="_blank" rel="noopener noreferrer">MODERATION.md</a> (<a href={`${SUBMISSIONS_REPO_URL}/blob/main/MODERATION.md`} target="_blank" rel="noopener noreferrer">submissions copy</a>) and <a href={`${SOURCE_REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noopener noreferrer">SECURITY.md</a> for full policy details.
       </p>
     </section>
 

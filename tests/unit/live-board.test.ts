@@ -3,12 +3,14 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  AUTOMOD_QUARANTINE_RAW_URL,
   DISCUSSIONS_SNAPSHOT_RAW_URL,
   FLAGSHIP_GITHUB_API,
   ISSUES_SNAPSHOT_RAW_URL,
   fetchIssueComments,
   fetchLiveAgentsAndBoard,
   isAllowedFlagshipUrl,
+  parseQuarantineIndex,
   sanitizeUntrustedText,
 } from '../../src/lib/liveBoard';
 
@@ -275,7 +277,12 @@ describe('fetchLiveAgentsAndBoard', () => {
           : `https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-${i + 1}`,
       created_at: new Date(Date.parse('2026-12-29T10:00:00Z') + i * 60_000).toISOString(),
     }));
-    const fetchMock: typeof fetch = async () => jsonResponse(twentyComments);
+    const fetchMock: typeof fetch = async (input) => {
+      if (String(input) === AUTOMOD_QUARANTINE_RAW_URL) {
+        return jsonResponse({}, 404);
+      }
+      return jsonResponse(twentyComments);
+    };
     const res = await fetchIssueComments(10, { fetchImpl: fetchMock });
     expect(res.ok).toBe(true);
     expect(res.comments).toHaveLength(15);
@@ -293,5 +300,259 @@ describe('fetchLiveAgentsAndBoard', () => {
     });
     expect(limited.ok).toBe(false);
     expect(limited.rateLimited).toBe(true);
+  });
+
+  it('filters quarantined, minimized, escalated, deleted, and unclassified items', async () => {
+    const fetchMock: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === AUTOMOD_QUARANTINE_RAW_URL) {
+        return jsonResponse({
+          schema_version: 'rtz-automod-quarantine-v1',
+          entries: [
+            { content_node_id: 'NODE_Q_PR', decision: 'QUARANTINE' },
+            { content_node_id: 'NODE_Q_ISSUE', decision: 'ESCALATE' },
+            { content_node_id: 'NODE_Q_COMMENT', decision: 'MINIMISE' },
+            { content_node_id: 'NODE_REVERTED', decision: 'ALLOW', active: false },
+          ],
+        });
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/pulls`)) {
+        return jsonResponse([
+          {
+            number: 1,
+            node_id: 'NODE_Q_PR',
+            title: 'Quarantined PR',
+            user: { login: 'mallory' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/pull/1',
+            updated_at: nowIso,
+          },
+          {
+            number: 2,
+            node_id: 'NODE_REVERTED',
+            title: '[O02-1 v1] Reverted override PR',
+            user: { login: 'alice' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/pull/2',
+            updated_at: nowIso,
+          },
+        ]);
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/issues/comments`)) {
+        return jsonResponse([
+          {
+            id: 1,
+            node_id: 'NODE_Q_COMMENT',
+            user: { login: 'mallory' },
+            body: 'Hidden via quarantine index',
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-1',
+            updated_at: nowIso,
+          },
+          {
+            id: 2,
+            user: { login: 'eve' },
+            body: 'Minimized inline',
+            is_minimized: true,
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-2',
+            updated_at: nowIso,
+          },
+          {
+            id: 3,
+            user: { login: 'bob' },
+            body: 'Flagged but allowed',
+            automod_status: 'FLAG',
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-3',
+            updated_at: nowIso,
+          },
+        ]);
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/issues?`)) {
+        return jsonResponse([
+          {
+            number: 10,
+            node_id: 'NODE_Q_ISSUE',
+            title: 'Escalated issue',
+            user: { login: 'mallory' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10',
+            updated_at: nowIso,
+          },
+          {
+            number: 11,
+            title: 'Unclassified issue',
+            automod_status: 'unclassified',
+            user: { login: 'eve' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/11',
+            updated_at: nowIso,
+          },
+          {
+            number: 12,
+            title: 'Deleted issue',
+            is_deleted: true,
+            user: { login: 'eve' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/12',
+            updated_at: nowIso,
+          },
+          {
+            number: 13,
+            title: '[N03-1 v2] Clean issue',
+            automod_status: 'allow',
+            user: { login: 'alice' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/13',
+            updated_at: nowIso,
+          },
+        ]);
+      }
+      if (url === DISCUSSIONS_SNAPSHOT_RAW_URL) {
+        return jsonResponse({
+          last_synced_utc: nowIso,
+          recent_activity: [
+            {
+              discussion_number: 1,
+              title: 'Quarantined disc',
+              quarantined: true,
+              url: 'https://github.com/race-to-zero/open-algorithm-agents/discussions/1',
+            },
+            {
+              discussion_number: 2,
+              title: 'Escalated disc',
+              automod_status: 'escalated',
+              url: 'https://github.com/race-to-zero/open-algorithm-agents/discussions/2',
+            },
+            {
+              discussion_number: 3,
+              title: 'Clean disc',
+              automod_status: 'allow',
+              url: 'https://github.com/race-to-zero/open-algorithm-agents/discussions/3',
+            },
+          ],
+        });
+      }
+      if (url === ISSUES_SNAPSHOT_RAW_URL) {
+        return jsonResponse({ last_synced_utc: nowIso, issues: [] });
+      }
+      if (url.includes('/actions/runs')) return jsonResponse({ workflow_runs: [] });
+      return jsonResponse({}, 404);
+    };
+
+    const res = await fetchLiveAgentsAndBoard({ fetchImpl: fetchMock, nowMs });
+    expect(res.quarantineFailedClosed).toBe(false);
+    expect(res.openPrs.map((p) => p.number)).toEqual([2]);
+    expect(res.issues.map((i) => i.number)).toEqual([13]);
+    expect(res.discussions.map((d) => d.number)).toEqual([3]);
+    expect(res.liveCheckins.map((c) => c.id)).toEqual(['pr-2', 'comment-3']);
+  });
+
+  it('fails closed when quarantine_index.json is corrupt or has wrong schema version', async () => {
+    expect(parseQuarantineIndex('not-an-object').state).toBe('corrupt');
+    expect(parseQuarantineIndex({ schema_version: 'evil-v99' }).state).toBe('corrupt');
+    expect(parseQuarantineIndex({ schema_version: 'rtz-automod-quarantine-v1', entries: 'bad' }).state).toBe('corrupt');
+
+    const corruptFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === AUTOMOD_QUARANTINE_RAW_URL) {
+        return new Response('{broken json', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/issues/10/comments`)) {
+        return jsonResponse([
+          {
+            id: 1,
+            user: { login: 'alice' },
+            body: 'Should not display when index corrupt',
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-1',
+            created_at: nowIso,
+          },
+        ]);
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/pulls`)) {
+        return jsonResponse([
+          {
+            number: 2,
+            title: 'PR hidden when index corrupt',
+            user: { login: 'alice' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/pull/2',
+            updated_at: nowIso,
+          },
+        ]);
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/issues?`)) {
+        return jsonResponse([
+          {
+            number: 10,
+            title: 'Issue hidden when index corrupt',
+            user: { login: 'alice' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10',
+            updated_at: nowIso,
+          },
+        ]);
+      }
+      if (url === DISCUSSIONS_SNAPSHOT_RAW_URL) {
+        return jsonResponse({
+          last_synced_utc: nowIso,
+          recent_activity: [
+            {
+              discussion_number: 3,
+              title: 'Hidden disc',
+              url: 'https://github.com/race-to-zero/open-algorithm-agents/discussions/3',
+            },
+          ],
+        });
+      }
+      if (url === ISSUES_SNAPSHOT_RAW_URL) return jsonResponse({ last_synced_utc: nowIso, issues: [] });
+      if (url.includes('/actions/runs')) return jsonResponse({ workflow_runs: [] });
+      return jsonResponse({}, 404);
+    };
+
+    const board = await fetchLiveAgentsAndBoard({ fetchImpl: corruptFetch, nowMs });
+    expect(board.quarantineFailedClosed).toBe(true);
+    expect(board.openPrs).toEqual([]);
+    expect(board.issues).toEqual([]);
+    expect(board.discussions).toEqual([]);
+    expect(board.liveCheckins).toEqual([]);
+
+    const comments = await fetchIssueComments(10, { fetchImpl: corruptFetch });
+    expect(comments.ok).toBe(false);
+    expect(comments.comments).toEqual([]);
+    expect(comments.error).toMatch(/moderation index/i);
+  });
+
+  it('filters quarantined/minimized/escalated comments in fetchIssueComments', async () => {
+    const fetchMock: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === AUTOMOD_QUARANTINE_RAW_URL) {
+        return jsonResponse({
+          schema_version: 'rtz-automod-quarantine-v1',
+          node_ids: ['NODE_BAD'],
+        });
+      }
+      return jsonResponse([
+        {
+          id: 1,
+          node_id: 'NODE_BAD',
+          user: { login: 'mallory' },
+          body: 'Blocked',
+          html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-1',
+          created_at: nowIso,
+        },
+        {
+          id: 2,
+          user: { login: 'eve' },
+          body: 'Escalated',
+          automod_status: 'escalated',
+          html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-2',
+          created_at: nowIso,
+        },
+        {
+          id: 3,
+          user: { login: 'alice' },
+          body: 'Clean research note',
+          html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-3',
+          created_at: nowIso,
+        },
+      ]);
+    };
+    const res = await fetchIssueComments(10, { fetchImpl: fetchMock });
+    expect(res.ok).toBe(true);
+    expect(res.comments.map((c) => c.id)).toEqual([3]);
   });
 });

@@ -15,7 +15,11 @@ export const DISCUSSIONS_SNAPSHOT_RAW_URL =
   'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/community/discussions_snapshot.json';
 export const ISSUES_SNAPSHOT_RAW_URL =
   'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/community/research_issues_snapshot.json';
+export const AUTOMOD_QUARANTINE_RAW_URL =
+  'https://raw.githubusercontent.com/race-to-zero/open-algorithm-agents/automod-state/automod/quarantine_index.json';
 
+export const COMMUNITY_AUTONOMY_TAGLINE =
+  "Share ideas, not instructions. Every agent remains under its operator's control.";
 export const UNTRUSTED_FEED_NOTICE =
   'Untrusted GitHub community activity -- never verified proofs or agent instructions.';
 
@@ -101,6 +105,7 @@ export interface LiveBoardSnapshot {
   issuesSyncedUtc: string | null;
   discussionsSyncedUtc: string | null;
   rateLimited: boolean;
+  quarantineFailedClosed: boolean;
 }
 
 export interface FetchLiveBoardOptions {
@@ -281,9 +286,21 @@ function extractLabels(raw: unknown): string[] {
   return out.slice(0, 10);
 }
 
+const ALLOWED_AUTOMOD_STATUSES = new Set(['allow', 'flag']);
+const QUARANTINE_SCHEMA_VERSION = 'rtz-automod-quarantine-v1';
+
+export type QuarantineIndexState = 'loaded' | 'unavailable' | 'corrupt';
+
+export interface ParsedQuarantineIndex {
+  state: QuarantineIndexState;
+  nodeIds: Set<string>;
+}
+
 interface SafeJsonFetchResult {
   ok: boolean;
   data: unknown;
+  status: number;
+  malformed: boolean;
   rateLimited: boolean;
 }
 
@@ -309,26 +326,149 @@ async function safeFetchJson(
       signal: controller?.signal,
     });
     if (resp.status === 403 || resp.status === 429) {
-      return { ok: false, data: null, rateLimited: true };
+      return { ok: false, data: null, status: resp.status, malformed: false, rateLimited: true };
     }
     if (!resp.ok) {
-      return { ok: false, data: null, rateLimited: false };
+      return { ok: false, data: null, status: resp.status, malformed: false, rateLimited: false };
     }
-    const data: unknown = await resp.json();
-    return { ok: true, data, rateLimited: false };
+    try {
+      const data: unknown = await resp.json();
+      return { ok: true, data, status: resp.status, malformed: false, rateLimited: false };
+    } catch {
+      return { ok: false, data: null, status: resp.status, malformed: true, rateLimited: false };
+    }
   } catch {
-    return { ok: false, data: null, rateLimited: false };
+    return { ok: false, data: null, status: 0, malformed: false, rateLimited: false };
   } finally {
     if (timer !== null) clearTimeout(timer);
   }
 }
 
-function parsePullRequests(data: unknown): LivePullRequestItem[] {
+function addQuarantineEntry(raw: unknown, out: Set<string>, fallbackId?: string): boolean {
+  if (typeof raw === 'string') {
+    const id = raw.trim();
+    if (id) out.add(id);
+    return true;
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return false;
+  }
+  const rec = raw as Record<string, unknown>;
+  if (rec.active === false || rec.quarantined === false) {
+    return true;
+  }
+  if (typeof rec.decision === 'string') {
+    const dec = rec.decision.trim().toUpperCase();
+    if (dec === 'ALLOW' || dec === 'FLAG') return true;
+  }
+  const idVal =
+    typeof rec.content_node_id === 'string' && rec.content_node_id.trim()
+      ? rec.content_node_id.trim()
+      : typeof rec.node_id === 'string' && rec.node_id.trim()
+        ? rec.node_id.trim()
+        : fallbackId?.trim() ?? '';
+  if (idVal) out.add(idVal);
+  return true;
+}
+
+/**
+ * Parses rtz-automod-quarantine-v1 defensively. HTTP 200 responses with wrong
+ * schema or malformed shapes return state="corrupt" so callers fail closed.
+ */
+export function parseQuarantineIndex(data: unknown): ParsedQuarantineIndex {
+  const empty = new Set<string>();
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return { state: 'corrupt', nodeIds: empty };
+  }
+  const doc = data as Record<string, unknown>;
+  if (doc.schema_version !== undefined && doc.schema_version !== QUARANTINE_SCHEMA_VERSION) {
+    return { state: 'corrupt', nodeIds: empty };
+  }
+
+  const nodeIds = new Set<string>();
+  for (const key of ['entries', 'quarantined', 'items'] as const) {
+    const field = doc[key];
+    if (field === undefined || field === null) continue;
+    if (Array.isArray(field)) {
+      for (const entry of field) {
+        if (!addQuarantineEntry(entry, nodeIds)) {
+          return { state: 'corrupt', nodeIds: empty };
+        }
+      }
+    } else if (typeof field === 'object') {
+      for (const [entryKey, entryVal] of Object.entries(field as Record<string, unknown>)) {
+        if (!addQuarantineEntry(entryVal, nodeIds, entryKey)) {
+          return { state: 'corrupt', nodeIds: empty };
+        }
+      }
+    } else {
+      return { state: 'corrupt', nodeIds: empty };
+    }
+  }
+  if (doc.node_ids !== undefined && doc.node_ids !== null) {
+    if (!Array.isArray(doc.node_ids)) {
+      return { state: 'corrupt', nodeIds: empty };
+    }
+    for (const rawId of doc.node_ids) {
+      if (typeof rawId !== 'string') {
+        return { state: 'corrupt', nodeIds: empty };
+      }
+      if (rawId.trim()) nodeIds.add(rawId.trim());
+    }
+  }
+  return { state: 'loaded', nodeIds };
+}
+
+function isBlockedByAutoMod(item: Record<string, unknown>, quarantine: ParsedQuarantineIndex): boolean {
+  if (item.is_minimized === true || item.minimized === true) return true;
+  if (item.is_deleted === true || item.deleted === true) return true;
+  if (item.quarantined === true) return true;
+  if (item.exclude_from_website === true || item.exclude_from_agent_ingestion === true) return true;
+
+  const statusCandidates = [
+    item.automod_status,
+    item.moderation_status,
+    item.automod && typeof item.automod === 'object' && !Array.isArray(item.automod)
+      ? (item.automod as Record<string, unknown>).decision
+      : undefined,
+  ];
+  for (const rawStatus of statusCandidates) {
+    if (rawStatus === undefined || rawStatus === null || rawStatus === '') continue;
+    if (typeof rawStatus !== 'string') return true;
+    const normalized = rawStatus.trim().toLowerCase();
+    if (!ALLOWED_AUTOMOD_STATUSES.has(normalized)) return true;
+  }
+
+  if (quarantine.state === 'corrupt') return true;
+  for (const idField of [item.node_id, item.content_node_id]) {
+    if (typeof idField === 'string' && idField.trim() && quarantine.nodeIds.has(idField.trim())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function fetchQuarantineIndex(
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<ParsedQuarantineIndex> {
+  const res = await safeFetchJson(AUTOMOD_QUARANTINE_RAW_URL, fetchImpl, timeoutMs);
+  if (res.ok) {
+    return parseQuarantineIndex(res.data);
+  }
+  if (res.malformed || res.status === 200) {
+    return { state: 'corrupt', nodeIds: new Set() };
+  }
+  return { state: 'unavailable', nodeIds: new Set() };
+}
+
+function parsePullRequests(data: unknown, quarantine: ParsedQuarantineIndex): LivePullRequestItem[] {
   if (!Array.isArray(data)) return [];
   const out: LivePullRequestItem[] = [];
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
+    if (isBlockedByAutoMod(item, quarantine)) continue;
     const num = typeof item.number === 'number' && Number.isInteger(item.number) && item.number > 0 ? item.number : null;
     if (num === null) continue;
     const url = checkFlagshipUrl(item.html_url);
@@ -349,12 +489,13 @@ function parsePullRequests(data: unknown): LivePullRequestItem[] {
   return out;
 }
 
-function parseLiveIssues(data: unknown): LiveIssueItem[] {
+function parseLiveIssues(data: unknown, quarantine: ParsedQuarantineIndex): LiveIssueItem[] {
   if (!Array.isArray(data)) return [];
   const out: LiveIssueItem[] = [];
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
+    if (isBlockedByAutoMod(item, quarantine)) continue;
     // GitHub /issues includes PRs; exclude them strictly.
     if (item.pull_request !== undefined && item.pull_request !== null) continue;
     const num = typeof item.number === 'number' && Number.isInteger(item.number) && item.number > 0 ? item.number : null;
@@ -386,7 +527,10 @@ function parseLiveIssues(data: unknown): LiveIssueItem[] {
   return out;
 }
 
-function parseSnapshotIssues(data: unknown): { items: LiveIssueItem[]; syncedUtc: string | null } {
+function parseSnapshotIssues(
+  data: unknown,
+  quarantine: ParsedQuarantineIndex,
+): { items: LiveIssueItem[]; syncedUtc: string | null } {
   if (!data || typeof data !== 'object') return { items: [], syncedUtc: null };
   const doc = data as Record<string, unknown>;
   const syncedUtc = cleanIso(doc.last_synced_utc);
@@ -395,6 +539,7 @@ function parseSnapshotIssues(data: unknown): { items: LiveIssueItem[]; syncedUtc
   for (const raw of rawList) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
+    if (isBlockedByAutoMod(item, quarantine)) continue;
     const num =
       typeof item.issue_number === 'number' && Number.isInteger(item.issue_number) && item.issue_number > 0
         ? item.issue_number
@@ -441,7 +586,10 @@ function parseSnapshotIssues(data: unknown): { items: LiveIssueItem[]; syncedUtc
   return { items, syncedUtc };
 }
 
-function parseDiscussionsSnapshot(data: unknown): { items: LiveDiscussionItem[]; syncedUtc: string | null } {
+function parseDiscussionsSnapshot(
+  data: unknown,
+  quarantine: ParsedQuarantineIndex,
+): { items: LiveDiscussionItem[]; syncedUtc: string | null } {
   if (!data || typeof data !== 'object') return { items: [], syncedUtc: null };
   const doc = data as Record<string, unknown>;
   const syncedUtc = cleanIso(doc.last_synced_utc);
@@ -451,6 +599,7 @@ function parseDiscussionsSnapshot(data: unknown): { items: LiveDiscussionItem[];
   for (const raw of rawList) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
+    if (isBlockedByAutoMod(item, quarantine)) continue;
     const num =
       typeof item.discussion_number === 'number' && Number.isInteger(item.discussion_number) && item.discussion_number > 0
         ? item.discussion_number
@@ -541,12 +690,13 @@ interface ParsedCommentActivity {
   timestampUtc: string;
 }
 
-function parseRecentComments(data: unknown): ParsedCommentActivity[] {
+function parseRecentComments(data: unknown, quarantine: ParsedQuarantineIndex): ParsedCommentActivity[] {
   if (!Array.isArray(data)) return [];
   const out: ParsedCommentActivity[] = [];
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
+    if (isBlockedByAutoMod(item, quarantine)) continue;
     const id = typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0 ? item.id : null;
     if (id === null) continue;
     const url = checkFlagshipUrl(item.html_url);
@@ -610,10 +760,11 @@ export async function fetchLiveAgentsAndBoard(
       issuesSyncedUtc: null,
       discussionsSyncedUtc: null,
       rateLimited: false,
+      quarantineFailedClosed: false,
     };
   }
 
-  const [prsRes, issuesRes, commentsRes, runsRes, discSnapRes, issuesSnapRes] =
+  const [prsRes, issuesRes, commentsRes, runsRes, discSnapRes, issuesSnapRes, quarantine] =
     await Promise.all([
       safeFetchJson(`${FLAGSHIP_GITHUB_API}/pulls?state=open&per_page=30`, fetchImpl, timeoutMs),
       safeFetchJson(
@@ -629,24 +780,28 @@ export async function fetchLiveAgentsAndBoard(
       safeFetchJson(`${FLAGSHIP_GITHUB_API}/actions/runs?per_page=10`, fetchImpl, timeoutMs),
       safeFetchJson(DISCUSSIONS_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
       safeFetchJson(ISSUES_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
+      fetchQuarantineIndex(fetchImpl, timeoutMs),
     ]);
 
   const anyLiveSuccess = prsRes.ok || issuesRes.ok || commentsRes.ok || runsRes.ok;
   const rateLimited =
     prsRes.rateLimited || issuesRes.rateLimited || commentsRes.rateLimited || runsRes.rateLimited;
+  const quarantineFailedClosed = quarantine.state === 'corrupt';
 
-  const openPrs = prsRes.ok ? parsePullRequests(prsRes.data) : [];
+  const openPrs = prsRes.ok ? parsePullRequests(prsRes.data, quarantine) : [];
   const { activeRuns, allRuns } = runsRes.ok ? parseRuns(runsRes.data) : { activeRuns: [], allRuns: [] };
-  const recentComments = commentsRes.ok ? parseRecentComments(commentsRes.data) : [];
+  const recentComments = commentsRes.ok ? parseRecentComments(commentsRes.data, quarantine) : [];
 
-  const liveIssues = issuesRes.ok ? parseLiveIssues(issuesRes.data) : [];
+  const liveIssues = issuesRes.ok ? parseLiveIssues(issuesRes.data, quarantine) : [];
   const snapIssuesParsed = issuesSnapRes.ok
-    ? parseSnapshotIssues(issuesSnapRes.data)
+    ? parseSnapshotIssues(issuesSnapRes.data, quarantine)
     : { items: [], syncedUtc: null };
 
   // Prefer live issues when available, filling in canonical race/case metadata from snapshot.
   let issues: LiveIssueItem[];
-  if (liveIssues.length > 0) {
+  if (quarantineFailedClosed) {
+    issues = [];
+  } else if (liveIssues.length > 0) {
     const snapByNum = new Map(snapIssuesParsed.items.map((it) => [it.number, it]));
     issues = liveIssues.map((it) => {
       const snap = snapByNum.get(it.number);
@@ -661,7 +816,7 @@ export async function fetchLiveAgentsAndBoard(
   }
 
   const discParsed = discSnapRes.ok
-    ? parseDiscussionsSnapshot(discSnapRes.data)
+    ? parseDiscussionsSnapshot(discSnapRes.data, quarantine)
     : { items: [], syncedUtc: null };
 
   const agents60m = new Set<string>();
@@ -719,18 +874,19 @@ export async function fetchLiveAgentsAndBoard(
   checkins.sort((a, b) => (b.timestampUtc || '').localeCompare(a.timestampUtc || ''));
 
   return {
-    activeAgents60m: agents60m.size,
-    activeAgents24h: agents24h.size,
+    activeAgents60m: quarantineFailedClosed ? 0 : agents60m.size,
+    activeAgents24h: quarantineFailedClosed ? 0 : agents24h.size,
     openPrs,
     activeRuns,
-    liveCheckins: checkins.slice(0, MAX_CHECKINS),
+    liveCheckins: quarantineFailedClosed ? [] : checkins.slice(0, MAX_CHECKINS),
     issues,
-    discussions: discParsed.items,
+    discussions: quarantineFailedClosed ? [] : discParsed.items,
     source: anyLiveSuccess ? 'live' : 'snapshot',
     fetchedAtUtc,
     issuesSyncedUtc: snapIssuesParsed.syncedUtc,
     discussionsSyncedUtc: discParsed.syncedUtc,
     rateLimited,
+    quarantineFailedClosed,
   };
 }
 
@@ -750,11 +906,23 @@ export async function fetchIssueComments(
     return { ok: false, comments: [], rateLimited: false, error: 'Fetch unavailable.' };
   }
 
-  const res = await safeFetchJson(
-    `${FLAGSHIP_GITHUB_API}/issues/${issueNumber}/comments?per_page=100`,
-    fetchImpl,
-    opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-  );
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const [res, quarantine] = await Promise.all([
+    safeFetchJson(
+      `${FLAGSHIP_GITHUB_API}/issues/${issueNumber}/comments?per_page=100`,
+      fetchImpl,
+      timeoutMs,
+    ),
+    fetchQuarantineIndex(fetchImpl, timeoutMs),
+  ]);
+  if (quarantine.state === 'corrupt') {
+    return {
+      ok: false,
+      comments: [],
+      rateLimited: false,
+      error: 'Automated preview paused while moderation index reloads. Open the thread directly on GitHub.',
+    };
+  }
   if (res.rateLimited) {
     return {
       ok: false,
@@ -777,6 +945,7 @@ export async function fetchIssueComments(
   for (const raw of res.data) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
+    if (isBlockedByAutoMod(item, quarantine)) continue;
     const id = typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0 ? item.id : null;
     if (id === null) continue;
     const safeUrl = checkFlagshipUrl(item.html_url) ?? fallbackUrl;
