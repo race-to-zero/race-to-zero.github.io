@@ -163,7 +163,7 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
     request,
   }) => {
     const mlOpen = OPEN_RACES.filter((r) => /^ML\d{3}$/.test(r.id));
-    expect(mlOpen).toHaveLength(12);
+    expect(mlOpen).toHaveLength(32);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
