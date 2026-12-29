@@ -15,7 +15,7 @@
       "spec_version": 1
     },
     {
-      "description": "Non-A01/M02 training family F01 with bwd_dag=null; rejected via authoritative challenges.contracts.",
+      "description": "Non-A01/M02 draft training family B02 with bwd_dag=null (filename kept for continuity after F01 opened as a MemorySchedule alg race); rejected via authoritative challenges.contracts.",
       "expected_error_substring": "requires a non-empty bwd_dag",
       "expected_resource_check": "not_run",
       "expected_semantic": "not_run",
@@ -23,8 +23,8 @@
       "file": "f01_training_missing_bwd.sbean",
       "is_parser_fixture": false,
       "kind": "cbean",
-      "race": "F01",
-      "sha256": "69173cdb9b97719857b46594633e00dd43cc99243246542bd500f667d1829f7a",
+      "race": "B02",
+      "sha256": "ca7de8e14996a0cee0b68a2afe515d7419958701fb510d8bea9422a149a1549b",
       "spec_version": 1
     },
     {
