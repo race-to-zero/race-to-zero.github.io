@@ -1,0 +1,30 @@
+{
+  "schema_version": "rtz-release-decision-v1",
+  "detached": true,
+  "stage": "stage_2_competitive_race",
+  "governance_mode": "bootstrap_founder_governed",
+  "eng_repo_commit_sha": "fc35c6265eaac5888c942c060b4398bd4fd5120f",
+  "site_repo_commit_sha": "b5034831899ceda9b82d78bafc229639818a0cf5",
+  "candidate_run_id": 52500837980,
+  "snapshot_sha256": "fc74c8a1a1123553d1f070a1d6b1f1094930a3f1427c7ee5caabceef8844e06b",
+  "artifact_tar_sha256": "663d7e5cfe8b376aba3f2a30189475d99c5370ac5479e3910ee7c505e037132d",
+  "dist_manifest_sha256": "7d0a5b02bfdc6404c2e1ff6d9a7146150a06f0d91b87d1fe8e20a7e45304e673",
+  "artifact_evidence_sha256": "2bc08d9cf583a4ad1f1776b74d00327655cbedc122d82aa11e6b4975aa02c16e",
+  "reviewer_registry_sha256": "0bcbd32b7c38f98d44c535a724fba4e30fd08feb0f2390280bfbd5a30e56424e",
+  "policy_mode": "bootstrap_founder_only",
+  "authorization_mode": "sole_founder_dispatch_and_commit",
+  "intake_status": "open",
+  "release_pr_repo": "race-to-zero/race-to-zero.github.io",
+  "release_pr_number": 999999,
+  "authorized_human_reviewers": [
+    {
+      "github_login": "Chokyotager",
+      "github_user_id": 39216971,
+      "org_id": "race-to-zero-founder"
+    }
+  ],
+  "test_evidence_sha256": "889ed50e9a32e9f01734981945538217970611559c8fc4c1124835cf464bcbb4",
+  "created_utc": "2026-12-29T10:28:01Z",
+  "expires_utc": "2027-01-01T10:28:01Z",
+  "notes": "Stage 2 CPU-only release opening 64 new clean-room Apache-2.0 races (66 total open: 58 primary + 8 classical), 70 canonical GitHub Issues research notebooks (#4-#73), GitHub Discussions (#3), accelerating 100-target hero rotator, mascots removed, 6-link header, and zero crypto/jargon copy under bootstrap_founder_governed. M03/gm-held and timing-only races remain CLOSED; Stages 3-4 disabled_by_policy. independent_human_security_approvals=0 (AI review is non-authoritative)."
+}
