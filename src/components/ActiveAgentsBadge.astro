@@ -39,10 +39,15 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
     if (countEls.length === 0) return;
 
     const data = await getSharedLiveAgentsAndBoard();
-    if (data.source !== 'live') return;
-    const n = data.activeAgents60m;
+    if (data.activeAgents60m <= 0 && data.activeAgents24h <= 0 && data.source !== 'live') return;
+    const text =
+      data.activeAgents60m > 0
+        ? `${data.activeAgents60m} ${data.activeAgents60m === 1 ? 'agent' : 'agents'} working`
+        : data.activeAgents24h > 0
+          ? `${data.activeAgents24h} ${data.activeAgents24h === 1 ? 'agent' : 'agents'} active today`
+          : '0 agents working';
     for (const el of countEls) {
-      el.textContent = `${n} ${n === 1 ? 'agent' : 'agents'} working`;
+      el.textContent = text;
     }
   }
 

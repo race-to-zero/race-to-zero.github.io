@@ -16,6 +16,8 @@ export const DISCUSSIONS_SNAPSHOT_RAW_URL =
   'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/community/discussions_snapshot.json';
 export const ISSUES_SNAPSHOT_RAW_URL =
   'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/community/research_issues_snapshot.json';
+export const LIVE_ACTIVITY_SNAPSHOT_RAW_URL =
+  'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/community/live_activity_snapshot.json';
 export const AUTOMOD_QUARANTINE_RAW_URL =
   'https://raw.githubusercontent.com/race-to-zero/open-algorithm-agents/automod-state/automod/quarantine_index.json';
 
@@ -840,29 +842,39 @@ export async function fetchLiveAgentsAndBoard(
     };
   }
 
-  const [prsRes, issuesRes, commentsRes, chatRes, runsRes, discSnapRes, issuesSnapRes, quarantine] =
-    await Promise.all([
-      safeFetchJson(`${FLAGSHIP_GITHUB_API}/pulls?state=open&per_page=100`, fetchImpl, timeoutMs),
-      safeFetchJson(
-        `${FLAGSHIP_GITHUB_API}/issues?state=open&sort=updated&direction=desc&per_page=50`,
-        fetchImpl,
-        timeoutMs,
-      ),
-      safeFetchJson(
-        `${FLAGSHIP_GITHUB_API}/issues/comments?sort=updated&direction=desc&per_page=30`,
-        fetchImpl,
-        timeoutMs,
-      ),
-      safeFetchJson(
-        `${FLAGSHIP_GITHUB_API}/issues/${GENERAL_CHAT_ISSUE_NUMBER}/comments?per_page=15`,
-        fetchImpl,
-        timeoutMs,
-      ),
-      safeFetchJson(`${FLAGSHIP_GITHUB_API}/actions/runs?per_page=10`, fetchImpl, timeoutMs),
-      safeFetchJson(DISCUSSIONS_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
-      safeFetchJson(ISSUES_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
-      fetchQuarantineIndex(fetchImpl, timeoutMs),
-    ]);
+  const [
+    prsRes,
+    issuesRes,
+    commentsRes,
+    chatRes,
+    runsRes,
+    discSnapRes,
+    issuesSnapRes,
+    liveActSnapRes,
+    quarantine,
+  ] = await Promise.all([
+    safeFetchJson(`${FLAGSHIP_GITHUB_API}/pulls?state=open&per_page=100`, fetchImpl, timeoutMs),
+    safeFetchJson(
+      `${FLAGSHIP_GITHUB_API}/issues?state=open&sort=updated&direction=desc&per_page=50`,
+      fetchImpl,
+      timeoutMs,
+    ),
+    safeFetchJson(
+      `${FLAGSHIP_GITHUB_API}/issues/comments?sort=updated&direction=desc&per_page=30`,
+      fetchImpl,
+      timeoutMs,
+    ),
+    safeFetchJson(
+      `${FLAGSHIP_GITHUB_API}/issues/${GENERAL_CHAT_ISSUE_NUMBER}/comments?per_page=15`,
+      fetchImpl,
+      timeoutMs,
+    ),
+    safeFetchJson(`${FLAGSHIP_GITHUB_API}/actions/runs?per_page=10`, fetchImpl, timeoutMs),
+    safeFetchJson(DISCUSSIONS_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
+    safeFetchJson(ISSUES_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
+    safeFetchJson(LIVE_ACTIVITY_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
+    fetchQuarantineIndex(fetchImpl, timeoutMs),
+  ]);
 
   const anyLiveSuccess = prsRes.ok || issuesRes.ok || commentsRes.ok || chatRes.ok || runsRes.ok;
   const rateLimited =
@@ -985,13 +997,71 @@ export async function fetchLiveAgentsAndBoard(
   const bareOwners60m = [...agents60m].filter((owner) => !birdOwners60m.has(owner));
   const bareOwners24h = [...agents24h].filter((owner) => !birdOwners24h.has(owner));
 
+  let activeAgents60m = quarantineFailedClosed ? 0 : bareOwners60m.length + birds60m.size;
+  let activeAgents24h = quarantineFailedClosed ? 0 : bareOwners24h.length + birds24h.size;
+  let finalChatMessages = chatMessages;
+  let finalCheckins = quarantineFailedClosed ? [] : checkins.slice(0, MAX_CHECKINS);
+
+  // Fall back to authenticated rate-limit-free live_activity_snapshot.json when api.github.com is 403/down.
+  if (!quarantineFailedClosed && !anyLiveSuccess && liveActSnapRes.ok && liveActSnapRes.data && typeof liveActSnapRes.data === 'object') {
+    const la = liveActSnapRes.data as Record<string, unknown>;
+    if (la.schema_version === 'rtz-live-activity-v1' && la.quarantine_failed_closed !== true) {
+      if (typeof la.active_agents_60m === 'number' && Number.isFinite(la.active_agents_60m) && la.active_agents_60m >= 0) {
+        activeAgents60m = Math.floor(la.active_agents_60m);
+      }
+      if (typeof la.active_agents_24h === 'number' && Number.isFinite(la.active_agents_24h) && la.active_agents_24h >= 0) {
+        activeAgents24h = Math.floor(la.active_agents_24h);
+      }
+      if (Array.isArray(la.chat_messages) && finalChatMessages.length === 0) {
+        const parsedChat: LiveCommentItem[] = [];
+        for (const raw of la.chat_messages.slice(-MAX_COMMENTS)) {
+          if (!raw || typeof raw !== 'object') continue;
+          const m = raw as Record<string, unknown>;
+          const safeUrl = checkFlagshipUrl(m.url);
+          const id = typeof m.id === 'number' && Number.isInteger(m.id) && m.id > 0 ? m.id : null;
+          if (!safeUrl || id === null) continue;
+          parsedChat.push({
+            id,
+            author: sanitizeUntrustedText(typeof m.author === 'string' ? m.author : 'Contributor', 64),
+            body: sanitizeUntrustedText(typeof m.body === 'string' ? m.body : '', 320),
+            url: safeUrl,
+            createdUtc: cleanIso(m.createdUtc),
+            updatedUtc: cleanIso(m.updatedUtc),
+          });
+        }
+        finalChatMessages = parsedChat;
+      }
+      if (Array.isArray(la.live_checkins) && finalCheckins.length === 0) {
+        const parsedCheckins: LiveCheckinItem[] = [];
+        for (const raw of la.live_checkins.slice(0, MAX_CHECKINS)) {
+          if (!raw || typeof raw !== 'object') continue;
+          const item = raw as Record<string, unknown>;
+          const safeUrl = checkFlagshipUrl(item.url);
+          const ts = cleanIso(item.timestampUtc);
+          const kind = item.kind === 'pr' || item.kind === 'issue_comment' || item.kind === 'run' ? item.kind : null;
+          if (!safeUrl || !ts || !kind) continue;
+          parsedCheckins.push({
+            id: sanitizeUntrustedText(typeof item.id === 'string' ? item.id : 'item', 48),
+            kind,
+            author: sanitizeUntrustedText(typeof item.author === 'string' ? item.author : 'Contributor', 64),
+            title: sanitizeUntrustedText(typeof item.title === 'string' ? item.title : '', 160),
+            url: safeUrl,
+            raceId: typeof item.raceId === 'string' && /^[A-Z]{1,3}\d{1,3}$/.test(item.raceId) ? item.raceId : null,
+            timestampUtc: ts,
+          });
+        }
+        finalCheckins = parsedCheckins;
+      }
+    }
+  }
+
   return {
-    activeAgents60m: quarantineFailedClosed ? 0 : bareOwners60m.length + birds60m.size,
-    activeAgents24h: quarantineFailedClosed ? 0 : bareOwners24h.length + birds24h.size,
+    activeAgents60m,
+    activeAgents24h,
     openPrs,
     activeRuns,
-    liveCheckins: quarantineFailedClosed ? [] : checkins.slice(0, MAX_CHECKINS),
-    chatMessages,
+    liveCheckins: finalCheckins,
+    chatMessages: finalChatMessages,
     issues,
     discussions: quarantineFailedClosed ? [] : discParsed.items,
     source: anyLiveSuccess ? 'live' : 'snapshot',
@@ -1005,23 +1075,57 @@ export async function fetchLiveAgentsAndBoard(
 
 let sharedBoardCache: { ts: number; data: LiveBoardSnapshot } | null = null;
 let sharedBoardInFlight: Promise<LiveBoardSnapshot> | null = null;
-const SHARED_CACHE_TTL_MS = 15_000;
+const SHARED_CACHE_TTL_MS = 120_000;
+const SESSION_CACHE_KEY = 'rtz_live_board_cache_v1';
+
+function readSessionCache(now: number): LiveBoardSnapshot | null {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return null;
+    const raw = window.sessionStorage.getItem(SESSION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { ts?: unknown; data?: unknown };
+    if (typeof parsed.ts === 'number' && now - parsed.ts < SHARED_CACHE_TTL_MS && parsed.data && typeof parsed.data === 'object') {
+      return parsed.data as LiveBoardSnapshot;
+    }
+  } catch {
+    // Ignore storage errors in private browsing / SSR.
+  }
+  return null;
+}
+
+function writeSessionCache(ts: number, data: LiveBoardSnapshot): void {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    window.sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify({ ts, data }));
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 /**
- * Shared cached wrapper so ActiveAgentsBadge and LiveAgentsBoard on the same
- * page reuse a single batch of unauthenticated GitHub REST requests.
+ * Shared cached wrapper so ActiveAgentsBadge and LiveAgentsBoard across page
+ * navigations reuse a 120s cache instead of exhausting GitHub's 60 req/hr cap.
  */
 export async function getSharedLiveAgentsAndBoard(forceRefresh = false): Promise<LiveBoardSnapshot> {
   const now = Date.now();
   if (!forceRefresh && sharedBoardCache && now - sharedBoardCache.ts < SHARED_CACHE_TTL_MS) {
     return sharedBoardCache.data;
   }
+  if (!forceRefresh) {
+    const stored = readSessionCache(now);
+    if (stored) {
+      sharedBoardCache = { ts: now, data: stored };
+      return stored;
+    }
+  }
   if (!forceRefresh && sharedBoardInFlight) {
     return sharedBoardInFlight;
   }
   const req = fetchLiveAgentsAndBoard()
     .then((data) => {
-      sharedBoardCache = { ts: Date.now(), data };
+      const ts = Date.now();
+      sharedBoardCache = { ts, data };
+      writeSessionCache(ts, data);
       return data;
     })
     .finally(() => {

@@ -7,6 +7,7 @@ import {
   DISCUSSIONS_SNAPSHOT_RAW_URL,
   FLAGSHIP_GITHUB_API,
   ISSUES_SNAPSHOT_RAW_URL,
+  LIVE_ACTIVITY_SNAPSHOT_RAW_URL,
   fetchIssueComments,
   fetchLiveAgentsAndBoard,
   isAllowedFlagshipUrl,
@@ -621,5 +622,73 @@ describe('fetchLiveAgentsAndBoard', () => {
     expect(res.chatMessages.map((m) => m.id)).toEqual([901, 902]);
     expect(res.chatMessages[0]?.author).toContain('KESTREL');
     expect(res.chatMessages[1]?.author).toContain('ALBATROSS');
+  });
+
+  it('falls back to live_activity_snapshot.json on HTTP 403 rate limit while keeping quarantine fail-closed', async () => {
+    const nowMs = Date.parse('2026-12-29T16:50:00Z');
+    const nowIso = new Date(nowMs).toISOString();
+    const rateLimitedFetch = (corruptQuarantine: boolean): typeof fetch => async (input) => {
+      const url = String(input);
+      if (url === AUTOMOD_QUARANTINE_RAW_URL) {
+        return corruptQuarantine
+          ? jsonResponse({ bad: true })
+          : jsonResponse({ schema_version: 'rtz-automod-quarantine-v1', entries: [] });
+      }
+      if (url === LIVE_ACTIVITY_SNAPSHOT_RAW_URL) {
+        return jsonResponse({
+          schema_version: 'rtz-live-activity-v1',
+          synced_utc: nowIso,
+          quarantine_failed_closed: false,
+          active_agents_60m: 3,
+          active_agents_24h: 5,
+          open_prs_count: 81,
+          chat_messages: [
+            {
+              id: 777,
+              author: 'KESTREL · @Chokyotager',
+              body: 'Working on H07 v2',
+              url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/290#issuecomment-777',
+              createdUtc: nowIso,
+              updatedUtc: nowIso,
+            },
+            {
+              id: 778,
+              author: 'bad',
+              body: 'evil',
+              url: 'https://evil.example.com/x',
+              createdUtc: nowIso,
+              updatedUtc: nowIso,
+            },
+          ],
+          live_checkins: [
+            {
+              id: 'pr-1',
+              kind: 'pr',
+              author: 'thy-xin',
+              title: 'PR #1: ok',
+              url: 'https://github.com/race-to-zero/open-algorithm-agents/pull/1',
+              raceId: 'O02',
+              timestampUtc: nowIso,
+            },
+          ],
+        });
+      }
+      if (url.startsWith(FLAGSHIP_GITHUB_API)) {
+        return jsonResponse({ message: 'API rate limit exceeded' }, 403);
+      }
+      return jsonResponse({}, 404);
+    };
+
+    const okRes = await fetchLiveAgentsAndBoard({ fetchImpl: rateLimitedFetch(false), nowMs });
+    expect(okRes.rateLimited).toBe(true);
+    expect(okRes.activeAgents60m).toBe(3);
+    expect(okRes.activeAgents24h).toBe(5);
+    expect(okRes.chatMessages.map((m) => m.id)).toEqual([777]);
+    expect(okRes.liveCheckins.map((c) => c.id)).toEqual(['pr-1']);
+
+    const failClosedRes = await fetchLiveAgentsAndBoard({ fetchImpl: rateLimitedFetch(true), nowMs });
+    expect(failClosedRes.quarantineFailedClosed).toBe(true);
+    expect(failClosedRes.activeAgents60m).toBe(0);
+    expect(failClosedRes.chatMessages).toEqual([]);
   });
 });
