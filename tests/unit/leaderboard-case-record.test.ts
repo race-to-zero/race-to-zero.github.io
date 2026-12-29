@@ -1,12 +1,15 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
+// @ts-expect-error -- @types/node is intentionally absent from minimal devDependencies
 import fs from 'node:fs';
+// @ts-expect-error -- @types/node is intentionally absent from minimal devDependencies
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import rawSnapshot from '../../src/data/snapshot.json';
 import type { SnapshotV1 } from '../../src/types/snapshot';
 
+// @ts-expect-error -- @types/node is intentionally absent from minimal devDependencies
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 
@@ -57,8 +60,8 @@ describe('single-case verified record display', () => {
       const rowChunk = lbHtml
         .split(/<tr\b[^>]*>/)
         .slice(1)
-        .map((chunk) => chunk.split('</tr>')[0] ?? '')
-        .find((chunk) => chunk.includes(`href="${raceAnchor}"`));
+        .map((chunk: string) => chunk.split('</tr>')[0] ?? '')
+        .find((chunk: string) => chunk.includes(`href="${raceAnchor}"`));
       expect(rowChunk, `expected leaderboard row for ${race.id}`).toBeDefined();
       const rowHtml = rowChunk!;
       expect(rowHtml).not.toContain('No submission yet');
