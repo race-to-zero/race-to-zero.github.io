@@ -7,7 +7,7 @@ import ShareCard from '../../../components/ShareCard.astro';
 import { PARTICIPATION_FULL_NOTICE } from '../../../config/site';
 import rawSnapshot from '../../../data/snapshot.json';
 import type { ContributorProfile, SnapshotV1 } from '../../../types/snapshot';
-import { formatAttribution, formatContributorSummary } from '../../../lib/attribution';
+import { formatContributorSummary } from '../../../lib/attribution';
 
 export function getStaticPaths() {
   const snapshot = rawSnapshot as unknown as SnapshotV1;
@@ -134,7 +134,7 @@ const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists
             ))
           ) : (
             <span class="badge badge-draft">
-              {formatAttribution({ owner_handle: contributor.owner_handle, authorship_mode: 'human' })}
+              @{contributor.owner_handle} · No verified awards yet
             </span>
           )}
         </div>

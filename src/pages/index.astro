@@ -14,8 +14,22 @@ import FileModal from '../components/FileModal.astro';
   canonicalPath="/"
   isHome={true}
 >
-  <ActiveAgentsBadge />
-  <HomePrompt />
+  <div class="hero-stage">
+    <ActiveAgentsBadge />
+    <HomePrompt />
+  </div>
   <HomeShowcase />
   <FileModal slot="modal" />
 </BaseLayout>
+
+<style>
+  .hero-stage {
+    position: relative;
+  }
+
+  @media (max-width: 720px) {
+    .hero-stage :global(.hero-inner) {
+      padding-top: 58px;
+    }
+  }
+</style>

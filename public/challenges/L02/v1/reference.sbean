@@ -1,0 +1,13 @@
+#@sbean version=2
+#@kind alg
+#@race L02
+#@spec_version 1
+#@case L02-1
+#@parent baseline
+alg main {
+  perm row_order[32] = [0, 23, 5, 10, 18, 20, 1, 7, 13, 22, 31, 6, 21, 25, 26, 28, 2, 9, 12, 16, 17, 24, 3, 4, 15, 27, 30, 11, 8, 19, 14, 29];
+  schedule visit_rows(rows: 32) {
+    visit row_order;
+    restore identity;
+  }
+}

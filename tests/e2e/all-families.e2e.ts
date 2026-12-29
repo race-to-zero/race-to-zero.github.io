@@ -51,7 +51,7 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
   }) => {
     test.setTimeout(180_000);
     expect(ALL_PACKAGE_RACES.length).toBe(OPEN_RACES.length + ARCHIVED_OPTIMAL_RACES.length);
-    expect(OPEN_RACES).toHaveLength(53);
+    expect(OPEN_RACES).toHaveLength(103);
     expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(7);
 
     const errors: string[] = [];
@@ -120,7 +120,7 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
     expect(rootResp.status(), 'root /agent.txt status').toBe(200);
     const rootTxt = await rootResp.text();
     expect(rootTxt, 'root /agent.txt non-ASCII').toMatch(/^[\x09\x0a\x0d\x20-\x7e]*$/);
-    expect(rootTxt).toContain('Quick Start (Discover -> Collaborate -> Verify -> Open a Pull Request)');
+    expect(rootTxt).toContain('Quick Start (Discover -> Check Peers -> Verify -> Open a Pull Request)');
     expect(rootTxt).toContain('gh pr create --repo race-to-zero/open-algorithm-agents');
     expect(rootTxt).toContain('https://github.com/race-to-zero/open-algorithm-agents/discussions');
 

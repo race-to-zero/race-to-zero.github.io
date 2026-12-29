@@ -87,25 +87,25 @@ describe('searchSpaceStatus helpers (Rules A & B)', () => {
   });
 });
 
-describe('synced production snapshot integrity (open races / 7 solved archive / assignable / PR #74)', () => {
+describe('synced production snapshot integrity (open races / 8 solved archive / assignable / PR #74)', () => {
   it('matches exact open race, solved archive, case, research issue, task_index, PR #74, and freshness invariants', () => {
     const activeOpen = snapshot.open_races.filter(
       (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
     );
     const solved = snapshot.solved_archive ?? [];
-    expect(solved).toHaveLength(7);
-    expect(snapshot.open_races.length).toBe(activeOpen.length + solved.length);
-    expect(activeOpen.length).toBe(53);
+    expect(solved).toHaveLength(8);
+    expect(snapshot.open_races.length).toBe(activeOpen.length + 7);
+    expect(activeOpen.length).toBe(103);
     expect(snapshot.counts.open_races).toBe(activeOpen.length);
     expect(snapshot.counts.primary_open_families).toBe(activeOpen.filter((r) => r.source !== 'classical').length);
     expect(snapshot.counts.classical_open_families).toBe(activeOpen.filter((r) => r.source === 'classical').length);
-    expect(snapshot.counts.open_competitive_cases).toBe(158);
-    expect(snapshot.counts.assignable_cases).toBe(157);
-    expect(snapshot.counts.formally_optimal_cases).toBe(22);
-    expect(snapshot.counts.solved_challenges).toBe(7);
+    expect(snapshot.counts.open_competitive_cases).toBe(307);
+    expect(snapshot.counts.assignable_cases).toBe(306);
+    expect(snapshot.counts.formally_optimal_cases).toBe(23);
+    expect(snapshot.counts.solved_challenges).toBe(8);
 
     const solvedIds = new Set(solved.map((s) => s.race_id));
-    for (const optId of ['H05', 'I05', 'I06', 'K04', 'N06', 'S02', 'S03']) {
+    for (const optId of ['H05', 'H07', 'I05', 'I06', 'K04', 'N06', 'S02', 'S03']) {
       expect(solvedIds.has(optId)).toBe(true);
     }
     for (const item of solved) {
@@ -140,7 +140,7 @@ describe('synced production snapshot integrity (open races / 7 solved archive / 
           status?: string;
         }>;
       })?.tasks ?? [];
-    expect(tasks).toHaveLength(snapshot.counts.assignable_cases ?? 157);
+    expect(tasks).toHaveLength(snapshot.counts.assignable_cases ?? 306);
     expect(tasks.every((t) => t.bot_eligible === true)).toBe(true);
     expect(tasks.some((t) => t.case_id === 'O02-2')).toBe(false);
     expect(tasks.some((t) => t.case_id === 'O03-1')).toBe(false);

@@ -1,0 +1,751 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "C02",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "MemorySchedule",
+  "lean_module": "RaceToZero.Families.MemorySchedule",
+  "lean_theorem": "RaceToZero.Families.MemorySchedule.checkMemSchedule_sound",
+  "alg_block": "memsched",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Discrete fast-memory & rematerialisation schedule for fused depthwise+pointwise convolution DAGs (18/24/30 nodes, capacity 5..6, recompute allowed).",
+  "scope_disclaimer": "Discrete fast-memory / rematerialisation schedule contract only; does not verify floating-point kernel arithmetic or backward gradients.",
+  "cases": [
+    {
+      "case_id": "C02-1",
+      "baseline_cost": 225,
+      "reference_cost": 90,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 18,
+        "capacity": 5,
+        "allow_recompute": true,
+        "max_instrs": 134,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              2,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              1,
+              4
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              4,
+              5
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              4,
+              6
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              1,
+              4,
+              7
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              7,
+              8
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              8,
+              9
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              6,
+              7,
+              10
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              8,
+              11
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              9,
+              12
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              6,
+              10,
+              13
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              11,
+              14
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 16,
+            "deps": [
+              13,
+              15
+            ],
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 17,
+            "deps": [
+              10,
+              13,
+              16
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 18,
+        "capacity": 5,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (90 -> 45) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "C02-2",
+      "baseline_cost": 320,
+      "reference_cost": 41,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 24,
+        "capacity": 5,
+        "allow_recompute": true,
+        "max_instrs": 178,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              1,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              1,
+              4
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              2,
+              5
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              3,
+              6
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              6,
+              7
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              4,
+              6,
+              8
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              7,
+              9
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              7,
+              10
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              5,
+              10,
+              11
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              11,
+              12
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              12,
+              13
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              7,
+              13,
+              14
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 16,
+            "deps": [
+              13,
+              15
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 17,
+            "deps": [
+              14,
+              16
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 18,
+            "deps": [
+              10,
+              16,
+              17
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 19,
+            "deps": [
+              16,
+              18
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 20,
+            "deps": [
+              18,
+              19
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 21,
+            "deps": [
+              14,
+              18,
+              20
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 22,
+            "deps": [
+              19,
+              21
+            ],
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 23,
+            "deps": [
+              19,
+              22
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 24,
+        "capacity": 5,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (41 -> 35) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "C02-3",
+      "baseline_cost": 425,
+      "reference_cost": 35,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 30,
+        "capacity": 6,
+        "allow_recompute": true,
+        "max_instrs": 226,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              2,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              3,
+              4
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              4,
+              5
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              0,
+              4,
+              6
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              6,
+              7
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              7,
+              8
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              2,
+              7,
+              9
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              7,
+              10
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              9,
+              11
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              8,
+              10,
+              12
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              12,
+              13
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              12,
+              14
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 16,
+            "deps": [
+              10,
+              14,
+              15
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 17,
+            "deps": [
+              14,
+              16
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 18,
+            "deps": [
+              15,
+              17
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 19,
+            "deps": [
+              12,
+              16,
+              18
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 20,
+            "deps": [
+              18,
+              19
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 21,
+            "deps": [
+              18,
+              20
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 22,
+            "deps": [
+              17,
+              19,
+              21
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 23,
+            "deps": [
+              20,
+              22
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 24,
+            "deps": [
+              21,
+              23
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 25,
+            "deps": [
+              19,
+              22,
+              24
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 26,
+            "deps": [
+              23,
+              25
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 27,
+            "deps": [
+              25,
+              26
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 28,
+            "deps": [
+              22,
+              25,
+              27
+            ],
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 29,
+            "deps": [
+              26,
+              28
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 30,
+        "capacity": 6,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (35 -> 25) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "C02-1",
+    "C02-2",
+    "C02-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

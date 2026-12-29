@@ -14,7 +14,7 @@
       "case_id": "H08-1",
       "baseline_cost": 10,
       "reference_cost": 6,
-      "search_space_status": "open",
+      "search_space_status": "formally_optimal",
       "spec_data": {
         "num_inputs": 9,
         "max_ops": 30,
@@ -107,13 +107,13 @@
         "cost_metric": "muls",
         "num_outputs": 2
       },
-      "lifecycle_state": "open",
-      "headroom_status": "HEADROOM_UNKNOWN",
-      "headroom_note": "Neither a universal Lean lower bound matching 6 nor a strictly better valid candidate has been established yet; open for discovery.",
-      "bot_eligible": true,
-      "lower_bound": null,
-      "lower_bound_status": "unknown",
-      "lower_bound_theorem": null
+      "lifecycle_state": "optimal",
+      "headroom_status": "PROVEN_OPTIMAL",
+      "headroom_note": "Formally proved optimal in pure core Lean 4.14.0 (upper = lower = 6; Full-space bilinear flattening rank lower bound via checkBilinearFlatteningLB_sound.). Shipped reference earns 0 pts.",
+      "bot_eligible": false,
+      "lower_bound": 6,
+      "lower_bound_status": "proved",
+      "lower_bound_theorem": "RaceToZero.LowerBoundCerts.h08_1_mul_lower_bound"
     },
     {
       "case_id": "H08-2",
@@ -443,7 +443,6 @@
   "executable_scope_note": "Exact integer ArithDAG symmetric 5-tap polyphase filter subproblem (num_inputs = 9, 10, 11; outputs = 2, 3, 4; cost = scalar multiplications under fixed add/sub and op caps), not full floating-point audio/image resampling pipelines.",
   "bot_eligible": true,
   "assignable_case_ids": [
-    "H08-1",
     "H08-2",
     "H08-3"
   ],

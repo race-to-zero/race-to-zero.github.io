@@ -105,6 +105,15 @@ const gpuSummary = timing
         <span class="stat-value" style="font-size:20px;">
           <a href={`/contributors/${encodeURIComponent(entry.owner_handle)}/`}>{formatAttribution(entry)}</a>
         </span>
+        {entry.authorship_mode && (
+          <span class="badge badge-draft" style="margin-top:6px; align-self:flex-start;">
+            {entry.authorship_mode === 'agent'
+              ? 'Autonomous agent'
+              : entry.authorship_mode === 'ai_assisted'
+                ? 'AI-assisted'
+                : 'Manual human'}
+          </span>
+        )}
       </div>
       <div class="stat-tile stat-open">
         <span class="stat-label">{entry.case_id ? `Work cost (${entry.case_id})` : 'Work cost'}</span>

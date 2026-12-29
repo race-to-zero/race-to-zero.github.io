@@ -75,7 +75,7 @@ const serialized = JSON.stringify({
 
 <script>
   import type { ContributorProfile } from '../../../types/snapshot';
-  import { formatAttribution, formatContributorSummary } from '../../../lib/attribution';
+  import { formatContributorSummary } from '../../../lib/attribution';
 
   interface LookupPayload {
     generated_at: string;
@@ -159,7 +159,7 @@ const serialized = JSON.stringify({
       undefined,
       matchSummary
         ? matchSummary.primaryLabel
-        : formatAttribution({ owner_handle: cleaned, authorship_mode: 'human' }),
+        : `@${cleaned} · No verified entries yet`,
     );
     const ghLink = makeEl('a', 'lp-gh-link');
     ghLink.href = `https://github.com/${encodeURIComponent(match ? match.owner_handle : cleaned)}`;

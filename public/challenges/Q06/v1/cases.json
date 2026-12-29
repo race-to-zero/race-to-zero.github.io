@@ -1,0 +1,905 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "Q06",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "ArithmeticCircuit",
+  "lean_module": "RaceToZero.Families.ArithmeticCircuit",
+  "lean_theorem": "RaceToZero.Families.ArithmeticCircuit.checkArithDAGWitness_sound",
+  "alg_block": "dag",
+  "alg_submode": "arith",
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact product-quantised sub-codebook lookup polynomial circuits (reusing shared query-to-codeword inner products across composite quantized vectors; cost = scalar multiplications).",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "Q06-1",
+      "baseline_cost": 16,
+      "reference_cost": 12,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 12,
+        "max_ops": 128,
+        "max_muls": 64,
+        "max_add_subs": 128,
+        "max_coeff_abs": 64,
+        "cost_metric": "muls",
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                9
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                11
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                9
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                11
+              ],
+              1
+            ]
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 12,
+        "max_ops": 128,
+        "max_muls": 64,
+        "max_add_subs": 128,
+        "cost_metric": "muls",
+        "num_outputs": 4
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (12 -> 8) verified locally (Algebraic bilinear/quadratic factoring (Strassen/Karatsuba/Gauss/shared sub-table).).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "Q06-2",
+      "baseline_cost": 36,
+      "reference_cost": 24,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 16,
+        "max_ops": 128,
+        "max_muls": 64,
+        "max_add_subs": 128,
+        "max_coeff_abs": 64,
+        "cost_metric": "muls",
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                11
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                12
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                13
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                14
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                15
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                11
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                12
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                13
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                14
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                15
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                11
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                12
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                13
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                14
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                15
+              ],
+              1
+            ]
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 16,
+        "max_ops": 128,
+        "max_muls": 64,
+        "max_add_subs": 128,
+        "cost_metric": "muls",
+        "num_outputs": 9
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (24 -> 12) verified locally (Algebraic bilinear/quadratic factoring (Strassen/Karatsuba/Gauss/shared sub-table).).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "Q06-3",
+      "baseline_cost": 54,
+      "reference_cost": 36,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 24,
+        "max_ops": 163,
+        "max_muls": 70,
+        "max_add_subs": 128,
+        "max_coeff_abs": 64,
+        "cost_metric": "muls",
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                15
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                16
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                17
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                18
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                19
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                20
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                21
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                22
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                23
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                11
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                15
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                16
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                17
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                11
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                18
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                19
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                20
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                11
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                21
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                22
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                23
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                12
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                13
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                14
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                15
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                16
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                17
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                12
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                13
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                14
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                18
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                19
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                20
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                12
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                13
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                14
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                21
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                22
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                23
+              ],
+              1
+            ]
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 24,
+        "max_ops": 163,
+        "max_muls": 70,
+        "max_add_subs": 128,
+        "cost_metric": "muls",
+        "num_outputs": 9
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (36 -> 18) verified locally (Algebraic bilinear/quadratic factoring (Strassen/Karatsuba/Gauss/shared sub-table).).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "Q06-1",
+    "Q06-2",
+    "Q06-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

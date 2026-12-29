@@ -1,0 +1,355 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "G08",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "TropicalCircuit",
+  "lean_module": "RaceToZero.Families.TropicalCircuit",
+  "lean_theorem": "RaceToZero.Families.TropicalCircuit.checkMinPlusDAG_sound",
+  "alg_block": "tropdag",
+  "alg_submode": "min_plus",
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact (min,+) tropical dominated-edge & cluster-bridge contraction circuits over Z^N (6x6, 8x8, 10x10 matrices; cost = tropical operations).",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "G08-1",
+      "baseline_cost": 42,
+      "reference_cost": 35,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 6,
+        "max_ops": 96,
+        "max_const_abs": 10000,
+        "semiring": "min_plus",
+        "target_matrix": [
+          [
+            7,
+            9,
+            9,
+            4,
+            null,
+            null
+          ],
+          [
+            null,
+            9,
+            7,
+            1,
+            5,
+            null
+          ],
+          [
+            8,
+            7,
+            7,
+            null,
+            null,
+            9
+          ],
+          [
+            10,
+            12,
+            12,
+            7,
+            null,
+            null
+          ],
+          [
+            10,
+            9,
+            8,
+            null,
+            null,
+            10
+          ],
+          [
+            8,
+            7,
+            12,
+            6,
+            null,
+            null
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 6,
+        "max_ops": 96,
+        "semiring": "min_plus",
+        "num_outputs": 6
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (35 -> 30) verified locally (Multi-row constant-shift hoisting and shared tropical subtree CSE.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "G08-2",
+      "baseline_cost": 58,
+      "reference_cost": 52,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 8,
+        "max_ops": 96,
+        "max_const_abs": 10000,
+        "semiring": "min_plus",
+        "target_matrix": [
+          [
+            1,
+            1,
+            null,
+            1,
+            4,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            8,
+            6,
+            8,
+            6,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            3,
+            9,
+            null,
+            8,
+            null,
+            3,
+            null
+          ],
+          [
+            5,
+            5,
+            null,
+            5,
+            8,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            14,
+            12,
+            14,
+            12,
+            null,
+            null,
+            2
+          ],
+          [
+            null,
+            11,
+            17,
+            null,
+            16,
+            null,
+            11,
+            null
+          ],
+          [
+            1,
+            1,
+            9,
+            10,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            8,
+            6,
+            null,
+            11,
+            null,
+            7,
+            null
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 8,
+        "max_ops": 96,
+        "semiring": "min_plus",
+        "num_outputs": 8
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (52 -> 39) verified locally (Multi-row constant-shift hoisting and shared tropical subtree CSE.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "G08-3",
+      "baseline_cost": 74,
+      "reference_cost": 72,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 10,
+        "max_ops": 106,
+        "max_const_abs": 10000,
+        "semiring": "min_plus",
+        "target_matrix": [
+          [
+            null,
+            8,
+            6,
+            null,
+            null,
+            null,
+            9,
+            9,
+            null,
+            null
+          ],
+          [
+            2,
+            null,
+            4,
+            null,
+            3,
+            null,
+            null,
+            null,
+            5,
+            null
+          ],
+          [
+            null,
+            null,
+            null,
+            null,
+            null,
+            5,
+            null,
+            2,
+            7,
+            3
+          ],
+          [
+            null,
+            16,
+            14,
+            null,
+            null,
+            null,
+            17,
+            17,
+            null,
+            null
+          ],
+          [
+            7,
+            null,
+            9,
+            null,
+            8,
+            null,
+            6,
+            null,
+            10,
+            null
+          ],
+          [
+            null,
+            null,
+            null,
+            null,
+            null,
+            14,
+            null,
+            11,
+            16,
+            12
+          ],
+          [
+            null,
+            18,
+            16,
+            null,
+            null,
+            null,
+            19,
+            19,
+            null,
+            5
+          ],
+          [
+            9,
+            null,
+            11,
+            null,
+            10,
+            null,
+            null,
+            null,
+            12,
+            null
+          ],
+          [
+            null,
+            12,
+            9,
+            null,
+            null,
+            null,
+            12,
+            12,
+            null,
+            null
+          ],
+          [
+            6,
+            8,
+            5,
+            null,
+            5,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 10,
+        "max_ops": 106,
+        "semiring": "min_plus",
+        "num_outputs": 10
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (72 -> 54) verified locally (Multi-row constant-shift hoisting and shared tropical subtree CSE.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "G08-1",
+    "G08-2",
+    "G08-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

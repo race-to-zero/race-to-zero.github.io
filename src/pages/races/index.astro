@@ -266,6 +266,70 @@ const totalCommunityRecords = (snapshot.entries ?? []).filter(
 ).length;
 const racesImprovedByCommunity = raceCards.filter((c) => c.commRecordCases > 0).length;
 
+const equivalenceGroupByRace = new Map<string, { groupId: string; otherMembers: string[]; diff: string | null }>();
+for (const grp of snapshot.equivalence_groups ?? []) {
+  for (const memberId of grp.members ?? []) {
+    equivalenceGroupByRace.set(memberId, {
+      groupId: grp.group_id,
+      otherMembers: (grp.members ?? []).filter((m) => m !== memberId),
+      diff: grp.constraint_difference ?? grp.note ?? null,
+    });
+  }
+}
+
+const enrichedRaceCards = raceCards.map((c) => {
+  const tier = typeof c.race.difficulty_tier === 'number' ? c.race.difficulty_tier : null;
+  const rawFlags = Array.isArray(c.race.saturation_flags) ? c.race.saturation_flags : [];
+  const flagSet = new Set(rawFlags.map((f) => String(f).trim().toLowerCase()));
+  const eq = equivalenceGroupByRace.get(c.race.id) ?? (c.race.equivalence_group_id
+    ? { groupId: c.race.equivalence_group_id, otherMembers: [], diff: null }
+    : null);
+  const isUnattempted = c.race.is_unattempted === true || c.commRecordCases === 0;
+  const isRecentlyOpened =
+    c.race.opened_in_milestone === 3 ||
+    c.race.opened_in_milestone === 'M3' ||
+    String(c.race.milestone ?? '').toUpperCase() === 'M3' ||
+    flagSet.has('recently_opened') ||
+    flagSet.has('m3');
+  const hasSearchPlateau = flagSet.has('search_plateau') || flagSet.has('plateau');
+  const hasLowerBoundPending = flagSet.has('lower_bound_pending');
+  const isVerifierLimited =
+    c.ss.status === 'verifier_limited' ||
+    c.ss.status === 'partially_verifier_limited' ||
+    c.raceHeadroom === 'VERIFIER_LIMITED' ||
+    c.raceHeadroom === 'PARTIALLY_VERIFIER_LIMITED' ||
+    flagSet.has('verifier_limited');
+  const isOptimal =
+    c.raceHeadroom === 'PROVEN_OPTIMAL' ||
+    c.elig.optimalIds.length > 0 ||
+    flagSet.has('optimal') ||
+    flagSet.has('proven_optimal');
+
+  const pillTags: string[] = [];
+  if (c.elig.botEligible) pillTags.push('search_ready');
+  if (isRecentlyOpened) pillTags.push('recently_opened');
+  if (tier === 1) pillTags.push('tier_1');
+  if (tier === 3 || tier === 4) pillTags.push('tier_3_4');
+  if (isUnattempted) pillTags.push('unattempted');
+  if (hasSearchPlateau) pillTags.push('search_plateau');
+  if (hasLowerBoundPending) pillTags.push('lower_bound_pending');
+  if (isVerifierLimited) pillTags.push('verifier_limited');
+  if (isOptimal) pillTags.push('optimal');
+
+  return {
+    ...c,
+    tier,
+    eq,
+    isUnattempted,
+    isRecentlyOpened,
+    hasSearchPlateau,
+    hasLowerBoundPending,
+    isVerifierLimited,
+    isOptimal,
+    pillTags,
+  };
+});
+
 const collections = [...new Set(openRaces.map((r) => r.family))].sort((a, b) => a.localeCompare(b));
 const domains = [...new Set(raceCards.map((c) => c.domain))].sort((a, b) => a.localeCompare(b));
 const presentScopes = [...new Set(raceCards.map((c) => c.contractScope).filter(Boolean))].sort(
@@ -564,13 +628,25 @@ const generatedDisplay = snapshot.generated_at
           <button type="button" id="reset-filters" class="btn-secondary">Reset filters</button>
         </div>
       </form>
+      <div class="discovery-pills" role="group" aria-label="Quick discovery filters">
+        <button type="button" class="disc-pill is-active" data-disc-pill="" aria-pressed="true">All</button>
+        <button type="button" class="disc-pill" data-disc-pill="search_ready" aria-pressed="false">Search-ready</button>
+        <button type="button" class="disc-pill" data-disc-pill="recently_opened" aria-pressed="false">Recently opened (M3)</button>
+        <button type="button" class="disc-pill" data-disc-pill="tier_1" aria-pressed="false">Tier 1</button>
+        <button type="button" class="disc-pill" data-disc-pill="tier_3_4" aria-pressed="false">Tier 3–4</button>
+        <button type="button" class="disc-pill" data-disc-pill="unattempted" aria-pressed="false">Unattempted</button>
+        <button type="button" class="disc-pill" data-disc-pill="search_plateau" aria-pressed="false">Search plateau</button>
+        <button type="button" class="disc-pill" data-disc-pill="lower_bound_pending" aria-pressed="false">Lower-bound pending</button>
+        <button type="button" class="disc-pill" data-disc-pill="verifier_limited" aria-pressed="false">Verifier-limited</button>
+        <button type="button" class="disc-pill" data-disc-pill="optimal" aria-pressed="false">Formally optimal</button>
+      </div>
       <p id="filter-status" class="filter-status tabular" role="status" aria-live="polite">
-        Showing {raceCards.length} of {raceCards.length} open races
+        Showing {enrichedRaceCards.length} of {enrichedRaceCards.length} open races
       </p>
     </section>
 
     <div id="catalogue-list" class="race-grid">
-      {raceCards.map(({ race, isClassical, sourceKind, domain, ss, raceHeadroom, headroomLabel, contractScope, contractScopeLabel, scopeNote, elig, promptText, baseCost, refCost, refBeatsBase, refPct, commRecordCases, aggInc, aggPct, searchBlob }) => {
+      {enrichedRaceCards.map(({ race, isClassical, sourceKind, domain, ss, raceHeadroom, headroomLabel, contractScope, contractScopeLabel, scopeNote, elig, promptText, baseCost, refCost, refBeatsBase, refPct, commRecordCases, aggInc, aggPct, searchBlob, tier, eq, isRecentlyOpened, hasSearchPlateau, hasLowerBoundPending, isOptimal, pillTags }) => {
         const canJoin = elig.botEligible && !snapshot.intake_paused;
         const hasSearchSpaceNote =
           ss.status === 'verifier_limited' ||
@@ -586,12 +662,18 @@ const generatedDisplay = snapshot.generated_at
             data-scope={contractScope}
             data-source={sourceKind}
             data-ss={ss.status}
+            data-tags={pillTags.join(' ')}
             data-search={searchBlob}
           >
             <div class="race-card-top">
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;">
                 <span class="race-id tabular">{race.id} v{race.spec_version}</span>
                 {isClassical && <span class="badge badge-draft">Classical</span>}
+                {tier !== null && <span class="badge badge-draft tabular">Tier {tier}</span>}
+                {isRecentlyOpened && <span class="badge badge-review">M3</span>}
+                {hasSearchPlateau && <span class="badge badge-timing">Search plateau</span>}
+                {hasLowerBoundPending && <span class="badge badge-draft">Lower-bound pending</span>}
+                {isOptimal && <span class="badge badge-optimal-sm">OPTIMAL</span>}
                 {contractScopeLabel && (
                   <span class="badge badge-draft">{contractScopeLabel}</span>
                 )}
@@ -616,6 +698,13 @@ const generatedDisplay = snapshot.generated_at
 
             <p class="race-summary">{race.summary}</p>
             {scopeNote && <p class="scope-note">{scopeNote}</p>}
+            {eq && (
+              <p class="scope-note" role="note">
+                <strong>Equivalence group <code>{eq.groupId}</code></strong>
+                {eq.otherMembers.length > 0 ? ` (related: ${eq.otherMembers.join(', ')})` : ''}
+                {eq.diff ? ` — ${eq.diff}` : ''}
+              </p>
+            )}
 
             {elig.botEligible && buildWarnForElig(elig) && (
               <p class="partial-note" role="note">
@@ -849,6 +938,48 @@ const generatedDisplay = snapshot.generated_at
     background: var(--ok-bg);
     color: var(--ok-ink);
     border: 1px solid var(--ok-border);
+  }
+
+  .discovery-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .disc-pill {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+
+  .disc-pill:hover {
+    border-color: var(--blue);
+  }
+
+  .disc-pill.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #ffffff;
+  }
+
+  :global(html[data-theme='dark']) .disc-pill {
+    background: #16203a;
+    border-color: #2c3b61;
+    color: #d8e2ff;
+  }
+
+  :global(html[data-theme='dark']) .disc-pill.is-active {
+    background: #304bff;
+    border-color: #304bff;
+    color: #ffffff;
   }
 
   .qp-link {
@@ -1163,6 +1294,8 @@ const generatedDisplay = snapshot.generated_at
   const bmCountEl = document.getElementById('bookmark-count');
   const emptyEl = document.getElementById('catalogue-empty');
   const cards = [...document.querySelectorAll<HTMLElement>('#catalogue-list .race-card')];
+  const discPills = [...document.querySelectorAll<HTMLButtonElement>('[data-disc-pill]')];
+  let activePillTag = '';
 
   const bookmarks = loadBookmarks();
 
@@ -1203,6 +1336,8 @@ const generatedDisplay = snapshot.generated_at
       const matchesSrc = !src || card.dataset.source === src;
       const matchesSs = !ss || card.dataset.ss === ss;
       const matchesBm = !bmOnly || bookmarks.has(id);
+      const cardTags = (card.dataset.tags ?? '').split(/\s+/).filter(Boolean);
+      const matchesPill = !activePillTag || cardTags.includes(activePillTag);
       const visible =
         matchesQuery &&
         matchesDom &&
@@ -1211,7 +1346,8 @@ const generatedDisplay = snapshot.generated_at
         matchesCol &&
         matchesSrc &&
         matchesSs &&
-        matchesBm;
+        matchesBm &&
+        matchesPill;
       card.hidden = !visible;
       if (visible) shown += 1;
     }
@@ -1231,7 +1367,25 @@ const generatedDisplay = snapshot.generated_at
     if (sourceSelect) sourceSelect.value = '';
     if (ssSelect) ssSelect.value = '';
     if (onlyBookmarked) onlyBookmarked.checked = false;
+    activePillTag = '';
+    for (const pill of discPills) {
+      const isAll = (pill.dataset.discPill ?? '') === '';
+      pill.classList.toggle('is-active', isAll);
+      pill.setAttribute('aria-pressed', String(isAll));
+    }
     applyFilters();
+  }
+
+  for (const pill of discPills) {
+    pill.addEventListener('click', () => {
+      activePillTag = pill.dataset.discPill ?? '';
+      for (const p of discPills) {
+        const active = p === pill;
+        p.classList.toggle('is-active', active);
+        p.setAttribute('aria-pressed', String(active));
+      }
+      applyFilters();
+    });
   }
 
   document.addEventListener('click', (event) => {

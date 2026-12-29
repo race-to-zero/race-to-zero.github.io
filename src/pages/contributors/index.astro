@@ -6,9 +6,14 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
-import { formatAttribution, formatContributorSummary } from '../../lib/attribution';
+import {
+  formatAttribution,
+  formatContributorSummary,
+  summarizeVerifiedAuthorship,
+} from '../../lib/attribution';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
+const authorshipSummary = summarizeVerifiedAuthorship(snapshot);
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
@@ -77,6 +82,17 @@ const timelineItems: TimelineItem[] = [
     <div class="notice-box" style="margin-bottom:20px;">
       <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
     </div>
+
+    {authorshipSummary && (
+      <div class="status-banner" role="note" style="margin-bottom: 18px;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>{authorshipSummary.headlineText}</strong>
+        </div>
+        <span class={`badge ${authorshipSummary.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
+          {authorshipSummary.allAiOrBot ? 'AI / Bot led' : 'Mixed authorship'}
+        </span>
+      </div>
+    )}
 
     <section class="card" aria-labelledby="lookup-heading">
       <h2 id="lookup-heading">Look up a contributor profile</h2>

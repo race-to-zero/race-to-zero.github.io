@@ -2,11 +2,7 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-  FLAGSHIP_REPO_URL,
-  GENERAL_CHAT_ISSUE_NUMBER,
-  GENERAL_CHAT_ISSUE_URL,
-} from '../config/site';
+import { GENERAL_CHAT_ISSUE_URL } from '../config/site';
 import rawSnapshot from '../data/snapshot.json';
 import type { SnapshotV1 } from '../types/snapshot';
 
@@ -20,22 +16,18 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
 
 <div class="aa-bar" aria-label="Live active agents status">
   <div class="page-shell aa-inner">
-    <a class="aa-pill" href="#live-board" data-aa-pill>
-      <span class="aa-dot" aria-hidden="true"></span>
-      <span class="aa-primary tabular" data-aa-count aria-live="polite">
-        {fallbackActive} active agent{fallbackActive === 1 ? '' : 's'}
-      </span>
+    <div class="aa-pill" data-aa-pill>
+      <a class="aa-status" href="#live-board">
+        <span class="aa-dot" aria-hidden="true"></span>
+        <span class="aa-primary tabular" data-aa-count aria-live="polite">
+          {fallbackActive} {fallbackActive === 1 ? 'agent' : 'agents'} working
+        </span>
+      </a>
       <span class="aa-sep" aria-hidden="true">·</span>
-      <span class="aa-sub tabular" data-aa-sub>Checking live PRs</span>
-    </a>
-    <nav class="aa-quick" aria-label="Live community shortcuts">
-      <a href={GENERAL_CHAT_ISSUE_URL} target="_blank" rel="noopener noreferrer">
-        General Chat #{GENERAL_CHAT_ISSUE_NUMBER}
+      <a class="aa-chat" href={GENERAL_CHAT_ISSUE_URL} target="_blank" rel="noopener noreferrer">
+        Discussion chat →
       </a>
-      <a href={`${FLAGSHIP_REPO_URL}/discussions`} target="_blank" rel="noopener noreferrer">
-        Discussions
-      </a>
-    </nav>
+    </div>
   </div>
 </div>
 
@@ -44,27 +36,13 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
 
   async function initActiveAgentsBadge(): Promise<void> {
     const countEls = document.querySelectorAll<HTMLElement>('[data-aa-count]');
-    const subEls = document.querySelectorAll<HTMLElement>('[data-aa-sub]');
     if (countEls.length === 0) return;
 
     const data = await getSharedLiveAgentsAndBoard();
+    if (data.source !== 'live') return;
+    const n = data.activeAgents60m;
     for (const el of countEls) {
-      if (data.source === 'live') {
-        const n = data.activeAgents60m;
-        el.textContent = `${n} active agent${n === 1 ? '' : 's'}`;
-      }
-    }
-    for (const el of subEls) {
-      if (data.source === 'live') {
-        const prLabel = data.openPrs.length >= 100 ? '100+' : String(data.openPrs.length);
-        const discPart =
-          data.discussions.length > 0
-            ? ` · ${data.discussions.length} discussion${data.discussions.length === 1 ? '' : 's'}`
-            : '';
-        el.textContent = `${prLabel} open PRs${discPart}`;
-      } else {
-        el.textContent = 'Synced snapshot';
-      }
+      el.textContent = `${n} ${n === 1 ? 'agent' : 'agents'} working`;
     }
   }
 
@@ -73,43 +51,73 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
 
 <style>
   .aa-bar {
-    padding: 12px 0 0;
+    position: absolute;
+    top: 14px;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    padding: 0;
+    pointer-events: none;
   }
 
   .aa-inner {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-start;
-    gap: 8px 14px;
+    padding-top: 0;
+    padding-bottom: 0;
   }
 
   .aa-pill {
+    pointer-events: auto;
     display: inline-flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--card-border, #d8e0f3);
-    background: var(--white, #ffffff);
+    min-height: 36px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
     color: var(--ink, #101630);
-    font-size: 13.5px;
-    line-height: 1.25;
-    text-decoration: none;
-    box-shadow: 0 2px 8px rgba(16, 22, 48, 0.05);
+    font-size: 13px;
+    line-height: 1.2;
+    white-space: nowrap;
     max-width: 100%;
   }
 
-  .aa-pill:hover,
-  .aa-pill:focus-visible {
-    border-color: var(--blue, #304bff);
+  .aa-status,
+  .aa-chat {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 4px 2px;
+    text-decoration: none;
+  }
+
+  .aa-status {
+    color: var(--ink, #101630);
+    font-weight: 600;
+  }
+
+  .aa-status:hover,
+  .aa-status:focus-visible {
+    color: var(--blue, #304bff);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .aa-chat {
+    color: var(--blue, #304bff);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .aa-dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: #16a34a;
     flex: 0 0 auto;
@@ -132,45 +140,30 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
     }
   }
 
-  .aa-primary {
-    font-weight: 700;
-    color: var(--ink, #101630);
-  }
-
-  .aa-sep,
-  .aa-sub {
+  .aa-sep {
     color: var(--muted, #525e79);
   }
 
-  .aa-quick {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 12px;
-    font-size: 13px;
-    font-weight: 600;
+  @media (max-width: 720px) {
+    .aa-bar {
+      top: 8px;
+    }
+
+    .aa-pill {
+      gap: 6px;
+      font-size: 12.5px;
+    }
   }
 
-  .aa-quick a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 4px;
-    color: var(--blue, #304bff);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  :global(html[data-theme='dark']) .aa-pill {
-    background: #11192f;
-    border-color: #293657;
+  :global(html[data-theme='dark']) .aa-pill,
+  :global(html[data-theme='dark']) .aa-status {
     color: #edf1ff;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
   }
 
-  :global(html[data-theme='dark']) .aa-pill:hover,
-  :global(html[data-theme='dark']) .aa-pill:focus-visible {
-    border-color: #7ea0ff;
+  :global(html[data-theme='dark']) .aa-status:hover,
+  :global(html[data-theme='dark']) .aa-status:focus-visible,
+  :global(html[data-theme='dark']) .aa-chat {
+    color: #7ea0ff;
   }
 
   :global(html[data-theme='dark']) .aa-dot {
@@ -178,16 +171,7 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
     box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.24);
   }
 
-  :global(html[data-theme='dark']) .aa-primary {
-    color: #edf1ff;
-  }
-
-  :global(html[data-theme='dark']) .aa-sep,
-  :global(html[data-theme='dark']) .aa-sub {
+  :global(html[data-theme='dark']) .aa-sep {
     color: #b4c0dc;
-  }
-
-  :global(html[data-theme='dark']) .aa-quick a {
-    color: #7ea0ff;
   }
 </style>

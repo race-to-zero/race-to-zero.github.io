@@ -1,0 +1,884 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "P06",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "CommunicationSchedule",
+  "lean_module": "RaceToZero.Families.CommunicationSchedule",
+  "lean_theorem": "RaceToZero.Families.CommunicationSchedule.checkCommSchedule_sound",
+  "alg_block": "commsched",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Discrete collective communication scheduling abstraction for vocabulary-parallel loss & gradient AllReduce over 2D torus topologies (2x3, 2x4, 3x4 ranks; intra-row cost 1, inter-row cost 6; cost = alpha*rounds + directed link bytes). Does not verify floating-point softmax or backward gradients.",
+  "scope_disclaimer": "Discrete collective communication schedule contract only; does not verify floating-point kernel arithmetic, autograd, or hardware NCCL lowering.",
+  "cases": [
+    {
+      "case_id": "P06-1",
+      "baseline_cost": 195,
+      "reference_cost": 120,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 6,
+        "num_chunks": 3,
+        "edges": [
+          [
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            2,
+            1
+          ],
+          [
+            0,
+            3,
+            6
+          ],
+          [
+            1,
+            2,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            4,
+            6
+          ],
+          [
+            2,
+            0,
+            1
+          ],
+          [
+            2,
+            1,
+            1
+          ],
+          [
+            2,
+            5,
+            6
+          ],
+          [
+            3,
+            4,
+            1
+          ],
+          [
+            3,
+            5,
+            1
+          ],
+          [
+            3,
+            0,
+            6
+          ],
+          [
+            4,
+            5,
+            1
+          ],
+          [
+            4,
+            3,
+            1
+          ],
+          [
+            4,
+            1,
+            6
+          ],
+          [
+            5,
+            3,
+            1
+          ],
+          [
+            5,
+            4,
+            1
+          ],
+          [
+            5,
+            2,
+            6
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 34,
+        "max_transfers": 128,
+        "alpha": 4,
+        "init_masks": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8
+          ],
+          [
+            16,
+            16,
+            16
+          ],
+          [
+            32,
+            32,
+            32
+          ]
+        ],
+        "target_masks": [
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 6,
+        "num_chunks": 3,
+        "port_limit": 2,
+        "max_rounds": 34,
+        "max_transfers": 128,
+        "alpha": 4,
+        "num_edges": 18
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (120 -> 108) verified locally (2D-torus row-then-column factorized AllReduce minimizing inter-row hops.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "P06-2",
+      "baseline_cost": 340,
+      "reference_cost": 182,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 8,
+        "num_chunks": 4,
+        "edges": [
+          [
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            3,
+            1
+          ],
+          [
+            0,
+            4,
+            6
+          ],
+          [
+            1,
+            2,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            5,
+            6
+          ],
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            2,
+            1,
+            1
+          ],
+          [
+            2,
+            6,
+            6
+          ],
+          [
+            3,
+            0,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            7,
+            6
+          ],
+          [
+            4,
+            5,
+            1
+          ],
+          [
+            4,
+            7,
+            1
+          ],
+          [
+            4,
+            0,
+            6
+          ],
+          [
+            5,
+            6,
+            1
+          ],
+          [
+            5,
+            4,
+            1
+          ],
+          [
+            5,
+            1,
+            6
+          ],
+          [
+            6,
+            7,
+            1
+          ],
+          [
+            6,
+            5,
+            1
+          ],
+          [
+            6,
+            2,
+            6
+          ],
+          [
+            7,
+            4,
+            1
+          ],
+          [
+            7,
+            6,
+            1
+          ],
+          [
+            7,
+            3,
+            6
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 60,
+        "max_transfers": 128,
+        "alpha": 4,
+        "init_masks": [
+          [
+            1,
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8,
+            8
+          ],
+          [
+            16,
+            16,
+            16,
+            16
+          ],
+          [
+            32,
+            32,
+            32,
+            32
+          ],
+          [
+            64,
+            64,
+            64,
+            64
+          ],
+          [
+            128,
+            128,
+            128,
+            128
+          ]
+        ],
+        "target_masks": [
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 8,
+        "num_chunks": 4,
+        "port_limit": 2,
+        "max_rounds": 60,
+        "max_transfers": 128,
+        "alpha": 4,
+        "num_edges": 24
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (182 -> 160) verified locally (2D-torus row-then-column factorized AllReduce minimizing inter-row hops.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "P06-3",
+      "baseline_cost": 414,
+      "reference_cost": 326,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 12,
+        "num_chunks": 4,
+        "edges": [
+          [
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            3,
+            1
+          ],
+          [
+            0,
+            4,
+            6
+          ],
+          [
+            0,
+            8,
+            6
+          ],
+          [
+            1,
+            2,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            5,
+            6
+          ],
+          [
+            1,
+            9,
+            6
+          ],
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            2,
+            1,
+            1
+          ],
+          [
+            2,
+            6,
+            6
+          ],
+          [
+            2,
+            10,
+            6
+          ],
+          [
+            3,
+            0,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            7,
+            6
+          ],
+          [
+            3,
+            11,
+            6
+          ],
+          [
+            4,
+            5,
+            1
+          ],
+          [
+            4,
+            7,
+            1
+          ],
+          [
+            4,
+            8,
+            6
+          ],
+          [
+            4,
+            0,
+            6
+          ],
+          [
+            5,
+            6,
+            1
+          ],
+          [
+            5,
+            4,
+            1
+          ],
+          [
+            5,
+            9,
+            6
+          ],
+          [
+            5,
+            1,
+            6
+          ],
+          [
+            6,
+            7,
+            1
+          ],
+          [
+            6,
+            5,
+            1
+          ],
+          [
+            6,
+            10,
+            6
+          ],
+          [
+            6,
+            2,
+            6
+          ],
+          [
+            7,
+            4,
+            1
+          ],
+          [
+            7,
+            6,
+            1
+          ],
+          [
+            7,
+            11,
+            6
+          ],
+          [
+            7,
+            3,
+            6
+          ],
+          [
+            8,
+            9,
+            1
+          ],
+          [
+            8,
+            11,
+            1
+          ],
+          [
+            8,
+            0,
+            6
+          ],
+          [
+            8,
+            4,
+            6
+          ],
+          [
+            9,
+            10,
+            1
+          ],
+          [
+            9,
+            8,
+            1
+          ],
+          [
+            9,
+            1,
+            6
+          ],
+          [
+            9,
+            5,
+            6
+          ],
+          [
+            10,
+            11,
+            1
+          ],
+          [
+            10,
+            9,
+            1
+          ],
+          [
+            10,
+            2,
+            6
+          ],
+          [
+            10,
+            6,
+            6
+          ],
+          [
+            11,
+            8,
+            1
+          ],
+          [
+            11,
+            10,
+            1
+          ],
+          [
+            11,
+            3,
+            6
+          ],
+          [
+            11,
+            7,
+            6
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 48,
+        "max_transfers": 128,
+        "alpha": 4,
+        "init_masks": [
+          [
+            1,
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8,
+            8
+          ],
+          [
+            16,
+            16,
+            16,
+            16
+          ],
+          [
+            32,
+            32,
+            32,
+            32
+          ],
+          [
+            64,
+            64,
+            64,
+            64
+          ],
+          [
+            128,
+            128,
+            128,
+            128
+          ],
+          [
+            256,
+            256,
+            256,
+            256
+          ],
+          [
+            512,
+            512,
+            512,
+            512
+          ],
+          [
+            1024,
+            1024,
+            1024,
+            1024
+          ],
+          [
+            2048,
+            2048,
+            2048,
+            2048
+          ]
+        ],
+        "target_masks": [
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ],
+          [
+            4095,
+            4095,
+            4095,
+            4095
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 12,
+        "num_chunks": 4,
+        "port_limit": 2,
+        "max_rounds": 48,
+        "max_transfers": 128,
+        "alpha": 4,
+        "num_edges": 48
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (326 -> 248) verified locally (2D-torus row-then-column factorized AllReduce minimizing inter-row hops.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "P06-1",
+    "P06-2",
+    "P06-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

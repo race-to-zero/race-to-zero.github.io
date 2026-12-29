@@ -1,0 +1,674 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "P07",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "CommunicationSchedule",
+  "lean_module": "RaceToZero.Families.CommunicationSchedule",
+  "lean_theorem": "RaceToZero.Families.CommunicationSchedule.checkCommSchedule_sound",
+  "alg_block": "commsched",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Discrete collective communication scheduling abstraction for distributed batch-statistics all-reduce (P = 6, 8, 10 ranks; intra-island cost 1, inter-island bridge cost 10; cost = alpha*rounds + directed link bytes). Does not verify floating-point kernel arithmetic.",
+  "scope_disclaimer": "Discrete collective communication schedule contract only; does not verify floating-point kernel arithmetic, autograd, or hardware NCCL lowering.",
+  "cases": [
+    {
+      "case_id": "P07-1",
+      "baseline_cost": 220,
+      "reference_cost": 170,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 6,
+        "num_chunks": 3,
+        "edges": [
+          [
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            1
+          ],
+          [
+            2,
+            0,
+            1
+          ],
+          [
+            0,
+            2,
+            1
+          ],
+          [
+            3,
+            4,
+            1
+          ],
+          [
+            4,
+            3,
+            1
+          ],
+          [
+            4,
+            5,
+            1
+          ],
+          [
+            5,
+            4,
+            1
+          ],
+          [
+            5,
+            3,
+            1
+          ],
+          [
+            3,
+            5,
+            1
+          ],
+          [
+            0,
+            3,
+            10
+          ],
+          [
+            3,
+            0,
+            10
+          ],
+          [
+            2,
+            5,
+            10
+          ],
+          [
+            5,
+            2,
+            10
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 24,
+        "max_transfers": 128,
+        "alpha": 5,
+        "init_masks": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8
+          ],
+          [
+            16,
+            16,
+            16
+          ],
+          [
+            32,
+            32,
+            32
+          ]
+        ],
+        "target_masks": [
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 6,
+        "num_chunks": 3,
+        "port_limit": 2,
+        "max_rounds": 24,
+        "max_transfers": 128,
+        "alpha": 5,
+        "num_edges": 16
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (170 -> 134) verified locally (Hierarchical 2-island intra-island reduction + single-bridge exchange.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "P07-2",
+      "baseline_cost": 281,
+      "reference_cost": 211,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 8,
+        "num_chunks": 3,
+        "edges": [
+          [
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            1
+          ],
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            0,
+            1
+          ],
+          [
+            0,
+            3,
+            1
+          ],
+          [
+            4,
+            5,
+            1
+          ],
+          [
+            5,
+            4,
+            1
+          ],
+          [
+            5,
+            6,
+            1
+          ],
+          [
+            6,
+            5,
+            1
+          ],
+          [
+            6,
+            7,
+            1
+          ],
+          [
+            7,
+            6,
+            1
+          ],
+          [
+            7,
+            4,
+            1
+          ],
+          [
+            4,
+            7,
+            1
+          ],
+          [
+            0,
+            4,
+            10
+          ],
+          [
+            4,
+            0,
+            10
+          ],
+          [
+            3,
+            7,
+            10
+          ],
+          [
+            7,
+            3,
+            10
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 32,
+        "max_transfers": 128,
+        "alpha": 5,
+        "init_masks": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8
+          ],
+          [
+            16,
+            16,
+            16
+          ],
+          [
+            32,
+            32,
+            32
+          ],
+          [
+            64,
+            64,
+            64
+          ],
+          [
+            128,
+            128,
+            128
+          ]
+        ],
+        "target_masks": [
+          [
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 8,
+        "num_chunks": 3,
+        "port_limit": 2,
+        "max_rounds": 32,
+        "max_transfers": 128,
+        "alpha": 5,
+        "num_edges": 20
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (211 -> 166) verified locally (Hierarchical 2-island intra-island reduction + single-bridge exchange.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "P07-3",
+      "baseline_cost": 333,
+      "reference_cost": 243,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 10,
+        "num_chunks": 3,
+        "edges": [
+          [
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            1
+          ],
+          [
+            2,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            1
+          ],
+          [
+            3,
+            4,
+            1
+          ],
+          [
+            4,
+            3,
+            1
+          ],
+          [
+            4,
+            0,
+            1
+          ],
+          [
+            0,
+            4,
+            1
+          ],
+          [
+            5,
+            6,
+            1
+          ],
+          [
+            6,
+            5,
+            1
+          ],
+          [
+            6,
+            7,
+            1
+          ],
+          [
+            7,
+            6,
+            1
+          ],
+          [
+            7,
+            8,
+            1
+          ],
+          [
+            8,
+            7,
+            1
+          ],
+          [
+            8,
+            9,
+            1
+          ],
+          [
+            9,
+            8,
+            1
+          ],
+          [
+            9,
+            5,
+            1
+          ],
+          [
+            5,
+            9,
+            1
+          ],
+          [
+            0,
+            5,
+            10
+          ],
+          [
+            5,
+            0,
+            10
+          ],
+          [
+            4,
+            9,
+            10
+          ],
+          [
+            9,
+            4,
+            10
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 40,
+        "max_transfers": 128,
+        "alpha": 5,
+        "init_masks": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8
+          ],
+          [
+            16,
+            16,
+            16
+          ],
+          [
+            32,
+            32,
+            32
+          ],
+          [
+            64,
+            64,
+            64
+          ],
+          [
+            128,
+            128,
+            128
+          ],
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            512,
+            512,
+            512
+          ]
+        ],
+        "target_masks": [
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ],
+          [
+            1023,
+            1023,
+            1023
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 10,
+        "num_chunks": 3,
+        "port_limit": 2,
+        "max_rounds": 40,
+        "max_transfers": 128,
+        "alpha": 5,
+        "num_edges": 24
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (243 -> 198) verified locally (Hierarchical 2-island intra-island reduction + single-bridge exchange.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "P07-1",
+    "P07-2",
+    "P07-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

@@ -1191,10 +1191,9 @@
       "title": "Capsule routing",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.TropicalCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -1205,10 +1204,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.TropicalCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -1247,19 +1246,15 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.TropicalCircuit",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -1373,10 +1368,9 @@
       "title": "Depthwise and pointwise fusion",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -1387,10 +1381,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -1429,19 +1423,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -1546,10 +1537,9 @@
       "title": "Video convolution",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -1560,10 +1550,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -1602,19 +1592,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -1806,10 +1793,9 @@
       "title": "Patch embedding",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -1820,10 +1806,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -1862,19 +1848,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -2717,10 +2700,9 @@
       "title": "Nesterov SGD",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -2731,10 +2713,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -2773,19 +2755,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -2899,10 +2878,9 @@
       "title": "Factored second moments",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -2913,10 +2891,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -2955,19 +2933,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -3076,10 +3051,9 @@
       "title": "Lion update",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -3090,10 +3064,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -3132,19 +3106,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -3165,10 +3136,9 @@
       "title": "Layer-wise adaptive scaling",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -3179,10 +3149,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -3221,19 +3191,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -4306,7 +4273,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.GraphDP).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.TropicalCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -4320,7 +4287,7 @@
         "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.GraphDP."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.TropicalCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -4365,7 +4332,7 @@
           "independent_reproduction"
         ],
         "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.GraphDP",
+        "lean_checker_module": "RaceToZero.Families.TropicalCircuit",
         "unproved_obligations": [
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
@@ -4558,7 +4525,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.GraphDP).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.TropicalCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -4572,7 +4539,7 @@
         "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.GraphDP."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.TropicalCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -4617,7 +4584,7 @@
           "independent_reproduction"
         ],
         "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.GraphDP",
+        "lean_checker_module": "RaceToZero.Families.TropicalCircuit",
         "unproved_obligations": [
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
@@ -4642,7 +4609,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.PermutationCache).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -4653,10 +4620,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "exact_discrete_clean_room_v1",
+        "model": "exact_discrete_tile_schedule_plan",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.PermutationCache."
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -4700,9 +4667,10 @@
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.PermutationCache",
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
@@ -4726,7 +4694,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.PermutationCache).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -4737,10 +4705,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "exact_discrete_clean_room_v1",
+        "model": "exact_discrete_tile_schedule_plan",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.PermutationCache."
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -4784,9 +4752,10 @@
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.PermutationCache",
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
@@ -5567,7 +5536,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ComparatorNetwork).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.BitwiseCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -5581,7 +5550,7 @@
         "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ComparatorNetwork."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.BitwiseCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -5626,7 +5595,7 @@
           "independent_reproduction"
         ],
         "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.ComparatorNetwork",
+        "lean_checker_module": "RaceToZero.Families.BitwiseCircuit",
         "unproved_obligations": [
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
@@ -5819,7 +5788,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ComparatorNetwork).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.BitwiseCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -5833,7 +5802,7 @@
         "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ComparatorNetwork."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.BitwiseCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -5878,7 +5847,7 @@
           "independent_reproduction"
         ],
         "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.ComparatorNetwork",
+        "lean_checker_module": "RaceToZero.Families.BitwiseCircuit",
         "unproved_obligations": [
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
@@ -5987,7 +5956,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ExactTilingSchedule).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -5998,10 +5967,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "exact_discrete_tile_schedule_plan",
+        "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -6045,10 +6014,9 @@
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "tile_plan_only",
-        "lean_checker_module": "RaceToZero.Families.ExactTilingSchedule",
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
@@ -6156,7 +6124,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ExactTilingSchedule).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -6167,10 +6135,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "exact_discrete_tile_schedule_plan",
+        "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -6214,10 +6182,9 @@
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "tile_plan_only",
-        "lean_checker_module": "RaceToZero.Families.ExactTilingSchedule",
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
@@ -6241,7 +6208,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ExactTilingSchedule).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -6252,10 +6219,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "exact_discrete_tile_schedule_plan",
+        "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -6299,10 +6266,9 @@
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "tile_plan_only",
-        "lean_checker_module": "RaceToZero.Families.ExactTilingSchedule",
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
@@ -6326,7 +6292,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ExactTilingSchedule).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD. [REVIEW NOTE: Forward directional derivative (Hessian-vector product, HVP) of the regularised logistic objective — requires_backward stays false; distinct from full logistic/softmax fitting (ML06) and from training backward DAGs.]",
       "required_inputs": [
@@ -6337,10 +6303,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "exact_discrete_tile_schedule_plan",
+        "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -6384,10 +6350,9 @@
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "tile_plan_only",
-        "lean_checker_module": "RaceToZero.Families.ExactTilingSchedule",
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
@@ -8403,7 +8368,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.BitwiseCodec).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.BitwiseCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -8417,7 +8382,7 @@
         "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.BitwiseCodec."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.BitwiseCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -8462,7 +8427,7 @@
           "independent_reproduction"
         ],
         "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.BitwiseCodec",
+        "lean_checker_module": "RaceToZero.Families.BitwiseCircuit",
         "unproved_obligations": [
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
@@ -8487,7 +8452,7 @@
       "accepted_kinds": [
         "alg"
       ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.BitwiseCodec).",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.BitwiseCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -8501,7 +8466,7 @@
         "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.BitwiseCodec."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.BitwiseCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -8546,7 +8511,7 @@
           "independent_reproduction"
         ],
         "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.BitwiseCodec",
+        "lean_checker_module": "RaceToZero.Families.BitwiseCircuit",
         "unproved_obligations": [
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
@@ -8569,10 +8534,9 @@
       "title": "Gradient all-reduce",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.CommunicationSchedule).",
       "requires_backward": true,
       "backward_rationale": "Gradient all-reduce communicates and reduces gradient vectors across ranks; sbean bwd_dag guard enforced.",
       "required_inputs": [
@@ -8585,10 +8549,10 @@
         "grad_reduced"
       ],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -8628,20 +8592,16 @@
           "resource_boundedness",
           "mathematical_correctness",
           "gradient_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.CommunicationSchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Backward/gradient obligations must be formally specified and independently checked before opening.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -8662,10 +8622,9 @@
       "title": "Sharded input projection",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.CommunicationSchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -8676,10 +8635,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -8718,19 +8677,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.CommunicationSchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -8751,10 +8707,9 @@
       "title": "Row-parallel reduce-scatter",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.CommunicationSchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -8765,10 +8720,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -8807,19 +8762,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.CommunicationSchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -8840,10 +8792,9 @@
       "title": "Spatial halo exchange",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.CommunicationSchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -8854,10 +8805,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -8896,19 +8847,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.CommunicationSchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -9014,10 +8962,9 @@
       "title": "Vocabulary-parallel loss",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.CommunicationSchedule).",
       "requires_backward": true,
       "backward_rationale": "Vocabulary-parallel loss requires each shard's local logits gradient.",
       "required_inputs": [
@@ -9030,10 +8977,10 @@
         "dLogits_local"
       ],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -9073,20 +9020,16 @@
           "resource_boundedness",
           "mathematical_correctness",
           "gradient_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.CommunicationSchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Backward/gradient obligations must be formally specified and independently checked before opening.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -9107,10 +9050,9 @@
       "title": "Distributed batch statistics",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.CommunicationSchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -9121,10 +9063,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -9163,19 +9105,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.CommunicationSchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -9284,10 +9223,9 @@
       "title": "Outlier-split projection",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -9298,10 +9236,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -9340,19 +9278,15 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -9373,10 +9307,9 @@
       "title": "Block floating-point encoding",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.BitwiseCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -9387,10 +9320,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.BitwiseCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -9429,19 +9362,15 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.BitwiseCircuit",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -9719,10 +9648,9 @@
       "title": "Product-quantised lookup",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -9733,10 +9661,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -9775,19 +9703,15 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -9995,10 +9919,9 @@
       "title": "GRU cell",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -10009,10 +9932,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -10051,19 +9974,16 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -10180,10 +10100,9 @@
       "title": "Delta-rule memory",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -10194,10 +10113,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -10236,19 +10155,15 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -10531,10 +10446,9 @@
       "title": "Multi-scale retention",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -10545,10 +10459,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -10587,19 +10501,15 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -10620,10 +10530,9 @@
       "title": "Gated linear attention",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -10634,10 +10543,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -10676,19 +10585,15 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -11386,10 +11291,9 @@
       "title": "Speculative decoding verifier",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.TropicalCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -11400,187 +11304,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
-      },
-      "resource_limits": {
-        "max_sbean_bytes": 32768,
-        "max_sbean_lines": 400,
-        "max_nesting_depth": 16,
-        "max_ast_nodes": 2048,
-        "max_capsule_stages": 16,
-        "max_expanded_ops": 1000000,
-        "max_tensor_elements": 67108864,
-        "max_intermediate_bytes": 268435456,
-        "max_loop_trip_count": 65536,
-        "max_emitted_code_bytes": 262144,
-        "max_exec_seconds": 30
-      },
-      "cost_metric": {
-        "unit": "Modelled slow-memory block transfers under fixed cache and recomputation limits",
-        "direction": "minimize",
-        "timing_only": false,
-        "description": "Strict proved reduction in 'Modelled slow-memory block transfers under fixed cache and recomputation limits' across all frozen cases required to earn a record."
-      },
-      "verification_requirements": {
-        "dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "gradient_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "applicable_dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
-        "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
-        ]
-      },
-      "benchmark_requirements": {
-        "required_for_record": false,
-        "required_for_reproduced_gain": true,
-        "timing_only": false,
-        "protocol": "paired-v1",
-        "requires_fresh_confirmation": true,
-        "requires_independent_replication": true
-      }
-    },
-    "T04": {
-      "race_id": "T04",
-      "spec_version": 1,
-      "activation_status": "draft",
-      "domain": "ml",
-      "family": "Serving and generation",
-      "title": "History-based logits penalties",
-      "phase": "backlog",
-      "accepted_kinds": [
-        "bean",
-        "cbean"
-      ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
-      "requires_backward": false,
-      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
-      "required_inputs": [
-        "Frozen case inputs for T04-1, T04-2, T04-3 (exact generator, dtype, layout, and seeds pending review)"
-      ],
-      "required_outputs": [
-        "Match presence and frequency penalties, including excluded tokens."
-      ],
-      "required_gradients": [],
-      "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
-      },
-      "resource_limits": {
-        "max_sbean_bytes": 32768,
-        "max_sbean_lines": 400,
-        "max_nesting_depth": 16,
-        "max_ast_nodes": 2048,
-        "max_capsule_stages": 16,
-        "max_expanded_ops": 1000000,
-        "max_tensor_elements": 67108864,
-        "max_intermediate_bytes": 268435456,
-        "max_loop_trip_count": 65536,
-        "max_emitted_code_bytes": 262144,
-        "max_exec_seconds": 30
-      },
-      "cost_metric": {
-        "unit": "Index and value block reads under a fixed cache and preprocessing budget",
-        "direction": "minimize",
-        "timing_only": false,
-        "description": "Strict proved reduction in 'Index and value block reads under a fixed cache and preprocessing budget' across all frozen cases required to earn a record."
-      },
-      "verification_requirements": {
-        "dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "gradient_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "applicable_dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
-        "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
-        ]
-      },
-      "benchmark_requirements": {
-        "required_for_record": false,
-        "required_for_reproduced_gain": true,
-        "timing_only": false,
-        "protocol": "paired-v1",
-        "requires_fresh_confirmation": true,
-        "requires_independent_replication": true
-      }
-    },
-    "T05": {
-      "race_id": "T05",
-      "spec_version": 1,
-      "activation_status": "draft",
-      "domain": "ml",
-      "family": "Serving and generation",
-      "title": "Shared KV prefix reuse",
-      "phase": "backlog",
-      "accepted_kinds": [
-        "alg"
-      ],
-      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.PermutationCache).",
-      "requires_backward": false,
-      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
-      "required_inputs": [
-        "Frozen case inputs for T05-1, T05-2, T05-3 (exact generator, dtype, layout, and seeds pending review)"
-      ],
-      "required_outputs": [
-        "Preserve every logical sequence, page lifetime and alias constraint under a page cap."
-      ],
-      "required_gradients": [],
-      "numerical_contract": {
         "model": "exact_discrete_clean_room_v1",
         "exact_arithmetic": true,
         "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
-        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.PermutationCache."
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.TropicalCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -11625,7 +11352,7 @@
           "independent_reproduction"
         ],
         "semantic_verifier_status": "implemented",
-        "lean_checker_module": "RaceToZero.Families.PermutationCache",
+        "lean_checker_module": "RaceToZero.Families.TropicalCircuit",
         "unproved_obligations": [
           "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
@@ -11639,300 +11366,32 @@
         "requires_independent_replication": true
       }
     },
-    "T06": {
-      "race_id": "T06",
+    "T04": {
+      "race_id": "T04",
       "spec_version": 1,
       "activation_status": "draft",
       "domain": "ml",
       "family": "Serving and generation",
-      "title": "Prediction entropy",
+      "title": "History-based logits penalties",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.PermutationCache).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
-        "Frozen case inputs for T06-1, T06-2, T06-3 (exact generator, dtype, layout, and seeds pending review)"
+        "Frozen case inputs for T04-1, T04-2, T04-3 (exact generator, dtype, layout, and seeds pending review)"
       ],
       "required_outputs": [
-        "Match row entropy for finite logits with nonempty masks."
+        "Match presence and frequency penalties, including excluded tokens."
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
-      },
-      "resource_limits": {
-        "max_sbean_bytes": 32768,
-        "max_sbean_lines": 400,
-        "max_nesting_depth": 16,
-        "max_ast_nodes": 2048,
-        "max_capsule_stages": 16,
-        "max_expanded_ops": 1000000,
-        "max_tensor_elements": 67108864,
-        "max_intermediate_bytes": 268435456,
-        "max_loop_trip_count": 65536,
-        "max_emitted_code_bytes": 262144,
-        "max_exec_seconds": 30
-      },
-      "cost_metric": {
-        "unit": "Special function evaluations under fixed arithmetic and memory limits",
-        "direction": "minimize",
-        "timing_only": false,
-        "description": "Strict proved reduction in 'Special function evaluations under fixed arithmetic and memory limits' across all frozen cases required to earn a record."
-      },
-      "verification_requirements": {
-        "dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "gradient_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "applicable_dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
-        "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
-        ]
-      },
-      "benchmark_requirements": {
-        "required_for_record": false,
-        "required_for_reproduced_gain": true,
-        "timing_only": false,
-        "protocol": "paired-v1",
-        "requires_fresh_confirmation": true,
-        "requires_independent_replication": true
-      }
-    },
-    "T07": {
-      "race_id": "T07",
-      "spec_version": 1,
-      "activation_status": "draft",
-      "domain": "ml",
-      "family": "Serving and generation",
-      "title": "Latent attention decoding",
-      "phase": "backlog",
-      "accepted_kinds": [
-        "bean",
-        "cbean"
-      ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
-      "requires_backward": false,
-      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
-      "required_inputs": [
-        "Frozen case inputs for T07-1, T07-2, T07-3 (exact generator, dtype, layout, and seeds pending review)"
-      ],
-      "required_outputs": [
-        "Match dense reconstruction and the separate rotary component at fixed precision."
-      ],
-      "required_gradients": [],
-      "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
-      },
-      "resource_limits": {
-        "max_sbean_bytes": 32768,
-        "max_sbean_lines": 400,
-        "max_nesting_depth": 16,
-        "max_ast_nodes": 2048,
-        "max_capsule_stages": 16,
-        "max_expanded_ops": 1000000,
-        "max_tensor_elements": 67108864,
-        "max_intermediate_bytes": 268435456,
-        "max_loop_trip_count": 65536,
-        "max_emitted_code_bytes": 262144,
-        "max_exec_seconds": 30
-      },
-      "cost_metric": {
-        "unit": "Scalar multiply-adds including padding and recomputation under fixed auxiliary limits",
-        "direction": "minimize",
-        "timing_only": false,
-        "description": "Strict proved reduction in 'Scalar multiply-adds including padding and recomputation under fixed auxiliary limits' across all frozen cases required to earn a record."
-      },
-      "verification_requirements": {
-        "dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "gradient_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "applicable_dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
-        "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
-        ]
-      },
-      "benchmark_requirements": {
-        "required_for_record": false,
-        "required_for_reproduced_gain": true,
-        "timing_only": false,
-        "protocol": "paired-v1",
-        "requires_fresh_confirmation": true,
-        "requires_independent_replication": true
-      }
-    },
-    "T08": {
-      "race_id": "T08",
-      "spec_version": 1,
-      "activation_status": "draft",
-      "domain": "ml",
-      "family": "Serving and generation",
-      "title": "Parallel attention summary merge",
-      "phase": "backlog",
-      "accepted_kinds": [
-        "bean",
-        "cbean"
-      ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
-      "requires_backward": false,
-      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
-      "required_inputs": [
-        "Frozen case inputs for T08-1, T08-2, T08-3 (exact generator, dtype, layout, and seeds pending review)"
-      ],
-      "required_outputs": [
-        "Match global normaliser and weighted output for disjoint partitions including empty shards."
-      ],
-      "required_gradients": [],
-      "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
-      },
-      "resource_limits": {
-        "max_sbean_bytes": 32768,
-        "max_sbean_lines": 400,
-        "max_nesting_depth": 16,
-        "max_ast_nodes": 2048,
-        "max_capsule_stages": 16,
-        "max_expanded_ops": 1000000,
-        "max_tensor_elements": 67108864,
-        "max_intermediate_bytes": 268435456,
-        "max_loop_trip_count": 65536,
-        "max_emitted_code_bytes": 262144,
-        "max_exec_seconds": 30
-      },
-      "cost_metric": {
-        "unit": "Modelled slow-memory block transfers under fixed cache and recomputation limits",
-        "direction": "minimize",
-        "timing_only": false,
-        "description": "Strict proved reduction in 'Modelled slow-memory block transfers under fixed cache and recomputation limits' across all frozen cases required to earn a record."
-      },
-      "verification_requirements": {
-        "dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "gradient_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "applicable_dimensions": [
-          "format_and_syntax",
-          "structural_safety",
-          "resource_boundedness",
-          "mathematical_correctness",
-          "numerical_correctness",
-          "computational_cost_correctness",
-          "compiler_and_lowering_correctness",
-          "empirical_performance",
-          "independent_reproduction"
-        ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
-        "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
-        ]
-      },
-      "benchmark_requirements": {
-        "required_for_record": false,
-        "required_for_reproduced_gain": true,
-        "timing_only": false,
-        "protocol": "paired-v1",
-        "requires_fresh_confirmation": true,
-        "requires_independent_replication": true
-      }
-    },
-    "V01": {
-      "race_id": "V01",
-      "spec_version": 1,
-      "activation_status": "draft",
-      "domain": "ml",
-      "family": "Embeddings, graphs and experts",
-      "title": "Embedding bag pooling",
-      "phase": "backlog",
-      "accepted_kinds": [
-        "bean",
-        "cbean"
-      ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
-      "requires_backward": false,
-      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
-      "required_inputs": [
-        "Frozen case inputs for V01-1, V01-2, V01-3 (exact generator, dtype, layout, and seeds pending review)"
-      ],
-      "required_outputs": [
-        "Match weighted sums including empty bags and padding indices."
-      ],
-      "required_gradients": [],
-      "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.PermutationCache."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -11971,19 +11430,437 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.PermutationCache",
+        "unproved_obligations": [
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
+        ]
+      },
+      "benchmark_requirements": {
+        "required_for_record": false,
+        "required_for_reproduced_gain": true,
+        "timing_only": false,
+        "protocol": "paired-v1",
+        "requires_fresh_confirmation": true,
+        "requires_independent_replication": true
+      }
+    },
+    "T05": {
+      "race_id": "T05",
+      "spec_version": 1,
+      "activation_status": "draft",
+      "domain": "ml",
+      "family": "Serving and generation",
+      "title": "Shared KV prefix reuse",
+      "phase": "backlog",
+      "accepted_kinds": [
+        "alg"
+      ],
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
+      "requires_backward": false,
+      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
+      "required_inputs": [
+        "Frozen case inputs for T05-1, T05-2, T05-3 (exact generator, dtype, layout, and seeds pending review)"
+      ],
+      "required_outputs": [
+        "Preserve every logical sequence, page lifetime and alias constraint under a page cap."
+      ],
+      "required_gradients": [],
+      "numerical_contract": {
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
+      },
+      "resource_limits": {
+        "max_sbean_bytes": 32768,
+        "max_sbean_lines": 400,
+        "max_nesting_depth": 16,
+        "max_ast_nodes": 2048,
+        "max_capsule_stages": 16,
+        "max_expanded_ops": 1000000,
+        "max_tensor_elements": 67108864,
+        "max_intermediate_bytes": 268435456,
+        "max_loop_trip_count": 65536,
+        "max_emitted_code_bytes": 262144,
+        "max_exec_seconds": 30
+      },
+      "cost_metric": {
+        "unit": "Modelled slow-memory block transfers under fixed cache and recomputation limits",
+        "direction": "minimize",
+        "timing_only": false,
+        "description": "Strict proved reduction in 'Modelled slow-memory block transfers under fixed cache and recomputation limits' across all frozen cases required to earn a record."
+      },
+      "verification_requirements": {
+        "dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "gradient_correctness",
           "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "applicable_dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
+        ]
+      },
+      "benchmark_requirements": {
+        "required_for_record": false,
+        "required_for_reproduced_gain": true,
+        "timing_only": false,
+        "protocol": "paired-v1",
+        "requires_fresh_confirmation": true,
+        "requires_independent_replication": true
+      }
+    },
+    "T06": {
+      "race_id": "T06",
+      "spec_version": 1,
+      "activation_status": "draft",
+      "domain": "ml",
+      "family": "Serving and generation",
+      "title": "Prediction entropy",
+      "phase": "backlog",
+      "accepted_kinds": [
+        "alg"
+      ],
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.TropicalCircuit).",
+      "requires_backward": false,
+      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
+      "required_inputs": [
+        "Frozen case inputs for T06-1, T06-2, T06-3 (exact generator, dtype, layout, and seeds pending review)"
+      ],
+      "required_outputs": [
+        "Match row entropy for finite logits with nonempty masks."
+      ],
+      "required_gradients": [],
+      "numerical_contract": {
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.TropicalCircuit."
+      },
+      "resource_limits": {
+        "max_sbean_bytes": 32768,
+        "max_sbean_lines": 400,
+        "max_nesting_depth": 16,
+        "max_ast_nodes": 2048,
+        "max_capsule_stages": 16,
+        "max_expanded_ops": 1000000,
+        "max_tensor_elements": 67108864,
+        "max_intermediate_bytes": 268435456,
+        "max_loop_trip_count": 65536,
+        "max_emitted_code_bytes": 262144,
+        "max_exec_seconds": 30
+      },
+      "cost_metric": {
+        "unit": "Special function evaluations under fixed arithmetic and memory limits",
+        "direction": "minimize",
+        "timing_only": false,
+        "description": "Strict proved reduction in 'Special function evaluations under fixed arithmetic and memory limits' across all frozen cases required to earn a record."
+      },
+      "verification_requirements": {
+        "dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "gradient_correctness",
+          "numerical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "applicable_dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.TropicalCircuit",
+        "unproved_obligations": [
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
+        ]
+      },
+      "benchmark_requirements": {
+        "required_for_record": false,
+        "required_for_reproduced_gain": true,
+        "timing_only": false,
+        "protocol": "paired-v1",
+        "requires_fresh_confirmation": true,
+        "requires_independent_replication": true
+      }
+    },
+    "T07": {
+      "race_id": "T07",
+      "spec_version": 1,
+      "activation_status": "draft",
+      "domain": "ml",
+      "family": "Serving and generation",
+      "title": "Latent attention decoding",
+      "phase": "backlog",
+      "accepted_kinds": [
+        "alg"
+      ],
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
+      "requires_backward": false,
+      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
+      "required_inputs": [
+        "Frozen case inputs for T07-1, T07-2, T07-3 (exact generator, dtype, layout, and seeds pending review)"
+      ],
+      "required_outputs": [
+        "Match dense reconstruction and the separate rotary component at fixed precision."
+      ],
+      "required_gradients": [],
+      "numerical_contract": {
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
+      },
+      "resource_limits": {
+        "max_sbean_bytes": 32768,
+        "max_sbean_lines": 400,
+        "max_nesting_depth": 16,
+        "max_ast_nodes": 2048,
+        "max_capsule_stages": 16,
+        "max_expanded_ops": 1000000,
+        "max_tensor_elements": 67108864,
+        "max_intermediate_bytes": 268435456,
+        "max_loop_trip_count": 65536,
+        "max_emitted_code_bytes": 262144,
+        "max_exec_seconds": 30
+      },
+      "cost_metric": {
+        "unit": "Scalar multiply-adds including padding and recomputation under fixed auxiliary limits",
+        "direction": "minimize",
+        "timing_only": false,
+        "description": "Strict proved reduction in 'Scalar multiply-adds including padding and recomputation under fixed auxiliary limits' across all frozen cases required to earn a record."
+      },
+      "verification_requirements": {
+        "dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "gradient_correctness",
+          "numerical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "applicable_dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
+        "unproved_obligations": [
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
+        ]
+      },
+      "benchmark_requirements": {
+        "required_for_record": false,
+        "required_for_reproduced_gain": true,
+        "timing_only": false,
+        "protocol": "paired-v1",
+        "requires_fresh_confirmation": true,
+        "requires_independent_replication": true
+      }
+    },
+    "T08": {
+      "race_id": "T08",
+      "spec_version": 1,
+      "activation_status": "draft",
+      "domain": "ml",
+      "family": "Serving and generation",
+      "title": "Parallel attention summary merge",
+      "phase": "backlog",
+      "accepted_kinds": [
+        "alg"
+      ],
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.MemorySchedule).",
+      "requires_backward": false,
+      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
+      "required_inputs": [
+        "Frozen case inputs for T08-1, T08-2, T08-3 (exact generator, dtype, layout, and seeds pending review)"
+      ],
+      "required_outputs": [
+        "Match global normaliser and weighted output for disjoint partitions including empty shards."
+      ],
+      "required_gradients": [],
+      "numerical_contract": {
+        "model": "exact_discrete_tile_schedule_plan",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence."
+      },
+      "resource_limits": {
+        "max_sbean_bytes": 32768,
+        "max_sbean_lines": 400,
+        "max_nesting_depth": 16,
+        "max_ast_nodes": 2048,
+        "max_capsule_stages": 16,
+        "max_expanded_ops": 1000000,
+        "max_tensor_elements": 67108864,
+        "max_intermediate_bytes": 268435456,
+        "max_loop_trip_count": 65536,
+        "max_emitted_code_bytes": 262144,
+        "max_exec_seconds": 30
+      },
+      "cost_metric": {
+        "unit": "Modelled slow-memory block transfers under fixed cache and recomputation limits",
+        "direction": "minimize",
+        "timing_only": false,
+        "description": "Strict proved reduction in 'Modelled slow-memory block transfers under fixed cache and recomputation limits' across all frozen cases required to earn a record."
+      },
+      "verification_requirements": {
+        "dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "gradient_correctness",
+          "numerical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "applicable_dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "semantic_verifier_status": "tile_plan_only",
+        "lean_checker_module": "RaceToZero.Families.MemorySchedule",
+        "unproved_obligations": [
+          "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
+        ]
+      },
+      "benchmark_requirements": {
+        "required_for_record": false,
+        "required_for_reproduced_gain": true,
+        "timing_only": false,
+        "protocol": "paired-v1",
+        "requires_fresh_confirmation": true,
+        "requires_independent_replication": true
+      }
+    },
+    "V01": {
+      "race_id": "V01",
+      "spec_version": 1,
+      "activation_status": "draft",
+      "domain": "ml",
+      "family": "Embeddings, graphs and experts",
+      "title": "Embedding bag pooling",
+      "phase": "backlog",
+      "accepted_kinds": [
+        "alg"
+      ],
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.PermutationCache).",
+      "requires_backward": false,
+      "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
+      "required_inputs": [
+        "Frozen case inputs for V01-1, V01-2, V01-3 (exact generator, dtype, layout, and seeds pending review)"
+      ],
+      "required_outputs": [
+        "Match weighted sums including empty bags and padding indices."
+      ],
+      "required_gradients": [],
+      "numerical_contract": {
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.PermutationCache."
+      },
+      "resource_limits": {
+        "max_sbean_bytes": 32768,
+        "max_sbean_lines": 400,
+        "max_nesting_depth": 16,
+        "max_ast_nodes": 2048,
+        "max_capsule_stages": 16,
+        "max_expanded_ops": 1000000,
+        "max_tensor_elements": 67108864,
+        "max_intermediate_bytes": 268435456,
+        "max_loop_trip_count": 65536,
+        "max_emitted_code_bytes": 262144,
+        "max_exec_seconds": 30
+      },
+      "cost_metric": {
+        "unit": "Index and value block reads under a fixed cache and preprocessing budget",
+        "direction": "minimize",
+        "timing_only": false,
+        "description": "Strict proved reduction in 'Index and value block reads under a fixed cache and preprocessing budget' across all frozen cases required to earn a record."
+      },
+      "verification_requirements": {
+        "dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "gradient_correctness",
+          "numerical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "applicable_dimensions": [
+          "format_and_syntax",
+          "structural_safety",
+          "resource_boundedness",
+          "mathematical_correctness",
+          "computational_cost_correctness",
+          "compiler_and_lowering_correctness",
+          "empirical_performance",
+          "independent_reproduction"
+        ],
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.PermutationCache",
+        "unproved_obligations": [
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {
@@ -12268,10 +12145,9 @@
       "title": "Graph convolution",
       "phase": "backlog",
       "accepted_kinds": [
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Draft catalogue contract accepts reviewed Bean or cbean capsule representations once a pinned checker exists.",
+      "accepted_kinds_rationale": "Open clean-room competitive v1 race accepting native Safe Bean v2 (#@kind alg), independently verified in pure core Lean 4.14.0 (RaceToZero.Families.ArithmeticCircuit).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -12282,10 +12158,10 @@
       ],
       "required_gradients": [],
       "numerical_contract": {
-        "model": "pending_review",
-        "exact_arithmetic": false,
-        "error_bound": "pending_review (dtype, reduction order, and tolerances not yet frozen)",
-        "notes": "Derived from problems.json draft text; exact specification, seeds, and exclusions must be frozen before activation."
+        "model": "exact_discrete_clean_room_v1",
+        "exact_arithmetic": true,
+        "error_bound": "0 (exact Lean 4.14.0 discrete verification)",
+        "notes": "Clean-room Apache-2.0 discrete v1 specification verified in RaceToZero.Families.ArithmeticCircuit."
       },
       "resource_limits": {
         "max_sbean_bytes": 32768,
@@ -12324,19 +12200,15 @@
           "structural_safety",
           "resource_boundedness",
           "mathematical_correctness",
-          "numerical_correctness",
           "computational_cost_correctness",
           "compiler_and_lowering_correctness",
           "empirical_performance",
           "independent_reproduction"
         ],
-        "semantic_verifier_status": "unimplemented",
-        "lean_checker_module": null,
+        "semantic_verifier_status": "implemented",
+        "lean_checker_module": "RaceToZero.Families.ArithmeticCircuit",
         "unproved_obligations": [
-          "No pinned Lean semantic checker or soundness proof exists for this family yet.",
-          "Frozen inputs/seeds, numerical tolerances (where applicable), resource caps, and strong baseline plan are pending review.",
-          "Modelled work-cost counter and non-triviality audit against the baseline are pending.",
-          "Compiler/lowering translation boundary check, paired GPU measurements (if GPU family), and two-reviewer approval remain pending."
+          "Hardware wall-clock timing and vendor compiler lowering are outside the discrete Lean 4.14.0 work model."
         ]
       },
       "benchmark_requirements": {

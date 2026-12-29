@@ -11,7 +11,7 @@ import {
   searchSpaceBadgeClass,
 } from '../lib/searchSpaceStatus';
 import type { ApprovedRace, FamilyRecord, SnapshotV1 } from '../types/snapshot';
-import { formatAttribution } from '../lib/attribution';
+import { formatAttribution, summarizeVerifiedAuthorship } from '../lib/attribution';
 import snapshotRaw from '../data/snapshot.json';
 
 interface ActiveAgentSession {
@@ -84,6 +84,7 @@ const verifiedEntries = (snapshot.entries ?? []).filter(
 );
 const verifiedDiscoveriesCount = verifiedEntries.length;
 const contributorsCount = snapshot.contributors.length;
+const authorshipSummary = summarizeVerifiedAuthorship(snapshot);
 
 function getBotEligibility(race: ApprovedRace) {
   const lifecycleOpen = (race.lifecycle_state ?? 'open') === 'open' && race.status === 'open';
@@ -318,6 +319,13 @@ const topContributors = snapshot.contributors
             </h3>
             <a href="/verify/">Verify →</a>
           </div>
+          {authorshipSummary && (
+            <p class="ha-meta tabular" style="margin: -4px 0 8px;">
+              <span class={`badge ${authorshipSummary.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
+                {authorshipSummary.pillText}
+              </span>
+            </p>
+          )}
           {verifiedRecentEvents.length === 0 ? (
             <p class="ha-empty">
               No verified community record-beating discoveries yet. {openCount} competitive races ({openCasesCount} cases) are open for the first Lean-checked strict reduction.

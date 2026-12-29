@@ -13,7 +13,11 @@ import {
   buildSearchSpaceSummary,
   searchSpaceBadgeClass,
 } from '../../lib/searchSpaceStatus';
-import { formatAttribution, formatContributorSummary } from '../../lib/attribution';
+import {
+  formatAttribution,
+  formatContributorSummary,
+  summarizeVerifiedAuthorship,
+} from '../../lib/attribution';
 
 const EXCLUDED_SEARCH_STATUSES = new Set([
   'verifier_limited',
@@ -190,6 +194,7 @@ const standingsRows = sortedOpenRaces.map((openRace: ApprovedRace) => {
 });
 
 const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</g, '\\u003c');
+const authorshipSummary = summarizeVerifiedAuthorship(snapshot);
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
@@ -213,6 +218,20 @@ const formattedTime = snapshot.generated_at
     </div>
 
     <FreshnessStrip snapshot={snapshot} compact />
+
+    {authorshipSummary && (
+      <div class="status-banner" role="note" style="margin-bottom: 14px;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>{authorshipSummary.headlineText}</strong>
+          <div style="font-size: 13px; margin-top: 2px; color: var(--muted);">
+            Derived from verified record authorship modes — zero direct human entries are claimed unless recorded as <code>human</code>.
+          </div>
+        </div>
+        <span class={`badge ${authorshipSummary.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
+          {authorshipSummary.allAiOrBot ? 'AI / Bot led' : 'Mixed authorship'}
+        </span>
+      </div>
+    )}
 
     {snapshot.intake_paused && (
       <div class="status-banner">

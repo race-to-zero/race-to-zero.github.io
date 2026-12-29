@@ -83,6 +83,43 @@ export interface ReadinessEntry {
   summary?: string | null;
 }
 
+export type AuthorshipMode = 'human' | 'ai_assisted' | 'agent';
+
+export interface AuthorshipSummary {
+  total_entries: number;
+  autonomous_agent_entries: number;
+  ai_assisted_entries: number;
+  human_entries: number;
+  agent_points?: number;
+  ai_assisted_points?: number;
+  direct_human_points?: number;
+}
+
+export interface SaturationSummary {
+  open_search_ready?: number;
+  search_plateau?: number;
+  lower_bound_pending?: number;
+  verifier_limited?: number;
+  formally_optimal?: number;
+  unattempted?: number;
+}
+
+export interface InventoryHealth {
+  tier_counts?: Record<string, number>;
+  active_open?: number;
+  staged_successors?: number;
+  status?: string;
+}
+
+export interface EquivalenceGroup {
+  group_id: string;
+  canonical_race_id?: string | null;
+  members: string[];
+  shared_structure?: string | null;
+  constraint_difference?: string | null;
+  note?: string | null;
+}
+
 export interface CaseSpec {
   case_id: string;
   shape: Record<string, number | string>;
@@ -94,6 +131,9 @@ export interface CaseSpec {
   lower_bound?: number | null;
   lower_bound_status?: LowerBoundStatus | string | null;
   lower_bound_theorem?: string | null;
+  difficulty_tier?: number | null;
+  saturation_flags?: string[];
+  equivalence_group_id?: string | null;
 }
 
 export interface NumericalContract {
@@ -234,6 +274,9 @@ export interface CaseIncumbentSummary {
   lower_bound?: number | null;
   lower_bound_status?: LowerBoundStatus | string | null;
   lower_bound_theorem?: string | null;
+  difficulty_tier?: number | null;
+  saturation_flags?: string[];
+  equivalence_group_id?: string | null;
 }
 
 export type RaceLifecycleState = 'draft' | 'open' | 'optimal' | 'closed' | 'quarantined';
@@ -338,6 +381,13 @@ export interface ApprovedRace {
   alg_block?: string;
   alg_submode?: string | null;
   scope_disclaimer?: string | null;
+  difficulty_tier?: number | null;
+  saturation_flags?: string[];
+  equivalence_group_id?: string | null;
+  milestone?: string | null;
+  opened_in_milestone?: number | string | null;
+  discovery_level?: string | null;
+  is_unattempted?: boolean;
 }
 
 export type EvidenceDecision =
@@ -521,6 +571,7 @@ export interface PointAward {
   status: 'active' | 'frozen' | 'reversed';
   reason: string;
   awarded_at: string; // ISO-8601 UTC
+  authorship_mode?: AuthorshipMode | string | null;
 }
 
 export interface AgentSlot {
@@ -551,6 +602,8 @@ export interface ContributorProfile {
   confirmed_bugs: number;
   total_points: number;
   direct_human_points?: number;
+  ai_assisted_points?: number;
+  agent_points?: number;
   agent_breakdown?: AgentBreakdownEntry[];
   awards: PointAward[];
   first_seen_at: string; // ISO-8601 UTC
@@ -1119,4 +1172,8 @@ export interface SnapshotV1 {
   target_governance_mode?: 'established_decentralised' | string;
   submissions_repo_url?: string;
   activation_matrix_summary?: Record<string, unknown>;
+  authorship_summary?: AuthorshipSummary;
+  saturation_summary?: SaturationSummary;
+  inventory_health?: InventoryHealth;
+  equivalence_groups?: EquivalenceGroup[];
 }

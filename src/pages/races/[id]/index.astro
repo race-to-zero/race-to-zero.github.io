@@ -7,7 +7,7 @@ import VerificationDimensions from '../../../components/VerificationDimensions.a
 import PerformanceEvidenceCard from '../../../components/PerformanceEvidenceCard.astro';
 import ProblemPromptBar from '../../../components/ProblemPromptBar.astro';
 import { PARTICIPATION_SHORT_NOTICE, VERIFIER_LIMITED_MESSAGE } from '../../../config/site';
-import { formatAttribution } from '../../../lib/attribution';
+import { formatAttribution, summarizeVerifiedAuthorship } from '../../../lib/attribution';
 import {
   buildSearchSpaceSummary,
   formatContractClassificationLabel,
@@ -132,6 +132,12 @@ const solvedEntry = (snapshot.solved_archive ?? []).find(
 const entries: EvidenceEntry[] = snapshot.entries.filter(
   (e) => e.race_id === family.id
 );
+const raceAuthorship = summarizeVerifiedAuthorship({ entries });
+const raceTier = typeof approved?.difficulty_tier === 'number' ? approved.difficulty_tier : null;
+const raceSaturationFlags = Array.isArray(approved?.saturation_flags) ? approved.saturation_flags : [];
+const equivalenceGroup = (snapshot.equivalence_groups ?? []).find(
+  (g) => g.group_id === approved?.equivalence_group_id || (g.members ?? []).includes(family.id),
+) ?? null;
 const researchIssues = (snapshot.community?.research_issues?.issues ?? []).filter(
   (iss) => iss.race_id === family.id,
 );
@@ -450,6 +456,19 @@ function formatShape(shape: Record<string, number | string>): string {
         <span class="badge badge-draft">{family.domain}</span>
         <span class="badge badge-draft">{family.family}</span>
         <span class="badge badge-draft tabular">v{specVersion}</span>
+        {raceTier !== null && (
+          <span class="badge badge-draft tabular">Tier {raceTier}</span>
+        )}
+        {raceSaturationFlags.map((flag) => (
+          <span class={String(flag).toLowerCase().includes('plateau') ? 'badge badge-timing' : 'badge badge-draft'}>
+            {String(flag).replaceAll('_', ' ')}
+          </span>
+        ))}
+        {raceAuthorship && (
+          <span class={`badge ${raceAuthorship.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
+            {raceAuthorship.pillText}
+          </span>
+        )}
         {contractClassLabel && (
           <span class="badge badge-draft">{contractClassLabel}</span>
         )}
@@ -495,6 +514,20 @@ function formatShape(shape: Record<string, number | string>): string {
         <div style="min-width: 0; overflow-wrap: anywhere;">
           <strong>Executable contract scope{contractClassLabel ? ` · ${contractClassLabel}` : ''}</strong>
           <div style="font-size: 13.5px; margin-top: 2px;">{executableScopeNote}</div>
+        </div>
+      </div>
+    )}
+
+    {equivalenceGroup && (
+      <div class="status-banner" role="note" style="margin-bottom: 14px;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Equivalence group <code>{equivalenceGroup.group_id}</code></strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            Related families: {equivalenceGroup.members.join(' ↔ ')}.
+            {equivalenceGroup.shared_structure ? ` Shared structure: ${equivalenceGroup.shared_structure}.` : ''}
+            {equivalenceGroup.constraint_difference ? ` Difference: ${equivalenceGroup.constraint_difference}` : ''}
+            {equivalenceGroup.note ? ` ${equivalenceGroup.note}` : ''}
+          </div>
         </div>
       </div>
     )}
