@@ -94,14 +94,14 @@ describe('synced production snapshot integrity (open races / 8 solved archive / 
     );
     const solved = snapshot.solved_archive ?? [];
     expect(solved).toHaveLength(8);
-    expect(snapshot.open_races.length).toBe(activeOpen.length + 7);
-    expect(activeOpen.length).toBe(103);
+    expect(snapshot.open_races.length).toBe(activeOpen.length);
+    expect(activeOpen.length).toBe(143);
     expect(snapshot.counts.open_races).toBe(activeOpen.length);
     expect(snapshot.counts.primary_open_families).toBe(activeOpen.filter((r) => r.source !== 'classical').length);
     expect(snapshot.counts.classical_open_families).toBe(activeOpen.filter((r) => r.source === 'classical').length);
-    expect(snapshot.counts.open_competitive_cases).toBe(307);
-    expect(snapshot.counts.assignable_cases).toBe(306);
-    expect(snapshot.counts.formally_optimal_cases).toBe(23);
+    expect(snapshot.counts.open_competitive_cases).toBe(427);
+    expect(snapshot.counts.assignable_cases).toBe(426);
+    expect(snapshot.counts.formally_optimal_cases).toBe(2);
     expect(snapshot.counts.solved_challenges).toBe(8);
 
     const solvedIds = new Set(solved.map((s) => s.race_id));
@@ -120,10 +120,10 @@ describe('synced production snapshot integrity (open races / 8 solved archive / 
     expect(activeIds.has('O02')).toBe(true);
     expect(activeIds.has('O03')).toBe(true);
     expect(activeIds.has('N03')).toBe(true);
-    for (const demoted of ['CL01', 'A01', 'M03']) {
+    for (const demoted of ['M03', 'M04', 'E08']) {
       expect(activeIds.has(demoted)).toBe(false);
     }
-    for (const m2 of ['O04', 'A05', 'G02', 'F01', 'D03', 'S05']) {
+    for (const m2 of ['O04', 'A05', 'G02', 'F01', 'D03', 'S05', 'A01', 'CL01']) {
       expect(activeIds.has(m2)).toBe(true);
     }
 
@@ -140,7 +140,7 @@ describe('synced production snapshot integrity (open races / 8 solved archive / 
           status?: string;
         }>;
       })?.tasks ?? [];
-    expect(tasks).toHaveLength(snapshot.counts.assignable_cases ?? 306);
+    expect(tasks).toHaveLength(snapshot.counts.assignable_cases ?? 426);
     expect(tasks.every((t) => t.bot_eligible === true)).toBe(true);
     expect(tasks.some((t) => t.case_id === 'O02-2')).toBe(false);
     expect(tasks.some((t) => t.case_id === 'O03-1')).toBe(false);

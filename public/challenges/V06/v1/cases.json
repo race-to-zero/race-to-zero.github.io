@@ -1,0 +1,1268 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "V06",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "MemorySchedule",
+  "lean_module": "RaceToZero.Families.MemorySchedule",
+  "lean_theorem": "RaceToZero.Families.MemorySchedule.checkMemSchedule_sound",
+  "alg_block": "memsched",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Discrete graph-attention fused edge-scoring & segmented-normalisation memory schedule abstraction (36/46/56 nodes, SRAM cap 6..8).",
+  "scope_disclaimer": "Discrete fast-memory / rematerialisation schedule contract only; does not verify floating-point kernel arithmetic.",
+  "cases": [
+    {
+      "case_id": "V06-1",
+      "baseline_cost": 252,
+      "reference_cost": 182,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 34,
+        "capacity": 6,
+        "allow_recompute": true,
+        "max_instrs": 205,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              0,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              0,
+              4
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              2,
+              5
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              2,
+              6
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              3,
+              7
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              3,
+              8
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              3,
+              9
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              5,
+              10
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              6,
+              8,
+              11
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              3,
+              7,
+              12
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              7,
+              13
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              9,
+              10,
+              14
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 16,
+            "deps": [
+              10,
+              15
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 17,
+            "deps": [
+              11,
+              12,
+              16
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 18,
+            "deps": [
+              15,
+              17
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 19,
+            "deps": [
+              9,
+              14,
+              18
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 20,
+            "deps": [
+              11,
+              15,
+              19
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 21,
+            "deps": [
+              18,
+              20
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 22,
+            "deps": [
+              13,
+              15,
+              21
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 23,
+            "deps": [
+              17,
+              22
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 24,
+            "deps": [
+              20,
+              23
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 25,
+            "deps": [
+              19,
+              24
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 26,
+            "deps": [
+              20,
+              25
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 27,
+            "deps": [
+              21,
+              23,
+              26
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 28,
+            "deps": [
+              18,
+              22,
+              27
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 29,
+            "deps": [
+              20,
+              22,
+              28
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 30,
+            "deps": [
+              24,
+              25,
+              29
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 31,
+            "deps": [
+              26,
+              30
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 32,
+            "deps": [
+              22,
+              26,
+              31
+            ],
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 33,
+            "deps": [
+              27,
+              32
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 34,
+        "capacity": 6,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (182 -> 115) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "V06-2",
+      "baseline_cost": 141,
+      "reference_cost": 51,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 42,
+        "capacity": 7,
+        "allow_recompute": true,
+        "max_instrs": 192,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              0,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              0,
+              4
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              3,
+              5
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              3,
+              6
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              1,
+              7
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              3,
+              8
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              3,
+              9
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              7,
+              10
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              6,
+              11
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              7,
+              9,
+              12
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              9,
+              13
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              9,
+              14
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 16,
+            "deps": [
+              10,
+              11,
+              15
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 17,
+            "deps": [
+              10,
+              16
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 18,
+            "deps": [
+              8,
+              15,
+              17
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 19,
+            "deps": [
+              12,
+              13,
+              18
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 20,
+            "deps": [
+              17,
+              19
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 21,
+            "deps": [
+              12,
+              15,
+              20
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 22,
+            "deps": [
+              12,
+              15,
+              21
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 23,
+            "deps": [
+              18,
+              22
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 24,
+            "deps": [
+              17,
+              18,
+              23
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 25,
+            "deps": [
+              20,
+              24
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 26,
+            "deps": [
+              18,
+              19,
+              25
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 27,
+            "deps": [
+              20,
+              26
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 28,
+            "deps": [
+              23,
+              27
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 29,
+            "deps": [
+              25,
+              28
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 30,
+            "deps": [
+              24,
+              29
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 31,
+            "deps": [
+              23,
+              25,
+              30
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 32,
+            "deps": [
+              23,
+              26,
+              31
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 33,
+            "deps": [
+              29,
+              32
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 34,
+            "deps": [
+              25,
+              29,
+              33
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 35,
+            "deps": [
+              29,
+              34
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 36,
+            "deps": [
+              31,
+              35
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 37,
+            "deps": [
+              34,
+              36
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 38,
+            "deps": [
+              32,
+              37
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 39,
+            "deps": [
+              29,
+              32,
+              38
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 40,
+            "deps": [
+              35,
+              39
+            ],
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 41,
+            "deps": [
+              35,
+              38,
+              40
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 42,
+        "capacity": 7,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (51 -> 45) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "V06-3",
+      "baseline_cost": 160,
+      "reference_cost": 65,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 50,
+        "capacity": 8,
+        "allow_recompute": true,
+        "max_instrs": 192,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              0,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              1,
+              4
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              0,
+              5
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              3,
+              6
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              4,
+              7
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              2,
+              8
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              7,
+              9
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              2,
+              4,
+              10
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              8,
+              11
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              6,
+              12
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              5,
+              9,
+              13
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              9,
+              10,
+              14
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 16,
+            "deps": [
+              11,
+              15
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 17,
+            "deps": [
+              11,
+              12,
+              16
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 18,
+            "deps": [
+              12,
+              17
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 19,
+            "deps": [
+              15,
+              18
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 20,
+            "deps": [
+              11,
+              13,
+              19
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 21,
+            "deps": [
+              13,
+              15,
+              20
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 22,
+            "deps": [
+              16,
+              18,
+              21
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 23,
+            "deps": [
+              16,
+              22
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 24,
+            "deps": [
+              14,
+              17,
+              23
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 25,
+            "deps": [
+              19,
+              24
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 26,
+            "deps": [
+              17,
+              19,
+              25
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 27,
+            "deps": [
+              21,
+              26
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 28,
+            "deps": [
+              24,
+              27
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 29,
+            "deps": [
+              21,
+              22,
+              28
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 30,
+            "deps": [
+              20,
+              26,
+              29
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 31,
+            "deps": [
+              25,
+              30
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 32,
+            "deps": [
+              23,
+              26,
+              31
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 33,
+            "deps": [
+              29,
+              32
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 34,
+            "deps": [
+              26,
+              30,
+              33
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 35,
+            "deps": [
+              27,
+              32,
+              34
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 36,
+            "deps": [
+              28,
+              32,
+              35
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 37,
+            "deps": [
+              27,
+              34,
+              36
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 38,
+            "deps": [
+              34,
+              37
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 39,
+            "deps": [
+              31,
+              36,
+              38
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 40,
+            "deps": [
+              36,
+              39
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 41,
+            "deps": [
+              32,
+              34,
+              40
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 42,
+            "deps": [
+              35,
+              41
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 43,
+            "deps": [
+              37,
+              42
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 44,
+            "deps": [
+              36,
+              41,
+              43
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 45,
+            "deps": [
+              35,
+              42,
+              44
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 46,
+            "deps": [
+              36,
+              43,
+              45
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 47,
+            "deps": [
+              43,
+              46
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 48,
+            "deps": [
+              38,
+              41,
+              47
+            ],
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 49,
+            "deps": [
+              46,
+              48
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 50,
+        "capacity": 8,
+        "load_cost": 5,
+        "store_cost": 5,
+        "recompute_cost": 1,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (65 -> 50) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "V06-1",
+    "V06-2",
+    "V06-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

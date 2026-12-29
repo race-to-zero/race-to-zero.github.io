@@ -51,8 +51,8 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
   }) => {
     test.setTimeout(180_000);
     expect(ALL_PACKAGE_RACES.length).toBe(OPEN_RACES.length + ARCHIVED_OPTIMAL_RACES.length);
-    expect(OPEN_RACES).toHaveLength(103);
-    expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(7);
+    expect(OPEN_RACES).toHaveLength(143);
+    expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(0);
 
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -88,7 +88,7 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       await expect(page.locator('#selected-family-card')).toBeHidden();
       expect((await request.get(`/races/${encodeURIComponent(archived.id)}/`)).status(), `${archived.id} archive HTML 200`).toBe(200);
     }
-    for (const demotedId of ['A01', 'M03', 'CL01']) {
+    for (const demotedId of ['M03', 'M04', 'E08']) {
       await page.goto(`/join/?race=${demotedId}&version=1`);
       await expect(page.locator('#query-diagnostic'), `diagnostic for ${demotedId}`).toBeVisible();
       await expect(page.locator('#query-diagnostic')).toContainText(/not currently available/i);

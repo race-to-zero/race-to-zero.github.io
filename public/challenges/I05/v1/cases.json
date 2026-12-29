@@ -381,5 +381,13 @@
   "bot_eligible": false,
   "assignable_case_ids": [],
   "lower_bound": 9,
-  "lower_bound_status": "proved"
+  "lower_bound_status": "proved",
+  "spec_version": 1,
+  "lower_bound_axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "lower_bound_replay_command": "cd checkers/lean && lake build RaceToZero.LowerBoundCerts && python3 check_axioms.py",
+  "superseded_by_version": 2
 }

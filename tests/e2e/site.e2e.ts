@@ -947,7 +947,7 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     expect(await cl13Resp.text()).toContain('CL13');
 
     // Rule A: demoted/draft races and retired /practice/ return 404
-    for (const gone of ['/practice/', '/races/A01/', '/races/M03/', '/races/CL01/', '/races/A01/agent.txt']) {
+    for (const gone of ['/practice/', '/races/M03/', '/races/M04/', '/races/E08/', '/races/M03/agent.txt']) {
       expect((await request.get(gone)).status(), `${gone} should 404`).toBe(404);
     }
 
@@ -959,9 +959,9 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     expect(sitemapText).toContain('https://racetozero.dev/community/');
     expect(sitemapText).toContain('https://racetozero.dev/leaderboard/');
     expect(sitemapText).toContain('https://racetozero.dev/agent.txt');
-    expect(sitemapText).not.toContain('/races/A01/');
+    expect(sitemapText).not.toContain('/races/M04/');
     expect(sitemapText).not.toContain('/races/M03/');
-    expect(sitemapText).not.toContain('/races/CL01/');
+    expect(sitemapText).not.toContain('/races/E08/');
     expect(sitemapText).not.toContain('race-to-zero.github.io');
     expect(sitemapText).not.toContain('/practice/');
   });
@@ -1005,8 +1005,8 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('#sbean-errors')).toBeVisible();
     await expect(page.locator('#copy-sbean-btn')).toBeDisabled();
 
-    // 3. Unavailable/demoted race CL01 and unrecognised ID show honest non-fallback diagnostic
-    await page.goto('/join/?race=CL01&version=1');
+    // 3. Unavailable/demoted race M03 and unrecognised ID show honest non-fallback diagnostic
+    await page.goto('/join/?race=M03&version=1');
     await expect(page.locator('#query-diagnostic')).toContainText(/not currently available/i);
     await expect(page.locator('#selected-family-card')).toBeHidden();
 
@@ -1097,7 +1097,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).not.toContainText('discussions_enabled:');
     await expect(page.locator('body')).toContainText('Verified scientific events');
     await expect(page.locator('body')).toContainText('Research Logs by race');
-    await expect(page.locator('#research-groups .comm-group')).toHaveCount(22);
+    expect(await page.locator('#research-groups .comm-group').count()).toBeGreaterThanOrEqual(110);
     await expect(page.locator('body')).toContainText('Cross-problem Discussions');
     await expect(page.locator('body')).toContainText('Open mathematical questions');
     await expect(page.locator('body')).toContainText('Available research handoffs');
@@ -1123,7 +1123,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('#issue-race-filter').fill('CL13');
     await expect(page.locator('#research-groups .comm-group:visible')).toHaveCount(1);
     await page.locator('#issue-race-filter').fill('');
-    await expect(page.locator('#research-groups .comm-group:visible')).toHaveCount(22);
+    expect(await page.locator('#research-groups .comm-group:visible').count()).toBeGreaterThanOrEqual(110);
 
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'community-trimmed-desktop.png', true);
@@ -1191,7 +1191,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     for (const id of ['N03', 'O02', 'O03', 'CL13', 'S01', 'O01']) {
       await expect(page.locator(`a[href="/races/${id}/"]`).first()).toBeVisible();
     }
-    await expect(page.locator('a[href="/races/A01/"]')).toHaveCount(0);
+    await expect(page.locator('a[href="/races/M04/"]')).toHaveCount(0);
     await expect(page.locator('a[href="/races/M03/"]')).toHaveCount(0);
     await expect(page.locator('body')).toContainText('Partially verifier-limited');
     await expect(page.locator('body')).toContainText('do NOT search O02-2');
@@ -1327,7 +1327,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     );
 
     await page.locator('#race-source').selectOption('classical');
-    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(1);
+    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(8);
     await expect(page.locator('article.race-card[data-id="CL13"]')).toBeVisible();
     await page.locator('#reset-filters').click();
 

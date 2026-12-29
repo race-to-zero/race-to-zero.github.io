@@ -1,0 +1,67 @@
+#@sbean version=2
+#@kind alg
+#@race H05
+#@spec_version 2
+#@case H05-1
+#@parent none
+alg main {
+  dag expr(inputs: 24, outputs: 8) {
+    node t0 = mul(in[0], in[8]);
+    node t1 = mul(in[1], in[12]);
+    node t2 = add(t0, t1);
+    node t3 = mul(in[2], in[16]);
+    node t4 = add(t2, t3);
+    node t5 = mul(in[3], in[20]);
+    node t6 = add(t4, t5);
+    node t7 = mul(in[0], in[9]);
+    node t8 = mul(in[1], in[13]);
+    node t9 = add(t7, t8);
+    node t10 = mul(in[2], in[17]);
+    node t11 = add(t9, t10);
+    node t12 = mul(in[3], in[21]);
+    node t13 = add(t11, t12);
+    node t14 = mul(in[0], in[10]);
+    node t15 = mul(in[1], in[14]);
+    node t16 = add(t14, t15);
+    node t17 = mul(in[2], in[18]);
+    node t18 = add(t16, t17);
+    node t19 = mul(in[3], in[22]);
+    node t20 = add(t18, t19);
+    node t21 = mul(in[0], in[11]);
+    node t22 = mul(in[1], in[15]);
+    node t23 = add(t21, t22);
+    node t24 = mul(in[2], in[19]);
+    node t25 = add(t23, t24);
+    node t26 = mul(in[3], in[23]);
+    node t27 = add(t25, t26);
+    node t28 = mul(in[4], in[8]);
+    node t29 = mul(in[5], in[12]);
+    node t30 = add(t28, t29);
+    node t31 = mul(in[6], in[16]);
+    node t32 = add(t30, t31);
+    node t33 = mul(in[7], in[20]);
+    node t34 = add(t32, t33);
+    node t35 = mul(in[4], in[9]);
+    node t36 = mul(in[5], in[13]);
+    node t37 = add(t35, t36);
+    node t38 = mul(in[6], in[17]);
+    node t39 = add(t37, t38);
+    node t40 = mul(in[7], in[21]);
+    node t41 = add(t39, t40);
+    node t42 = mul(in[4], in[10]);
+    node t43 = mul(in[5], in[14]);
+    node t44 = add(t42, t43);
+    node t45 = mul(in[6], in[18]);
+    node t46 = add(t44, t45);
+    node t47 = mul(in[7], in[22]);
+    node t48 = add(t46, t47);
+    node t49 = mul(in[4], in[11]);
+    node t50 = mul(in[5], in[15]);
+    node t51 = add(t49, t50);
+    node t52 = mul(in[6], in[19]);
+    node t53 = add(t51, t52);
+    node t54 = mul(in[7], in[23]);
+    node t55 = add(t53, t54);
+    out [t6, t13, t20, t27, t34, t41, t48, t55];
+  }
+}

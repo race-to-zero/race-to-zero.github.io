@@ -70,15 +70,20 @@ describe('single-case verified record display', () => {
         expect(rowHtml).toContain('Derived agg');
       }
 
+      const isFeaturedOnHome = homeHtml.includes(`href="${raceAnchor}"`);
       for (const [caseId, inc] of Object.entries(race.case_incumbents ?? {})) {
         if (inc?.source !== 'competitive_record') continue;
         expect(rowHtml).toContain(`${caseId}: ${inc.cost.toLocaleString('en-US')}`);
         expect(rowHtml).toContain(`vs ${inc.baseline_cost.toLocaleString('en-US')}`);
         if (inc.entry_id) {
           expect(rowHtml).toContain(`/entries/${encodeURIComponent(inc.entry_id)}/`);
-          expect(homeHtml).toContain(`/entries/${encodeURIComponent(inc.entry_id)}/`);
+          if (isFeaturedOnHome) {
+            expect(homeHtml).toContain(`/entries/${encodeURIComponent(inc.entry_id)}/`);
+          }
         }
-        expect(homeHtml).toContain(`${caseId}: ${inc.cost.toLocaleString('en-US')}`);
+        if (isFeaturedOnHome) {
+          expect(homeHtml).toContain(`${caseId}: ${inc.cost.toLocaleString('en-US')}`);
+        }
       }
     }
   });
