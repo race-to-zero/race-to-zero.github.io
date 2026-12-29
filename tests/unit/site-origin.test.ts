@@ -50,7 +50,7 @@ describe('resolveSiteOrigin', () => {
   });
 
   it('exports discovery-first prompt constants matching public/join.txt and public/join.sh byte-for-byte', () => {
-    expect(PROMPT_SENTENCE).toBe('Read https://racetozero.dev/agent.txt and follow it.');
+    expect(PROMPT_SENTENCE).toBe('Read https://racetozero.dev/agent.txt, follow it, and open a PR to https://github.com/race-to-zero/open-algorithm-agents.');
     expect(LEGACY_ROOT_PROMPT_SENTENCE).toBe('Read https://racetozero.dev/ and follow it.');
     expect(SUBMISSIONS_REPO_URL).toBe('https://github.com/race-to-zero/open-algorithm-agents');
     expect(DISCOVERY_INSTRUCTIONS_TEXT).not.toContain("'");

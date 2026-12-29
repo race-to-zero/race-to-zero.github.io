@@ -2,7 +2,7 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { SITE_ORIGIN } from '../config/site';
+import { SITE_ORIGIN, SUBMISSIONS_REPO_URL } from '../config/site';
 
 export interface Props {
   raceId: string;
@@ -18,7 +18,7 @@ const {
 
 const safeId = encodeURIComponent(raceId);
 const briefHref = `/races/${safeId}/agent.txt`;
-const promptText = `Read ${SITE_ORIGIN}races/${safeId}/agent.txt and follow it.`;
+const promptText = `Read ${SITE_ORIGIN}races/${safeId}/agent.txt, follow it, and open a PR to ${SUBMISSIONS_REPO_URL}.`;
 const validateHref = `/join/?race=${safeId}&version=${specVersion}`;
 ---
 <div class="ppb-card" data-problem-prompt-bar data-race-id={raceId}>

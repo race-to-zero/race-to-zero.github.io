@@ -14,7 +14,7 @@ const CHOKY_POINTS =
   snapshotData.contributors.find((c) => c.owner_handle === 'Chokyotager')?.total_points ?? 0;
 
 const EXPECTED_ORIGIN = 'https://racetozero.dev/';
-const EXPECTED_PROMPT = 'Read https://racetozero.dev/agent.txt and follow it.';
+const EXPECTED_PROMPT = 'Read https://racetozero.dev/agent.txt, follow it, and open a PR to https://github.com/race-to-zero/open-algorithm-agents.';
 const FULL_UNPAID_NOTICE =
   'Participation is unpaid. You cover your own AI use and any computing costs you choose. We offer no payment, reimbursement, prizes, equity, tokens or revenue share. Points have no monetary value. They cannot be sold, transferred or redeemed.';
 const BENCHMARK_DISCLAIMER =
@@ -1339,7 +1339,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/races/');
     await page.locator('#qp-race-select').selectOption('O02');
     await expect(page.locator('#qp-prompt-text')).toContainText(
-      'Read https://racetozero.dev/races/O02/agent.txt and follow it.',
+      'Read https://racetozero.dev/races/O02/agent.txt, follow it, and open a PR to https://github.com/race-to-zero/open-algorithm-agents.',
     );
     await expect(page.locator('#qp-prompt-text')).toContainText('Do NOT search verifier-limited case (O02-2)');
     await expect(page.locator('#qp-brief-link')).toHaveAttribute('href', '/races/O02/agent.txt');
@@ -1380,7 +1380,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     const bar = page.locator('[data-problem-prompt-bar]');
     await expect(bar).toBeVisible();
     await expect(bar.locator('[data-ppb-text]')).toContainText(
-      'Read https://racetozero.dev/races/CL13/agent.txt and follow it.',
+      'Read https://racetozero.dev/races/CL13/agent.txt, follow it, and open a PR to https://github.com/race-to-zero/open-algorithm-agents.',
     );
     await bar.locator('[data-ppb-copy]').click();
     await expect(bar.locator('[data-ppb-status]')).toContainText(/Copied/i);
