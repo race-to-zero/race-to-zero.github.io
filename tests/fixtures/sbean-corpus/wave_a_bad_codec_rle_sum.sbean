@@ -1,0 +1,11 @@
+#@sbean version=2
+#@kind alg
+#@race O06
+#@spec_version 1
+#@case O06-1
+#@parent baseline
+alg bad_rle {
+  codec enc(mode: rle, length: 5) {
+    run(1, 2); run(2, 2);
+  }
+}

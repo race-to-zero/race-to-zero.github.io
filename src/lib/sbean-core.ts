@@ -202,7 +202,7 @@ const SHARED_BLOCKED_PATTERNS: readonly BlockedPattern[] = [
   { label: 'Infinity', regex: /\bInfinity\b/ },
 ];
 
-const RACE_ID_RE = /^(?:[A-Z][0-9]{2}|demo-spmv|demo-causal|demo-ternary)$/;
+const RACE_ID_RE = /^(?:[A-Z][0-9]{2}|CL[0-9]{2}|demo-spmv|demo-causal|demo-ternary)$/;
 const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SPEC_VERSION_RE = /^[1-9][0-9]*$/;
 const ENTRY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -217,7 +217,25 @@ const BOUND_STRATEGIES = new Set([
   'compositional',
   'lean_theorem',
 ]);
-const DAG_OPS = new Set(['neg', 'add', 'sub', 'mul', 'min', 'max', 'xor', 'select']);
+const DAG_OPS = new Set(['neg', 'add', 'sub', 'mul', 'scale', 'min', 'max', 'xor', 'select']);
+const MAX_SCALE_COEFF_ABS = 1_000_000;
+const MAX_TILES_COUNT = 4_096;
+const MAX_GROUPS_COUNT = 1_024;
+const MAX_CODEC_LENGTH = 4_096;
+const MAX_BITPACK_WORD = (1n << 64n) - 1n;
+
+const WITNESS_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
+  shortest_path: new Set(['path', 'pot']),
+  apsp: new Set(['dist', 'parent']),
+  bellman_ford: new Set(['mode', 'dist', 'parent', 'reachPath', 'cyclePath']),
+  max_flow: new Set(['flow', 'cut']),
+  bipartite_matching: new Set(['matching', 'coverLeft', 'coverRight']),
+  scc: new Set(['comp', 'topo', 'compWalks']),
+  triangle_count: new Set(['triangles']),
+  mst: new Set(['treeEdgeIndices', 'depth', 'parentEdge', 'cyclePaths']),
+  stable_sort: new Set(['perm']),
+  edit_distance: new Set(['script', 'dp']),
+};
 
 function stripLineCommentsPreservePos(text: string): string {
   return text
@@ -273,6 +291,305 @@ function parseIntList(raw: string): number[] | null {
     out.push(val);
   }
   return out;
+}
+
+function parseSintToken(tok: string): number | null {
+  if (!/^-?(?:0|[1-9][0-9]*)$/.test(tok)) return null;
+  const val = Number(tok);
+  if (!Number.isSafeInteger(val)) return null;
+  return val;
+}
+
+function parseSintList(raw: string): number[] | null {
+  const trimmed = raw.trim();
+  if (trimmed === '') return [];
+  const out: number[] = [];
+  for (const part of trimmed.split(',')) {
+    const val = parseSintToken(part.trim());
+    if (val === null) return null;
+    out.push(val);
+  }
+  return out;
+}
+
+function parseBigNatList(raw: string): bigint[] | null {
+  const trimmed = raw.trim();
+  if (trimmed === '') return [];
+  const out: bigint[] = [];
+  for (const part of trimmed.split(',')) {
+    const tok = part.trim();
+    if (!/^(?:0|[1-9][0-9]*)$/.test(tok)) return null;
+    try {
+      out.push(BigInt(tok));
+    } catch {
+      return null;
+    }
+  }
+  return out;
+}
+
+function splitTopLevelItems(raw: string): string[] | null {
+  const trimmed = raw.trim();
+  if (trimmed === '') return [];
+  const items: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]!;
+    if (ch === '[' || ch === '(') depth += 1;
+    else if (ch === ']' || ch === ')') {
+      depth -= 1;
+      if (depth < 0) return null;
+    } else if (ch === ',' && depth === 0) {
+      items.push(trimmed.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  if (depth !== 0) return null;
+  items.push(trimmed.slice(start).trim());
+  return items.some((s) => s.length === 0) ? null : items;
+}
+
+function parseBracketList(raw: string): string[] | null {
+  const t = raw.trim();
+  if (!t.startsWith('[') || !t.endsWith(']')) return null;
+  return splitTopLevelItems(t.slice(1, -1));
+}
+
+function parseOptNatList(raw: string): (number | null)[] | null {
+  const items = parseBracketList(raw);
+  if (!items) return null;
+  const out: (number | null)[] = [];
+  for (const item of items) {
+    if (item === 'none') out.push(null);
+    else if (/^(?:0|[1-9][0-9]*)$/.test(item) && Number.isSafeInteger(Number(item))) out.push(Number(item));
+    else return null;
+  }
+  return out;
+}
+
+function parseOptSintList(raw: string): (number | null)[] | null {
+  const items = parseBracketList(raw);
+  if (!items) return null;
+  const out: (number | null)[] = [];
+  for (const item of items) {
+    if (item === 'none') out.push(null);
+    else {
+      const v = parseSintToken(item);
+      if (v === null) return null;
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+function parseOptNatMatrix(raw: string): ((number | null)[])[] | null {
+  const rows = parseBracketList(raw);
+  if (!rows) return null;
+  const out: ((number | null)[])[] = [];
+  for (const r of rows) {
+    const parsed = parseOptNatList(r);
+    if (!parsed) return null;
+    out.push(parsed);
+  }
+  return out;
+}
+
+function parseNatMatrix(raw: string): number[][] | null {
+  const rows = parseBracketList(raw);
+  if (!rows) return null;
+  const out: number[][] = [];
+  for (const r of rows) {
+    if (!r.startsWith('[') || !r.endsWith(']')) return null;
+    const parsed = parseIntList(r.slice(1, -1));
+    if (!parsed) return null;
+    out.push(parsed);
+  }
+  return out;
+}
+
+function parseBoolList(raw: string): boolean[] | null {
+  const items = parseBracketList(raw);
+  if (!items) return null;
+  const out: boolean[] = [];
+  for (const item of items) {
+    if (item === 'true') out.push(true);
+    else if (item === 'false') out.push(false);
+    else return null;
+  }
+  return out;
+}
+
+function parseNatTupleList(raw: string, arity: 2 | 3): number[][] | null {
+  const items = parseBracketList(raw);
+  if (!items) return null;
+  const out: number[][] = [];
+  for (const item of items) {
+    if (!item.startsWith('(') || !item.endsWith(')')) return null;
+    const nums = parseIntList(item.slice(1, -1));
+    if (!nums || nums.length !== arity) return null;
+    out.push(nums);
+  }
+  return out;
+}
+
+function parseEditScript(raw: string): string[] | null {
+  const items = parseBracketList(raw);
+  if (!items) return null;
+  for (const item of items) {
+    if (item === 'match' || item === 'del') continue;
+    if (/^(?:sub|ins)\(\s*(?:0|[1-9][0-9]*)\s*\)$/.test(item)) continue;
+    return null;
+  }
+  return items;
+}
+
+function validateWitnessBlock(
+  kind: string,
+  inner: string,
+  lc: string,
+  errors: string[],
+): { ok: boolean; astNodes: number } {
+  const allowed = WITNESS_ALLOWED_FIELDS[kind];
+  if (!allowed) {
+    errors.push(`${lc}: Unsupported witness kind "${kind}".`);
+    return { ok: false, astNodes: 1 };
+  }
+  const fields = new Map<string, string>();
+  let astNodes = 1;
+  for (const rawStmt of inner.split(';')) {
+    const s = rawStmt.trim();
+    if (!s) continue;
+    const fm = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]+)$/.exec(s);
+    if (!fm) {
+      errors.push(`${lc}: Invalid statement inside witness "${kind}": "${s.slice(0, 48)}". Expected field = value;`);
+      return { ok: false, astNodes };
+    }
+    const key = fm[1]!;
+    const val = fm[2]!.trim();
+    if (!allowed.has(key)) {
+      errors.push(`${lc}: Disallowed field "${key}" in witness kind "${kind}".`);
+      return { ok: false, astNodes };
+    }
+    if (fields.has(key)) {
+      errors.push(`${lc}: Duplicate field "${key}" in witness kind "${kind}".`);
+      return { ok: false, astNodes };
+    }
+    fields.set(key, val);
+    astNodes += 1;
+  }
+
+  const requireExact = (req: string[]): boolean => {
+    const got = [...fields.keys()].sort();
+    const exp = [...req].sort();
+    if (got.length !== exp.length || got.some((g, i) => g !== exp[i])) {
+      errors.push(`${lc}: witness "${kind}" requires exact fields [${exp.join(', ')}] (got [${got.join(', ')}]).`);
+      return false;
+    }
+    return true;
+  };
+
+  if (kind === 'shortest_path') {
+    if (!requireExact(['path', 'pot'])) return { ok: false, astNodes };
+    const path = fields.get('path')!;
+    const pot = fields.get('pot')!;
+    if (!path.startsWith('[') || !path.endsWith(']') || !parseIntList(path.slice(1, -1))) {
+      errors.push(`${lc}: witness shortest_path "path" must be a non-negative integer list.`);
+    }
+    if (!pot.startsWith('[') || !pot.endsWith(']') || !parseIntList(pot.slice(1, -1))) {
+      errors.push(`${lc}: witness shortest_path "pot" must be a non-negative integer list.`);
+    }
+  } else if (kind === 'apsp') {
+    if (!requireExact(['dist', 'parent'])) return { ok: false, astNodes };
+    const d = parseOptNatMatrix(fields.get('dist')!);
+    const p = parseOptNatMatrix(fields.get('parent')!);
+    if (!d || d.some((r) => r.length !== d.length)) errors.push(`${lc}: witness apsp "dist" must be a square matrix of nat|none.`);
+    if (!p || p.some((r) => r.length !== p.length)) errors.push(`${lc}: witness apsp "parent" must be a square matrix of nat|none.`);
+    if (d && p && d.length !== p.length) errors.push(`${lc}: witness apsp "dist" and "parent" dimensions must match.`);
+  } else if (kind === 'bellman_ford') {
+    const mode = fields.get('mode');
+    if (mode === 'distances') {
+      if (!requireExact(['mode', 'dist', 'parent'])) return { ok: false, astNodes };
+      if (!parseOptSintList(fields.get('dist')!)) errors.push(`${lc}: witness bellman_ford "dist" must be a list of sint|none.`);
+      if (!parseOptNatList(fields.get('parent')!)) errors.push(`${lc}: witness bellman_ford "parent" must be a list of nat|none.`);
+    } else if (mode === 'neg_cycle') {
+      if (!requireExact(['mode', 'reachPath', 'cyclePath'])) return { ok: false, astNodes };
+      const rp = fields.get('reachPath')!;
+      const cp = fields.get('cyclePath')!;
+      if (!rp.startsWith('[') || !rp.endsWith(']') || !parseIntList(rp.slice(1, -1))) {
+        errors.push(`${lc}: witness bellman_ford "reachPath" must be a non-negative integer list.`);
+      }
+      if (!cp.startsWith('[') || !cp.endsWith(']') || !parseIntList(cp.slice(1, -1))) {
+        errors.push(`${lc}: witness bellman_ford "cyclePath" must be a non-negative integer list.`);
+      }
+    } else {
+      errors.push(`${lc}: witness bellman_ford requires mode = distances | neg_cycle;`);
+    }
+  } else if (kind === 'max_flow') {
+    if (!requireExact(['flow', 'cut'])) return { ok: false, astNodes };
+    const fl = fields.get('flow')!;
+    if (!fl.startsWith('[') || !fl.endsWith(']') || !parseIntList(fl.slice(1, -1))) {
+      errors.push(`${lc}: witness max_flow "flow" must be a non-negative integer list.`);
+    }
+    if (!parseBoolList(fields.get('cut')!)) errors.push(`${lc}: witness max_flow "cut" must be a boolean list.`);
+  } else if (kind === 'bipartite_matching') {
+    if (!requireExact(['matching', 'coverLeft', 'coverRight'])) return { ok: false, astNodes };
+    if (!parseNatTupleList(fields.get('matching')!, 2)) errors.push(`${lc}: witness bipartite_matching "matching" must be a list of (l, r) pairs.`);
+    const cl = fields.get('coverLeft')!;
+    const cr = fields.get('coverRight')!;
+    if (!cl.startsWith('[') || !cl.endsWith(']') || !parseIntList(cl.slice(1, -1))) errors.push(`${lc}: witness bipartite_matching "coverLeft" must be a nat list.`);
+    if (!cr.startsWith('[') || !cr.endsWith(']') || !parseIntList(cr.slice(1, -1))) errors.push(`${lc}: witness bipartite_matching "coverRight" must be a nat list.`);
+  } else if (kind === 'scc') {
+    if (!requireExact(['comp', 'topo', 'compWalks'])) return { ok: false, astNodes };
+    const comp = fields.get('comp')!;
+    const topo = fields.get('topo')!;
+    if (!comp.startsWith('[') || !comp.endsWith(']') || !parseIntList(comp.slice(1, -1))) errors.push(`${lc}: witness scc "comp" must be a nat list.`);
+    if (!topo.startsWith('[') || !topo.endsWith(']') || !parseIntList(topo.slice(1, -1))) errors.push(`${lc}: witness scc "topo" must be a nat list.`);
+    if (!parseNatMatrix(fields.get('compWalks')!)) errors.push(`${lc}: witness scc "compWalks" must be a list of nat lists.`);
+  } else if (kind === 'triangle_count') {
+    if (!requireExact(['triangles'])) return { ok: false, astNodes };
+    const tris = parseNatTupleList(fields.get('triangles')!, 3);
+    if (!tris) {
+      errors.push(`${lc}: witness triangle_count "triangles" must be a list of (a, b, c) triples.`);
+    } else {
+      for (const t of tris) {
+        if (!(t[0]! < t[1]! && t[1]! < t[2]!)) {
+          errors.push(`${lc}: triangle (${t.join(', ')}) vertices must be strictly increasing (a < b < c).`);
+          break;
+        }
+      }
+    }
+  } else if (kind === 'mst') {
+    if (!requireExact(['treeEdgeIndices', 'depth', 'parentEdge', 'cyclePaths'])) return { ok: false, astNodes };
+    const te = fields.get('treeEdgeIndices')!;
+    const dep = fields.get('depth')!;
+    if (!te.startsWith('[') || !te.endsWith(']') || !parseIntList(te.slice(1, -1))) errors.push(`${lc}: witness mst "treeEdgeIndices" must be a nat list.`);
+    if (!dep.startsWith('[') || !dep.endsWith(']') || !parseIntList(dep.slice(1, -1))) errors.push(`${lc}: witness mst "depth" must be a nat list.`);
+    if (!parseOptNatList(fields.get('parentEdge')!)) errors.push(`${lc}: witness mst "parentEdge" must be a list of nat|none.`);
+    if (!parseNatMatrix(fields.get('cyclePaths')!)) errors.push(`${lc}: witness mst "cyclePaths" must be a list of nat lists.`);
+  } else if (kind === 'stable_sort') {
+    if (!requireExact(['perm'])) return { ok: false, astNodes };
+    const pr = fields.get('perm')!;
+    const vals = pr.startsWith('[') && pr.endsWith(']') ? parseIntList(pr.slice(1, -1)) : null;
+    if (!vals) {
+      errors.push(`${lc}: witness stable_sort "perm" must be a non-negative integer list.`);
+    } else {
+      const seen = new Set<number>();
+      for (const v of vals) {
+        if (v < 0 || v >= vals.length || seen.has(v)) {
+          errors.push(`${lc}: witness stable_sort "perm" must be a bijection of 0..${vals.length - 1}.`);
+          break;
+        }
+        seen.add(v);
+      }
+    }
+  } else if (kind === 'edit_distance') {
+    if (!requireExact(['script', 'dp'])) return { ok: false, astNodes };
+    if (!parseEditScript(fields.get('script')!)) errors.push(`${lc}: witness edit_distance "script" must contain match, del, ins(n), or sub(n).`);
+    if (!parseNatMatrix(fields.get('dp')!)) errors.push(`${lc}: witness edit_distance "dp" must be a matrix of non-negative integers.`);
+  }
+
+  return { ok: true, astNodes };
 }
 
 function validateCmpBlock(
@@ -491,15 +808,36 @@ function validateSbeanAlg(
           const op = nm[2]!;
           if (defined.has(nid)) errors.push(`${lc}: dag "${dname}" duplicate node "${nid}".`);
           if (!DAG_OPS.has(op)) errors.push(`${lc}: dag "${dname}" unsupported op "${op}".`);
-          for (const rawArg of nm[3]!.split(',')) {
-            const arg = rawArg.trim();
-            if (!arg) continue;
-            const inM = /^in\[([0-9]+)\]$/.exec(arg);
-            if (inM) {
-              const idx = Number(inM[1]);
-              if (idx < 0 || idx >= nIn) errors.push(`${lc}: dag "${dname}" input in[${idx}] out of bounds (0..${nIn - 1}).`);
-            } else if (!defined.has(arg)) {
-              errors.push(`${lc}: dag "${dname}" node "${nid}" references undefined or cyclic operand "${arg}".`);
+          const rawArgs = nm[3]!.split(',').map((t) => t.trim()).filter(Boolean);
+          if (op === 'scale') {
+            if (rawArgs.length !== 2) {
+              errors.push(`${lc}: dag "${dname}" scale(coeff, arg) requires exactly 2 arguments.`);
+            } else {
+              const coeff = parseSintToken(rawArgs[0]!);
+              if (coeff === null) {
+                errors.push(`${lc}: dag "${dname}" scale coefficient "${rawArgs[0]}" must be a signed integer.`);
+              } else if (Math.abs(coeff) > MAX_SCALE_COEFF_ABS) {
+                errors.push(`${lc}: dag "${dname}" scale coefficient ${coeff} exceeds magnitude limit of ${MAX_SCALE_COEFF_ABS}.`);
+                rejectionCategory = 'resource_limit_exceeded';
+              }
+              const arg = rawArgs[1]!;
+              const inM = /^in\[([0-9]+)\]$/.exec(arg);
+              if (inM) {
+                const idx = Number(inM[1]);
+                if (idx < 0 || idx >= nIn) errors.push(`${lc}: dag "${dname}" input in[${idx}] out of bounds (0..${nIn - 1}).`);
+              } else if (!defined.has(arg)) {
+                errors.push(`${lc}: dag "${dname}" node "${nid}" references undefined or cyclic operand "${arg}".`);
+              }
+            }
+          } else {
+            for (const arg of rawArgs) {
+              const inM = /^in\[([0-9]+)\]$/.exec(arg);
+              if (inM) {
+                const idx = Number(inM[1]);
+                if (idx < 0 || idx >= nIn) errors.push(`${lc}: dag "${dname}" input in[${idx}] out of bounds (0..${nIn - 1}).`);
+              } else if (!defined.has(arg)) {
+                errors.push(`${lc}: dag "${dname}" node "${nid}" references undefined or cyclic operand "${arg}".`);
+              }
             }
           }
           defined.add(nid);
@@ -658,6 +996,182 @@ function validateSbeanAlg(
       }
       if (!sawRoot) errors.push(`${lc}: cert "${cname}" missing "root <node>;".`);
       pos = cClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    const tilesM = /^tiles\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*rows\s*:\s*([0-9]+)\s*,\s*cols\s*:\s*([0-9]+)\s*\)\s*\{/.exec(rest);
+    if (tilesM) {
+      const tname = tilesM[1]!;
+      const rows = Number(tilesM[2]);
+      const cols = Number(tilesM[3]);
+      const tOpen = openIdx + 1 + pos + tilesM[0].length - 1;
+      const tClose = findMatchingBrace(cleaned, tOpen);
+      if (tClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in tiles "${tname}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      let tileCount = 0;
+      for (const rawStmt of cleaned.slice(tOpen + 1, tClose).split(';')) {
+        const s = rawStmt.trim();
+        if (!s) continue;
+        const tm = /^tile\s*\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\)$/.exec(s);
+        if (!tm) {
+          errors.push(`${lc}: Invalid statement inside tiles "${tname}": "${s.slice(0, 48)}". Expected tile(r0, r1, c0, c1);`);
+          continue;
+        }
+        const [r0, r1, c0, c1] = [Number(tm[1]), Number(tm[2]), Number(tm[3]), Number(tm[4])];
+        if (!(r0 >= 0 && r0 < r1 && r1 <= rows && c0 >= 0 && c0 < c1 && c1 <= cols)) {
+          errors.push(`${lc}: tile(${r0}, ${r1}, ${c0}, ${c1}) must satisfy 0 <= r0 < r1 <= rows (${rows}) and 0 <= c0 < c1 <= cols (${cols}).`);
+        }
+        tileCount += 1;
+        astNodes += 1;
+      }
+      if (tileCount > MAX_TILES_COUNT) {
+        errors.push(`${lc}: tiles "${tname}" count ${tileCount} exceeds max ${MAX_TILES_COUNT}.`);
+        rejectionCategory = 'resource_limit_exceeded';
+      }
+      pos = tClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    const groupsM = /^groups\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*num_groups\s*:\s*([0-9]+)\s*\)\s*\{/.exec(rest);
+    if (groupsM) {
+      const gname = groupsM[1]!;
+      const numGroups = Number(groupsM[2]);
+      const gOpen = openIdx + 1 + pos + groupsM[0].length - 1;
+      const gClose = findMatchingBrace(cleaned, gOpen);
+      if (gClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in groups "${gname}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      if (numGroups > MAX_GROUPS_COUNT) {
+        errors.push(`${lc}: groups "${gname}" num_groups ${numGroups} exceeds max ${MAX_GROUPS_COUNT}.`);
+        rejectionCategory = 'resource_limit_exceeded';
+      }
+      let seen = 0;
+      for (const rawStmt of cleaned.slice(gOpen + 1, gClose).split(';')) {
+        const s = rawStmt.trim();
+        if (!s) continue;
+        const gm = /^group\s*\(\s*([0-9]+)\s*,\s*actual\s*:\s*([0-9]+)\s*,\s*tile_height\s*:\s*([0-9]+)\s*,\s*tile_count\s*:\s*([0-9]+)\s*\)$/.exec(s);
+        if (!gm) {
+          errors.push(`${lc}: Invalid statement inside groups "${gname}": "${s.slice(0, 48)}".`);
+          continue;
+        }
+        const [gid, actual, th, tc] = [Number(gm[1]), Number(gm[2]), Number(gm[3]), Number(gm[4])];
+        if (gid !== seen) {
+          errors.push(`${lc}: group id ${gid} must be sequential starting at 0 (expected ${seen}).`);
+        }
+        if (actual > th * tc) {
+          errors.push(`${lc}: group(${gid}) actual rows (${actual}) exceeds padded rows (${th * tc}).`);
+        }
+        seen += 1;
+        astNodes += 1;
+      }
+      if (seen !== numGroups) {
+        errors.push(`${lc}: groups "${gname}" expected ${numGroups} entries, got ${seen}.`);
+      }
+      pos = gClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    const codecM = /^codec\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*\{/.exec(rest);
+    if (codecM) {
+      const cname = codecM[1]!;
+      const cOpen = openIdx + 1 + pos + codecM[0].length - 1;
+      const cClose = findMatchingBrace(cleaned, cOpen);
+      if (cClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in codec "${cname}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      const headerArgs = new Map<string, string>();
+      for (const part of codecM[2]!.split(',')) {
+        const p = part.trim();
+        if (!p) continue;
+        const kv = /^([a-z_]+)\s*:\s*([A-Za-z0-9_]+)$/.exec(p);
+        if (!kv || headerArgs.has(kv[1]!)) {
+          errors.push(`${lc}: Invalid or duplicate codec header arg "${p}".`);
+          continue;
+        }
+        headerArgs.set(kv[1]!, kv[2]!);
+      }
+      const mode = headerArgs.get('mode');
+      const lenStr = headerArgs.get('length') ?? '';
+      const length = /^(?:0|[1-9][0-9]*)$/.test(lenStr) ? Number(lenStr) : -1;
+      if (length < 0 || length > MAX_CODEC_LENGTH) {
+        errors.push(`${lc}: codec "${cname}" length must be in 0..${MAX_CODEC_LENGTH}.`);
+      }
+      const cBody = cleaned.slice(cOpen + 1, cClose);
+      if (mode === 'bitpack') {
+        const bwStr = headerArgs.get('bit_width') ?? '';
+        const bw = /^[1-9][0-9]*$/.test(bwStr) ? Number(bwStr) : 0;
+        if (bw < 1 || bw > 64) errors.push(`${lc}: codec bitpack requires 1 <= bit_width <= 64.`);
+        const wm = /^\s*words\s*\[([^\]]*)\]\s*;?\s*$/.exec(cBody);
+        const words = wm ? parseBigNatList(wm[1]!) : null;
+        if (!words) {
+          errors.push(`${lc}: codec bitpack body must contain "words [w0, ...];".`);
+        } else if (words.some((w) => w < 0n || w > MAX_BITPACK_WORD)) {
+          errors.push(`${lc}: codec bitpack word exceeds 64-bit unsigned limit.`);
+        } else {
+          astNodes += 1 + words.length;
+        }
+      } else if (mode === 'delta') {
+        let first: number | null = null;
+        let deltas: number[] | null = null;
+        for (const rawStmt of cBody.split(';')) {
+          const s = rawStmt.trim();
+          if (!s) continue;
+          const fm = /^first\s+(-?(?:0|[1-9][0-9]*))$/.exec(s);
+          const dm = /^deltas\s*\[([^\]]*)\]$/.exec(s);
+          if (fm && first === null) first = parseSintToken(fm[1]!);
+          else if (dm && deltas === null) deltas = parseSintList(dm[1]!);
+          else errors.push(`${lc}: Invalid or duplicate statement in codec delta: "${s.slice(0, 48)}".`);
+        }
+        if (first === null || deltas === null) {
+          errors.push(`${lc}: codec delta requires "first <sint>;" and "deltas [...];".`);
+        } else if (length > 0 && deltas.length !== length - 1) {
+          errors.push(`${lc}: codec delta deltas length (${deltas.length}) must equal length - 1 (${length - 1}).`);
+        } else {
+          astNodes += 2 + deltas.length;
+        }
+      } else if (mode === 'rle') {
+        let total = 0;
+        let runs = 0;
+        for (const rawStmt of cBody.split(';')) {
+          const s = rawStmt.trim();
+          if (!s) continue;
+          const rm = /^run\s*\(\s*(-?(?:0|[1-9][0-9]*))\s*,\s*([1-9][0-9]*)\s*\)$/.exec(s);
+          if (!rm || parseSintToken(rm[1]!) === null) {
+            errors.push(`${lc}: Invalid statement in codec rle: "${s.slice(0, 48)}". Expected run(sint, count>=1);`);
+            continue;
+          }
+          total += Number(rm[2]);
+          runs += 1;
+          astNodes += 1;
+        }
+        if (total !== length) {
+          errors.push(`${lc}: codec rle total run count (${total}) must equal length (${length}).`);
+        }
+        if (length > 0 && runs === 0) {
+          errors.push(`${lc}: codec rle requires at least one run for positive length.`);
+        }
+      } else {
+        errors.push(`${lc}: Unsupported codec mode "${mode ?? ''}" (expected bitpack | delta | rle).`);
+      }
+      pos = cClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    const witM = /^witness\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*kind\s*:\s*([a-z_]+)\s*\)\s*\{/.exec(rest);
+    if (witM) {
+      const wOpen = openIdx + 1 + pos + witM[0].length - 1;
+      const wClose = findMatchingBrace(cleaned, wOpen);
+      if (wClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in witness "${witM[1]}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      const wr = validateWitnessBlock(witM[2]!, cleaned.slice(wOpen + 1, wClose), lc, errors);
+      astNodes += wr.astNodes;
+      pos = wClose + 1 - (openIdx + 1);
       continue;
     }
 

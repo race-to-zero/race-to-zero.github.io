@@ -1,0 +1,14 @@
+#@sbean version=2
+#@kind alg
+#@race G08
+#@spec_version 1
+#@case G08-1
+#@parent baseline
+alg g08_case1_mst {
+  witness cert(kind: mst) {
+    treeEdgeIndices = [0, 1];
+    depth = [0, 1, 2];
+    parentEdge = [none, 0, 1];
+    cyclePaths = [[0, 1], [1, 2], [0, 1, 2]];
+  }
+}

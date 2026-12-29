@@ -1,0 +1,11 @@
+#@sbean version=2
+#@kind alg
+#@race CL13
+#@spec_version 1
+#@case CL13-1
+#@parent baseline
+alg cl13_case1_sort {
+  witness cert(kind: stable_sort) {
+    perm = [2, 0, 1, 3];
+  }
+}

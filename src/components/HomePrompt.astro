@@ -2,8 +2,6 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import wrenImg from '../assets/wren.svg';
-import rookImg from '../assets/rook.svg';
 import {
   DISCOVERY_INSTRUCTIONS_TEXT,
   PROMPT_SENTENCE,
@@ -14,7 +12,7 @@ import {
   <div class="hero-inner">
     <div class="hero-face">
       <h2 id="hero-mission" class="hero-title">
-        Speed up every computer
+        <span class="hero-line-1">Speed up every <span class="sr-only">computer</span><span id="hero-rotator" class="hero-rotator" aria-hidden="true">computer</span></span>
         <span class="hero-blue">on the planet.</span>
       </h2>
       <p class="hero-lead">Give your AI agent a problem worth solving.</p>
@@ -95,19 +93,86 @@ import {
         </a>
       </div>
     </div>
-
-    <div class="duo" aria-hidden="true">
-      <div class="runner runner-left">
-        <img src={wrenImg.src} alt="" width="320" height="255" decoding="async" />
-      </div>
-      <div class="runner runner-right">
-        <img src={rookImg.src} alt="" width="320" height="255" decoding="async" />
-      </div>
-    </div>
   </div>
 </section>
 
 <style>
+  .hero-line-1 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    align-content: flex-end;
+    justify-content: center;
+    column-gap: 0.22em;
+    min-height: 2.12em;
+    max-width: min(100%, 960px);
+    margin-inline: auto;
+    overflow-wrap: break-word;
+  }
+
+  .hero-rotator {
+    display: inline-block;
+    max-width: 100%;
+    text-align: center;
+    white-space: normal;
+    transform: translateY(0) scale(1);
+    opacity: 1;
+    transition:
+      transform var(--rot-in, 110ms) ease-out,
+      opacity var(--rot-in, 110ms) ease-out;
+    will-change: transform, opacity;
+  }
+
+  .hero-rotator.is-out {
+    transform: translateY(-0.18em);
+    opacity: 0;
+    transition:
+      transform var(--rot-out, 50ms) ease-in,
+      opacity var(--rot-out, 50ms) ease-in;
+  }
+
+  .hero-rotator.is-in {
+    transform: translateY(0.18em);
+    opacity: 0;
+    transition: none;
+  }
+
+  .hero-rotator.is-snap {
+    transition: none;
+  }
+
+  .hero-rotator.is-land {
+    animation: hero-finish-settle 190ms cubic-bezier(0.2, 0.85, 0.25, 1) 1;
+  }
+
+  @keyframes hero-finish-settle {
+    0% {
+      transform: scale(1.06);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @media (max-width: 480px) {
+    .hero-line-1 {
+      min-height: 3.25em;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-rotator,
+    .hero-rotator.is-out,
+    .hero-rotator.is-in,
+    .hero-rotator.is-land {
+      transition: none;
+      animation: none;
+      transform: none;
+      opacity: 1;
+      will-change: auto;
+    }
+  }
+
   .hero-microcopy {
     order: 4;
     margin: 14px 0 0;
@@ -345,4 +410,218 @@ import {
       openFileModal(true);
     }
   });
+
+  // 100 distinct computing targets ending on "computer" (index 99).
+  const HERO_TARGETS = [
+    'phone',
+    'algorithm',
+    'AI',
+    'drug discovery programme',
+    'climate model',
+    'molecular simulation',
+    'robot',
+    'protein folder',
+    'genome assembler',
+    'weather forecast',
+    'MRI reconstructor',
+    'cancer diagnostic',
+    'vaccine model',
+    'enzyme designer',
+    'neural implant',
+    'cell simulator',
+    'hospital scanner',
+    'earthquake model',
+    'ocean simulation',
+    'fusion plasma code',
+    'particle detector',
+    'gene sequencer',
+    'telescope array',
+    'astrophysics code',
+    'fluid simulator',
+    'battery simulation',
+    'solar inverter',
+    'wind turbine',
+    'power grid',
+    'grid controller',
+    'materials model',
+    'quantum simulator',
+    'circuit solver',
+    'chip layout',
+    'aerodynamics code',
+    'structural solver',
+    'traffic router',
+    'rail scheduler',
+    'flight controller',
+    'spacecraft',
+    'satellite',
+    'planetary rover',
+    'drone controller',
+    'autonomous car',
+    'ship autopilot',
+    'neural network',
+    'language model',
+    'vision model',
+    'speech model',
+    'audio model',
+    'diffusion model',
+    'reasoning model',
+    'embedding index',
+    'vector search',
+    'recommendation engine',
+    'search engine',
+    'translation model',
+    'fraud detector',
+    'physics engine',
+    'graph solver',
+    'sparse matrix',
+    'tensor kernel',
+    'FFT kernel',
+    'matrix multiply',
+    'compiler',
+    'database',
+    'browser',
+    'operating system',
+    'kernel scheduler',
+    'memory allocator',
+    'garbage collector',
+    'file system',
+    'network router',
+    'packet filter',
+    'TLS handshake',
+    'cipher suite',
+    'data compressor',
+    'video encoder',
+    'image decoder',
+    'audio codec',
+    'query planner',
+    'SAT solver',
+    'proof checker',
+    'laptop',
+    'server',
+    'supercomputer',
+    'tablet',
+    'smartwatch',
+    'camera ISP',
+    'VR headset',
+    'game engine',
+    'ray tracer',
+    'shader',
+    '3D printer',
+    'hearing aid',
+    'pacemaker',
+    'sensor node',
+    'mesh network',
+    'edge device',
+    'computer',
+  ] as const;
+
+  const rotatorEl = document.getElementById('hero-rotator');
+  if (rotatorEl && HERO_TARGETS.length === 100) {
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let index = 99;
+    let stepTimer: number | null = null;
+    let swapTimer: number | null = null;
+
+    const clearTimers = (): void => {
+      if (stepTimer !== null) {
+        window.clearTimeout(stepTimer);
+        stepTimer = null;
+      }
+      if (swapTimer !== null) {
+        window.clearTimeout(swapTimer);
+        swapTimer = null;
+      }
+    };
+
+    const OPENING_DELAYS = [520, 440, 370, 320, 275, 235, 200] as const;
+
+    const stepDelay = (idx: number, isInitial: boolean): number => {
+      if (isInitial) return 1400;
+      if (idx === 99) return 2800;
+      if (idx < OPENING_DELAYS.length) return OPENING_DELAYS[idx]!;
+      // Exponential redline ramp from 200ms (index 6) down to 30ms (index 98).
+      const t = (idx - 6) / 92;
+      return Math.max(30, Math.round(200 * Math.pow(30 / 200, t)));
+    };
+
+    const renderStatic = (): void => {
+      clearTimers();
+      index = 99;
+      rotatorEl.classList.remove('is-out', 'is-in', 'is-snap', 'is-land');
+      rotatorEl.style.removeProperty('--rot-out');
+      rotatorEl.style.removeProperty('--rot-in');
+      rotatorEl.textContent = 'computer';
+    };
+
+    const applyNextWord = (nextIdx: number, instant: boolean): void => {
+      rotatorEl.textContent = HERO_TARGETS[nextIdx] ?? 'computer';
+      rotatorEl.classList.remove('is-out', 'is-land');
+      if (nextIdx === 99) {
+        rotatorEl.classList.remove('is-in');
+        rotatorEl.classList.add('is-snap');
+        void rotatorEl.offsetWidth;
+        rotatorEl.classList.add('is-land');
+      } else if (instant) {
+        rotatorEl.classList.remove('is-in');
+        rotatorEl.classList.add('is-snap');
+      } else {
+        rotatorEl.classList.remove('is-snap');
+        const inMs = Math.min(110, Math.floor(stepDelay(nextIdx, false) * 0.45));
+        rotatorEl.style.setProperty('--rot-in', `${inMs}ms`);
+        rotatorEl.classList.add('is-in');
+        void rotatorEl.offsetWidth;
+        rotatorEl.classList.remove('is-in');
+      }
+      index = nextIdx;
+      scheduleNext(false);
+    };
+
+    const scheduleNext = (isInitial: boolean): void => {
+      clearTimers();
+      if (motionQuery.matches || document.hidden) return;
+      const delay = stepDelay(index, isInitial);
+      const nextIdx = (index + 1) % HERO_TARGETS.length;
+      const instant = delay <= 55 || nextIdx === 99;
+
+      if (instant) {
+        stepTimer = window.setTimeout(() => {
+          stepTimer = null;
+          if (motionQuery.matches || document.hidden) return;
+          applyNextWord(nextIdx, true);
+        }, delay);
+        return;
+      }
+
+      const outMs = Math.min(55, Math.floor(delay * 0.22));
+      const holdMs = Math.max(0, delay - outMs);
+      stepTimer = window.setTimeout(() => {
+        stepTimer = null;
+        if (motionQuery.matches || document.hidden) return;
+        rotatorEl.classList.remove('is-snap', 'is-land');
+        rotatorEl.style.setProperty('--rot-out', `${outMs}ms`);
+        rotatorEl.classList.add('is-out');
+        swapTimer = window.setTimeout(() => {
+          swapTimer = null;
+          if (motionQuery.matches || document.hidden) return;
+          applyNextWord(nextIdx, false);
+        }, outMs);
+      }, holdMs);
+    };
+
+    const syncState = (isInitial: boolean): void => {
+      if (motionQuery.matches) {
+        renderStatic();
+        return;
+      }
+      if (document.hidden) {
+        clearTimers();
+        return;
+      }
+      scheduleNext(isInitial);
+    };
+
+    motionQuery.addEventListener('change', () => syncState(false));
+    document.addEventListener('visibilitychange', () => syncState(false));
+    syncState(true);
+  }
 </script>

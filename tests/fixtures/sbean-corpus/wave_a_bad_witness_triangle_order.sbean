@@ -1,0 +1,11 @@
+#@sbean version=2
+#@kind alg
+#@race G05
+#@spec_version 1
+#@case G05-1
+#@parent baseline
+alg bad_tri {
+  witness cert(kind: triangle_count) {
+    triangles = [(2, 1, 3)];
+  }
+}

@@ -1,0 +1,11 @@
+#@sbean version=2
+#@kind alg
+#@race K03
+#@spec_version 1
+#@case K03-1
+#@parent baseline
+alg bad_group {
+  groups pack(num_groups: 1) {
+    group(0, actual: 20, tile_height: 8, tile_count: 2);
+  }
+}

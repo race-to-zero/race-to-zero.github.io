@@ -1,0 +1,13 @@
+#@sbean version=2
+#@kind alg
+#@race CL03
+#@spec_version 1
+#@case CL03-2
+#@parent baseline
+alg cl03_case2_bf_neg {
+  witness cert(kind: bellman_ford) {
+    mode = neg_cycle;
+    reachPath = [0, 1];
+    cyclePath = [1, 2, 1];
+  }
+}

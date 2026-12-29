@@ -1,0 +1,13 @@
+#@sbean version=2
+#@kind alg
+#@race K03
+#@spec_version 1
+#@case K03-1
+#@parent baseline
+alg k03_case1_groups {
+  groups pack(num_groups: 3) {
+    group(0, actual: 10, tile_height: 8, tile_count: 2);
+    group(1, actual: 0, tile_height: 8, tile_count: 0);
+    group(2, actual: 17, tile_height: 8, tile_count: 3);
+  }
+}

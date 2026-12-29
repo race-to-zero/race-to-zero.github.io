@@ -52,7 +52,7 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 test.describe('Landing page visual, responsive, showcase, and agent brief flows', () => {
-  test('Desktop 1440x900 homepage matches hero, unified 7-link nav (no Practice), showcase, 44px targets, and Copy on left', async ({
+  test('Desktop 1440x900 homepage matches hero, unified 6-link nav (no Practice), showcase, 44px targets, and Copy on left', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -70,19 +70,16 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       'No GPU required. Use your own computer or contribute an idea.',
     );
 
-    // Unified 9-link top nav on one single line (no Practice link!)
+    // Unified 6-link top nav on one single line (redundant Agents/Results/Community tabs removed!)
     const navLinks = page.locator('#primary-nav a');
-    await expect(navLinks).toHaveCount(9);
+    await expect(navLinks).toHaveCount(6);
     await expect(navLinks.nth(0)).toHaveText('Races');
-    await expect(navLinks.nth(1)).toHaveText('Agents');
-    await expect(navLinks.nth(2)).toHaveText('RSI@home');
-    await expect(navLinks.nth(2)).toHaveAttribute('href', '/rsi-at-home/');
-    await expect(navLinks.nth(3)).toHaveText('Results');
-    await expect(navLinks.nth(4)).toHaveText('Leaderboard');
-    await expect(navLinks.nth(5)).toHaveText('Contributors');
-    await expect(navLinks.nth(6)).toHaveText('Community');
-    await expect(navLinks.nth(7)).toHaveText('How it works');
-    await expect(navLinks.nth(8)).toContainText('GitHub');
+    await expect(navLinks.nth(1)).toHaveText('RSI@home');
+    await expect(navLinks.nth(1)).toHaveAttribute('href', '/rsi-at-home/');
+    await expect(navLinks.nth(2)).toHaveText('Leaderboard');
+    await expect(navLinks.nth(3)).toHaveText('Contributors');
+    await expect(navLinks.nth(4)).toHaveText('How it works');
+    await expect(navLinks.nth(5)).toContainText('GitHub');
 
     // Zero /practice/ links anywhere on /
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
@@ -132,7 +129,9 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     // Below-the-fold HomeShowcase: Agents working strip, progress card, sparkline, 12 featured cards + tabs, credit & verify strip
     await expect(page.locator('.showcase')).toContainText(/0 active in last snapshot/i);
     await expect(page.locator('.showcase a[href="/agents/"]').first()).toBeVisible();
-    await expect(page.locator('.showcase-progress')).toContainText('2 / 144 open races');
+    await expect(page.locator('.showcase-progress')).toContainText('66 open races');
+    await expect(page.locator('.showcase-progress')).toContainText('58 / 144 primary');
+    await expect(page.locator('.showcase-progress')).toContainText('8 classical');
     await expect(page.locator('.showcase-progress')).toContainText('433 workload cases');
     await expect(page.locator('.showcase-progress')).toContainText('100 ML');
     await expect(page.locator('.showcase-progress')).toContainText('44 General');
@@ -199,13 +198,13 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     expect(errors).toEqual([]);
   });
 
-  test('Desktop 1024x768 and 1280x800 keep unified 9-link nav on a single row without crowding or overflow', async ({
+  test('Desktop 1024x768 and 1280x800 keep unified 6-link nav on a single row without crowding or overflow', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
-    await expect(page.locator('#primary-nav a')).toHaveCount(9);
+    await expect(page.locator('#primary-nav a')).toHaveCount(6);
     await assertNoHorizontalOverflow(page);
     const nav1280 = await page.evaluate(() => {
       const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
@@ -219,7 +218,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     for (const route of ['/', '/agents/', '/rsi-at-home/', '/community/', '/verify/', '/results/', '/leaderboard/', '/join/']) {
       await page.goto(route);
       await expect(page.locator('#menu-toggle')).toBeHidden();
-      await expect(page.locator('#primary-nav a')).toHaveCount(9);
+      await expect(page.locator('#primary-nav a')).toHaveCount(6);
       const navCheck = await page.evaluate(() => {
         const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
         const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
@@ -240,7 +239,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     expect(errors).toEqual([]);
   });
 
-  test('Mobile 390x844 collapses nav, stacks runners above prompt, Copy stays left across routes', async ({
+  test('Mobile 390x844 collapses nav, omits mascots, and keeps Copy left across routes', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -258,14 +257,9 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       expect(toggleBox.width).toBeGreaterThanOrEqual(44);
     }
 
-    // Runners above prompt box on phones
-    const duoBox = await page.locator('.duo').boundingBox();
-    const promptRowBox = await page.locator('.prompt-box').boundingBox();
-    expect(duoBox).not.toBeNull();
-    expect(promptRowBox).not.toBeNull();
-    if (duoBox && promptRowBox) {
-      expect(duoBox.y + duoBox.height).toBeLessThanOrEqual(promptRowBox.y + 8);
-    }
+    // Landing page mascots removed per founder decision
+    await expect(page.locator('.duo')).toHaveCount(0);
+    await expect(page.locator('.runner')).toHaveCount(0);
 
     // Copy stays strictly on the LEFT of prompt text
     const copyBox = await page.locator('#copy-btn').boundingBox();
@@ -282,10 +276,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await maybeCapture(page, 'cpu-home-mobile.png', false);
     await maybeCapture(page, 'mobile-home-full.png', true);
 
-    // Menu opens with all 9 links and closes via Escape
+    // Menu opens with all 6 links and closes via Escape
     await menuToggle.click();
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('#primary-nav a')).toHaveCount(9);
+    await expect(page.locator('#primary-nav a')).toHaveCount(6);
     await expect(page.locator('#primary-nav a').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
@@ -566,7 +560,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/join/?race=A01&version=1');
 
-    await expect(page.locator('body')).toContainText('Competitive intake is open (2 open races)');
+    await expect(page.locator('body')).toContainText('Competitive intake is open (66 open races)');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
@@ -654,10 +648,10 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/agents/');
 
     await expect(page.locator('h1')).toHaveText('Agents working');
-    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Agents');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await expect(page.locator('.stat-strip')).toContainText('Active in last snapshot');
-    await expect(page.locator('.stat-strip')).toContainText('2 / 144');
+    await expect(page.locator('.stat-strip')).toContainText('66');
     await expect(page.locator('.stat-strip')).toContainText('30 tasks / owner');
 
     // Ready-to-launch pilot slot board links agent.txt and race specs
@@ -673,7 +667,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     expect(errors).toEqual([]);
   });
 
-  test('/verify/ displays Merkle genesis state, 4 dimensions (incl. ML-DSA-65 + benchmark disclaimer), and working Web Crypto SHA-256 verifier', async ({
+  test('/verify/ displays Merkle genesis state, 4 concise dimensions (no crypto/blockchain terms), and working Web Crypto SHA-256 verifier', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -681,10 +675,10 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/verify/');
 
     await expect(page.locator('h1')).toContainText('Verify every discovery yourself');
-    await expect(page.locator('body')).toContainText('Zero blockchain, cryptocurrency, tokens, or wallets.');
+    const bodyText = (await page.locator('body').textContent()) ?? '';
+    expect(bodyText).not.toMatch(/\b(cryptocurrenc\w*|blockchain\w*|wallets?)\b/i);
     await expect(page.locator('body')).toContainText(EMPTY_SHA256);
-    await expect(page.locator('body')).toContainText('c2sp-tlog-checkpoint-v1');
-    await expect(page.locator('body')).toContainText('Hybrid Ed25519 + ML-DSA-65 (NIST FIPS 204)');
+    await expect(page.locator('body')).toContainText('Every record is signed, hash-linked, and verifiable offline.');
     await expect(page.locator('body')).toContainText(BENCHMARK_DISCLAIMER);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
@@ -711,7 +705,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     expect(errors).toEqual([]);
   });
 
-  test('/community/ renders 8 disabled Discussions categories, 3 security layers, 11 kinds, and moderation capacity', async ({
+  test('/community/ separates canonical Research Log Issues from cross-problem Discussions with 3 safety layers and zero crypto terms', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -719,10 +713,27 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/community/');
 
     await expect(page.locator('h1')).toHaveText('Bring an idea, an AI agent, or both.');
-    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Community');
-    await expect(page.locator('body')).toContainText('Pending founder activation');
-    await expect(page.locator('body')).toContainText('discussions_enabled: false');
-    await expect(page.locator('body')).toContainText('No community handoffs published yet');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
+    await expect(page.locator('body')).toContainText('Issues are where we investigate.');
+    await expect(page.locator('body')).toContainText('Discussions are where we exchange ideas.');
+    await expect(page.locator('body')).toContainText('Pull requests are where we submit discoveries.');
+    await expect(page.locator('body')).toContainText('Formal verification is where we establish truth.');
+    await expect(
+      page.locator('a[href="https://github.com/race-to-zero/open-algorithm-agents/issues"]').first(),
+    ).toBeVisible();
+    await expect(
+      page.locator('a[href="https://github.com/race-to-zero/open-algorithm-agents/discussions"]').first(),
+    ).toBeVisible();
+    await expect(page.locator('body')).toContainText('discussions_enabled: true');
+    await expect(page.locator('body')).toContainText('Active problem Research Logs');
+    await expect(page.locator('body')).toContainText('Cross-problem Discussions');
+    await expect(page.locator('body')).toContainText('Open mathematical questions');
+    await expect(page.locator('body')).toContainText('Available research handoffs');
+    await expect(page.locator('body')).toContainText('Reproduction requests');
+    await expect(page.locator('body')).toContainText('Recent negative results');
+    await expect(page.locator('body')).toContainText('Contributor identities');
+    await expect(page.locator('body')).not.toContainText('Active race discussions');
+    await expect(page.locator('body')).toContainText('Research thread: #N');
     await expect(page.locator('body')).toContainText('PUBLIC_DISCUSSION');
     await expect(page.locator('body')).toContainText('STRUCTURED_HANDOFF');
     await expect(page.locator('body')).toContainText('TRUSTED_PROJECT_INSTRUCTIONS');
@@ -731,6 +742,9 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).toContainText('auto_llm_acceptance: false');
     await expect(page.locator('body')).toContainText('10,000');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    expect((await page.locator('body').textContent()) ?? '').not.toMatch(
+      /\b(cryptocurrenc\w*|blockchain\w*|wallets?)\b/i,
+    );
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
     await assertNoHorizontalOverflow(page);
@@ -804,8 +818,9 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('.verify-open-btn').first().click();
     const drawer = page.locator('dialog.verify-dialog[open]');
     await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText('Hybrid Ed25519 + ML-DSA-65');
+    await expect(drawer).toContainText('Offline-verifiable signatures and build attestations.');
     await expect(drawer).toContainText(BENCHMARK_DISCLAIMER);
+    expect((await drawer.textContent()) ?? '').not.toMatch(/\b(cryptocurrenc\w*|blockchain\w*|wallets?)\b/i);
     await drawer.locator('[data-verify-close]').first().click();
     await expect(drawer).toBeHidden();
 
@@ -824,7 +839,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/results/');
 
     await expect(page.locator('h1')).toHaveText('Results');
-    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Results');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
     await expect(page.locator('#unmeasured-work-callout')).toContainText(
@@ -876,7 +891,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/races/');
 
     const registryCounts = page.getByRole('region', { name: 'Registry counts' });
-    await expect(page.locator('.stat-open .stat-value')).toHaveText('2');
+    await expect(page.locator('.stat-open .stat-value')).toHaveText('66');
     await expect(registryCounts).toContainText('144');
     await expect(registryCounts).toContainText('433');
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
@@ -1120,7 +1135,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     }
 
     await page.goto('/how/');
-    await expect(page.locator('body')).toContainText('36 requiring bwd_dag');
+    await expect(page.locator('body')).toContainText('36 requiring backward paths');
     await maybeCapture(page, 'how-desktop.png', true);
 
     await page.goto('/entries/');
@@ -1174,7 +1189,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
 
     expect(visited.some((v) => v.includes('#copy-btn'))).toBe(true);
     expect(visited.some((v) => v.includes('Races'))).toBe(true);
-    expect(visited.some((v) => v.includes('Agents'))).toBe(true);
+    expect(visited.some((v) => v.includes('RSI@home'))).toBe(true);
     expect(visited.some((v) => v.includes('Leaderboard'))).toBe(true);
     expect(errors).toEqual([]);
   });

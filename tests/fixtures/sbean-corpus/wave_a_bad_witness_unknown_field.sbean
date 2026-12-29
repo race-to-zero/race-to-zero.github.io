@@ -1,0 +1,13 @@
+#@sbean version=2
+#@kind alg
+#@race G02
+#@spec_version 1
+#@case G02-1
+#@parent baseline
+alg bad_cost {
+  witness cert(kind: shortest_path) {
+    path = [0, 1];
+    pot = [0, 2];
+    cost = 2;
+  }
+}

@@ -1,0 +1,12 @@
+#@sbean version=2
+#@kind alg
+#@race O05
+#@spec_version 1
+#@case O05-1
+#@parent baseline
+alg bad_delta {
+  codec enc(mode: delta, length: 4) {
+    first 1;
+    deltas [2, 3];
+  }
+}

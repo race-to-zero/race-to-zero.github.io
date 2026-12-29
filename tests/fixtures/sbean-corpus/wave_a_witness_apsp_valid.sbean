@@ -1,0 +1,12 @@
+#@sbean version=2
+#@kind alg
+#@race CL02
+#@spec_version 1
+#@case CL02-1
+#@parent baseline
+alg cl02_case1_apsp {
+  witness cert(kind: apsp) {
+    dist = [[0, 2, none], [none, 0, 3], [none, none, 0]];
+    parent = [[none, 0, none], [none, none, 1], [none, none, none]];
+  }
+}

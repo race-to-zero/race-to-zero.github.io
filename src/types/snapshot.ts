@@ -262,6 +262,13 @@ export interface ApprovedRace {
   dispatch_enabled: boolean;
   approved_at: string;
   approved_by?: string[];
+  source?: 'primary' | 'classical';
+  checker_family?: string;
+  lean_module?: string;
+  lean_theorem?: string;
+  alg_block?: string;
+  alg_submode?: string | null;
+  scope_disclaimer?: string | null;
 }
 
 export type EvidenceDecision =
@@ -787,6 +794,8 @@ export interface ExpansionCatalogue {
 
 export interface SnapshotCounts {
   open_races: number;
+  primary_open_races?: number;
+  classical_open_races?: number;
   timing_only_races: number;
   draft_families: number;
   ml_families: number;
@@ -819,16 +828,86 @@ export interface ModerationCapacityTier {
   moderator_scientific_authority: boolean;
 }
 
+export interface CommunityThreadRecord {
+  race_id?: string;
+  spec_version?: number;
+  title?: string;
+  discussion_node_id?: string | null;
+  number?: number | null;
+  url?: string | null;
+  category?: string | null;
+  desired_category_slug?: string | null;
+  actual_category_slug?: string | null;
+  status?: string;
+  comment_count?: number;
+  updated_utc?: string | null;
+}
+
+export interface CommunityActivityItem {
+  id?: string;
+  race_id?: string | null;
+  case_id?: string | null;
+  issue_number?: number | null;
+  issue_url?: string | null;
+  title?: string;
+  summary?: string;
+  body_excerpt?: string;
+  body_preview?: string;
+  author_display?: string;
+  author_label?: string;
+  author_handle?: string;
+  owner_handle?: string;
+  bird_name?: string | null;
+  tag?: string | null;
+  category?: string;
+  url?: string | null;
+  created_utc?: string | null;
+  updated_utc?: string | null;
+  recorded_at?: string | null;
+  kind?: string;
+}
+
+export interface ResearchIssueRecord {
+  race_id: string;
+  spec_version: number;
+  case_id?: string | null;
+  issue_node_id?: string | null;
+  issue_number?: number | null;
+  number?: number | null;
+  url?: string | null;
+  title?: string;
+  status?: string;
+  comment_count?: number;
+  updated_utc?: string | null;
+}
+
+export interface ResearchIssuesSummary {
+  last_synced_utc?: string | null;
+  issues?: ResearchIssueRecord[];
+  recent_activity?: CommunityActivityItem[];
+}
+
 export interface CommunitySummary {
   discussions_enabled: boolean;
   requires_founder_authorisation: boolean;
   repository: string;
+  discussions_url?: string;
+  issues_url?: string;
   security_reporting_channel: string;
   thread_naming_pattern: string;
   discussion_categories: DiscussionCategory[];
   contribution_kinds: string[];
   moderation_capacity: ModerationCapacityTier[];
   community_handoffs: Array<Record<string, unknown>>;
+  last_synced_utc?: string | null;
+  welcome_discussion?: CommunityActivityItem | null;
+  race_threads?: CommunityThreadRecord[];
+  recent_activity?: CommunityActivityItem[];
+  research_issues?: ResearchIssuesSummary;
+  handoffs?: CommunityActivityItem[];
+  open_questions?: CommunityActivityItem[];
+  negative_results?: CommunityActivityItem[];
+  reproduction_requests?: CommunityActivityItem[];
 }
 
 export interface ContinuityMirrorSlot {

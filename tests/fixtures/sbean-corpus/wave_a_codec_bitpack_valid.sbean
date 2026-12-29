@@ -1,0 +1,11 @@
+#@sbean version=2
+#@kind alg
+#@race O04
+#@spec_version 1
+#@case O04-1
+#@parent baseline
+alg o04_case1_bitpack {
+  codec packed(mode: bitpack, length: 4, bit_width: 4) {
+    words [13107, 4369];
+  }
+}

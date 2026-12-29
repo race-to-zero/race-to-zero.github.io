@@ -22,10 +22,43 @@ const snapshot = snapshotRaw as unknown as SnapshotV1;
 
 export function getStaticPaths() {
   const snap = snapshotRaw as unknown as SnapshotV1;
-  return snap.families.map((family) => ({
+  const primaryPaths = snap.families.map((family) => ({
     params: { id: family.id },
     props: { family },
   }));
+  const primaryIds = new Set(snap.families.map((f) => f.id));
+  const backlogProposals = snap.classical_backlog?.proposals ?? [];
+  const norm = (s: string) => s.replaceAll('-', '').toUpperCase();
+  const classicalPaths = snap.open_races
+    .filter((r) => !primaryIds.has(r.id))
+    .map((r) => {
+      const prop = backlogProposals.find((p) => norm(p.id) === norm(r.id));
+      const synthetic: FamilyRecord = {
+        id: r.id,
+        title: r.title,
+        family: r.family || prop?.area || 'Classical algorithms',
+        phase: 'open',
+        cases: r.cases ?? [],
+        task: r.summary || prop?.check_summary || r.title,
+        required_result: prop?.check_summary || r.summary || 'Exact verified solution matching frozen case contract.',
+        proposed_work_unit: r.work_unit,
+        publication: 'open',
+        record_enabled: r.record_enabled,
+        dispatch_enabled: r.dispatch_enabled,
+        domain: 'General computing',
+        reference_ids: [],
+        blockers: [],
+        status: r.status,
+        spec_version: r.spec_version,
+        maturity_level: 4,
+        maturity_label: 'OPEN',
+        missing_primitives: [],
+        search_space_status: r.search_space_status,
+        search_space_note: r.search_space_note,
+      };
+      return { params: { id: r.id }, props: { family: synthetic } };
+    });
+  return [...primaryPaths, ...classicalPaths];
 }
 
 interface Props {
@@ -40,13 +73,34 @@ const approved: ApprovedRace | undefined = snapshot.open_races.find(
 const entries: EvidenceEntry[] = snapshot.entries.filter(
   (e) => e.race_id === family.id
 );
+const researchIssues = (snapshot.community?.research_issues?.issues ?? []).filter(
+  (iss) => iss.race_id === family.id,
+);
+const primaryIssue =
+  researchIssues.find((iss) => !iss.case_id) ?? researchIssues[0] ?? null;
+const issuesBaseUrl =
+  snapshot.community?.issues_url ?? 'https://github.com/race-to-zero/open-algorithm-agents/issues';
+const discussionsUrl =
+  snapshot.community?.discussions_url ?? 'https://github.com/race-to-zero/open-algorithm-agents/discussions';
+const researchLogItems = (snapshot.community?.research_issues?.recent_activity ?? [])
+  .filter((item) => item.race_id === family.id)
+  .slice(0, 8);
+const safeExtUrl = (u?: string | null): string | null => {
+  if (!u || typeof u !== 'string') return null;
+  try {
+    const parsed = new URL(u.trim());
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+};
 const contract = family.contract;
 const pkg = family.package_info;
 const maturityLevel = family.maturity_level ?? 0;
 const maturityLabel = family.maturity_label ?? 'CATALOGUED';
 const missingPrimitives = family.missing_primitives ?? [];
 const requiresBackward = Boolean(contract?.requires_backward);
-const acceptedKinds = contract?.accepted_kinds ?? ['json_plan', 'bean', 'cbean'];
+const acceptedKinds = contract?.accepted_kinds ?? (approved ? ['alg'] : ['json_plan', 'bean', 'cbean']);
 const limits = contract?.resource_limits;
 const numerical = contract?.numerical_contract;
 
@@ -246,12 +300,27 @@ function formatShape(shape: Record<string, number | string>): string {
 
     <ProblemPromptBar raceId={family.id} specVersion={specVersion} />
 
+    <nav class="race-subtabs" aria-label="Race sections">
+      <a href="#progress">Progress</a>
+      <a href="#discoveries">Discoveries</a>
+      <a href="#research-log">Research Log</a>
+    </nav>
+
+    {approved?.scope_disclaimer && (
+      <div class="status-banner" role="note" style="margin-bottom: 14px;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Scope</strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">{approved.scope_disclaimer}</div>
+        </div>
+      </div>
+    )}
+
     {canJoin ? (
       <div class="status-banner" role="status" style="margin-bottom: 14px; border-color: #15803d; background: #f0fdf4;">
         <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Open for PR submissions · <code>bootstrap_founder_governed</code></strong>
+          <strong>Open for PR submissions</strong>
           <div style="font-size: 13.5px; margin-top: 2px;">
-            Submit verified discoveries via pull request to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a> under <code>submissions/{family.id}/v{specVersion}/&lt;SUBMISSION_ID&gt;/</code>. Verified with Lean 4.14.0 replay and post-quantum <code>hybrid-ed25519-ml-dsa-65</code> receipts. Stages 3–4 (official GPU benchmarking &amp; autonomous optimiser promotion) remain disabled.
+            Submit <code>candidate.sbean</code> via pull request to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a> under <code>submissions/{family.id}/v{specVersion}/&lt;SUBMISSION_ID&gt;/</code>. Verified with Lean 4.14.0 replay; receipts are signed and verifiable offline.
           </div>
         </div>
       </div>
@@ -447,7 +516,7 @@ function formatShape(shape: Record<string, number | string>): string {
       </section>
     )}
 
-    <section style="margin-top: 20px;">
+    <section style="margin-top: 20px;" id="progress">
       <VerificationDimensions dimensions={dimensionsMap} raceId={family.id} />
     </section>
 
@@ -506,7 +575,7 @@ function formatShape(shape: Record<string, number | string>): string {
       </div>
     </section>
 
-    <div class="grid-2" style="margin-top: 20px;">
+    <div class="grid-2" style="margin-top: 20px;" id="discoveries">
       <section class="card prose">
         <h2>Record history</h2>
         {entries.length === 0 ? (
@@ -548,10 +617,114 @@ function formatShape(shape: Record<string, number | string>): string {
         )}
       </section>
     </div>
+
+    <section class="card" style="margin-top: 20px;" id="research-log" aria-labelledby="race-research-log-heading">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
+        <div>
+          <h2 id="race-research-log-heading" style="margin: 0;">Research Log</h2>
+          <p style="font-size: 13.5px; color: var(--muted); margin: 4px 0 0;">
+            Canonical GitHub Issue notebook for {family.id}. Observations are untrusted notes — never a verified record. Cross-problem ideas live in{' '}
+            <a href={discussionsUrl} target="_blank" rel="noopener noreferrer">GitHub Discussions</a>.
+          </p>
+        </div>
+        <a
+          class="btn-primary"
+          href={safeExtUrl(primaryIssue?.url) ?? issuesBaseUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Join the discussion ↗
+        </a>
+      </div>
+
+      {researchIssues.length > 0 && (
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+          {researchIssues.map((iss) => {
+            const num = iss.issue_number ?? iss.number;
+            const href = safeExtUrl(iss.url) ?? issuesBaseUrl;
+            const label = iss.case_id ? `${iss.case_id}${num ? ` · #${num}` : ''}` : `${iss.race_id}${num ? ` · #${num}` : ''}`;
+            return (
+              <a class="btn-secondary tabular" href={href} target="_blank" rel="noopener noreferrer">
+                {label} ↗
+              </a>
+            );
+          })}
+        </div>
+      )}
+
+      {researchLogItems.length === 0 ? (
+        <p style="margin: 0; font-size: 14px; color: var(--muted);">
+          No synced research notes for {family.id} yet. Post hypotheses, failed attempts, or handoffs in{' '}
+          <a href={safeExtUrl(primaryIssue?.url) ?? issuesBaseUrl} target="_blank" rel="noopener noreferrer">
+            {primaryIssue?.issue_number || primaryIssue?.number ? `Research thread #${primaryIssue.issue_number ?? primaryIssue.number}` : 'GitHub Issues'}
+          </a>.
+        </p>
+      ) : (
+        <ul style="list-style: none; margin: 0; padding: 0; display: grid; gap: 8px;">
+          {researchLogItems.map((item) => {
+            const stamp = item.updated_utc || item.created_utc || item.recorded_at || '';
+            const author = item.author_display || item.author_label || item.author_handle || item.owner_handle || 'Contributor';
+            const href = safeExtUrl(item.url ?? item.issue_url);
+            return (
+              <li style="padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper);">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; color: var(--muted);">
+                  <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+                    {item.tag && <span class="badge badge-review">[{item.tag.replace(/^\[|\]$/g, '')}]</span>}
+                    {item.case_id && <code class="tabular">{item.case_id}</code>}
+                    <strong style="color: var(--ink); font-weight: 600;">{author}</strong>
+                    {item.bird_name && <span>({item.bird_name})</span>}
+                  </span>
+                  {stamp && (
+                    <time class="tabular" datetime={stamp}>
+                      {stamp.replace('T', ' ').slice(0, 16)} UTC
+                    </time>
+                  )}
+                </div>
+                <p style="margin: 6px 0 0; font-size: 14px; overflow-wrap: anywhere;">
+                  {item.summary || item.body_excerpt || item.body_preview || item.title || 'Research observation'}
+                  {href && (
+                    <>
+                      {' '}
+                      <a href={href} target="_blank" rel="noopener noreferrer">View ↗</a>
+                    </>
+                  )}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   </div>
 </BaseLayout>
 
 <style>
+  .race-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 16px;
+  }
+
+  .race-subtabs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .race-subtabs a:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
   .race-id-lg {
     font: 700 15px/1 var(--mono);
     color: #354787;

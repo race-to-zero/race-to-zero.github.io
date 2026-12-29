@@ -1,0 +1,14 @@
+#@sbean version=2
+#@kind alg
+#@race CL03
+#@spec_version 1
+#@case CL03-1
+#@parent baseline
+alg bad_bf {
+  witness cert(kind: bellman_ford) {
+    mode = distances;
+    dist = [0, 1];
+    parent = [none, 0];
+    cyclePath = [0, 1, 0];
+  }
+}

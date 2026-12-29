@@ -1,0 +1,12 @@
+#@sbean version=2
+#@kind alg
+#@race CL04
+#@spec_version 1
+#@case CL04-1
+#@parent baseline
+alg cl04_case1_flow {
+  witness cert(kind: max_flow) {
+    flow = [3, 2, 5];
+    cut = [true, false, false];
+  }
+}

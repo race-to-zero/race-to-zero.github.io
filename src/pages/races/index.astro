@@ -52,6 +52,13 @@ const expansionMaturities = [...new Set(expansionProposals.map((p) => p.maturity
   (a, b) => a - b,
 );
 const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+const primaryFamilyIds = new Set(snapshot.families.map((f) => f.id));
+const openPrimaryCount = snapshot.open_races.filter((r) => primaryFamilyIds.has(r.id)).length;
+const openClassicalRaces = snapshot.open_races.filter((r) => !primaryFamilyIds.has(r.id));
+const openClassicalCount = openClassicalRaces.length;
+const totalOpenCount = snapshot.open_races.length;
+const normRaceId = (s: string) => s.replaceAll('-', '').toUpperCase();
+const openClassicalByNorm = new Map(openClassicalRaces.map((r) => [normRaceId(r.id), r]));
 const totalFamilies = snapshot.families.length;
 const cov = snapshot.coverage_summary;
 const byLevel = cov?.by_level ?? {};
@@ -160,16 +167,38 @@ const generatedDisplay = snapshot.generated_at
     ) : (
       <div class="status-banner" role="status" style="border-color: #15803d; background: #f0fdf4;">
         <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Competitive intake is open ({snapshot.counts.open_races} / {totalFamilies} races)</strong>
+          <strong>
+            Competitive intake is open ({totalOpenCount} race{totalOpenCount === 1 ? '' : 's'}
+            {openClassicalCount > 0 ? `: ${openPrimaryCount} primary + ${openClassicalCount} classical` : ` / ${totalFamilies}`})
+          </strong>
           <div style="font-size: 13.5px; margin-top: 2px;">
-            Open now:{' '}
-            {snapshot.open_races.map((r, i) => (
+            {totalOpenCount <= 10 ? (
               <>
-                {i > 0 && ', '}
-                <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
+                Open now:{' '}
+                {snapshot.open_races.map((r, i) => (
+                  <>
+                    {i > 0 && ', '}
+                    <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
+                  </>
+                ))}{' '}
+                · PRs to <code>race-to-zero/open-algorithm-agents</code> · Snapshot: <span class="tabular">{generatedDisplay}</span>.
               </>
-            ))}{' '}
-            · PR submissions to <code>race-to-zero/open-algorithm-agents</code> (<code>hybrid-ed25519-ml-dsa-65</code> receipts) · Snapshot: <span class="tabular">{generatedDisplay}</span>.
+            ) : (
+              <>
+                PRs to <code>race-to-zero/open-algorithm-agents</code> (<code>candidate.sbean</code>) · Snapshot: <span class="tabular">{generatedDisplay}</span>.
+                <details style="margin-top: 6px;">
+                  <summary style="cursor: pointer; font-weight: 700;">Show all {totalOpenCount} open race links</summary>
+                  <div style="margin-top: 6px; line-height: 1.7;">
+                    {snapshot.open_races.map((r, i) => (
+                      <>
+                        {i > 0 && ' · '}
+                        <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
+                      </>
+                    ))}
+                  </div>
+                </details>
+              </>
+            )}
           </div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
@@ -190,6 +219,11 @@ const generatedDisplay = snapshot.generated_at
           {snapshot.families.map((fam) => (
             <option value={fam.id} selected={fam.id === 'M03'}>
               {fam.id} · {fam.title}
+            </option>
+          ))}
+          {openClassicalRaces.map((r) => (
+            <option value={r.id}>
+              {r.id} · {r.title} (open classical)
             </option>
           ))}
         </select>
@@ -830,8 +864,18 @@ const generatedDisplay = snapshot.generated_at
                 <div class="race-card-top">
                   <div class="classical-badges">
                     <span class="race-id tabular">{prop.id}</span>
-                    <span class="badge badge-draft">Draft · No official race ID</span>
-                    {prop.pilot && <span class="badge badge-open">Pilot draft</span>}
+                    {openClassicalByNorm.has(normRaceId(prop.id)) ? (
+                      <a
+                        class="badge badge-open"
+                        href={`/races/${encodeURIComponent(openClassicalByNorm.get(normRaceId(prop.id))!.id)}/`}
+                        style="text-decoration: none;"
+                      >
+                        ● Open ({openClassicalByNorm.get(normRaceId(prop.id))!.id} v{openClassicalByNorm.get(normRaceId(prop.id))!.spec_version})
+                      </a>
+                    ) : (
+                      <span class="badge badge-draft">Draft · No official race ID</span>
+                    )}
+                    {prop.pilot && !openClassicalByNorm.has(normRaceId(prop.id)) && <span class="badge badge-open">Pilot draft</span>}
                     {prop.research_queue && (
                       <span class="badge badge-review">Research queue · Pending objective agreement</span>
                     )}

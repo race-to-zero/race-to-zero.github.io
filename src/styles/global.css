@@ -35,7 +35,6 @@
   --blue-shadow: #1b2ebf;
   --link: #243fcf;
   --link-hover: #14269e;
-  --runner-red: #ff413e;
   --red: #cf2936;
   --muted: #525e79;
   --line: #e2e7f1;
@@ -481,8 +480,8 @@ textarea:focus-visible,
 
 .hero-lead {
   order: 2;
-  margin: 20px auto 26px;
-  max-width: min(36em, 58%);
+  margin: 20px auto 28px;
+  max-width: min(36em, 92%);
   color: #465372;
   font: 400 clamp(15px, 1.32vw, 18px) / 1.5 var(--roboto);
   letter-spacing: -0.01em;
@@ -502,7 +501,7 @@ textarea:focus-visible,
   align-items: center;
   justify-content: flex-start;
   width: fit-content;
-  max-width: 66%;
+  max-width: min(100%, 720px);
   padding: 8px 20px 8px 8px;
   border-radius: 15px;
   border: 1px solid var(--prompt-border);
@@ -696,37 +695,6 @@ textarea:focus-visible,
   display: flex;
   flex-wrap: wrap;
   gap: 0 18px;
-}
-
-.duo {
-  order: 3;
-  pointer-events: none;
-}
-
-.runner {
-  position: absolute;
-  top: 50%;
-  width: 20%;
-  max-width: 256px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  z-index: 1;
-}
-
-.runner img,
-.runner svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.runner-left {
-  left: 0;
-}
-
-.runner-right {
-  right: 0;
-  transform: translateY(-50%) scaleX(-1);
 }
 
 /* Modal dialog */
@@ -1925,10 +1893,6 @@ dialog.rtz-dialog::backdrop {
     margin-right: 12px;
   }
 
-  .runner {
-    width: 19%;
-  }
-
   .game,
   .chart {
     padding: 26px 22px;
@@ -2149,32 +2113,10 @@ dialog.rtz-dialog::backdrop {
 
   .hero-lead {
     order: 2;
-    margin: 14px auto 0;
+    margin: 14px auto 24px;
     max-width: min(24em, 94%);
     font-size: clamp(15px, 4vw, 18px);
     line-height: 1.44;
-  }
-
-  .duo {
-    order: 3;
-    display: flex;
-    width: 82%;
-    max-width: 280px;
-    align-items: center;
-    justify-content: space-between;
-    margin: 18px auto 20px;
-  }
-
-  .runner {
-    position: static;
-    width: 48%;
-    max-width: none;
-    margin: 0;
-    transform: none;
-  }
-
-  .runner-right {
-    transform: scaleX(-1);
   }
 
   .prompt-box {
@@ -2273,11 +2215,6 @@ dialog.rtz-dialog::backdrop {
 }
 
 @media (max-height: 700px) and (max-width: 720px) {
-  .duo {
-    max-width: 220px;
-    margin: 12px auto 14px;
-  }
-
   .hero-inner {
     padding: 24px 0;
   }

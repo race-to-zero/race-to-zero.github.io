@@ -53,7 +53,7 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
         The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.
       </blockquote>
       <p class="page-lead">
-        {rsiNotice} GPU-assisted private discovery is allowed with explicit local operator permission (non-competitive); official GPU benchmarking remains disabled. Bounded <code>.obean</code> v1 search strategies (Level 2 MetaBean) scored against immutable, externally verified benchmarks in a research archive.
+        {rsiNotice} Bounded <code>.obean</code> v1 search strategies scored on immutable external benchmarks.
       </p>
       <div class="rsi-actions">
         <a class="btn-primary" href="/optimisers/">Explore optimisers</a>
@@ -114,10 +114,10 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
       <section class="card prose">
         <h2>How bounded recursive self-improvement works</h2>
         <ol>
-          <li>Freeze an immutable contract (<code>rtz-snapshot-v1</code>) and test suite.</li>
-          <li>Propose a bounded <code>.obean</code> v1 strategy on local CPU (no network or host hooks).</li>
-          <li>Score eval-count and wall-clock budgets — invalid or <code>NaN</code> proposals consume budget.</li>
-          <li>Keep full ancestor lineage with zero circular credit.</li>
+          <li>Freeze an immutable contract and benchmark suite.</li>
+          <li>Propose a bounded <code>.obean</code> v1 strategy locally (no network or host hooks).</li>
+          <li>Score eval-count and wall-clock budgets — invalid proposals consume budget.</li>
+          <li>Preserve ancestor lineage with zero circular credit.</li>
         </ol>
       </section>
 

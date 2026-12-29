@@ -36,22 +36,21 @@ import {
     <section class="card prose">
       <h2>Records vs GPU timing</h2>
       <ul>
-        <li><strong>Strict improvement only:</strong> A candidate must strictly reduce the frozen integer work cost compared with the current incumbent on the exact same race and specification version.</li>
-        <li><strong>Ties preserve history:</strong> An equal cost keeps the earlier accepted record. Unrelated metrics or task versions are never pooled.</li>
-        <li><strong>Separate proof and speed:</strong> A faster implementation with equal work earns timing evidence only, never a record. A proved reduction that runs slower keeps its record and displays its measured regression openly.</li>
-        <li><strong>Independent replication:</strong> One operator produces <em>Provisional</em> timing evidence. Two independent operators on matching hardware must repeat the paired protocol for <em>Reproduced</em> status.</li>
-        <li><strong>Corrections and reversals:</strong> Disputed claims are frozen during review. Withdrawn entries are excluded from current scores while preserving historical evidence and credit for the person who found the bug.</li>
-        <li><strong>Reference benchmarks are unranked:</strong> The three Lean-verified CPU benchmarks (<code>N03</code>, <code>M03</code>, <code>A01-1</code>) demonstrate verification mechanics and earn no competitive records or points.</li>
+        <li><strong>Strict improvement only:</strong> A candidate must beat the incumbent on the same frozen race and version.</li>
+        <li><strong>Ties keep history:</strong> Equal cost preserves the earlier record.</li>
+        <li><strong>Proof before speed:</strong> Faster equal-work code earns timing only; slower proved improvements keep their record and show the regression.</li>
+        <li><strong>Independent replication:</strong> One operator is provisional; two independent operators establish reproduced timing.</li>
+        <li><strong>Corrections stay public:</strong> Withdrawn entries leave current standings while keeping history and bug-finder credit.</li>
+        <li><strong>Tutorials are unranked:</strong> <code>N03</code>, <code>M03</code>, and <code>A01-1</code> worked examples earn no points or records.</li>
       </ul>
     </section>
 
     <section class="card prose">
-      <h2>Accepted submission formats</h2>
+      <h2>Submissions</h2>
       <ul>
-        <li><strong>Safe Bean (<code>.sbean</code> v2 &amp; v1 — sole public submission format):</strong> Discover however you want; submit <code>candidate.sbean</code>. Version 2 supports typed declarative <code>#@kind alg</code> (<code>perm</code>, <code>schedule</code>, <code>network</code>, <code>dag</code>, acyclic <code>cert</code> DAG; <code>&lt;= 65,536</code> bytes, <code>&lt;= 1,200</code> lines, depth <code>&lt;= 16</code>) plus optional <code>#@case</code>. Version 1 (<code>bean</code>/<code>cbean</code>; <code>&lt;= 32,768</code> bytes, <code>&lt;= 400</code> lines, stages <code>&lt;= 16</code>) remains supported for legacy fixtures; training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode require a non-empty <code>bwd_dag</code>. Validate locally at <a href="/join/">/join/</a> before submission.</li>
-        <li><strong>Bounded JSON plans:</strong> Typed JSON envelopes (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>) with strict duplicate-key, byte, and depth limits.</li>
-        <li><strong>Rejected formats:</strong> Raw <code>.bean</code>, <code>.cbean</code>, <code>.gbean</code>, <code>.lean</code>, <code>.cu</code>, binaries, hooks, externs, URIs, and arbitrary certificates are rejected.</li>
-        <li><strong>PR-based submission workflow:</strong> When intake opens, discovery submissions go via pull request to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a> under <code>submissions/&lt;RACE&gt;/&lt;VERSION&gt;/&lt;SUBMISSION_ID&gt;/</code>. Issues are strictly for coordination, questions, reservations, and structured handoffs.</li>
+        <li><strong>Safe Bean (<code>.sbean</code>):</strong> Sole public submission format. Validate locally at <a href="/join/">/join/</a> before submitting.</li>
+        <li><strong>No arbitrary code:</strong> Raw <code>.bean</code>, <code>.cbean</code>, <code>.lean</code>, <code>.cu</code>, binaries, hooks, externs, and URLs are rejected.</li>
+        <li><strong>Pull requests only:</strong> Submit under <code>submissions/&lt;RACE&gt;/&lt;VERSION&gt;/&lt;ID&gt;/</code> on <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a>. Issues are for coordination and handoffs.</li>
       </ul>
     </section>
 
@@ -96,19 +95,9 @@ import {
     </section>
 
     <section class="card prose">
-      <h2>Governance &amp; progressive decentralisation</h2>
+      <h2>Governance &amp; identity</h2>
       <p>
-        During launch, Race to Zero operates under <strong><code>bootstrap_founder_governed</code></strong>: sole accountable founder <code>@Chokyotager</code> (<code>39216971</code>) approves trusted software, governance changes, security policies, and challenge activation. There are <code>0</code> independent human security reviewers registered yet — none are invented, and AI review never counts as human approval.
-      </p>
-      <p>
-        Once Stage 1/2 intake is enabled, routine discovery submissions, screening, independent Lean verification, accepted PR merges, scoring, and validated data updates run automatically inside the data lane with zero authority over trusted software. Official GPU benchmarking and autonomous production optimiser promotion remain disabled by policy. The long-term target is <strong><code>established_decentralised</code></strong> with a <code>3-of-5</code> steward quorum across independent organisations, external mirrors, and third-party witnesses.
-      </p>
-    </section>
-
-    <section class="card prose">
-      <h2>Identity and attribution</h2>
-      <p>
-        When competitive intake opens, contributions are attributed to the authenticated numeric GitHub account ID from trusted issue metadata—never from self-declared text. Assigned bird names identify slots controlled by that account and are displayed alongside the owner handle (for example, <code>OWNER · @handle</code>). Username renames preserve history; recycled handles receive separate identities.
+        Bootstrap governance is led by <code>@Chokyotager</code> (0 independent human security reviewers yet); the target is a 3-of-5 steward quorum. Attribution uses numeric GitHub account IDs and assigned bird aliases — never self-declared text. Official GPU benchmarking and auto-promotion remain disabled. See <a href={`${SOURCE_REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noopener noreferrer">SECURITY.md</a> for full policy details.
       </p>
     </section>
 

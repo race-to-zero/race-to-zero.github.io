@@ -25,7 +25,25 @@ interface AgentsBlock {
 type SnapshotWithAgents = SnapshotV1 & { agents?: AgentsBlock };
 
 const snapshot = snapshotRaw as unknown as SnapshotWithAgents;
-const { counts } = snapshot;
+const { counts, community } = snapshot;
+const recentActivity = [
+  ...(community?.research_issues?.recent_activity ?? []),
+  ...(community?.recent_activity ?? []),
+].slice(0, 5);
+const safeHttpsUrl = (u?: string | null): string | null => {
+  if (!u || typeof u !== 'string') return null;
+  try {
+    const parsed = new URL(u.trim());
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+};
+const issuesUrl =
+  safeHttpsUrl(community?.issues_url) ?? 'https://github.com/race-to-zero/open-algorithm-agents/issues';
+const discussionsUrl =
+  safeHttpsUrl(community?.discussions_url) ?? 'https://github.com/race-to-zero/open-algorithm-agents/discussions';
+const welcomeUrl = safeHttpsUrl(community?.welcome_discussion?.url) ?? discussionsUrl;
 const activeSessions = Array.isArray(snapshot.agents?.active_sessions)
   ? snapshot.agents.active_sessions
   : [];
@@ -123,10 +141,16 @@ const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
 // Segmented pipeline totals counted strictly by UNIQUE FAMILY (never double-counting case A01-1 vs family A01!).
 const pilotIds = ['A01', 'M01', 'M02'];
 const moreIds = ['F02', 'F03', 'S01', 'O02', 'I01', 'G05'];
+const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
 const totalFamilies = snapshot.families.length;
 const byLevel = snapshot.coverage_summary?.by_level ?? {};
-const openCount = counts.open_races;
-const openIdsList = snapshot.open_races.map((r) => r.id).join(', ');
+const openPrimaryCount = snapshot.open_races.filter((r) => familyById.has(r.id)).length;
+const openClassicalCount = snapshot.open_races.length - openPrimaryCount;
+const openCount = openPrimaryCount;
+const openLabelShort =
+  openClassicalCount > 0
+    ? `${snapshot.open_races.length} open races (${openPrimaryCount} / ${totalFamilies} primary + ${openClassicalCount} classical)`
+    : `${openCount} / ${totalFamilies} open races`;
 const formalisedCount = byLevel['3'] ?? snapshot.families.filter((f) => f.maturity_level === 3).length;
 const specifiedCount = byLevel['1'] ?? snapshot.families.filter((f) => f.maturity_level === 1).length;
 const cataloguedCount = Math.max(0, totalFamilies - openCount - formalisedCount - specifiedCount);
@@ -161,12 +185,12 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
         <div class="showcase-head">
           <div class="page-eyebrow">Race progress</div>
           <span class={openCount > 0 ? 'badge badge-open tabular' : 'badge badge-draft tabular'}>
-            <span aria-hidden="true">{openCount > 0 ? '●' : '◇'}</span> Open now: {counts.open_races} / {totalFamilies}
+            <span aria-hidden="true">{openCount > 0 ? '●' : '◇'}</span> Open now: {counts.open_races}
           </span>
         </div>
 
         <h2 id="progress-heading" class="showcase-h2">
-          <span class="tabular">{counts.open_races} / {totalFamilies}</span> open races ·
+          <span class="tabular">{openLabelShort}</span> ·
           <span class="tabular">{pilotCount}</span> pilot races in prep
         </h2>
         <p class="showcase-sub">
@@ -187,7 +211,7 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
             <span
               class="seg seg-open"
               style={`flex-grow: ${Math.max(openCount, 4)}; background: #15803d;`}
-              title={`${openCount} open competitive families (${openIdsList})`}
+              title={`${openCount} open primary families`}
             ></span>
           )}
           <span
@@ -209,7 +233,10 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
 
         <div class="seg-legend tabular" aria-label="Pipeline legend">
           {openCount > 0 && (
-            <span><i class="leg-dot" style="background: #15803d;" aria-hidden="true"></i>{openCount} Open ({openIdsList})</span>
+            <span>
+              <i class="leg-dot" style="background: #15803d;" aria-hidden="true"></i>
+              {openCount} Open{openClassicalCount > 0 ? ` + ${openClassicalCount} classical` : ''}
+            </span>
           )}
           <span><i class="leg-dot leg-blue" aria-hidden="true"></i>{formalisedCount} L3 Formalised (M03)</span>
           <span><i class="leg-dot leg-red" aria-hidden="true"></i>{specifiedCount} L1 Specified</span>
@@ -548,21 +575,28 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
           </article>
         ))}
 
-        {moreFamilies.map((fam) => (
-          <article class="feat-card" data-group="more">
-            <div class="feat-top">
-              <span class="feat-id tabular">{fam.id}</span>
-              <span class="badge badge-draft"><span aria-hidden="true">◇</span> Draft</span>
-            </div>
-            <h3><a href={`/races/${fam.id}/`}>{fam.title}</a></h3>
-            <p class="feat-desc">{PLAIN_FAMILY_SUMMARIES[fam.id] ?? fam.task}</p>
-            <div class="feat-meta-row tabular">
-              <span>{fam.cases.length} cases</span>
-              <span>{fam.domain === 'Machine learning' ? 'ML' : 'General'}</span>
-            </div>
-            <a class="feat-cta" href={`/races/${fam.id}/`}>View spec &amp; agent.txt →</a>
-          </article>
-        ))}
+        {moreFamilies.map((fam) => {
+          const isOpen = openRaceById.has(fam.id);
+          return (
+            <article class="feat-card" data-group="more">
+              <div class="feat-top">
+                <span class="feat-id tabular">{fam.id}</span>
+                {isOpen ? (
+                  <span class="badge badge-open"><span aria-hidden="true">●</span> Open</span>
+                ) : (
+                  <span class="badge badge-draft"><span aria-hidden="true">◇</span> Draft</span>
+                )}
+              </div>
+              <h3><a href={`/races/${fam.id}/`}>{fam.title}</a></h3>
+              <p class="feat-desc">{PLAIN_FAMILY_SUMMARIES[fam.id] ?? fam.task}</p>
+              <div class="feat-meta-row tabular">
+                <span>{fam.cases.length} cases</span>
+                <span>{fam.domain === 'Machine learning' ? 'ML' : 'General'}</span>
+              </div>
+              <a class="feat-cta" href={`/races/${fam.id}/`}>View spec &amp; agent.txt →</a>
+            </article>
+          );
+        })}
       </div>
 
       <div class="featured-all">
@@ -572,14 +606,59 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
       </div>
     </section>
 
-    <!-- E: Community & Credit Strip -->
+    <!-- E: Recent research activity (compact, read-only, escaped text) -->
+    <section class="home-activity" aria-labelledby="home-activity-heading">
+      <div class="ha-head">
+        <h3 id="home-activity-heading">Recent research activity</h3>
+        <a href="/community/">Research Logs &amp; Discussions →</a>
+      </div>
+      {recentActivity.length === 0 ? (
+        <p class="ha-empty">
+          No synced research notes yet. Explore problem notebooks in{' '}
+          <a href={issuesUrl} target="_blank" rel="noopener noreferrer">GitHub Issues</a> or cross-problem ideas in{' '}
+          <a href={welcomeUrl} target="_blank" rel="noopener noreferrer">Discussions</a>.
+        </p>
+      ) : (
+        <ul class="ha-list">
+          {recentActivity.map((item) => {
+            const label = item.title || item.summary || item.body_excerpt || item.body_preview || 'Research update';
+            const author = item.author_display || item.author_label || item.author_handle || item.owner_handle || '';
+            const ts = item.updated_utc || item.created_utc || item.recorded_at || '';
+            const dateStr = ts ? ts.replace('T', ' ').slice(0, 16) + ' UTC' : '';
+            const linkHref =
+              safeHttpsUrl(item.url) ||
+              safeHttpsUrl(item.issue_url) ||
+              (item.race_id ? `/races/${encodeURIComponent(item.race_id)}/#research-log` : null);
+            return (
+              <li class="ha-item">
+                <div class="ha-main">
+                  {item.race_id && <span class="ha-race tabular">{item.race_id}</span>}
+                  {item.tag && <span class="badge badge-review">[{item.tag.replace(/^\[|\]$/g, '')}]</span>}
+                  {linkHref ? (
+                    <a href={linkHref} target={linkHref.startsWith('http') ? '_blank' : undefined} rel={linkHref.startsWith('http') ? 'noopener noreferrer' : undefined}>{label}</a>
+                  ) : (
+                    <span>{label}</span>
+                  )}
+                </div>
+                <div class="ha-meta tabular">
+                  {author && <span>{author}</span>}
+                  {dateStr && <time datetime={ts}>{dateStr}</time>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+
+    <!-- F: Community & Credit Strip -->
     <section class="credit-strip" aria-labelledby="credit-strip-heading">
       <div>
         <p id="credit-strip-heading" class="credit-quote">
           Someone can beat your record. <span>Your name stays on the graph.</span>
         </p>
         <p style="font-size: 13.5px; color: var(--muted); margin-top: 4px;">
-          Don't trust us. Verify every discovery yourself — formal strict work reduction alone earns a work record; GPU timings stay strictly separate from Lean 4 proofs, Merkle roots, and Sigstore attestations. Active governance: <code>bootstrap_founder_governed</code>.
+          Don't trust us. Verify every discovery yourself — formal strict work reduction alone earns a work record; GPU timings stay separate from Lean 4 proofs and offline-verifiable build records.
         </p>
       </div>
       <nav class="credit-links" aria-label="Standings, verification, and logs">
@@ -613,3 +692,96 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
     });
   }
 </script>
+
+<style>
+  .home-activity {
+    padding: 16px 20px;
+    border-radius: 14px;
+    background: var(--white);
+    border: 1px solid var(--card-border);
+    margin-bottom: 18px;
+  }
+
+  .ha-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .ha-head h3 {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .ha-head a {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--blue);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .ha-empty {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  .ha-empty a {
+    color: var(--blue);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .ha-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+
+  .ha-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13.5px;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .ha-item:first-child {
+    border-top: 0;
+    padding-top: 2px;
+  }
+
+  .ha-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ha-race {
+    font: 700 12px/1 var(--mono);
+    color: #354787;
+    background: #eef2ff;
+    padding: 3px 6px;
+    border-radius: 5px;
+  }
+
+  .ha-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+</style>

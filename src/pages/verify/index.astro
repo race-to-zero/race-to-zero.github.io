@@ -32,7 +32,6 @@ const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78
 const treeSize = typeof t.tree_size === 'number' ? t.tree_size : 0;
 const merkleRoot = t.merkle_root_sha256 ?? EMPTY_SHA256;
 const headEvent = t.head_event_sha256 ?? null;
-const checkpointFormat = t.checkpoint_format ?? 'c2sp-tlog-checkpoint-v1';
 const checkpointUrl = safeHref(
   t.checkpoint_url ??
     'https://github.com/race-to-zero/race-to-zero-engine/blob/main/transparency/checkpoints/latest.checkpoint',
@@ -57,7 +56,7 @@ const formattedTime = snapshot.generated_at
 
 <BaseLayout
   title="Verify independently · Race to Zero"
-  description="Don't trust us. Verify every discovery yourself using SHA-256 digests, RFC 6962 Merkle roots, Lean 4 replay, and Sigstore attestations."
+  description="Don't trust us. Verify every discovery yourself with SHA-256 digests, Merkle roots, Lean 4 replay, and offline-verifiable signatures."
   canonicalPath="/verify/"
 >
   <div class="page-shell">
@@ -65,8 +64,8 @@ const formattedTime = snapshot.generated_at
       <span class="page-eyebrow">Public transparency layer</span>
       <h1>Don’t trust us. Verify every discovery yourself.</h1>
       <p class="page-lead">
-        Check every digest, Merkle root, Lean 4 receipt, and signature with standard open-source tools.
-        <strong>Zero blockchain, cryptocurrency, tokens, or wallets.</strong>
+        Every record is signed, hash-linked, and verifiable offline.
+        Protocol details live in <a href="https://github.com/race-to-zero/race-to-zero-engine/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
       </p>
     </div>
 
@@ -98,10 +97,6 @@ const formattedTime = snapshot.generated_at
               <td class="tabular"><code class="hash-wrap">{headEvent ?? 'null (empty genesis)'}</code></td>
             </tr>
             <tr>
-              <th><code>checkpoint_format</code></th>
-              <td><code>{checkpointFormat}</code></td>
-            </tr>
-            <tr>
               <th>Public artifacts</th>
               <td>
                 {checkpointUrl && <a href={checkpointUrl} rel="noreferrer">Checkpoint file</a>}
@@ -123,37 +118,26 @@ const formattedTime = snapshot.generated_at
         <article class="dim-card">
           <span class="badge badge-review">1 · Mathematical Correctness</span>
           <h3>Lean 4 kernel replay</h3>
-          <p>
-            Pinned Lean 4.14.0 replays the exact instance and audits axioms
-            (<code>0</code> <code>sorry</code>, <code>0</code> <code>native_decide</code>, no custom axioms).
-            Bean compilation or static <code>.sbean</code> validation never counts as proof.
-          </p>
+          <p>Pinned Lean 4.14.0 replays the exact instance with audited axioms. Compilation alone is never proof.</p>
         </article>
         <article class="dim-card">
           <span class="badge badge-open">2 · Artifact Integrity</span>
-          <h3>Content-addressed digests &amp; Merkle tree</h3>
-          <p>
-            Canonical SHA-256 content-addressed store, sequential <code>RTZ-NNNNNN</code> discovery IDs,
-            hash-linked JSONL event ledger, and RFC 6962 append-only Merkle tree root.
-          </p>
+          <h3>Digests &amp; Merkle log</h3>
+          <p>Canonical SHA-256 digests, sequential <code>RTZ-NNNNNN</code> IDs, and an append-only Merkle root.</p>
         </article>
         <article class="dim-card">
           <span class="badge badge-draft">3 · Provenance</span>
-          <h3>Hybrid PQ signatures &amp; checkpoints</h3>
+          <h3>Signatures &amp; checkpoints</h3>
           <p>
-            Recommended default <strong>Hybrid Ed25519 + ML-DSA-65 (NIST FIPS 204)</strong> signatures
-            (both required; OpenSSL &ge; 3.5 required for PQ verification; <code>ML-KEM</code> FIPS 203 is
-            for future key encapsulation, not signatures), Sigstore / GitHub Artifact Attestations, and
-            signed C2SP tlog checkpoints verifiable offline.
+            Every record is signed, hash-linked, and verifiable offline. See{' '}
+            <a href="https://github.com/race-to-zero/race-to-zero-engine/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>{' '}
+            for algorithm details.
           </p>
         </article>
         <article class="dim-card dim-gpu">
           <span class="badge badge-timing">4 · Empirical GPU Performance (disabled_by_policy)</span>
           <h3>{gpuNotice}</h3>
-          <p>
-            CPU-based Lean 4.14.0 proof verification works locally today (future public Stage 1–2).
-            <em>“{benchmarkDisclaimer}”</em>
-          </p>
+          <p><em>“{benchmarkDisclaimer}”</em></p>
         </article>
       </div>
     </section>
@@ -259,16 +243,19 @@ const formattedTime = snapshot.generated_at
 
       <h3 style="font-size:17px; margin:0 0 10px;">External mirror &amp; witness slots</h3>
       <div class="mirror-grid" style="margin-bottom:16px;">
-        {(c?.mirrors ?? []).map((mirror) => (
+        {(c?.mirrors ?? []).map((mirror) => {
+          const displayId = mirror.id.replace(/c2sp/gi, 'external');
+          const displayRole = mirror.role.replace(/c2sp/gi, 'external').replaceAll('_', ' ');
+          return (
           <article class="mirror-card">
             <div class="mirror-card-top">
-              <code class="mirror-id">{mirror.id}</code>
+              <code class="mirror-id">{displayId}</code>
               <span class="badge badge-draft">{mirror.status}</span>
             </div>
             <dl class="mirror-dl">
               <div>
                 <dt>Role</dt>
-                <dd><code>{mirror.role}</code></dd>
+                <dd>{displayRole}</dd>
               </div>
               <div>
                 <dt>URL</dt>
@@ -280,7 +267,8 @@ const formattedTime = snapshot.generated_at
               </div>
             </dl>
           </article>
-        ))}
+          );
+        })}
       </div>
 
       <p class="verify-sub" style="margin-bottom:12px;">
@@ -302,13 +290,9 @@ const formattedTime = snapshot.generated_at
     </section>
 
     <section class="card prose" aria-labelledby="splitview-heading">
-      <h2 id="splitview-heading">External checkpoint witnessing &amp; split-view defense</h2>
+      <h2 id="splitview-heading">Split-view defense</h2>
       <p>
-        An append-only hash chain alone lets a repository operator rewrite history if nobody remembers
-        the previous root. Publishing <code>c2sp-tlog-checkpoint-v1</code> roots in Git commits,
-        GitHub Artifact Attestations, and independent mirrors allows any auditor to verify RFC 6962
-        consistency proofs between an older saved checkpoint and a newer root — catching equivocation
-        or silent rollback immediately, with zero blockchain or token incentives.
+        Signed checkpoints published across Git and independent mirrors let anyone verify log consistency offline and spot rollbacks immediately.
       </p>
     </section>
 
@@ -330,7 +314,7 @@ const formattedTime = snapshot.generated_at
           <pre class="code-block">{reconstructCmd}</pre>
         </div>
         <div>
-          <h3>Verify GitHub / Sigstore build attestation</h3>
+          <h3>Verify build attestation</h3>
           <pre class="code-block">{attestationCmd}</pre>
         </div>
       </div>

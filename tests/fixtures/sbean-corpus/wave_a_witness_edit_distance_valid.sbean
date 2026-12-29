@@ -1,0 +1,12 @@
+#@sbean version=2
+#@kind alg
+#@race CL19
+#@spec_version 1
+#@case CL19-1
+#@parent baseline
+alg cl19_case1_edit {
+  witness cert(kind: edit_distance) {
+    script = [match, sub(98), ins(99), del];
+    dp = [[0, 1, 2], [1, 0, 1], [2, 1, 1]];
+  }
+}

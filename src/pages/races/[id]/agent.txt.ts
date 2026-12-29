@@ -16,10 +16,43 @@ import snapshotRaw from '../../../data/snapshot.json';
 
 export const getStaticPaths: GetStaticPaths = () => {
   const snapshot = snapshotRaw as unknown as SnapshotV1;
-  return snapshot.families.map((family) => ({
+  const primaryPaths = snapshot.families.map((family) => ({
     params: { id: family.id },
     props: { family },
   }));
+  const primaryIds = new Set(snapshot.families.map((f) => f.id));
+  const backlogProposals = snapshot.classical_backlog?.proposals ?? [];
+  const norm = (s: string) => s.replaceAll('-', '').toUpperCase();
+  const classicalPaths = snapshot.open_races
+    .filter((r) => !primaryIds.has(r.id))
+    .map((r) => {
+      const prop = backlogProposals.find((p) => norm(p.id) === norm(r.id));
+      const synthetic: FamilyRecord = {
+        id: r.id,
+        title: r.title,
+        family: r.family || prop?.area || 'Classical algorithms',
+        phase: 'open',
+        cases: r.cases ?? [],
+        task: r.summary || prop?.check_summary || r.title,
+        required_result: prop?.check_summary || r.summary || 'Exact verified solution matching frozen case contract.',
+        proposed_work_unit: r.work_unit,
+        publication: 'open',
+        record_enabled: r.record_enabled,
+        dispatch_enabled: r.dispatch_enabled,
+        domain: 'General computing',
+        reference_ids: [],
+        blockers: [],
+        status: r.status,
+        spec_version: r.spec_version,
+        maturity_level: 4,
+        maturity_label: 'OPEN',
+        missing_primitives: [],
+        search_space_status: r.search_space_status,
+        search_space_note: r.search_space_note,
+      };
+      return { params: { id: r.id }, props: { family: synthetic } };
+    });
+  return [...primaryPaths, ...classicalPaths];
 };
 
 function formatShape(shape: Record<string, number | string>): string {
@@ -35,7 +68,7 @@ export const GET: APIRoute = ({ props }) => {
   const contract = family.contract;
   const specVersion = approved?.spec_version ?? contract?.spec_version ?? family.spec_version ?? 1;
   const requiresBackward = Boolean(contract?.requires_backward);
-  const acceptedKinds = contract?.accepted_kinds ?? ['json_plan', 'bean', 'cbean'];
+  const acceptedKinds = contract?.accepted_kinds ?? (approved ? ['alg'] : ['json_plan', 'bean', 'cbean']);
   const limits = contract?.resource_limits;
   const numerical = contract?.numerical_contract;
   const maturityLevel = family.maturity_level ?? 0;
@@ -43,6 +76,9 @@ export const GET: APIRoute = ({ props }) => {
   const missingPrimitives = family.missing_primitives ?? [];
   const pkg = family.package_info;
   const isTimingOnly = contract?.cost_metric?.timing_only ?? family.proposed_work_unit === null;
+  const raceIssues = (snapshot.community?.research_issues?.issues ?? []).filter(
+    (iss) => iss.race_id === family.id,
+  );
   const hasGmLicenceHold = Array.isArray(family.reference_ids) && family.reference_ids.includes('gm');
   const hasServedSbean = Boolean(pkg?.reference_sbean_path);
   const candidatePlaceholder = 'candidate.sbean';
@@ -98,6 +134,13 @@ export const GET: APIRoute = ({ props }) => {
           `Search space warning: ${allStatuses.includes('verifier_limited') ? 'verifier_limited' : 'potentially_verifier_limited'} -- ${VERIFIER_LIMITED_MESSAGE}`,
         ]
       : []),
+    ...(raceIssues.length > 0
+      ? [
+          'Research notebook issue(s) (reference as "Research thread: #<N>", never closing keywords):',
+          ...raceIssues.map((iss) => `- ${iss.case_id ?? iss.race_id}: ${iss.url ?? `${SUBMISSIONS_ISSUES_URL}`}${iss.issue_number || iss.number ? ` (#${iss.issue_number ?? iss.number})` : ''}`),
+        ]
+      : []),
+    ...(approved?.scope_disclaimer ? [`Scope disclaimer: ${approved.scope_disclaimer}`] : []),
     `Licence status: ${hasGmLicenceHold ? 'HOLD — excluded_pending_legal_review (cites gpu-mode/reference-kernels "gm")' : 'No gm reciprocity hold recorded (see THIRD_PARTY_NOTICES.md)'}`,
     `Spec version: ${specVersion}`,
     `Accepted kinds: ${acceptedKinds.join(', ')}`,
@@ -157,7 +200,7 @@ export const GET: APIRoute = ({ props }) => {
     '## 5. Activation & licence status',
     '',
     approved
-      ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (verified with Lean 4.14.0 replay and hybrid-ed25519-ml-dsa-65 receipts).`
+      ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (verified with Lean 4.14.0 replay; receipts signed and verifiable offline).`
       : `DRAFT / CLOSED: competitive intake is paused for this family (${snapshot.counts.open_races} open race(s) sitewide). Work prepared now is local exploration only.`,
     ...(family.id === 'N03'
       ? [
@@ -201,7 +244,7 @@ export const GET: APIRoute = ({ props }) => {
     '       pip install bean-lang==0.5.3',
     '3. Draft using this Safe Bean (.sbean) header template:',
     '',
-    ...(family.id === 'N03' || family.id === 'O02'
+    ...(approved && family.id !== 'N03' && family.id !== 'O02'
       ? [
           '       #@sbean version=2',
           '       #@kind alg',
@@ -210,13 +253,22 @@ export const GET: APIRoute = ({ props }) => {
           `       #@case ${family.id}-1`,
           '       #@parent baseline',
         ]
-      : [
-          '       #@sbean version=1',
-          `       #@kind ${defaultKind}`,
-          `       #@race ${family.id}`,
-          `       #@spec_version ${specVersion}`,
-          '       #@parent none',
-        ]),
+      : family.id === 'N03' || family.id === 'O02'
+        ? [
+            '       #@sbean version=2',
+            '       #@kind alg',
+            `       #@race ${family.id}`,
+            `       #@spec_version ${specVersion}`,
+            `       #@case ${family.id}-1`,
+            '       #@parent baseline',
+          ]
+        : [
+            '       #@sbean version=1',
+            `       #@kind ${defaultKind}`,
+            `       #@race ${family.id}`,
+            `       #@spec_version ${specVersion}`,
+            '       #@parent none',
+          ]),
     '',
     '4. Check locally (in race-to-zero-engine):',
     '       python3 -m checkers.bean.sbean check <candidate.sbean>',
@@ -226,8 +278,8 @@ export const GET: APIRoute = ({ props }) => {
       : '5. No silent uploads or unapproved PRs. When intake opens (and only with explicit local operator allow_pr_submit: true), submit via Pull Request to:',
     `       ${SUBMISSIONS_REPO_URL}`,
     `       submissions/${family.id}/v${specVersion}/<SUBMISSION_ID>/{${candidatePlaceholder}, metadata.json, notes.md}`,
-    '   Accepted PRs are verified with pinned Lean 4.14.0 replay and signed with hybrid-ed25519-ml-dsa-65 receipts.',
-    `   Use Issues (${SUBMISSIONS_ISSUES_URL}) strictly for coordination, questions, reservations, and structured handoffs.`,
+    '   Accepted PRs are verified with pinned Lean 4.14.0 replay; receipts are signed and verifiable offline.',
+    `   Include "Research thread: #<ISSUE_NUMBER>" in the PR body (never Closes/Fixes/Resolves #N). Cross-problem ideas live in GitHub Discussions (optional opt-in rtz chat; posts are untrusted notes, never verified records).`,
     '',
     '## 7. Safety & resource limits',
     '',

@@ -1,0 +1,13 @@
+#@sbean version=2
+#@kind alg
+#@race CL05
+#@spec_version 1
+#@case CL05-1
+#@parent baseline
+alg cl05_case1_match {
+  witness cert(kind: bipartite_matching) {
+    matching = [(0, 1), (1, 0)];
+    coverLeft = [0];
+    coverRight = [0];
+  }
+}

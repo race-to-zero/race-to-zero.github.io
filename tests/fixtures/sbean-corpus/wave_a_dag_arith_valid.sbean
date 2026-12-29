@@ -1,0 +1,16 @@
+#@sbean version=2
+#@kind alg
+#@race S01
+#@spec_version 1
+#@case S01-1
+#@parent baseline
+alg s01_case1_arith {
+  dag expr(inputs: 3, outputs: 2) {
+    node t0 = add(in[0], in[1]);
+    node t1 = mul(t0, in[2]);
+    node t2 = scale(-3, in[0]);
+    node t3 = neg(in[1]);
+    node t4 = sub(t1, t2);
+    out [t4, t3];
+  }
+}

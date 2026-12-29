@@ -1,0 +1,12 @@
+#@sbean version=2
+#@kind alg
+#@race S01
+#@spec_version 1
+#@case S01-1
+#@parent baseline
+alg bad_scale {
+  dag expr(inputs: 1, outputs: 1) {
+    node t0 = scale(2000000, in[0]);
+    out [t0];
+  }
+}

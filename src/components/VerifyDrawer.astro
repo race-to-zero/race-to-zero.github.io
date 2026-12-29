@@ -71,16 +71,15 @@ const resolvedLeanCmd =
 
   <div class="dialog-body">
     <p class="vd-intro">
-      Zero blockchain, tokens, or wallets. Race to Zero separates verification into four strictly
-      distinct dimensions so no signature is ever mistaken for a mathematical proof or hardware measurement:
+      Every record is signed, hash-linked, and verifiable offline. Four separate checks:
     </p>
 
     <ol class="vd-dimensions">
-      <li><strong>Mathematical correctness:</strong> Pinned Lean 4 kernel replay + exact axiom audit.</li>
-      <li><strong>Artifact integrity:</strong> Canonical SHA-256 digests, <code>RTZ-NNNNNN</code> IDs, hash-linked JSONL, and RFC 6962 Merkle tree.</li>
-      <li><strong>Provenance:</strong> Hybrid Ed25519 + ML-DSA-65 (NIST FIPS 204; OpenSSL &ge; 3.5 required for PQ verification), Sigstore/GitHub Artifact Attestations, and C2SP tlog checkpoints.</li>
+      <li><strong>Correctness:</strong> Pinned Lean 4 proof replay and axiom audit.</li>
+      <li><strong>Integrity:</strong> Canonical SHA-256 digests and append-only Merkle log.</li>
+      <li><strong>Provenance:</strong> Offline-verifiable signatures and build attestations.</li>
       <li>
-        <strong>Empirical GPU performance:</strong> An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.
+        <strong>GPU performance:</strong> An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.
       </li>
     </ol>
 
@@ -134,7 +133,7 @@ const resolvedLeanCmd =
     {attestationCmd && (
       <div class="vd-cmd-block">
         <div class="vd-cmd-head">
-          <span>GitHub Artifact Attestation</span>
+          <span>Build attestation</span>
           <button type="button" class="btn-ghost vd-copy-btn" data-copy-cmd={attestationCmd}>Copy</button>
         </div>
         <pre>{attestationCmd}</pre>

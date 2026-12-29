@@ -8,7 +8,16 @@ const GM_HOLD_IDS = new Set(['L05', 'L06', 'M01', 'M02', 'M03', 'M04', 'M05', 'M
 const ALL_FAMILY_IDS: string[] = (snapshotRaw as { families: { id: string }[] }).families.map(
   (f) => f.id,
 );
-const ALG_ONLY_IDS = new Set(['N03', 'O02']);
+const ALG_SAMPLE_IDS = new Set(['N03', 'O02']);
+const ALG_ONLY_IDS = new Set(
+  (
+    snapshotRaw as {
+      families: { id: string; contract?: { accepted_kinds?: string[] } }[];
+    }
+  ).families
+    .filter((f) => f.contract?.accepted_kinds?.length === 1 && f.contract.accepted_kinds[0] === 'alg')
+    .map((f) => f.id),
+);
 const JSON_PLAN_IDS = new Set(
   (
     snapshotRaw as {
@@ -70,8 +79,12 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
       const beanBtn = page.locator('#load-sbean-bean');
       const cbeanBtn = page.locator('#load-sbean-cbean');
       if (ALG_ONLY_IDS.has(id)) {
-        await expect(algBtn, `alg enabled for ${id}`).toBeVisible();
-        await expect(algBtn, `alg enabled for ${id}`).toBeEnabled();
+        if (ALG_SAMPLE_IDS.has(id)) {
+          await expect(algBtn, `alg enabled for ${id}`).toBeVisible();
+          await expect(algBtn, `alg enabled for ${id}`).toBeEnabled();
+        } else {
+          await expect(algBtn, `alg hidden for ${id}`).toBeHidden();
+        }
         await expect(beanBtn, `bean disabled for alg-only ${id}`).toBeDisabled();
         await expect(cbeanBtn, `cbean disabled for alg-only ${id}`).toBeDisabled();
       } else {

@@ -1149,6 +1149,8 @@ export function checkOpenRacesLicenceClearance(openRaces, licenceProvenancePath)
       const crId = cr.race_id || cr.family_id || cr.id;
       if (crId !== oe.id) return false;
       if (cr.production_clearance !== 'cleared_clean_room_apache2') return false;
+      if (cr.licence !== undefined && cr.licence !== 'Apache-2.0') return false;
+      if (cr.gm_reciprocity_hold === true) return false;
       if (cr.code_imported !== false || cr.test_data_imported !== false) return false;
       if (
         !Number.isSafeInteger(oe.spec_version) ||
