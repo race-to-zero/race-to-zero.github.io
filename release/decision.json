@@ -15,7 +15,7 @@
   "authorization_mode": "sole_founder_dispatch_and_commit",
   "intake_status": "open",
   "release_pr_repo": "race-to-zero/race-to-zero.github.io",
-  "release_pr_number": 999999,
+  "release_pr_number": 12,
   "authorized_human_reviewers": [
     {
       "github_login": "Chokyotager",
