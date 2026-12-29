@@ -87,25 +87,43 @@ describe('searchSpaceStatus helpers (Rules A & B)', () => {
   });
 });
 
-describe('synced production snapshot integrity (22 open races / 66 cases / 65 bot-eligible)', () => {
-  it('matches exact open race, case, research issue, task_index, and freshness invariants', () => {
+describe('synced production snapshot integrity (15 active open races / 7 solved archive / 43 assignable / PR #74)', () => {
+  it('matches exact open race, solved archive, case, research issue, task_index, PR #74, and freshness invariants', () => {
+    // open_races keeps all 22 registry entries (15 lifecycle_state=open + 7 lifecycle_state=optimal)
     expect(snapshot.open_races).toHaveLength(22);
-    expect(snapshot.counts.open_races).toBe(22);
-    expect(snapshot.counts.primary_open_families).toBe(21);
+    const activeOpen = snapshot.open_races.filter(
+      (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
+    );
+    expect(activeOpen).toHaveLength(15);
+    expect(snapshot.counts.open_races).toBe(15);
+    expect(snapshot.counts.primary_open_families).toBe(14);
     expect(snapshot.counts.classical_open_families).toBe(1);
-    expect(snapshot.counts.open_competitive_cases).toBe(66);
-    expect(snapshot.counts.solved_challenges).toBe(0);
+    expect(snapshot.counts.open_competitive_cases).toBe(44);
+    expect(snapshot.counts.assignable_cases).toBe(43);
+    expect(snapshot.counts.formally_optimal_cases).toBe(22);
+    expect(snapshot.counts.solved_challenges).toBe(7);
 
-    const openIds = new Set(snapshot.open_races.map((r) => r.id));
-    expect(openIds.has('CL13')).toBe(true);
-    expect(openIds.has('O02')).toBe(true);
-    expect(openIds.has('N03')).toBe(true);
-    for (const demoted of ['CL01', 'A05', 'M03', 'O04']) {
-      expect(openIds.has(demoted)).toBe(false);
+    const solved = snapshot.solved_archive ?? [];
+    expect(solved).toHaveLength(7);
+    const solvedIds = new Set(solved.map((s) => s.race_id));
+    for (const optId of ['H05', 'I05', 'I06', 'K04', 'N06', 'S02', 'S03']) {
+      expect(solvedIds.has(optId)).toBe(true);
+    }
+    for (const item of solved) {
+      expect(item.optimal_cost).toBe(item.lower_bound);
+      expect(item.optimality_gap_pct).toBe(0);
+      expect(item.solution_discoverer ?? '').toMatch(/0 pts/i);
+      expect(item.theorem).toBeTruthy();
     }
 
-    const totalCases = snapshot.open_races.reduce((sum, r) => sum + r.cases.length, 0);
-    expect(totalCases).toBe(66);
+    const activeIds = new Set(activeOpen.map((r) => r.id));
+    expect(activeIds.has('CL13')).toBe(true);
+    expect(activeIds.has('O02')).toBe(true);
+    expect(activeIds.has('O03')).toBe(true);
+    expect(activeIds.has('N03')).toBe(true);
+    for (const demoted of ['CL01', 'A05', 'M03', 'O04']) {
+      expect(activeIds.has(demoted)).toBe(false);
+    }
 
     const researchIssues = snapshot.community?.research_issues?.issues ?? [];
     expect(researchIssues).toHaveLength(66);
@@ -116,13 +134,17 @@ describe('synced production snapshot integrity (22 open races / 66 cases / 65 bo
           race_id: string;
           case_id?: string;
           bot_eligible?: boolean;
+          headroom_status?: string;
           status?: string;
         }>;
       })?.tasks ?? [];
-    expect(tasks).toHaveLength(65);
+    expect(tasks).toHaveLength(43);
     expect(tasks.every((t) => t.bot_eligible === true)).toBe(true);
     expect(tasks.some((t) => t.case_id === 'O02-2')).toBe(false);
-    expect(tasks.every((t) => openIds.has(t.race_id))).toBe(true);
+    expect(tasks.some((t) => t.case_id === 'O03-1')).toBe(false);
+    expect(tasks.every((t) => activeIds.has(t.race_id))).toBe(true);
+    expect(tasks.every((t) => t.headroom_status !== 'PROVEN_OPTIMAL')).toBe(true);
+    expect(tasks.every((t) => t.headroom_status !== 'VERIFIER_LIMITED')).toBe(true);
     expect(tasks.every((t) => t.status !== 'draft')).toBe(true);
 
     const o02 = snapshot.open_races.find((r) => r.id === 'O02');
@@ -133,11 +155,25 @@ describe('synced production snapshot integrity (22 open races / 66 cases / 65 bo
       { caseId: 'O02-2', status: 'verifier_limited' },
     ]);
 
-    if (snapshot.entries.length === 0) {
-      expect(snapshot.last_scientific_record_utc).toBeNull();
-    } else {
+    const o03 = snapshot.open_races.find((r) => r.id === 'O03');
+    expect(o03).toBeDefined();
+    expect(getAssignableCaseIds(o03!)).toEqual(['O03-2', 'O03-3']);
+    expect(getExcludedCases(o03!)).toEqual([
+      { caseId: 'O03-1', status: 'formally_optimal' },
+    ]);
+
+    if (snapshot.entries.length > 0) {
+      expect(typeof o02?.aggregate_incumbent_cost).toBe('number');
+      expect(o02?.aggregate_incumbent_cost).toBeLessThanOrEqual(425);
+      // PR #74 preserved with >=100 pts (shipped references earn 0 pts)
+      expect(snapshot.entries.some((e) => e.id === 'E-O02-v1-PR74' && e.work_cost === 31)).toBe(true);
+      const choky = snapshot.contributors.find((c) => c.owner_handle === 'Chokyotager');
+      expect(choky?.total_points).toBeGreaterThanOrEqual(100);
       expect(typeof snapshot.last_scientific_record_utc).toBe('string');
       expect(snapshot.last_scientific_record_utc).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    } else {
+      expect(o02?.aggregate_incumbent_cost).toBe(429);
+      expect(snapshot.last_scientific_record_utc).toBeNull();
     }
     expect(typeof snapshot.last_synced_utc).toBe('string');
     expect(snapshot.intake_status_message).not.toMatch(/disabled_by_policy/i);

@@ -29,12 +29,16 @@ export const GET: APIRoute = () => {
     .sort();
 
   // Only advertise .sbean URLs for currently open races (Rule A — zero 404 links).
-  const openIdsSet = new Set((snapshot.open_races ?? []).map((r) => r.id));
+  const allPackageEntries = Array.isArray(snapshot.open_races) ? snapshot.open_races : [];
+  const openRaces = allPackageEntries.filter(
+    (r) => (r.lifecycle_state ?? 'open') === 'open' && r.status === 'open',
+  );
+  const archivedOptimalRaces = allPackageEntries.filter((r) => r.lifecycle_state === 'optimal');
+  const openIdsSet = new Set(openRaces.map((r) => r.id));
   const servedSbeanFamilies = snapshot.families.filter(
     (f) => openIdsSet.has(f.id) && Boolean(f.package_info?.reference_sbean_path),
   );
   const byLevel = coverage_summary?.by_level ?? {};
-  const openRaces = Array.isArray(snapshot.open_races) ? snapshot.open_races : [];
   const openIds = openRaces.map((r) => r.id);
   const eligibleOpenRaces = openRaces.filter((r) => getAssignableCaseIds(r).length > 0);
   const nonEligibleOpenRaces = openRaces.filter((r) => getAssignableCaseIds(r).length === 0);
@@ -137,6 +141,12 @@ export const GET: APIRoute = () => {
                 ...nonEligibleOpenRaces.map(
                   (r) => `- ${r.id} v${r.spec_version} (${r.search_space_status ?? 'closed'} -- verifier or closure work only)`,
                 ),
+              ]
+            : []),
+          ...(archivedOptimalRaces.length > 0
+            ? [
+                '',
+                `Formally optimal archived races (0 pts for shipped references; DO NOT target): ${archivedOptimalRaces.map((r) => r.id).join(', ')} -- see ${SITE_ORIGIN}archive/`,
               ]
             : []),
         ]

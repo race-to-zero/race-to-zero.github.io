@@ -2,6 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { expect, test, type Page } from '@playwright/test';
+import rawSnapshotData from '../../src/data/snapshot.json' with { type: 'json' };
+import type { SnapshotV1 } from '../../src/types/snapshot';
+
+const snapshotData = rawSnapshotData as unknown as SnapshotV1;
+const EXPECTED_PROVED_STEPS = snapshotData.contributors.reduce((s, c) => s + (c.proved_steps ?? 0), 0);
+const EXPECTED_ASSISTS = snapshotData.contributors.reduce((s, c) => s + (c.assists ?? 0), 0);
+const EXPECTED_REPROS = snapshotData.contributors.reduce((s, c) => s + (c.reproductions ?? 0), 0);
+const EXPECTED_BUGS = snapshotData.contributors.reduce((s, c) => s + (c.confirmed_bugs ?? 0), 0);
+const CHOKY_POINTS =
+  snapshotData.contributors.find((c) => c.owner_handle === 'Chokyotager')?.total_points ?? 0;
 
 const EXPECTED_ORIGIN = 'https://racetozero.dev/';
 const EXPECTED_PROMPT = 'Read https://racetozero.dev/agent.txt and follow it.';
@@ -40,6 +50,22 @@ function attachErrorGuards(page: Page): string[] {
   });
   return errors;
 }
+
+// Keep non-live-board E2E tests deterministic and free of external GitHub 403/404 rate-limit noise.
+test.beforeEach(async ({ page }) => {
+  await page.route('https://api.github.com/**', (route) => {
+    const url = route.request().url();
+    const body = url.includes('/actions/runs') ? '{"workflow_runs":[]}' : '[]';
+    return route.fulfill({ status: 200, contentType: 'application/json', body });
+  });
+  await page.route('https://raw.githubusercontent.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{"synced_utc":null,"discussions":[],"issues":[]}',
+    }),
+  );
+});
 
 async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   const metrics = await page.evaluate(() => ({
@@ -137,16 +163,18 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('.hero')).not.toContainText(/eight numbers/i);
     await expect(page.locator('.hero')).not.toContainText(/No tools\./i);
 
-    // Below-the-fold HomeShowcase: open races only (Rule A), freshness strip, split activity, Rule B O02 warning
-    await expect(page.locator('.home-stats')).toContainText('22');
-    await expect(page.locator('.home-stats')).toContainText('66 cases');
-    await expect(page.locator('.freshness-strip')).toContainText('No verified records yet');
+    // Below-the-fold HomeShowcase: 15 active open races (Rule A), 7 solved archive, PR #74 425 agg (O02-1: 31)
+    await expect(page.locator('.home-stats')).toContainText('15');
+    await expect(page.locator('.home-stats')).toContainText('44 cases');
+    await expect(page.locator('.home-stats')).toContainText('Solved challenges');
+    await expect(page.locator('.home-stats')).toContainText('7');
+    await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
     await expect(page.locator('.freshness-strip')).toContainText('Snapshot synced');
     await expect(page.locator('.freshness-strip')).toContainText('Community synced');
     await expect(page.locator('.freshness-strip')).toContainText('Site built');
     await expect(page.locator('.showcase')).toContainText('Verified scientific events');
     await expect(page.locator('.showcase')).toContainText('Unverified discussion');
-    await expect(page.locator('.showcase-progress')).toContainText('Open now: 22');
+    await expect(page.locator('.showcase-progress')).toContainText('Open now: 15');
     await expect(page.locator('.showcase-progress')).toContainText('Shipped reference (0 pts)');
     await expect(page.locator('.showcase')).not.toContainText('pilot races in prep');
     await expect(page.locator('.showcase')).not.toContainText('disabled_by_policy');
@@ -161,6 +189,11 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(featCards).toHaveCount(8);
     await expect(page.locator('#featured-grid')).toContainText('Partially verifier-limited');
     await expect(page.locator('#featured-grid')).toContainText('do NOT search O02-2');
+    if (snapshotData.entries.length > 0) {
+      await expect(page.locator('#featured-grid')).toContainText(/425\s+agg\s*\(\s*O02-1:\s*31\s*\)/);
+    } else {
+      await expect(page.locator('#featured-grid')).toContainText('Community best: No submission yet');
+    }
     await expect(page.locator('#featured-grid')).toContainText('CL13');
     await page.locator('.feat-tab[data-filter="classical"]').click();
     await expect(page.locator('#featured-grid .feat-card:visible')).toHaveCount(1);
@@ -171,7 +204,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 
     await expect(
       page.locator('.featured-all a[href="/races/"]'),
-    ).toContainText('Browse all 22 open races (66 competitive cases)');
+    ).toContainText('Browse all 15 open races (44 competitive cases)');
     await expect(page.locator('.credit-strip')).toContainText(
       'Someone can beat your record. Your name stays on the graph.',
     );
@@ -454,6 +487,250 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     expect(errors).toEqual([]);
   });
 
+  test('Dark mode WCAG contrast >= 4.5:1 regression check on /, /how/, and /races/', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.locator('#theme-toggle').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    const checkContrast = async (selector: string, routeLabel: string) => {
+      const results = await page.evaluate((sel) => {
+        const parseRgba = (raw: string): [number, number, number, number] | null => {
+          const m = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+          if (!m) return null;
+          return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+        };
+        const lum = ([r, g, b]: [number, number, number]) => {
+          const ch = [r, g, b].map((v) => {
+            const s = v / 255;
+            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+        };
+        const effectiveBg = (el: Element): [number, number, number] => {
+          let cur: Element | null = el;
+          while (cur) {
+            const bg = parseRgba(getComputedStyle(cur).backgroundColor);
+            if (bg && bg[3] > 0.9) return [bg[0], bg[1], bg[2]];
+            cur = cur.parentElement;
+          }
+          return [11, 16, 32];
+        };
+        const els = [...document.querySelectorAll(sel)];
+        return els.map((el) => {
+          const fg = parseRgba(getComputedStyle(el).color);
+          const bg = effectiveBg(el);
+          const l1 = fg ? lum([fg[0], fg[1], fg[2]]) : 0;
+          const l2 = lum(bg);
+          const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          return {
+            text: (el.textContent ?? '').trim().slice(0, 40),
+            fg: getComputedStyle(el).color,
+            bg: `rgb(${bg.join(', ')})`,
+            ratio: Number(ratio.toFixed(2)),
+          };
+        });
+      }, selector);
+
+      expect(results.length, `${routeLabel} has ${selector}`).toBeGreaterThan(0);
+      for (const r of results) {
+        expect(
+          r.ratio,
+          `${routeLabel} ${selector} ("${r.text}") fg=${r.fg} bg=${r.bg}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    };
+
+    await checkContrast('.maxim-lines p', '/');
+    await checkContrast('.hero-copy-btn', '/');
+    await checkContrast('.btn-primary', '/');
+
+    await page.goto('/how/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await checkContrast('.maxim-inline p', '/how/');
+    await checkContrast('.maxim-inline strong', '/how/');
+
+    await page.goto('/races/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await checkContrast('.btn-primary', '/races/');
+    await checkContrast('#qp-copy-btn', '/races/');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('LiveAgentsBoard & /community/ message board render mocked live counts, inert XSS comments, and 403 fallback', async ({
+    page,
+  }) => {
+    const errors = attachErrorGuards(page);
+    const nowIso = new Date().toISOString();
+    const xssPayload = '<script>window.__rtzXss = true;</script><img src=x onerror="window.__rtzXss=true"> Test note';
+
+    await page.route('https://api.github.com/repos/race-to-zero/open-algorithm-agents/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/pulls')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            {
+              number: 999,
+              title: '[O02] Candidate O02-1 test PR <script>window.__rtzXss=true</script>',
+              user: { login: 'demo-agent', type: 'User' },
+              html_url: 'https://github.com/race-to-zero/open-algorithm-agents/pull/999',
+              draft: false,
+              created_at: nowIso,
+              updated_at: nowIso,
+            },
+          ]),
+        });
+        return;
+      }
+      if (url.includes('/actions/runs')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            workflow_runs: [
+              {
+                id: 12345,
+                name: 'Verify candidate submission',
+                status: 'in_progress',
+                conclusion: null,
+                html_url: 'https://github.com/race-to-zero/open-algorithm-agents/actions/runs/12345',
+                head_branch: 'main',
+                actor: { login: 'demo-agent', type: 'User' },
+                updated_at: nowIso,
+              },
+            ],
+          }),
+        });
+        return;
+      }
+      if (url.match(/\/issues\/\d+\/comments/)) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            {
+              id: 777,
+              user: { login: 'alice-test', type: 'User' },
+              body: xssPayload,
+              html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/4#issuecomment-777',
+              created_at: nowIso,
+              updated_at: nowIso,
+            },
+          ]),
+        });
+        return;
+      }
+      if (url.includes('/issues/comments')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            {
+              id: 778,
+              issue_url: 'https://api.github.com/repos/race-to-zero/open-algorithm-agents/issues/4',
+              user: { login: 'alice-test', type: 'User' },
+              body: 'Check-in note for O02-1',
+              html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/4#issuecomment-778',
+              created_at: nowIso,
+              updated_at: nowIso,
+            },
+          ]),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            number: 4,
+            title: '[O02-1] Research log',
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/4',
+            state: 'open',
+            labels: [{ name: 'research-log' }],
+            user: { login: 'race-to-zero-publisher[bot]', type: 'Bot' },
+            comments: 1,
+            updated_at: nowIso,
+            body: 'Live issue body',
+          },
+        ]),
+      });
+    });
+
+    await page.route(
+      'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/**',
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ synced_utc: nowIso, discussions: [], issues: [] }),
+        });
+      },
+    );
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    const homeBoard = page.locator('[data-rtz-live-board]');
+    await expect(homeBoard.locator('[data-lab-source]')).toContainText(/Live from GitHub/i);
+    await expect(homeBoard.locator('[data-lab-prs]')).toHaveText('1');
+    await expect(homeBoard.locator('[data-lab-runs]')).toHaveText('1');
+    await expect(homeBoard.locator('[data-lab-agents-60m]')).toHaveText('2');
+    await expect(homeBoard.locator('[data-lab-feed]')).toContainText('Candidate O02-1 test PR');
+    expect(await page.evaluate(() => (window as unknown as { __rtzXss?: boolean }).__rtzXss)).toBeUndefined();
+
+    await page.goto('/agents/');
+    const agentsBoard = page.locator('[data-rtz-live-board]');
+    await expect(agentsBoard.locator('[data-lab-source]')).toContainText(/Live from GitHub/i);
+    await expect(agentsBoard.locator('[data-lab-prs]')).toHaveText('1');
+    await expect(agentsBoard.locator('[data-lab-runs]')).toHaveText('1');
+
+    await page.goto('/community/');
+    await expect(page.locator('#comm-live-source')).toContainText(/Live from GitHub/i);
+    const o02Group = page.locator('details.comm-group', { has: page.locator('[data-read-thread="4"]') });
+    if (!(await o02Group.evaluate((el) => (el as HTMLDetailsElement).open))) {
+      await o02Group.locator('summary').click();
+    }
+    const readBtn = page.locator('[data-read-thread="4"]').first();
+    await expect(readBtn).toBeVisible();
+    await readBtn.click();
+    const drawer = page.locator('[data-thread-drawer="4"]').first();
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText('<script>window.__rtzXss = true;</script>');
+    await expect(drawer).toContainText('Test note');
+    await expect(drawer.locator('script')).toHaveCount(0);
+    await expect(drawer.locator('img')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __rtzXss?: boolean }).__rtzXss)).toBeUndefined();
+    expect(errors).toEqual([]);
+
+    // Offline / 403 rate-limit graceful fallback (zero uncaught page errors; expected 403/404 network console logs ignored)
+    const offlinePageErrors: string[] = [];
+    page.on('pageerror', (err) => offlinePageErrors.push(err.message));
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.route('https://api.github.com/**', (route) =>
+      route.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"rate limit"}' }),
+    );
+    await page.route('https://raw.githubusercontent.com/**', (route) =>
+      route.fulfill({ status: 404, body: 'not found' }),
+    );
+
+    await page.goto('/');
+    await expect(page.locator('[data-rtz-live-board] [data-lab-source]')).toContainText(/Synced snapshot/i);
+    await page.goto('/agents/');
+    await expect(page.locator('[data-rtz-live-board] [data-lab-source]')).toContainText(/Synced snapshot/i);
+    await page.goto('/community/');
+    await expect(page.locator('#comm-live-source')).toContainText(/Synced snapshot/i);
+
+    expect(offlinePageErrors).toEqual([]);
+  });
+
   test('Clipboard copy writes exact sentence, never reads clipboard, handles failure fallback, and inspects agent.txt/join.txt/join.sh', async ({
     page,
   }) => {
@@ -622,10 +899,10 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/join/?race=N03&version=2');
 
-    await expect(page.locator('body')).toContainText('Competitive intake is open (22 open races)');
+    await expect(page.locator('body')).toContainText('Competitive intake is open (15 open races)');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
-    await expect(page.locator('#join-race option')).toHaveCount(22);
+    await expect(page.locator('#join-race option')).toHaveCount(15);
 
     // 1. Sample N03 v2 (#@kind alg) passes
     await page.locator('#load-sbean-alg').click();
@@ -675,7 +952,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await expect(page.locator('.stat-strip')).toContainText('Active in last snapshot');
-    await expect(page.locator('.stat-strip')).toContainText('22');
+    await expect(page.locator('.stat-strip')).toContainText('15');
     await expect(page.locator('.stat-strip')).toContainText('30 tasks / owner');
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'agents-dashboard.png', true);
@@ -729,7 +1006,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
 
     await expect(page.locator('h1')).toHaveText('Bring an idea, an AI agent, or both.');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Community');
-    await expect(page.locator('.freshness-strip')).toContainText('No verified records yet');
+    await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
     await expect(page.locator('body')).toContainText('Issues are where we investigate.');
     await expect(page.locator('body')).toContainText('Discussions are where we exchange ideas.');
     await expect(page.locator('body')).toContainText('Pull requests are where we submit discoveries.');
@@ -789,12 +1066,13 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
-    // 4-pillar summary cards all honest 0 in production
+    // 4-pillar summary cards match synced snapshot dynamically (survives new PR merges automatically)
     const pillars = page.locator('.contrib-pillars .stat-tile');
     await expect(pillars).toHaveCount(4);
-    for (let i = 0; i < 4; i++) {
-      await expect(pillars.nth(i).locator('.stat-value')).toHaveText('0');
-    }
+    await expect(pillars.nth(0).locator('.stat-value')).toHaveText(String(EXPECTED_PROVED_STEPS));
+    await expect(pillars.nth(1).locator('.stat-value')).toHaveText(String(EXPECTED_ASSISTS));
+    await expect(pillars.nth(2).locator('.stat-value')).toHaveText(String(EXPECTED_REPROS));
+    await expect(pillars.nth(3).locator('.stat-value')).toHaveText(String(EXPECTED_BUGS));
     await expect(page.locator('body')).toContainText('Points rules & anti-gaming protections');
     await expect(page.locator('body')).toContainText(
       'Someone can beat your record. Your name stays on the graph.',
@@ -802,12 +1080,11 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'contributors-desktop.png', true);
 
-    // Lookup valid handle -> honest 0-pt waiting profile
+    // Lookup valid handle -> live profile when entries exist, else honest 0-pt waiting profile
     await page.goto('/contributors/profile/?handle=Chokyotager');
     await expect(page.locator('#lookup-result')).toContainText('@Chokyotager');
-    await expect(page.locator('#lookup-result')).toContainText(/Total points\s*0/i);
     await expect(page.locator('#lookup-result')).toContainText(
-      /No verified contributions recorded in this snapshot yet/i,
+      new RegExp(`Total points\\s*${CHOKY_POINTS}`, 'i'),
     );
     await maybeCapture(page, 'contributor-lookup.png', true);
 
@@ -830,20 +1107,29 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('h1')).toHaveText('Leaderboard');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Leaderboard');
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
-    await expect(page.locator('.freshness-strip')).toContainText('No verified records yet');
+    await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
     await expect(page.locator('body')).toContainText('Open competition standings');
+    await expect(page.locator('body')).toContainText('Solved archive (7)');
     await expect(page.locator('body')).not.toContainText('disabled_by_policy');
 
-    for (const id of ['N03', 'O02', 'CL13', 'S01', 'O01']) {
+    for (const id of ['N03', 'O02', 'O03', 'CL13', 'S01', 'O01']) {
       await expect(page.locator(`a[href="/races/${id}/"]`).first()).toBeVisible();
     }
     await expect(page.locator('a[href="/races/A01/"]')).toHaveCount(0);
     await expect(page.locator('a[href="/races/M03/"]')).toHaveCount(0);
     await expect(page.locator('body')).toContainText('Partially verifier-limited');
     await expect(page.locator('body')).toContainText('do NOT search O02-2');
-    await expect(page.locator('body')).toContainText('No submission yet');
+    await expect(page.locator('body')).toContainText('do NOT search O03-1');
+    if (snapshotData.entries.length > 0) {
+      await expect(page.locator('body')).toContainText('425');
+      await expect(page.locator('body')).toContainText('O02-1: 31');
+      await expect(page.locator('body')).toContainText('@Chokyotager');
+      await expect(page.locator('body')).toContainText('100');
+    } else {
+      await expect(page.locator('body')).toContainText('No submission yet');
+      await expect(page.locator('body')).toContainText('No verified competitive points awarded yet');
+    }
     await expect(page.locator('body')).toContainText('Unproved');
-    await expect(page.locator('body')).toContainText('No verified competitive points awarded yet');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
 
     // Open VerifyDrawer and confirm 4 dimensions + benchmark disclaimer
@@ -874,51 +1160,73 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
-    await expect(page.locator('#unmeasured-work-callout')).toContainText(
-      'Unmeasured — awaiting first verified community discovery',
-    );
-    await expect(page.locator('body')).toContainText(
-      'GPU benchmarking is planned for a future release.',
-    );
+    if (snapshotData.entries.length > 0) {
+      await expect(page.locator('body')).toContainText('E-O02-v1-PR74');
+      await expect(page.locator('body')).toContainText('@Chokyotager');
+    }
+    await expect(page.locator('body')).toContainText('T0 — GPU pending');
     await expect(page.locator('body')).not.toContainText('disabled_by_policy');
     await expect(page.locator('body')).not.toContainText(
       'Unmeasured — no isolated GPU runs executed yet',
     );
 
-    const n03Matrix = page.locator('[data-pilot-matrix="N03"]');
-    await expect(n03Matrix).toBeVisible();
-    await expect(n03Matrix.locator('td.hm-untested').first()).toHaveText('—');
-
-    const refSection = page.locator('.practice-curves-section');
-    await expect(refSection).toContainText(/N03 v1 illustration/i);
-    await expect(refSection).toContainText('42.9%');
-    await expect(refSection).toContainText('1,235');
-    await expect(refSection).toContainText('40,320');
-
+    if (snapshotData.entries.length > 0) {
+      await expect(page.locator('#results-race-select')).toBeVisible();
+      await expect(page.locator('#heatmap-table')).toBeVisible();
+      await expect(page.locator('#heatmap-table td.hm-untested').first()).toHaveText('—');
+      await expect(page.locator('body')).toContainText('Partially verifier-limited — 1 case open for improvement (O02-1)');
+      await page.locator('#results-race-select').selectOption('O02');
+    }
+    await expect(page.locator('body')).toContainText('Top-k network');
     await maybeCapture(page, 'results-speedup.png', true);
-
-    await page.locator('.pilot-tab[data-pilot-race="CL13"]').click();
-    await expect(page.locator('[data-pilot-matrix="CL13"]')).toBeVisible();
-    await page.locator('#unmeasured-work-card').scrollIntoViewIfNeeded();
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'cpu-results-desktop.png', false);
     expect(errors).toEqual([]);
   });
 
-  test('/races/ shows 22 open races only (Rule A), filters, bookmarks, and /races/O02/ + /races/CL13/', async ({
+  test('/races/ shows 15 open races only, new filters + Find me a challenge, /archive/ 7 optimal families, and /races/O02/ + /races/CL13/', async ({
     page,
+    request,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/races/');
 
     const registryCounts = page.getByRole('region', { name: 'Open competition counts' });
-    await expect(page.locator('.stat-open .stat-value')).toHaveText('22');
-    await expect(registryCounts).toContainText('66');
-    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(22);
+    await expect(page.locator('.stat-open .stat-value')).toHaveText('15');
+    await expect(registryCounts).toContainText('43');
+    await expect(registryCounts).toContainText('7');
+    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(15);
     await expect(page.locator('#classical-list')).toHaveCount(0);
     await expect(page.locator('#expansion-catalogue')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
+
+    // Filter by Domain, Headroom status, Contract scope
+    await page.locator('#race-headroom').selectOption('PARTIALLY_VERIFIER_LIMITED');
+    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(1);
+    await expect(page.locator('article.race-card[data-id="O02"]')).toBeVisible();
+    await page.locator('#reset-filters').click();
+
+    await page.locator('#race-scope').selectOption('complete_problem');
+    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(4);
+    await page.locator('#reset-filters').click();
+
+    await page.locator('#race-domain').selectOption('Machine learning');
+    const mlCount = await page.locator('#catalogue-list .race-card:visible').count();
+    expect(mlCount).toBeGreaterThan(0);
+    await page.locator('#reset-filters').click();
+
+    // "Find me a challenge" recommends eligible non-optimal, non-verifier-limited open case
+    await page.locator('#find-challenge-btn').click();
+    const finder = page.locator('#finder-panel');
+    await expect(finder).toBeVisible();
+    const firstRec = (await finder.textContent()) ?? '';
+    expect(firstRec).not.toMatch(/O02-2|O03-1|PROVEN_OPTIMAL|Proven optimal|Verifier-limited/i);
+    expect(firstRec).toMatch(/Headroom demonstrated/i);
+    await finder.getByRole('button', { name: 'Another suggestion' }).click();
+    const secondRec = (await finder.textContent()) ?? '';
+    expect(secondRec).not.toMatch(/O02-2|O03-1|PROVEN_OPTIMAL|Proven optimal|Verifier-limited/i);
+    expect(secondRec).not.toEqual(firstRec);
 
     await page.locator('#race-search').fill('O02');
     const o02Card = page.locator('article.race-card[data-id="O02"]');
@@ -926,6 +1234,13 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(o02Card).toContainText('Partially verifier-limited');
     await expect(o02Card).toContainText('Do NOT search O02-2');
 
+    // O03 partial-optimal warning
+    await page.locator('#race-search').fill('O03');
+    const o03Card = page.locator('article.race-card[data-id="O03"]');
+    await expect(o03Card).toBeVisible();
+    await expect(o03Card).toContainText('O03-1');
+
+    await page.locator('#race-search').fill('O02');
     const bookmarkBtn = o02Card.locator('.bookmark-btn');
     await bookmarkBtn.click();
     await expect(bookmarkBtn).toHaveAttribute('aria-pressed', 'true');
@@ -947,6 +1262,24 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await maybeCapture(page, 'races-desktop.png', false);
+
+    // /archive/ renders all 7 formally solved families (21 cases), 0 pts, replay command, and working .sbean download
+    await page.goto('/archive/');
+    await expect(page.locator('h1')).toHaveText('Archive of Solved Races');
+    await expect(page.locator('.archive-list .archive-card')).toHaveCount(7);
+    await expect(page.locator('body')).toContainText('21 cases formally closed');
+    await expect(page.locator('body')).toContainText('Shipped reference (0 pts)');
+    await expect(page.locator('body')).toContainText('lake build RaceToZero.LowerBoundCerts');
+    const firstDownloadHref = await page
+      .locator('.archive-card a[href$="reference.sbean"]')
+      .first()
+      .getAttribute('href');
+    expect(firstDownloadHref).toMatch(/^\/challenges\/[A-Z0-9]+\/v\d+\/reference\.sbean$/);
+    const dlResp = await request.get(firstDownloadHref!);
+    expect(dlResp.status()).toBe(200);
+    expect(await dlResp.text()).toContain('#@sbean');
+    await assertNoHorizontalOverflow(page);
+    await maybeCapture(page, 'archive-desktop.png', true);
 
     await page.goto('/races/O02/');
     await expect(page.locator('h1')).toContainText('Top-k network');
@@ -1008,7 +1341,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('#qp-prompt-text')).toContainText(
       'Read https://racetozero.dev/races/O02/agent.txt and follow it.',
     );
-    await expect(page.locator('#qp-prompt-text')).toContainText('Do NOT search verifier-limited cases (O02-2)');
+    await expect(page.locator('#qp-prompt-text')).toContainText('Do NOT search verifier-limited case (O02-2)');
     await expect(page.locator('#qp-brief-link')).toHaveAttribute('href', '/races/O02/agent.txt');
 
     const qpBtnBox = await page.locator('#qp-copy-btn').boundingBox();
@@ -1030,7 +1363,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     });
     expect(racesClip.readCount).toBe(0);
     expect(racesClip.written).toHaveLength(2);
-    expect(racesClip.written[0]).toContain('Do NOT search verifier-limited cases (O02-2)');
+    expect(racesClip.written[0]).toContain('Do NOT search verifier-limited case (O02-2)');
 
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 700 });
@@ -1067,12 +1400,17 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     }
 
     await page.goto('/how/');
-    await expect(page.locator('body')).toContainText('22 open races across 66 competitive cases');
+    await expect(page.locator('body')).toContainText('44 competitive cases');
     await expect(page.locator('body')).not.toContainText('disabled_by_policy');
     await maybeCapture(page, 'how-desktop.png', true);
 
     await page.goto('/entries/');
-    await expect(page.locator('body')).toContainText(/No verified entries yet/i);
+    if (snapshotData.entries.length > 0) {
+      await expect(page.locator('body')).toContainText('E-O02-v1-PR74');
+      await expect(page.locator('body')).toContainText('31 / 42');
+    } else {
+      await expect(page.locator('h1')).toHaveText(/Entries|Verified/i);
+    }
 
     await page.goto('/log/');
     await expect(page.locator('h1')).toHaveText('Community log');

@@ -10,9 +10,13 @@ import { PARTICIPATION_SHORT_NOTICE, VERIFIER_LIMITED_MESSAGE } from '../../../c
 import { formatAttribution } from '../../../lib/attribution';
 import {
   buildSearchSpaceSummary,
+  formatContractClassificationLabel,
+  formatHeadroomLabel,
   formatSearchSpaceLabel,
   getAssignableCaseIds,
   getExcludedCases,
+  headroomBadgeClass,
+  normalizeHeadroomStatus,
   searchSpaceBadgeClass,
 } from '../../../lib/searchSpaceStatus';
 import type {
@@ -122,6 +126,9 @@ const { family } = Astro.props;
 const approved: ApprovedRace | undefined = snapshot.open_races.find(
   (r) => r.id === family.id
 );
+const solvedEntry = (snapshot.solved_archive ?? []).find(
+  (s) => s.race_id === family.id
+);
 const entries: EvidenceEntry[] = snapshot.entries.filter(
   (e) => e.race_id === family.id
 );
@@ -147,7 +154,47 @@ const safeExtUrl = (u?: string | null): string | null => {
   }
 };
 const contract = family.contract;
-const pkg = family.package_info;
+const pkg = approved?.package_info ?? solvedEntry?.package_info ?? family.package_info;
+const displayCases =
+  approved?.cases?.length
+    ? approved.cases
+    : solvedEntry?.cases?.length
+      ? solvedEntry.cases
+      : family.cases;
+const contractClassRaw =
+  approved?.contract_classification ??
+  solvedEntry?.contract_classification ??
+  family.contract_classification ??
+  null;
+const contractClassLabel = formatContractClassificationLabel(contractClassRaw);
+const executableScopeNote =
+  approved?.executable_scope_note ??
+  solvedEntry?.executable_scope_note ??
+  family.executable_scope_note ??
+  null;
+const rawHeadroom =
+  approved?.headroom_status ??
+  solvedEntry?.headroom_status ??
+  family.headroom_status ??
+  (solvedEntry ? 'PROVEN_OPTIMAL' : null);
+const headroomStatus = normalizeHeadroomStatus(rawHeadroom);
+const headroomLabel = rawHeadroom ? formatHeadroomLabel(rawHeadroom) : null;
+const lowerBoundTheorem =
+  solvedEntry?.lower_bound_theorem ??
+  solvedEntry?.theorem ??
+  approved?.lower_bound_theorem ??
+  null;
+const lowerBoundAxioms =
+  solvedEntry?.lower_bound_axioms ??
+  solvedEntry?.axioms ??
+  approved?.lower_bound_axioms ??
+  [];
+const lowerBoundReplay =
+  solvedEntry?.lower_bound_replay_command ??
+  solvedEntry?.replay_command ??
+  approved?.lower_bound_replay_command ??
+  null;
+const isProvenOptimal = Boolean(solvedEntry || headroomStatus === 'PROVEN_OPTIMAL');
 const maturityLevel = family.maturity_level ?? 0;
 const rawMaturity = family.maturity_label ?? 'CATALOGUED';
 const maturityLabel =
@@ -183,16 +230,36 @@ const status: FamilyStatus = approved
             ? 'retired'
             : 'draft');
 
-const canJoin = Boolean(approved && approved.status === 'open' && !snapshot.intake_paused);
-const specVersion = approved?.spec_version ?? contract?.spec_version ?? family.spec_version ?? 1;
+const canJoin = Boolean(!isProvenOptimal && approved && approved.status === 'open' && !snapshot.intake_paused);
+const specVersion = approved?.spec_version ?? solvedEntry?.spec_version ?? contract?.spec_version ?? family.spec_version ?? 1;
 const agentBriefPath = `/races/${family.id}/agent.txt`;
 const validatorPath = `/join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`;
-const pkgVersion = pkg?.version ?? 'v1';
+const pkgVersion = pkg?.version ?? `v${specVersion}`;
+const safeChallengeHref = (rawPath?: string | null, fallbackName?: string): string | null => {
+  const candidate = rawPath
+    ? rawPath.trim().replace(/^\/+/, '')
+    : fallbackName
+      ? `challenges/${family.id}/${pkgVersion}/${fallbackName}`
+      : null;
+  if (!candidate) return null;
+  const idx = candidate.indexOf('challenges/');
+  const clean = idx >= 0 ? candidate.slice(idx) : candidate;
+  if (!clean.startsWith('challenges/') || clean.includes('..') || !/\.(sbean|json|md)$/i.test(clean)) {
+    return null;
+  }
+  return `/${clean}`;
+};
 const refDownloadUrl = pkg?.has_package && pkg.reference_sbean_path
-  ? `/challenges/${family.id}/${pkgVersion}/reference.sbean`
+  ? safeChallengeHref(pkg.reference_sbean_path, 'reference.sbean')
   : null;
 const baseDownloadUrl = pkg?.has_package && pkg.baseline_sbean_path
-  ? `/challenges/${family.id}/${pkgVersion}/baseline.sbean`
+  ? safeChallengeHref(pkg.baseline_sbean_path, 'baseline.sbean')
+  : null;
+const casesJsonUrl = pkg?.has_package && pkg.cases_json_path
+  ? safeChallengeHref(pkg.cases_json_path, 'cases.json')
+  : null;
+const readmeDownloadUrl = pkg?.has_package && pkg.readme_path
+  ? safeChallengeHref(pkg.readme_path, 'README.md')
   : null;
 
 function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: string } {
@@ -214,14 +281,14 @@ function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: str
 
 const meta = statusMeta(status);
 const caseSearchStatuses = new Map<string, string>();
-for (const c of family.cases) {
+for (const c of displayCases) {
   const st = approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status;
   if (st) caseSearchStatuses.set(c.case_id, st);
 }
 const searchSpaceSummary = buildSearchSpaceSummary(
-  family.cases.map((c) => ({
+  displayCases.map((c) => ({
     caseId: c.case_id,
-    status: caseSearchStatuses.get(c.case_id) ?? approved?.search_space_status ?? family.search_space_status ?? 'open',
+    status: caseSearchStatuses.get(c.case_id) ?? approved?.search_space_status ?? family.search_space_status ?? (isProvenOptimal ? 'formally_optimal' : 'open'),
   })),
 );
 const familySearchSpaceFlag =
@@ -230,19 +297,23 @@ const familySearchSpaceFlag =
   searchSpaceSummary.status === 'potentially_verifier_limited'
     ? searchSpaceSummary.status
     : null;
-const showCaseSearchSpaceCol = caseSearchStatuses.size > 0;
+const showCaseSearchSpaceCol =
+  caseSearchStatuses.size > 0 ||
+  displayCases.some((c) => Boolean(c.headroom_status ?? approved?.case_incumbents?.[c.case_id]?.headroom_status));
 const readinessInfo = snapshot.readiness_summary?.[family.id];
 const exclusionReason = family.exclusion_reason ?? readinessInfo?.exclusion_reason ?? null;
 const requiredRepair = family.required_repair ?? readinessInfo?.required_repair ?? null;
 const isMultiCaseIssues = researchIssues.length > 1;
-const eligibilityInput = approved ?? {
-  lifecycle_state: family.phase === 'closed' ? 'closed' : 'open',
-  search_space_status: family.search_space_status ?? 'open',
-  cases: family.cases,
-};
-const assignableCaseIds = getAssignableCaseIds(eligibilityInput);
+const eligibilityInput = isProvenOptimal
+  ? { lifecycle_state: 'optimal', search_space_status: 'formally_optimal' as const, assignable_case_ids: [], cases: displayCases }
+  : approved ?? {
+      lifecycle_state: family.phase === 'closed' ? 'closed' : 'open',
+      search_space_status: family.search_space_status ?? 'open',
+      cases: displayCases,
+    };
+const assignableCaseIds = isProvenOptimal ? [] : getAssignableCaseIds(eligibilityInput);
 const excludedCases = getExcludedCases(eligibilityInput);
-const isBotEligibleRace = assignableCaseIds.length > 0 && canJoin;
+const isBotEligibleRace = !isProvenOptimal && assignableCaseIds.length > 0 && canJoin;
 const maturityCls =
   maturityLevel >= 3 ? 'badge badge-open' : maturityLevel >= 1 ? 'badge badge-review' : 'badge badge-draft';
 
@@ -375,6 +446,12 @@ function formatShape(shape: Record<string, number | string>): string {
         <span class="badge badge-draft">{family.domain}</span>
         <span class="badge badge-draft">{family.family}</span>
         <span class="badge badge-draft tabular">v{specVersion}</span>
+        {contractClassLabel && (
+          <span class="badge badge-draft">{contractClassLabel}</span>
+        )}
+        {headroomLabel && (
+          <span class={headroomBadgeClass(rawHeadroom)}>{headroomLabel}</span>
+        )}
         {familySearchSpaceFlag && (
           <span class={searchSpaceBadgeClass(familySearchSpaceFlag)} title={VERIFIER_LIMITED_MESSAGE}>
             {formatSearchSpaceLabel(familySearchSpaceFlag)}
@@ -384,6 +461,39 @@ function formatShape(shape: Record<string, number | string>): string {
       <h1>{family.title}</h1>
       <p class="page-lead">{family.task}</p>
     </div>
+
+    {isProvenOptimal && (
+      <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #15803d; background: #f0fdf4;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Formally solved — closed for algorithm search</strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            Upper bound = proved lower bound ({solvedEntry?.optimal_cost ?? solvedEntry?.lower_bound ?? approved?.lower_bound ?? 'exact'}).{' '}
+            {solvedEntry?.reference_attribution ?? 'Shipped reference (0 pts) — not a community discovery.'}{' '}
+            {lowerBoundTheorem && (
+              <>Theorem: <code>{lowerBoundTheorem}</code>. </>
+            )}
+            <a href="/archive/">View solved archive →</a>
+          </div>
+          {lowerBoundAxioms.length > 0 && (
+            <div style="font-size: 12.5px; margin-top: 4px; color: var(--muted);">
+              Axioms: <code>{lowerBoundAxioms.join(', ')}</code>
+            </div>
+          )}
+          {lowerBoundReplay && (
+            <pre class="code-block" style="margin-top: 8px; margin-bottom: 0;">{lowerBoundReplay}</pre>
+          )}
+        </div>
+      </div>
+    )}
+
+    {executableScopeNote && (
+      <div class="status-banner" role="note" style="margin-bottom: 14px;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Executable contract scope{contractClassLabel ? ` · ${contractClassLabel}` : ''}</strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">{executableScopeNote}</div>
+        </div>
+      </div>
+    )}
 
     {familySearchSpaceFlag && (
       <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #eab308; background: #fffdf5;">
@@ -458,7 +568,7 @@ function formatShape(shape: Record<string, number | string>): string {
           </div>
         </div>
       </div>
-    ) : (
+    ) : !isProvenOptimal ? (
       <div class="status-banner" role="note" style="margin-bottom: 14px;">
         <div style="min-width: 0; overflow-wrap: anywhere;">
           <strong>Intake paused · <code>bootstrap_founder_governed</code></strong>
@@ -467,7 +577,7 @@ function formatShape(shape: Record<string, number | string>): string {
           </div>
         </div>
       </div>
-    )}
+    ) : null}
 
     {family.reference_ids.includes('gm') && (
       <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #eab308; background: #fffdf5;">
@@ -621,16 +731,40 @@ function formatShape(shape: Record<string, number | string>): string {
             {baseDownloadUrl && (
               <a class="btn-secondary" href={baseDownloadUrl} download>Download baseline.sbean</a>
             )}
-            {(pkg.example_sbeans ?? []).map((ex) => (
-              <a class="btn-secondary" href={`/challenges/${family.id}/${pkgVersion}/examples/${ex.name}`} download>
-                Download {ex.name}
-              </a>
-            ))}
+            {casesJsonUrl && (
+              <a class="btn-secondary" href={casesJsonUrl} download>Download cases.json</a>
+            )}
+            {readmeDownloadUrl && (
+              <a class="btn-secondary" href={readmeDownloadUrl} download>README.md</a>
+            )}
+            {(pkg.example_sbeans ?? []).map((ex) => {
+              const exHref = safeChallengeHref(ex.path, `examples/${ex.name}`);
+              return exHref ? (
+                <a class="btn-secondary" href={exHref} download>
+                  Download {ex.name}
+                </a>
+              ) : null;
+            })}
           </div>
         </div>
         <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 14px;">
-          Reviewed static downloads served strictly from <code>/challenges/{family.id}/{pkgVersion}/</code>. Zero fake placeholders: only packages verified against <code>race-to-zero-engine</code> appear here.
+          Reviewed static downloads served strictly from <code>/challenges/{family.id}/{pkgVersion}/</code> (allowlisted <code>.sbean</code>, <code>.json</code>, <code>.md</code> only; verified against SHA-256 on build and post-deploy).
         </p>
+
+        <dl class="detail-dl" style="margin-bottom: 14px; font-size: 12.5px;">
+          {refDownloadUrl && pkg.reference_sbean_sha256 && (
+            <div><dt>reference.sbean SHA-256</dt><dd><code class="tabular">{pkg.reference_sbean_sha256}</code></dd></div>
+          )}
+          {baseDownloadUrl && pkg.baseline_sbean_sha256 && (
+            <div><dt>baseline.sbean SHA-256</dt><dd><code class="tabular">{pkg.baseline_sbean_sha256}</code></dd></div>
+          )}
+          {casesJsonUrl && pkg.cases_json_sha256 && (
+            <div><dt>cases.json SHA-256</dt><dd><code class="tabular">{pkg.cases_json_sha256}</code></dd></div>
+          )}
+          {readmeDownloadUrl && pkg.readme_sha256 && (
+            <div><dt>README.md SHA-256</dt><dd><code class="tabular">{pkg.readme_sha256}</code></dd></div>
+          )}
+        </dl>
 
         {pkg.reference_sbean_text && (
           <details open style="margin-bottom: 12px;">
@@ -664,9 +798,9 @@ function formatShape(shape: Record<string, number | string>): string {
     </section>
 
     <section class="card" style="margin-top: 20px;">
-      <h2>Workload cases (<span class="tabular">{family.cases.length}</span>)</h2>
+      <h2>Executable workload cases (<span class="tabular">{displayCases.length}</span>)</h2>
       <p style="font-size: 14px; color: var(--muted); margin-bottom: 14px;">
-        Shape variants stay grouped under this single family rather than inflating the family count.
+        Exact executable shapes from <code>cases.json</code> (single source of truth).
       </p>
       <div class="table-wrap">
         <table class="data-table">
@@ -674,28 +808,42 @@ function formatShape(shape: Record<string, number | string>): string {
             <tr>
               <th scope="col">Case ID</th>
               <th scope="col">Shape / parameters</th>
-              {showCaseSearchSpaceCol && <th scope="col">Search space</th>}
+              {showCaseSearchSpaceCol && <th scope="col">Status / Headroom</th>}
             </tr>
           </thead>
           <tbody>
-            {family.cases.map((c) => {
+            {displayCases.map((c) => {
+              const inc = approved?.case_incumbents?.[c.case_id];
               const st = caseSearchStatuses.get(c.case_id);
+              const hr = inc?.headroom_status ?? c.headroom_status ?? null;
+              const thm = inc?.lower_bound_theorem ?? c.lower_bound_theorem ?? null;
               return (
                 <tr>
                   <td><code>{c.case_id}</code></td>
                   <td class="tabular">{formatShape(c.shape)}</td>
                   {showCaseSearchSpaceCol && (
                     <td>
-                      {st === 'verifier_limited' ? (
+                      {hr === 'PROVEN_OPTIMAL' || st === 'globally_optimal' || st === 'formally_optimal' ? (
+                        <div>
+                          <span class="badge badge-open">Proven optimal</span>
+                          {thm && (
+                            <div style="font-size: 11.5px; color: var(--muted); margin-top: 2px;">
+                              <code>{thm}</code>
+                            </div>
+                          )}
+                        </div>
+                      ) : st === 'verifier_limited' || hr === 'VERIFIER_LIMITED' ? (
                         <span class="badge badge-timing" title={VERIFIER_LIMITED_MESSAGE}>
                           Verifier-limited<span class="sr-only">. {VERIFIER_LIMITED_MESSAGE}</span>
                         </span>
-                      ) : st === 'potentially_verifier_limited' ? (
+                      ) : st === 'potentially_verifier_limited' || hr === 'POTENTIALLY_VERIFIER_LIMITED' ? (
                         <span class="badge badge-review" title={VERIFIER_LIMITED_MESSAGE}>
                           Potentially verifier-limited<span class="sr-only">. {VERIFIER_LIMITED_MESSAGE}</span>
                         </span>
-                      ) : st === 'globally_optimal' ? (
-                        <span class="badge badge-open">Globally optimal</span>
+                      ) : hr === 'HEADROOM_DEMONSTRATED' ? (
+                        <span class="badge badge-open">Headroom demonstrated</span>
+                      ) : hr === 'HEADROOM_UNKNOWN' ? (
+                        <span class="badge badge-draft">Headroom unknown</span>
                       ) : st === 'closed' ? (
                         <span class="badge badge-retired">Closed</span>
                       ) : (

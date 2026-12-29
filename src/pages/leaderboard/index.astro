@@ -33,19 +33,23 @@ const publicSummary =
   'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
 
 const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
+const activeOpenRaces = snapshot.open_races.filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
+);
 const openPrimaryCount =
   snapshot.counts.primary_open_families ??
-  snapshot.open_races.filter((r) => familyById.has(r.id)).length;
+  activeOpenRaces.filter((r) => familyById.has(r.id)).length;
 const openClassicalCount =
   snapshot.counts.classical_open_families ??
-  Math.max(0, snapshot.open_races.length - openPrimaryCount);
+  Math.max(0, activeOpenRaces.length - openPrimaryCount);
 const openCasesCount =
   snapshot.counts.open_competitive_cases ??
-  snapshot.open_races.reduce((acc, r) => acc + r.cases.length, 0);
+  activeOpenRaces.reduce((acc, r) => acc + r.cases.length, 0);
+const solvedCount = snapshot.counts.solved_challenges ?? snapshot.solved_archive?.length ?? 0;
 
 const fmtNum = (n: number) => n.toLocaleString('en-US');
 
-const sortedOpenRaces = snapshot.open_races
+const sortedOpenRaces = activeOpenRaces
   .slice()
   .sort((a, b) => a.id.localeCompare(b.id));
 
@@ -134,6 +138,13 @@ const standingsRows = sortedOpenRaces.map((openRace: ApprovedRace) => {
   const excludedVerifierLimitedIds = caseRows
     .filter((r) => !assignableCaseIds.includes(r.caseId) && r.status === 'verifier_limited')
     .map((r) => r.caseId);
+  const excludedOptimalIds = caseRows
+    .filter(
+      (r) =>
+        !assignableCaseIds.includes(r.caseId) &&
+        (r.status === 'formally_optimal' || r.status === 'globally_optimal'),
+    )
+    .map((r) => r.caseId);
 
   const ss = buildSearchSpaceSummary(caseRows.map((c) => ({ caseId: c.caseId, status: c.status })));
   const hasLimitedNote =
@@ -173,6 +184,7 @@ const standingsRows = sortedOpenRaces.map((openRace: ApprovedRace) => {
     ss,
     assignableCaseIds,
     excludedVerifierLimitedIds,
+    excludedOptimalIds,
     hasLimitedNote,
   };
 });
@@ -224,7 +236,9 @@ const formattedTime = snapshot.generated_at
           </p>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px;">
-          <a class="btn-secondary" href="/archive/">Solved archive</a>
+          <a class="btn-secondary" href="/archive/">
+            {solvedCount > 0 ? `Solved archive (${solvedCount})` : 'Solved archive'}
+          </a>
           <a class="btn-secondary" href="/races/">Open races</a>
         </div>
       </div>
@@ -359,11 +373,14 @@ const formattedTime = snapshot.generated_at
                     >
                       {row.ss.label}
                     </span>
-                    {row.assignableCaseIds.length > 0 && row.excludedVerifierLimitedIds.length > 0 && (
-                      <div class="lb-row-title lb-warn tabular">
-                        Search {row.assignableCaseIds.join(', ')} only — do NOT search {row.excludedVerifierLimitedIds.join(', ')}
-                      </div>
-                    )}
+                    {row.assignableCaseIds.length > 0 &&
+                      (row.excludedVerifierLimitedIds.length > 0 ||
+                        row.excludedOptimalIds.length > 0) && (
+                        <div class="lb-row-title lb-warn tabular">
+                          Search {row.assignableCaseIds.join(', ')} only — do NOT search{' '}
+                          {[...row.excludedVerifierLimitedIds, ...row.excludedOptimalIds].join(', ')}
+                        </div>
+                      )}
                     {row.assignableCaseIds.length === 0 && (
                       <div class="lb-row-title lb-warn">Not open for search</div>
                     )}

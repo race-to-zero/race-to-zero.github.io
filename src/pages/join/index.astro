@@ -11,7 +11,10 @@ import type { SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
-const hasOpenRaces = snapshot.open_races.length > 0 && !snapshot.intake_paused;
+const activeOpenRaces = snapshot.open_races.filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && r.status === 'open',
+);
+const hasOpenRaces = activeOpenRaces.length > 0 && !snapshot.intake_paused;
 const backwardCount = snapshot.families.filter((f) => Boolean(f.contract?.requires_backward)).length;
 const publicSummary =
   snapshot.capabilities?.public_notices?.public_summary ??
@@ -19,7 +22,7 @@ const publicSummary =
 const gpuNotice =
   snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
 
-const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+const openRaceById = new Map(activeOpenRaces.map((r) => [r.id, r]));
 const readinessById = snapshot.readiness_summary ?? {};
 const normId = (s: string) => s.replaceAll('-', '').toUpperCase();
 const backlogProposals = snapshot.classical_backlog?.proposals ?? [];
@@ -95,7 +98,7 @@ const familyOptions: JoinFamilyMeta[] = snapshot.families.map((f) => {
 // Dynamically include ALL open classical races (e.g. CL13) AND draft classical backlog proposals.
 const classicalSeen = new Set<string>(primaryFamilyIds);
 const classicalOptions: JoinFamilyMeta[] = [];
-for (const approved of snapshot.open_races) {
+for (const approved of activeOpenRaces) {
   if (classicalSeen.has(approved.id)) continue;
   classicalSeen.add(approved.id);
   const prop = backlogProposals.find((p) => normId(p.id) === normId(approved.id));
@@ -292,10 +295,10 @@ const generatedDisplay = snapshot.generated_at
           <strong>Competitive intake is open ({snapshot.counts.open_races} open race{snapshot.counts.open_races === 1 ? '' : 's'})</strong>
           <div style="font-size: 14px; margin-top: 2px;">
             Submit <code>candidate.sbean</code> via pull request to <code>race-to-zero/open-algorithm-agents</code>. Snapshot: <span class="tabular">{generatedDisplay}</span>.
-            {snapshot.open_races.length <= 10 ? (
+            {activeOpenRaces.length <= 10 ? (
               <div style="margin-top: 4px;">
                 Open now:{' '}
-                {snapshot.open_races.map((r, i) => (
+                {activeOpenRaces.map((r, i) => (
                   <>
                     {i > 0 && ', '}
                     <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
@@ -304,9 +307,9 @@ const generatedDisplay = snapshot.generated_at
               </div>
             ) : (
               <details style="margin-top: 6px;">
-                <summary style="cursor: pointer; font-weight: 700;">Show all {snapshot.open_races.length} open races</summary>
+                <summary style="cursor: pointer; font-weight: 700;">Show all {activeOpenRaces.length} open races</summary>
                 <div style="margin-top: 6px; line-height: 1.7;">
-                  {snapshot.open_races.map((r, i) => (
+                  {activeOpenRaces.map((r, i) => (
                     <>
                       {i > 0 && ' · '}
                       <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
@@ -332,7 +335,7 @@ const generatedDisplay = snapshot.generated_at
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
           <a class="btn-secondary" href="/agent.txt">agent.txt</a>
-          <a class="btn-primary" href="/races/">Browse 144 families</a>
+          <a class="btn-primary" href="/races/">Browse open races</a>
         </div>
       </div>
     )}

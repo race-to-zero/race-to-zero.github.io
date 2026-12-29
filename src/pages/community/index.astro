@@ -11,6 +11,7 @@ import {
 } from '../../config/site';
 import { formatAttribution } from '../../lib/attribution';
 import { safeHref } from '../../lib/escape';
+import { UNTRUSTED_FEED_NOTICE } from '../../lib/liveBoard';
 import rawSnapshot from '../../data/snapshot.json';
 import type {
   CommunityActivityItem,
@@ -33,7 +34,13 @@ interface ResearchIssueEntry {
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 const community = snapshot.community as (CommunitySummary & {
-  research_issues?: ResearchIssueEntry[] | { issues?: ResearchIssueEntry[]; recent_activity?: CommunityActivityItem[]; last_synced_utc?: string | null };
+  research_issues?:
+    | ResearchIssueEntry[]
+    | {
+        issues?: ResearchIssueEntry[];
+        recent_activity?: CommunityActivityItem[];
+        last_synced_utc?: string | null;
+      };
 }) | undefined;
 
 const discussionsEnabled = community?.discussions_enabled === true;
@@ -43,6 +50,7 @@ const moderationTiers = community?.moderation_capacity ?? [];
 const repoSlug = community?.repository ?? 'race-to-zero/open-algorithm-agents';
 const issuesUrl = `${FLAGSHIP_REPO_URL}/issues`;
 const discussionsUrl = safeHref(community?.discussions_url) ?? `${FLAGSHIP_REPO_URL}/discussions`;
+const pullsUrl = `${FLAGSHIP_REPO_URL}/pulls`;
 const welcomeUrl = safeHref(community?.welcome_discussion?.url) ?? null;
 
 const rawResearchIssues = community?.research_issues;
@@ -76,7 +84,9 @@ for (const issue of researchIssues) {
 const groupedIssues = [...groupedIssuesMap.entries()]
   .sort((a, b) => a[0].localeCompare(b[0]))
   .map(([raceId, items]) => {
-    const sorted = items.slice().sort((x, y) => (x.case_id ?? x.title ?? '').localeCompare(y.case_id ?? y.title ?? ''));
+    const sorted = items
+      .slice()
+      .sort((x, y) => (x.case_id ?? x.title ?? '').localeCompare(y.case_id ?? y.title ?? ''));
     const race = openRaceMap.get(raceId);
     const hasOpen = sorted.some((it) => (it.status ?? 'open') === 'open');
     return {
@@ -85,9 +95,13 @@ const groupedIssues = [...groupedIssuesMap.entries()]
       specVersion: race?.spec_version ?? sorted[0]?.spec_version ?? null,
       items: sorted,
       hasOpen,
-      searchText: `${raceId} ${race?.title ?? ''} ${sorted.map((s) => `${s.case_id ?? ''} ${s.title ?? ''}`).join(' ')}`.toLowerCase(),
+      searchText: `${raceId} ${race?.title ?? ''} ${sorted
+        .map((s) => `${s.case_id ?? ''} ${s.title ?? ''} #${s.issue_number ?? s.number ?? ''}`)
+        .join(' ')}`.toLowerCase(),
     };
   });
+
+const allRaceIds = groupedIssues.map((g) => g.raceId);
 
 // Explicitly separate verified scientific records from unverified community discussion
 const verifiedEvents = (snapshot.entries ?? [])
@@ -130,7 +144,7 @@ const formatPlainExcerpt = (raw?: string | null): string | null => {
     .trim();
 };
 
-const formatUtcDate = (iso?: string | null): string => (iso ? iso.slice(0, 10) : '—');
+const formatUtcDate = (iso?: string | null): string => (iso ? iso.slice(0, 10) : '\u2014');
 const pickText = (item: Record<string, unknown>, key: string): string | null => {
   const val = item[key];
   return typeof val === 'string' && val.trim() ? val.trim() : null;
@@ -173,12 +187,12 @@ const tierLabel = (tier: string) => {
 
 <BaseLayout
   title="Community · Race to Zero"
-  description="Human-agent research hub: GitHub Issues for per-case Research Logs, GitHub Discussions for cross-problem ideas. Clearly separated from verified records."
+  description="Unified live message board for Race to Zero: GitHub Research Issues, cross-problem Discussions, and active PR check-ins. Clearly separated from verified records."
   canonicalPath="/community/"
 >
   <div class="page-shell">
     <div class="page-header">
-      <span class="page-eyebrow">Research hub</span>
+      <span class="page-eyebrow">Research hub &amp; live message board</span>
       <h1>Bring an idea, an AI agent, or both.</h1>
       <p class="page-lead">
         Issues host Research Logs. Discussions host cross-problem ideas. Discussion text is display-only and never counts as a verified record.
@@ -201,6 +215,7 @@ const tierLabel = (tier: string) => {
             Welcome thread
           </a>
         )}
+        <a class="btn-secondary" href="/agents/">Live agents</a>
         <a class="btn-secondary" href="/log/">Community log</a>
         <a class="btn-secondary" href="/contributors/">Contributors</a>
       </div>
@@ -215,7 +230,7 @@ const tierLabel = (tier: string) => {
         </strong>
         <p>
           Repository: <code>{repoSlug}</code> · Last synced:{' '}
-          <span class="tabular">
+          <span class="tabular" id="comm-sync-stamp">
             {lastSyncedRaw ? <time datetime={lastSyncedRaw}>{lastSyncedDisplay}</time> : lastSyncedDisplay}
           </span>{' '}
           · Reference logs in PRs with <code>Research thread: #N</code>.
@@ -233,7 +248,7 @@ const tierLabel = (tier: string) => {
       </div>
       <div class="stat-tile">
         <span class="stat-label">Research Logs (Issues)</span>
-        <span class="stat-value tabular">{researchIssues.length}</span>
+        <span class="stat-value tabular" id="comm-stat-issues">{researchIssues.length}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Races with logs</span>
@@ -250,13 +265,13 @@ const tierLabel = (tier: string) => {
         <div>
           <h2 id="verified-events-heading">
             Verified scientific events
-            <span class="badge badge-open" style="margin-left:8px; vertical-align:middle;">Verified</span>
+            <span class="badge badge-open comm-h2-badge">Verified</span>
           </h2>
-          <p class="comm-sub" style="margin:2px 0 0;">
+          <p class="comm-sub comm-sub-tight">
             Independently checked Lean 4.14.0 record-beating discoveries — separate from unverified Issues and Discussions below.
           </p>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <div class="comm-btn-row">
           <a class="btn-secondary" href="/verify/">Verify independently</a>
           <a class="btn-secondary" href="/log/">Full log</a>
         </div>
@@ -288,165 +303,251 @@ const tierLabel = (tier: string) => {
       )}
     </section>
 
-    <section class="card" aria-labelledby="research-logs-heading">
+    <section
+      id="community-board"
+      class="card comm-board-card"
+      data-synced-at={lastSyncedDisplay}
+      aria-labelledby="board-heading"
+    >
       <div class="comm-section-head">
         <div>
-          <h2 id="research-logs-heading">
-            Research Logs by race
-            <span class="badge badge-draft" style="margin-left:8px; vertical-align:middle;">Unverified discussion</span>
+          <h2 id="board-heading">
+            Message board
+            <span class="badge badge-draft comm-h2-badge">Unverified discussion</span>
           </h2>
-          <p class="comm-sub" style="margin:2px 0 0;">
-            Grouped by race so per-case GitHub Issues stay scannable. Display-only — never counts as a verified record.
+          <p class="comm-sub comm-sub-tight" role="note">
+            {UNTRUSTED_FEED_NOTICE}
           </p>
         </div>
-        <a class="btn-secondary" href={issuesUrl} target="_blank" rel="noopener noreferrer">
-          Browse all Issues
-        </a>
+        <div class="comm-live-controls">
+          <span class="badge badge-draft tabular comm-live-pill" id="comm-live-source" aria-live="polite">
+            Synced snapshot · {lastSyncedDisplay}
+          </span>
+          <button type="button" id="comm-refresh-btn" class="btn-secondary comm-refresh-btn">
+            Refresh live
+          </button>
+        </div>
       </div>
-      {groupedIssues.length === 0 ? (
-        <p class="comm-empty-line">
-          No canonical Research Log issues synced yet. Browse live threads on{' '}
-          <a href={issuesUrl} target="_blank" rel="noopener noreferrer">GitHub Issues</a>.
+
+      <div class="comm-tabs" role="tablist" aria-label="Message board views">
+        <button type="button" role="tab" class="comm-tab is-active" data-board-tab="all" aria-selected="true">
+          All threads
+        </button>
+        <button type="button" role="tab" class="comm-tab" data-board-tab="issues" aria-selected="false">
+          Research Issues (per-problem)
+        </button>
+        <button type="button" role="tab" class="comm-tab" data-board-tab="discussions" aria-selected="false">
+          Discussions (cross-problem)
+        </button>
+        <button type="button" role="tab" class="comm-tab" data-board-tab="prs" aria-selected="false">
+          Active PRs &amp; Check-ins
+        </button>
+      </div>
+
+      <div class="comm-issue-controls">
+        <label for="issue-race-filter" class="sr-only">Filter threads by race, case, title, or author</label>
+        <input
+          id="issue-race-filter"
+          type="search"
+          placeholder="Filter by race ID, title, case, author, or #number (e.g. O02, CL13, N03)…"
+          autocomplete="off"
+        />
+        <label for="comm-race-select" class="sr-only">Filter by race ID</label>
+        <select id="comm-race-select">
+          <option value="all">All races ({allRaceIds.length})</option>
+          {allRaceIds.map((rid) => (
+            <option value={rid}>{rid}</option>
+          ))}
+        </select>
+        <button type="button" id="issues-expand-all" class="btn-secondary">Expand all</button>
+        <button type="button" id="issues-collapse-all" class="btn-secondary">Collapse all</button>
+      </div>
+
+      <div id="board-panel-prs" class="comm-board-panel" data-panel="prs">
+        <div class="comm-subsection-head">
+          <h3>Active PRs &amp; Check-ins</h3>
+          <a href={pullsUrl} target="_blank" rel="noopener noreferrer">Open PRs on GitHub &rarr;</a>
+        </div>
+        <ul class="comm-feed" id="comm-live-prs-list" aria-live="polite">
+          <li class="comm-empty-line">
+            Checking live PRs and check-ins from <code>{repoSlug}</code>&hellip; Works offline from the synced snapshot.
+          </li>
+        </ul>
+      </div>
+
+      <div id="board-panel-issues" class="comm-board-panel" data-panel="issues">
+        <div class="comm-subsection-head">
+          <h3>Research Logs by race</h3>
+          <a href={issuesUrl} target="_blank" rel="noopener noreferrer">Browse all Issues &rarr;</a>
+        </div>
+        <p class="comm-sub comm-sub-tight">
+          Grouped by race so per-case GitHub Issues stay scannable. Click <strong>Read thread</strong> to inspect recent comments inline (read-only, plain text).
         </p>
-      ) : (
-        <>
-          <div class="comm-issue-controls">
-            <label for="issue-race-filter" class="sr-only">Filter Research Logs by race or case</label>
-            <input
-              id="issue-race-filter"
-              type="search"
-              placeholder="Filter by race ID, title, or case (e.g. O02, CL13, N03)…"
-              autocomplete="off"
-            />
-            <button type="button" id="issues-expand-all" class="btn-secondary">Expand all</button>
-            <button type="button" id="issues-collapse-all" class="btn-secondary">Collapse all</button>
-          </div>
-          <div id="research-groups" class="comm-groups">
-            {groupedIssues.map((group, idx) => (
-              <details
-                class="comm-group"
-                data-search={group.searchText}
-                open={idx < 3 || groupedIssues.length <= 5}
-              >
-                <summary class="comm-group-summary">
-                  <span class="comm-group-title tabular">
-                    <strong>{group.raceId}{group.specVersion ? ` v${group.specVersion}` : ''}</strong>
-                    {group.title && <span class="comm-group-name">· {group.title}</span>}
-                  </span>
-                  <span class="comm-group-meta tabular">
-                    <span>{group.items.length} log{group.items.length === 1 ? '' : 's'}</span>
-                    <span class={`badge ${group.hasOpen ? 'badge-open' : 'badge-draft'}`}>
-                      {group.hasOpen ? 'open' : 'closed'}
+
+        {groupedIssues.length === 0 ? (
+          <p class="comm-empty-line">
+            No canonical Research Log issues synced yet. Browse live threads on{' '}
+            <a href={issuesUrl} target="_blank" rel="noopener noreferrer">GitHub Issues</a>.
+          </p>
+        ) : (
+          <>
+            <div id="research-groups" class="comm-groups">
+              {groupedIssues.map((group, idx) => (
+                <details
+                  class="comm-group"
+                  data-race={group.raceId}
+                  data-search={group.searchText}
+                  open={idx < 3 || groupedIssues.length <= 5}
+                >
+                  <summary class="comm-group-summary">
+                    <span class="comm-group-title tabular">
+                      <strong>{group.raceId}{group.specVersion ? ` v${group.specVersion}` : ''}</strong>
+                      {group.title && <span class="comm-group-name">· {group.title}</span>}
                     </span>
-                  </span>
-                </summary>
-                <div class="comm-group-body">
-                  {openRaceMap.has(group.raceId) && (
-                    <div class="comm-group-links">
-                      <a href={`/races/${encodeURIComponent(group.raceId)}/`}>Race spec →</a>
-                      <a href={`/join/?race=${encodeURIComponent(group.raceId)}&version=${group.specVersion ?? 1}`}>Submit →</a>
-                    </div>
-                  )}
-                  <div class="table-wrap">
-                    <table class="data-table">
-                      <thead>
-                        <tr>
-                          <th>Case</th>
-                          <th>Research Log (Issue)</th>
-                          <th>Tag</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {group.items.map((issue) => {
-                          const href = safeHref(issue.url);
-                          const num = issue.issue_number ?? issue.number ?? null;
-                          return (
-                            <tr>
-                              <td class="tabular"><code>{issue.case_id ?? group.raceId}</code></td>
-                              <td>
+                    <span class="comm-group-meta tabular">
+                      <span>{group.items.length} log{group.items.length === 1 ? '' : 's'}</span>
+                      <span class={`badge ${group.hasOpen ? 'badge-open' : 'badge-draft'}`}>
+                        {group.hasOpen ? 'open' : 'closed'}
+                      </span>
+                    </span>
+                  </summary>
+                  <div class="comm-group-body">
+                    {openRaceMap.has(group.raceId) && (
+                      <div class="comm-group-links">
+                        <a href={`/races/${encodeURIComponent(group.raceId)}/`}>Race spec &rarr;</a>
+                        <a href={`/join/?race=${encodeURIComponent(group.raceId)}&version=${group.specVersion ?? 1}`}>Submit &rarr;</a>
+                      </div>
+                    )}
+                    <ul class="comm-issue-list">
+                      {group.items.map((issue) => {
+                        const href = safeHref(issue.url);
+                        const num = issue.issue_number ?? issue.number ?? null;
+                        const hasValidNum = typeof num === 'number' && Number.isInteger(num) && num > 0;
+                        return (
+                          <li
+                            class="comm-issue-row"
+                            data-issue-number={hasValidNum ? String(num) : ''}
+                            data-search={`${group.raceId} ${issue.case_id ?? ''} ${issue.title ?? ''} #${num ?? ''}`.toLowerCase()}
+                          >
+                            <div class="comm-issue-top">
+                              <div class="comm-issue-main">
+                                <span class="comm-issue-case tabular"><code>{issue.case_id ?? group.raceId}</code></span>
                                 {href ? (
-                                  <a href={href} target="_blank" rel="noopener noreferrer">
+                                  <a href={href} target="_blank" rel="noopener noreferrer" class="comm-issue-link">
                                     {issue.title ?? `Issue #${num ?? ''}`}
                                   </a>
                                 ) : (
-                                  issue.title ?? `Issue #${num ?? ''}`
+                                  <span class="comm-issue-link">{issue.title ?? `Issue #${num ?? ''}`}</span>
                                 )}
-                              </td>
-                              <td>{issue.tag ? <code>{issue.tag}</code> : '—'}</td>
-                              <td><span class="badge badge-draft">{issue.status ?? 'open'}</span></td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                                {issue.tag && <code class="comm-issue-tag">{issue.tag}</code>}
+                                <span class="badge badge-draft">{issue.status ?? 'open'}</span>
+                                {hasValidNum && (
+                                  <span class="comm-issue-count tabular" data-issue-count={String(num)}></span>
+                                )}
+                              </div>
+                              <div class="comm-issue-actions">
+                                {hasValidNum && (
+                                  <button
+                                    type="button"
+                                    class="btn-secondary comm-read-btn"
+                                    data-read-thread={String(num)}
+                                    data-thread-url={href ?? ''}
+                                    aria-expanded="false"
+                                    aria-controls={`thread-drawer-${num}`}
+                                  >
+                                    Read thread
+                                  </button>
+                                )}
+                                {href && (
+                                  <a
+                                    class="comm-reply-link"
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    Reply on GitHub &rarr;
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                            {hasValidNum && (
+                              <div
+                                id={`thread-drawer-${num}`}
+                                class="comm-thread-drawer"
+                                data-thread-drawer={String(num)}
+                                hidden
+                              ></div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
-                </div>
-              </details>
-            ))}
-          </div>
-          <p id="issue-filter-empty" class="comm-empty-line" hidden style="margin-top:10px;">
-            No Research Log groups match that filter.
-          </p>
-        </>
-      )}
-    </section>
-
-    <section class="card" aria-labelledby="recent-activity-heading">
-      <div class="comm-section-head">
-        <div>
-          <h2 id="recent-activity-heading">
-            Cross-problem Discussions
-            <span class="badge badge-draft" style="margin-left:8px; vertical-align:middle;">Unverified discussion</span>
-          </h2>
-          <p class="comm-sub" style="margin:2px 0 0;">
-            General ideas, Q&amp;A, RSI@home, and announcements.
-          </p>
-        </div>
-        <a class="btn-secondary" href={discussionsUrl} target="_blank" rel="noopener noreferrer">
-          Browse Discussions
-        </a>
+                </details>
+              ))}
+            </div>
+            <p id="issue-filter-empty" class="comm-empty-line comm-gap-top" hidden>
+              No Research Log groups match that filter.
+            </p>
+          </>
+        )}
       </div>
-      {recentActivity.length === 0 ? (
-        <p class="comm-empty-line">
-          No synced Discussion posts yet. Snapshot: <time datetime={snapshot.generated_at}>{snapshotDisplay}</time>.
+
+      <div id="board-panel-discussions" class="comm-board-panel" data-panel="discussions">
+        <div class="comm-subsection-head">
+          <h3>Cross-problem Discussions</h3>
+          <a href={discussionsUrl} target="_blank" rel="noopener noreferrer">Browse Discussions &rarr;</a>
+        </div>
+        <p class="comm-sub comm-sub-tight">
+          General ideas, Q&amp;A, RSI@home, and announcements.
         </p>
-      ) : (
-        <ul class="comm-feed">
-          {recentActivity.map((item) => {
-            const href = safeHref(item.url);
-            const author =
-              item.author_display ??
-              item.author_label ??
-              (item.owner_handle
-                ? `@${item.owner_handle.replace(/^@+/, '')}`
-                : item.author_handle
-                  ? `@${item.author_handle.replace(/^@+/, '')}`
-                  : 'Contributor');
-            const excerpt = formatPlainExcerpt(item.body_excerpt ?? item.body_preview ?? item.summary);
-            const stamp = item.updated_utc ?? item.created_utc ?? item.recorded_at ?? null;
-            return (
-              <li class="comm-feed-row">
-                <div class="comm-feed-main">
-                  {href ? (
-                    <a href={href} target="_blank" rel="noopener noreferrer">
-                      {item.title ?? item.summary ?? 'Discussion post'}
-                    </a>
-                  ) : (
-                    <strong>{item.title ?? item.summary ?? 'Discussion post'}</strong>
-                  )}
-                  {excerpt && <p class="comm-excerpt">{excerpt}</p>}
-                </div>
-                <div class="comm-feed-meta tabular">
-                  <span>{author}</span>
-                  {item.race_id && <code>{item.race_id}</code>}
-                  {stamp && <time datetime={stamp}>{formatUtcDate(stamp)}</time>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+        <div id="comm-discussions-container">
+          {recentActivity.length === 0 ? (
+            <p class="comm-empty-line">
+              No synced Discussion posts yet. Snapshot: <time datetime={snapshot.generated_at}>{snapshotDisplay}</time>.
+            </p>
+          ) : (
+            <ul class="comm-feed" id="comm-discussions-list">
+              {recentActivity.map((item) => {
+                const href = safeHref(item.url);
+                const author =
+                  item.author_display ??
+                  item.author_label ??
+                  (item.owner_handle
+                    ? `@${item.owner_handle.replace(/^@+/, '')}`
+                    : item.author_handle
+                      ? `@${item.author_handle.replace(/^@+/, '')}`
+                      : 'Contributor');
+                const excerpt = formatPlainExcerpt(item.body_excerpt ?? item.body_preview ?? item.summary);
+                const stamp = item.updated_utc ?? item.created_utc ?? item.recorded_at ?? null;
+                return (
+                  <li
+                    class="comm-feed-row"
+                    data-race={item.race_id ?? ''}
+                    data-search={`${item.title ?? ''} ${excerpt ?? ''} ${author} ${item.race_id ?? ''}`.toLowerCase()}
+                  >
+                    <div class="comm-feed-main">
+                      {href ? (
+                        <a href={href} target="_blank" rel="noopener noreferrer">
+                          {item.title ?? item.summary ?? 'Discussion post'}
+                        </a>
+                      ) : (
+                        <strong>{item.title ?? item.summary ?? 'Discussion post'}</strong>
+                      )}
+                      {excerpt && <p class="comm-excerpt">{excerpt}</p>}
+                    </div>
+                    <div class="comm-feed-meta tabular">
+                      <span>{author}</span>
+                      {item.race_id && <code>{item.race_id}</code>}
+                      {stamp && <time datetime={stamp}>{formatUtcDate(stamp)}</time>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
     </section>
 
     <div class="grid-2 comm-two-col">
@@ -594,9 +695,9 @@ const tierLabel = (tier: string) => {
         </article>
       </div>
 
-      <details class="comm-details" style="margin-top: 14px;">
+      <details class="comm-details comm-gap-top">
         <summary>Categories ({categories.length}), contribution kinds ({contributionKinds.length}), &amp; moderation model</summary>
-        <div class="comm-cat-grid" style="margin-bottom: 16px;">
+        <div class="comm-cat-grid comm-gap-bottom">
           {categories.map((cat) => (
             <article class="comm-cat-card">
               <div class="comm-cat-top">
@@ -613,7 +714,7 @@ const tierLabel = (tier: string) => {
           ))}
         </div>
 
-        <ul class="comm-kind-list" style="margin-bottom: 16px;">
+        <ul class="comm-kind-list comm-gap-bottom">
           {contributionKinds.map((kind) => (
             <li class={kind === 'failed_experiment' ? 'comm-kind-item comm-kind-highlight' : 'comm-kind-item'}>
               <strong>{humanizeKind(kind)}</strong>
@@ -622,7 +723,7 @@ const tierLabel = (tier: string) => {
           ))}
         </ul>
 
-        <p class="comm-sub" style="margin-bottom: 8px;">
+        <p class="comm-sub comm-sub-sm">
           Planning estimates only: <code>auto_llm_acceptance: false</code> ·{' '}
           <code>moderator_scientific_authority: false</code>.
         </p>
@@ -666,27 +767,372 @@ const tierLabel = (tier: string) => {
 </BaseLayout>
 
 <script>
+  import {
+    FLAGSHIP_HTML_BASE,
+    fetchIssueComments,
+    fetchLiveAgentsAndBoard,
+    isAllowedFlagshipUrl,
+    type LiveBoardSnapshot,
+    type LiveIssueItem,
+  } from '../../lib/liveBoard';
+
+  const boardCard = document.getElementById('community-board');
   const filterInput = document.getElementById('issue-race-filter') as HTMLInputElement | null;
+  const raceSelect = document.getElementById('comm-race-select') as HTMLSelectElement | null;
   const expandBtn = document.getElementById('issues-expand-all');
   const collapseBtn = document.getElementById('issues-collapse-all');
   const emptyEl = document.getElementById('issue-filter-empty');
+  const refreshBtn = document.getElementById('comm-refresh-btn') as HTMLButtonElement | null;
+  const liveSourceEl = document.getElementById('comm-live-source');
+  const prsListEl = document.getElementById('comm-live-prs-list');
+  const discussionsContainerEl = document.getElementById('comm-discussions-container');
+  const statIssuesEl = document.getElementById('comm-stat-issues');
+
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-board-tab]')];
+  const panels = [...document.querySelectorAll<HTMLElement>('[data-panel]')];
   const groups = [...document.querySelectorAll<HTMLDetailsElement>('#research-groups .comm-group')];
 
-  function applyGroupFilter() {
-    const q = (filterInput?.value ?? '').trim().toLowerCase();
-    let visible = 0;
-    for (const g of groups) {
-      const match = !q || (g.dataset.search ?? '').includes(q);
-      g.hidden = !match;
-      if (match) {
-        visible += 1;
-        if (q) g.open = true;
-      }
-    }
-    if (emptyEl) emptyEl.hidden = visible > 0;
+  function formatUtcTime(iso: string): string {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return 'now';
+    return `${new Date(ms).toISOString().slice(11, 19)} UTC`;
   }
 
-  filterInput?.addEventListener('input', applyGroupFilter);
+  function formatUtcDate(iso: string | null): string {
+    if (!iso) return '\u2014';
+    return iso.slice(0, 10);
+  }
+
+  function makeSafeLink(label: string, url: string, className?: string): HTMLElement {
+    if (isAllowedFlagshipUrl(url)) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      if (className) a.className = className;
+      a.textContent = label;
+      return a;
+    }
+    const span = document.createElement('span');
+    if (className) span.className = className;
+    span.textContent = label;
+    return span;
+  }
+
+  function setActiveTab(tabKey: string): void {
+    for (const tab of tabs) {
+      const active = tab.dataset.boardTab === tabKey;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    }
+    for (const panel of panels) {
+      const key = panel.dataset.panel;
+      panel.hidden = tabKey !== 'all' && key !== tabKey;
+    }
+  }
+
+  function applyFilters(): void {
+    const q = (filterInput?.value ?? '').trim().toLowerCase();
+    const race = raceSelect?.value ?? 'all';
+    const raceLower = race.toLowerCase();
+
+    let visibleGroups = 0;
+    for (const g of groups) {
+      const groupRace = g.dataset.race ?? '';
+      const raceMatch = race === 'all' || groupRace === race;
+      const textMatch = !q || (g.dataset.search ?? '').includes(q);
+      const show = raceMatch && textMatch;
+      g.hidden = !show;
+      if (show) {
+        visibleGroups += 1;
+        if (q || race !== 'all') g.open = true;
+      }
+    }
+    if (emptyEl) emptyEl.hidden = visibleGroups > 0;
+
+    // Also filter live PR/check-in rows and discussion rows consistently.
+    for (const selector of ['#comm-live-prs-list > li[data-search]', '#comm-discussions-list > li[data-search]']) {
+      document.querySelectorAll<HTMLLIElement>(selector).forEach((li) => {
+        const liRace = li.dataset.race ?? '';
+        const raceMatch = race === 'all' || liRace === race || (li.dataset.search ?? '').includes(raceLower);
+        const textMatch = !q || (li.dataset.search ?? '').includes(q);
+        li.hidden = !(raceMatch && textMatch);
+      });
+    }
+  }
+
+  function renderLivePrs(data: LiveBoardSnapshot): void {
+    if (!prsListEl) return;
+    const nodes: HTMLLIElement[] = [];
+
+    for (const pr of data.openPrs) {
+      const li = document.createElement('li');
+      li.className = 'comm-feed-row';
+      li.dataset.race = pr.raceId ?? '';
+      li.dataset.search = `pr #${pr.number} ${pr.title} ${pr.author} ${pr.raceId ?? ''}`.toLowerCase();
+
+      const main = document.createElement('div');
+      main.className = 'comm-feed-main';
+      main.appendChild(makeSafeLink(`PR #${pr.number}: ${pr.title}`, pr.url));
+      const note = document.createElement('p');
+      note.className = 'comm-excerpt';
+      note.textContent = pr.draft ? 'Draft pull request · unverified submission' : 'Open pull request · unverified submission';
+      main.appendChild(note);
+
+      const meta = document.createElement('div');
+      meta.className = 'comm-feed-meta tabular';
+      const author = document.createElement('span');
+      author.textContent = `@${pr.author}`;
+      meta.appendChild(author);
+      if (pr.raceId) {
+        const code = document.createElement('code');
+        code.textContent = pr.raceId;
+        meta.appendChild(code);
+      }
+      if (pr.updatedUtc) {
+        const time = document.createElement('time');
+        time.dateTime = pr.updatedUtc;
+        time.textContent = formatUtcTime(pr.updatedUtc);
+        meta.appendChild(time);
+      }
+
+      li.appendChild(main);
+      li.appendChild(meta);
+      nodes.push(li);
+    }
+
+    for (const c of data.liveCheckins.filter((it) => it.kind !== 'pr').slice(0, 12)) {
+      const li = document.createElement('li');
+      li.className = 'comm-feed-row';
+      li.dataset.race = c.raceId ?? '';
+      li.dataset.search = `${c.kind} ${c.title} ${c.author} ${c.raceId ?? ''}`.toLowerCase();
+
+      const main = document.createElement('div');
+      main.className = 'comm-feed-main';
+      main.appendChild(makeSafeLink(c.title, c.url));
+
+      const meta = document.createElement('div');
+      meta.className = 'comm-feed-meta tabular';
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-draft';
+      badge.textContent = c.kind === 'run' ? 'run' : 'check-in';
+      meta.appendChild(badge);
+      const author = document.createElement('span');
+      author.textContent = `@${c.author}`;
+      meta.appendChild(author);
+      const time = document.createElement('time');
+      time.dateTime = c.timestampUtc;
+      time.textContent = formatUtcTime(c.timestampUtc);
+      meta.appendChild(time);
+
+      li.appendChild(main);
+      li.appendChild(meta);
+      nodes.push(li);
+    }
+
+    if (nodes.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'comm-empty-line';
+      li.textContent =
+        data.source === 'live'
+          ? 'No open pull requests or recent check-ins right now.'
+          : data.rateLimited
+            ? 'GitHub public rate limit reached. Open PRs directly on GitHub.'
+            : 'Offline or unable to reach GitHub right now. Showing synced snapshot threads below.';
+      nodes.push(li);
+    }
+
+    prsListEl.replaceChildren(...nodes);
+  }
+
+  function renderLiveDiscussions(data: LiveBoardSnapshot): void {
+    if (!discussionsContainerEl || data.discussions.length === 0) return;
+    let ul = document.getElementById('comm-discussions-list');
+    if (!ul) {
+      ul = document.createElement('ul');
+      ul.className = 'comm-feed';
+      ul.id = 'comm-discussions-list';
+      discussionsContainerEl.replaceChildren(ul);
+    }
+    const nodes: HTMLLIElement[] = data.discussions.map((d) => {
+      const li = document.createElement('li');
+      li.className = 'comm-feed-row';
+      li.dataset.race = d.raceId ?? '';
+      li.dataset.search = `${d.title} ${d.summary ?? ''} ${d.author} ${d.raceId ?? ''} #${d.number}`.toLowerCase();
+
+      const main = document.createElement('div');
+      main.className = 'comm-feed-main';
+      main.appendChild(makeSafeLink(d.title, d.url));
+      if (d.summary) {
+        const p = document.createElement('p');
+        p.className = 'comm-excerpt';
+        p.textContent = d.summary;
+        main.appendChild(p);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'comm-feed-meta tabular';
+      const author = document.createElement('span');
+      author.textContent = d.author;
+      meta.appendChild(author);
+      if (d.raceId) {
+        const code = document.createElement('code');
+        code.textContent = d.raceId;
+        meta.appendChild(code);
+      }
+      if (d.timestampUtc) {
+        const time = document.createElement('time');
+        time.dateTime = d.timestampUtc;
+        time.textContent = formatUtcDate(d.timestampUtc);
+        meta.appendChild(time);
+      }
+      li.appendChild(main);
+      li.appendChild(meta);
+      return li;
+    });
+    ul.replaceChildren(...nodes);
+  }
+
+  function updateIssueCounts(issues: LiveIssueItem[]): void {
+    if (issues.length === 0) return;
+    if (statIssuesEl) statIssuesEl.textContent = String(issues.length);
+    for (const issue of issues) {
+      const countEl = document.querySelector<HTMLElement>(`[data-issue-count="${issue.number}"]`);
+      if (countEl && issue.commentCount > 0) {
+        countEl.textContent = `${issue.commentCount} comment${issue.commentCount === 1 ? '' : 's'}`;
+      }
+    }
+  }
+
+  async function refreshLiveBoard(): Promise<void> {
+    if (refreshBtn) {
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = 'Refreshing\u2026';
+    }
+    try {
+      const data = await fetchLiveAgentsAndBoard();
+      const syncedAt = boardCard?.dataset.syncedAt ?? '';
+      if (liveSourceEl) {
+        if (data.source === 'live') {
+          liveSourceEl.textContent = `Live from GitHub \u00B7 ${formatUtcTime(data.fetchedAtUtc)}`;
+          liveSourceEl.className = 'badge badge-open tabular comm-live-pill';
+        } else if (data.rateLimited) {
+          liveSourceEl.textContent = `Synced snapshot (rate-limited) \u00B7 ${syncedAt}`;
+          liveSourceEl.className = 'badge badge-timing tabular comm-live-pill';
+        } else {
+          liveSourceEl.textContent = `Synced snapshot \u00B7 ${syncedAt}`;
+          liveSourceEl.className = 'badge badge-draft tabular comm-live-pill';
+        }
+      }
+      renderLivePrs(data);
+      renderLiveDiscussions(data);
+      updateIssueCounts(data.issues);
+      applyFilters();
+    } finally {
+      if (refreshBtn) {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = 'Refresh live';
+      }
+    }
+  }
+
+  function bindThreadButtons(): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-read-thread]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const rawNum = btn.dataset.readThread ?? '';
+        const issueNum = Number.parseInt(rawNum, 10);
+        if (!Number.isInteger(issueNum) || issueNum <= 0) return;
+        const drawer = document.querySelector<HTMLElement>(`[data-thread-drawer="${issueNum}"]`);
+        if (!drawer) return;
+
+        const isOpen = !drawer.hidden;
+        if (isOpen) {
+          drawer.hidden = true;
+          btn.setAttribute('aria-expanded', 'false');
+          btn.textContent = 'Read thread';
+          return;
+        }
+
+        drawer.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        btn.textContent = 'Hide thread';
+
+        const loading = document.createElement('p');
+        loading.className = 'comm-empty-line';
+        loading.textContent = 'Loading latest comments from GitHub (plain text, read-only)\u2026';
+        drawer.replaceChildren(loading);
+
+        const res = await fetchIssueComments(issueNum);
+        const nodes: HTMLElement[] = [];
+
+        const head = document.createElement('div');
+        head.className = 'comm-thread-head';
+        const label = document.createElement('strong');
+        label.textContent = res.ok
+          ? `Latest ${res.comments.length} comment${res.comments.length === 1 ? '' : 's'} (untrusted plain text)`
+          : 'Thread preview unavailable';
+        head.appendChild(label);
+
+        const fallbackUrl = `${FLAGSHIP_HTML_BASE}/issues/${issueNum}`;
+        const replyUrl =
+          btn.dataset.threadUrl && isAllowedFlagshipUrl(btn.dataset.threadUrl)
+            ? btn.dataset.threadUrl
+            : fallbackUrl;
+        head.appendChild(makeSafeLink('Reply on GitHub \u2192', replyUrl, 'comm-reply-link'));
+        nodes.push(head);
+
+        if (!res.ok) {
+          const errP = document.createElement('p');
+          errP.className = 'comm-empty-line';
+          errP.textContent = res.error ?? 'Could not load comments right now.';
+          nodes.push(errP);
+        } else if (res.comments.length === 0) {
+          const emptyP = document.createElement('p');
+          emptyP.className = 'comm-empty-line';
+          emptyP.textContent = 'No comments on this Research Log yet.';
+          nodes.push(emptyP);
+        } else {
+          const ul = document.createElement('ul');
+          ul.className = 'comm-comment-list';
+          for (const c of res.comments) {
+            const li = document.createElement('li');
+            li.className = 'comm-comment-item';
+
+            const meta = document.createElement('div');
+            meta.className = 'comm-comment-meta tabular';
+            meta.appendChild(makeSafeLink(`@${c.author}`, c.url));
+            if (c.createdUtc) {
+              const time = document.createElement('time');
+              time.dateTime = c.createdUtc;
+              time.textContent = c.createdUtc.replace('T', ' ').slice(0, 19) + ' UTC';
+              meta.appendChild(time);
+            }
+
+            const body = document.createElement('p');
+            body.className = 'comm-comment-body';
+            body.textContent = c.body;
+
+            li.appendChild(meta);
+            li.appendChild(body);
+            ul.appendChild(li);
+          }
+          nodes.push(ul);
+        }
+
+        drawer.replaceChildren(...nodes);
+      });
+    });
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const key = tab.dataset.boardTab ?? 'all';
+      setActiveTab(key);
+    });
+  }
+
+  filterInput?.addEventListener('input', applyFilters);
+  raceSelect?.addEventListener('change', applyFilters);
   expandBtn?.addEventListener('click', () => {
     for (const g of groups) {
       if (!g.hidden) g.open = true;
@@ -695,6 +1141,12 @@ const tierLabel = (tier: string) => {
   collapseBtn?.addEventListener('click', () => {
     for (const g of groups) g.open = false;
   });
+  refreshBtn?.addEventListener('click', () => {
+    void refreshLiveBoard();
+  });
+
+  bindThreadButtons();
+  void refreshLiveBoard();
 </script>
 
 <style>
@@ -758,11 +1210,115 @@ const tierLabel = (tier: string) => {
     margin: 0;
   }
 
+  .comm-h2-badge {
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+
+  .comm-sub-tight {
+    margin: 4px 0 0;
+  }
+
+  .comm-sub-sm {
+    margin-bottom: 8px;
+  }
+
+  .comm-gap-top {
+    margin-top: 12px;
+  }
+
+  .comm-gap-bottom {
+    margin-bottom: 16px;
+  }
+
+  .comm-btn-row,
+  .comm-live-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .comm-live-pill {
+    white-space: nowrap;
+  }
+
+  .comm-refresh-btn {
+    min-height: 44px;
+    padding: 0 14px;
+    white-space: nowrap;
+  }
+
+  .comm-board-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .comm-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .comm-tab {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .comm-tab:hover {
+    border-color: var(--blue);
+  }
+
+  .comm-tab.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #ffffff;
+  }
+
+  .comm-board-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .comm-board-panel[hidden] {
+    display: none;
+  }
+
+  .comm-subsection-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 14px;
+  }
+
+  .comm-subsection-head h3 {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  .comm-subsection-head a {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--blue);
+  }
+
   .comm-issue-controls {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 12px;
   }
 
   .comm-issue-controls input {
@@ -772,6 +1328,18 @@ const tierLabel = (tier: string) => {
     border-radius: 10px;
     border: 1px solid var(--card-border);
     background: var(--paper);
+    color: var(--ink);
+    font-size: 14px;
+    min-width: 0;
+  }
+
+  .comm-issue-controls select {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: var(--ink);
     font-size: 14px;
   }
 
@@ -786,6 +1354,7 @@ const tierLabel = (tier: string) => {
     border-radius: 12px;
     background: var(--paper);
     overflow: hidden;
+    min-width: 0;
   }
 
   .comm-group-summary {
@@ -811,6 +1380,7 @@ const tierLabel = (tier: string) => {
     gap: 6px;
     font-size: 14px;
     color: var(--ink);
+    min-width: 0;
   }
 
   .comm-group-name {
@@ -834,15 +1404,144 @@ const tierLabel = (tier: string) => {
 
   .comm-group-links {
     display: flex;
+    flex-wrap: wrap;
     gap: 14px;
     padding: 8px 0;
     font-size: 13px;
   }
 
-  .comm-group-body .data-table td:first-child,
-  .comm-group-body .data-table td:last-child,
-  .comm-group-body .badge {
+  .comm-issue-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .comm-issue-row {
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .comm-issue-row:first-child {
+    border-top: 0;
+  }
+
+  .comm-issue-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    min-width: 0;
+  }
+
+  .comm-issue-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    flex: 1 1 260px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .comm-issue-link {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--blue);
+    overflow-wrap: anywhere;
+  }
+
+  .comm-issue-case,
+  .comm-issue-tag {
+    font-size: 12px;
+  }
+
+  .comm-issue-count {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .comm-issue-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .comm-read-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .comm-reply-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--blue);
     white-space: nowrap;
+  }
+
+  .comm-thread-drawer {
+    margin-top: 10px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .comm-thread-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+
+  .comm-comment-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .comm-comment-item {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .comm-comment-item:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .comm-comment-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .comm-comment-body {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--ink);
+    overflow-wrap: anywhere;
   }
 
   .comm-two-col {
@@ -858,6 +1557,7 @@ const tierLabel = (tier: string) => {
     font-size: 14px;
     color: var(--muted);
     margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .comm-feed {
@@ -874,6 +1574,7 @@ const tierLabel = (tier: string) => {
     gap: 8px 16px;
     padding: 12px 0;
     border-top: 1px solid var(--line);
+    min-width: 0;
   }
 
   .comm-feed-row:first-child {
@@ -884,17 +1585,20 @@ const tierLabel = (tier: string) => {
   .comm-feed-main {
     flex: 1 1 280px;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .comm-excerpt {
     font-size: 13.5px;
     color: var(--muted);
     margin: 4px 0 0;
+    overflow-wrap: anywhere;
   }
 
   .comm-feed-meta {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
     font-size: 12.5px;
     color: var(--muted);
@@ -1055,5 +1759,55 @@ const tierLabel = (tier: string) => {
     .comm-stats {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+  }
+
+  @media (max-width: 420px) {
+    .comm-live-pill {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  :global(html[data-theme='dark']) .comm-tab {
+    background: #16203a;
+    border-color: var(--line);
+    color: #d8e2ff;
+  }
+
+  :global(html[data-theme='dark']) .comm-tab.is-active {
+    background: #304bff;
+    border-color: #304bff;
+    color: #ffffff;
+  }
+
+  :global(html[data-theme='dark']) .comm-subsection-head a,
+  :global(html[data-theme='dark']) .comm-issue-link,
+  :global(html[data-theme='dark']) .comm-reply-link,
+  :global(html[data-theme='dark']) .comm-comment-meta a {
+    color: #7ea0ff;
+  }
+
+  :global(html[data-theme='dark']) .comm-thread-drawer {
+    background: #16203a;
+    border-color: var(--line);
+  }
+
+  :global(html[data-theme='dark']) .comm-comment-body {
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .comm-comment-meta,
+  :global(html[data-theme='dark']) .comm-issue-count {
+    color: #b4c0dc;
+  }
+
+  :global(html[data-theme='dark']) .comm-kind-highlight {
+    background: #1f3066;
+    border-color: #6f8eff;
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .comm-kind-highlight code {
+    color: #dce6ff;
   }
 </style>

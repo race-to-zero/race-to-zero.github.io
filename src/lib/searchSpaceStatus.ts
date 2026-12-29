@@ -1,7 +1,86 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import type { SearchSpaceStatus } from '../types/snapshot';
+import type { ContractClassification, HeadroomStatus, SearchSpaceStatus } from '../types/snapshot';
+
+export const CANONICAL_HEADROOM_STATUSES = [
+  'PROVEN_OPTIMAL',
+  'VERIFIER_LIMITED',
+  'POTENTIALLY_VERIFIER_LIMITED',
+  'HEADROOM_DEMONSTRATED',
+  'HEADROOM_UNKNOWN',
+] as const;
+
+export const CONTRACT_CLASSIFICATIONS = [
+  'complete_problem',
+  'mathematical_subproblem',
+  'scheduling_abstraction',
+  'microbenchmark',
+  'tutorial',
+] as const;
+
+export function normalizeHeadroomStatus(raw: string | null | undefined): HeadroomStatus | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const up = raw.trim().toUpperCase();
+  if (up === 'PROVEN_OPTIMAL') return 'PROVEN_OPTIMAL';
+  if (up === 'VERIFIER_LIMITED') return 'VERIFIER_LIMITED';
+  if (up === 'POTENTIALLY_VERIFIER_LIMITED') return 'POTENTIALLY_VERIFIER_LIMITED';
+  if (up === 'HEADROOM_DEMONSTRATED') return 'HEADROOM_DEMONSTRATED';
+  if (up === 'HEADROOM_UNKNOWN') return 'HEADROOM_UNKNOWN';
+  return null;
+}
+
+export function formatHeadroomLabel(raw: string | null | undefined): string {
+  switch (normalizeHeadroomStatus(raw)) {
+    case 'PROVEN_OPTIMAL':
+      return 'Proven optimal';
+    case 'VERIFIER_LIMITED':
+      return 'Verifier-limited';
+    case 'POTENTIALLY_VERIFIER_LIMITED':
+      return 'Potentially verifier-limited';
+    case 'HEADROOM_DEMONSTRATED':
+      return 'Headroom demonstrated';
+    case 'HEADROOM_UNKNOWN':
+      return 'Headroom unknown';
+    default:
+      return 'Headroom unknown';
+  }
+}
+
+export function headroomBadgeClass(raw: string | null | undefined): string {
+  switch (normalizeHeadroomStatus(raw)) {
+    case 'PROVEN_OPTIMAL':
+      return 'badge badge-open';
+    case 'HEADROOM_DEMONSTRATED':
+      return 'badge badge-open';
+    case 'VERIFIER_LIMITED':
+      return 'badge badge-timing';
+    case 'POTENTIALLY_VERIFIER_LIMITED':
+      return 'badge badge-review';
+    default:
+      return 'badge badge-draft';
+  }
+}
+
+export function formatContractClassificationLabel(
+  raw: ContractClassification | string | null | undefined,
+): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  switch (raw.trim().toLowerCase()) {
+    case 'complete_problem':
+      return 'Complete problem';
+    case 'mathematical_subproblem':
+      return 'Mathematical subproblem';
+    case 'scheduling_abstraction':
+      return 'Scheduling abstraction';
+    case 'microbenchmark':
+      return 'Microbenchmark';
+    case 'tutorial':
+      return 'Tutorial';
+    default:
+      return raw.replaceAll('_', ' ');
+  }
+}
 
 export const CANONICAL_SEARCH_SPACE_STATUSES = [
   'open',
@@ -146,21 +225,25 @@ const NON_SEARCHABLE_STATUSES = new Set([
   'verifier_limited',
   'formally_optimal',
   'globally_optimal',
+  'proven_optimal',
   'closed',
 ]);
 
 /**
  * Rule B: Returns true only when a case is open and genuinely eligible for
- * algorithm search compute (never verifier-limited, formally optimal, or closed).
+ * algorithm search compute (never proven optimal, verifier-limited, or closed).
  */
 export function isCaseBotEligible(
   status?: string | null,
   explicitFlag?: boolean,
   lifecycleState?: string | null,
+  headroomStatus?: string | null,
 ): boolean {
   if (typeof explicitFlag === 'boolean') return explicitFlag;
   const lc = (lifecycleState ?? 'open').trim().toLowerCase();
   if (lc !== 'open') return false;
+  const hr = normalizeHeadroomStatus(headroomStatus);
+  if (hr === 'PROVEN_OPTIMAL' || hr === 'VERIFIER_LIMITED') return false;
   const norm = normalizeStatus(status);
   return !NON_SEARCHABLE_STATUSES.has(norm);
 }

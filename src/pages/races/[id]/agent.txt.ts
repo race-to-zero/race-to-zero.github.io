@@ -13,8 +13,11 @@ import {
 } from '../../../config/site';
 import {
   buildSearchSpaceSummary,
+  formatContractClassificationLabel,
+  formatHeadroomLabel,
   getAssignableCaseIds,
   getExcludedCases,
+  normalizeHeadroomStatus,
 } from '../../../lib/searchSpaceStatus';
 import type { FamilyRecord, SnapshotV1 } from '../../../types/snapshot';
 import snapshotRaw from '../../../data/snapshot.json';
@@ -115,8 +118,10 @@ export const GET: APIRoute = ({ props }) => {
   const family = props.family as FamilyRecord;
   const snapshot = snapshotRaw as unknown as SnapshotV1;
   const approved = snapshot.open_races.find((r) => r.id === family.id);
+  const solvedEntry = (snapshot.solved_archive ?? []).find((s) => s.race_id === family.id);
   const contract = family.contract;
-  const specVersion = approved?.spec_version ?? contract?.spec_version ?? family.spec_version ?? 1;
+  const specVersion =
+    approved?.spec_version ?? solvedEntry?.spec_version ?? contract?.spec_version ?? family.spec_version ?? 1;
   const requiresBackward = Boolean(contract?.requires_backward);
   const acceptedKinds = contract?.accepted_kinds ?? (approved ? ['alg'] : ['json_plan', 'bean', 'cbean']);
   const limits = contract?.resource_limits;
@@ -138,7 +143,46 @@ export const GET: APIRoute = ({ props }) => {
                 ? 'Catalogued'
                 : rawMaturity.replaceAll('_', ' ');
   const missingPrimitives = family.missing_primitives ?? [];
-  const pkg = family.package_info;
+  const pkg = approved?.package_info ?? solvedEntry?.package_info ?? family.package_info;
+  const effectiveCases =
+    approved?.cases?.length
+      ? approved.cases
+      : solvedEntry?.cases?.length
+        ? solvedEntry.cases
+        : family.cases;
+  const contractClassRaw =
+    approved?.contract_classification ??
+    solvedEntry?.contract_classification ??
+    family.contract_classification ??
+    null;
+  const contractClassLabel = formatContractClassificationLabel(contractClassRaw);
+  const scopeNote =
+    approved?.executable_scope_note ??
+    solvedEntry?.executable_scope_note ??
+    family.executable_scope_note ??
+    null;
+  const rawHeadroom =
+    approved?.headroom_status ??
+    solvedEntry?.headroom_status ??
+    family.headroom_status ??
+    (solvedEntry ? 'PROVEN_OPTIMAL' : null);
+  const headroomStatus = normalizeHeadroomStatus(rawHeadroom);
+  const headroomLabel = rawHeadroom ? formatHeadroomLabel(rawHeadroom) : null;
+  const lowerBoundTheorem =
+    solvedEntry?.lower_bound_theorem ??
+    solvedEntry?.theorem ??
+    approved?.lower_bound_theorem ??
+    null;
+  const lowerBoundAxioms =
+    solvedEntry?.lower_bound_axioms ??
+    solvedEntry?.axioms ??
+    approved?.lower_bound_axioms ??
+    [];
+  const lowerBoundReplay =
+    solvedEntry?.lower_bound_replay_command ??
+    solvedEntry?.replay_command ??
+    approved?.lower_bound_replay_command ??
+    null;
   const isTimingOnly = contract?.cost_metric?.timing_only ?? family.proposed_work_unit === null;
   const raceIssues = (snapshot.community?.research_issues?.issues ?? []).filter(
     (iss) => iss.race_id === family.id,
@@ -146,9 +190,11 @@ export const GET: APIRoute = ({ props }) => {
   const hasGmLicenceHold = Array.isArray(family.reference_ids) && family.reference_ids.includes('gm');
   const hasServedSbean = Boolean(pkg?.reference_sbean_path);
   const candidatePlaceholder = 'candidate.sbean';
-  const statusLabel = approved
-    ? approved.status
-    : contract?.activation_status ?? family.status ?? (isTimingOnly ? 'timing_only' : 'draft');
+  const statusLabel = solvedEntry
+    ? 'optimal (archived)'
+    : approved
+      ? approved.status
+      : contract?.activation_status ?? family.status ?? (isTimingOnly ? 'timing_only' : 'draft');
 
   const blockers =
     family.blockers && family.blockers.length > 0
@@ -160,22 +206,26 @@ export const GET: APIRoute = ({ props }) => {
           'Two independent reviewer sign-offs required before opening competitive intake',
         ];
 
-  const perCaseStatuses = family.cases.map((c) => ({
+  const perCaseStatuses = effectiveCases.map((c) => ({
     caseId: c.case_id,
-    status: approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status ?? approved?.search_space_status ?? family.search_space_status ?? 'open',
+    status: approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status ?? approved?.search_space_status ?? family.search_space_status ?? (solvedEntry ? 'formally_optimal' : 'open'),
   }));
   const ssSummary = buildSearchSpaceSummary(perCaseStatuses);
-  const eligibilityInput = approved ?? {
-    lifecycle_state: family.phase === 'closed' ? 'closed' : 'open',
-    search_space_status: family.search_space_status ?? 'open',
-    cases: family.cases,
-  };
-  const assignableCaseIds = getAssignableCaseIds(eligibilityInput);
+  const eligibilityInput = solvedEntry
+    ? { lifecycle_state: 'optimal', search_space_status: 'formally_optimal' as const, assignable_case_ids: [], cases: effectiveCases }
+    : approved ?? {
+        lifecycle_state: family.phase === 'closed' ? 'closed' : 'open',
+        search_space_status: family.search_space_status ?? 'open',
+        cases: effectiveCases,
+      };
+  const assignableCaseIds = headroomStatus === 'PROVEN_OPTIMAL' ? [] : getAssignableCaseIds(eligibilityInput);
   const excludedCases = getExcludedCases(eligibilityInput);
-  const caseLines = family.cases.map((c) => {
-    const st = approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status;
+  const caseLines = effectiveCases.map((c) => {
+    const inc = approved?.case_incumbents?.[c.case_id];
+    const st = inc?.search_space_status ?? c.search_space_status;
+    const hr = inc?.headroom_status ?? c.headroom_status;
     const isTarget = assignableCaseIds.includes(c.case_id);
-    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}${isTarget ? ' [BOT_ELIGIBLE: true]' : ' [EXCLUDED FROM SEARCH -- DO NOT TARGET]'}`;
+    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}${hr ? ` [headroom: ${hr}]` : ''}${isTarget ? ' [BOT_ELIGIBLE: true]' : ' [EXCLUDED FROM SEARCH -- DO NOT TARGET]'}`;
   });
   const hasVerifierLimited =
     ssSummary.limitedCases.length > 0 || ssSummary.potentialCases.length > 0;
@@ -200,6 +250,17 @@ export const GET: APIRoute = ({ props }) => {
     `Phase: ${family.phase}`,
     `Maturity: Level ${maturityLevel} · ${maturityLabel}`,
     `Activation status: ${statusLabel}${approved ? '' : ' (not open for competitive intake)'}`,
+    ...(contractClassLabel ? [`Contract classification: ${contractClassLabel} (${contractClassRaw})`] : []),
+    ...(scopeNote ? [`Executable scope note: ${scopeNote}`] : []),
+    ...(headroomLabel ? [`Headroom status: ${headroomStatus ?? headroomLabel} (${headroomLabel})`] : []),
+    ...(lowerBoundTheorem
+      ? [
+          `Proved lower bound: ${solvedEntry?.lower_bound ?? approved?.lower_bound ?? 'proved'} (theorem: ${lowerBoundTheorem})`,
+          ...(lowerBoundAxioms.length > 0 ? [`Lower-bound axioms: ${lowerBoundAxioms.join(', ')}`] : []),
+          ...(lowerBoundReplay ? [`Lower-bound replay: ${lowerBoundReplay}`] : []),
+          'Attribution: Shipped reference (0 pts) -- formally verified optimal under v' + specVersion + ' contract (not a community discovery).',
+        ]
+      : []),
     `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} — ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
     'GPU-assisted private discovery: allowed ONLY with explicit local operator permission (non-competitive development evidence).',
     ...(isTimingOnly ? [`Official GPU benchmarking: disabled pending dedicated isolated operators -- ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`] : []),
@@ -256,7 +317,7 @@ export const GET: APIRoute = ({ props }) => {
       ? ['Required gradients:', ...contract.required_gradients.map((g) => `- ${g}`)]
       : ['Required gradients: none (forward / non-gradient family).']),
     '',
-    `### Workload cases (${family.cases.length})`,
+    `### Executable workload cases (${effectiveCases.length})`,
     '',
     ...caseLines,
     '',
@@ -264,27 +325,35 @@ export const GET: APIRoute = ({ props }) => {
     '',
     `- Family page: ${SITE_ORIGIN}races/${family.id}/`,
     `- Canonical contracts: ${SOURCE_REPO_URL}/blob/main/challenges/contracts/races.json`,
-    `- Spec status: ${hasServedSbean ? `Clean-room ${approved ? '' : 'draft '}.sbean package served (${pkg?.version ?? 'v1'})` : `Specification / catalogue draft only (L${maturityLevel} ${maturityLabel}); no downloadable .sbean file served yet.`}`,
+    `- Spec status: ${hasServedSbean ? `Clean-room ${approved || solvedEntry ? '' : 'draft '}.sbean package served (${pkg?.version ?? 'v' + specVersion})` : `Specification / catalogue draft only (L${maturityLevel} ${maturityLabel}); no downloadable .sbean file served yet.`}`,
     ...(pkg?.has_package
       ? [
           ...(pkg.reference_sbean_path
-            ? [`- Reference .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/reference.sbean (sha256: ${pkg.reference_sbean_sha256 ?? 'unknown'})`]
+            ? [`- Reference .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v' + specVersion}/reference.sbean${pkg.reference_sbean_sha256 ? ` (sha256: ${pkg.reference_sbean_sha256})` : ''}`]
             : []),
           ...(pkg.baseline_sbean_path
-            ? [`- Baseline .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/baseline.sbean (sha256: ${pkg.baseline_sbean_sha256 ?? 'unknown'})`]
+            ? [`- Baseline .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v' + specVersion}/baseline.sbean${pkg.baseline_sbean_sha256 ? ` (sha256: ${pkg.baseline_sbean_sha256})` : ''}`]
+            : []),
+          ...(pkg.cases_json_path
+            ? [`- Executable cases.json: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v' + specVersion}/cases.json${pkg.cases_json_sha256 ? ` (sha256: ${pkg.cases_json_sha256})` : ''}`]
+            : []),
+          ...(pkg.readme_path
+            ? [`- Package README.md: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v' + specVersion}/README.md${pkg.readme_sha256 ? ` (sha256: ${pkg.readme_sha256})` : ''}`]
             : []),
           ...(pkg.example_sbeans ?? []).map((ex) => {
             const matchesExcluded = excludedCases.some((e) => ex.name.includes(e.caseId));
-            return `- Example .sbean${matchesExcluded ? ' [reference only -- do NOT target for search]' : ''}: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/examples/${ex.name} (sha256: ${ex.sha256})`;
+            return `- Example .sbean${matchesExcluded ? ' [reference only -- do NOT target for search]' : ''}: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v' + specVersion}/examples/${ex.name}${ex.sha256 ? ` (sha256: ${ex.sha256})` : ''}`;
           }),
         ]
       : []),
     '',
     '## 5. Activation & licence status',
     '',
-    approved
-      ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (verified with Lean 4.14.0 replay; receipts signed and verifiable offline).`
-      : `DRAFT / CLOSED: competitive intake is paused for this family (${snapshot.counts.open_races} open race(s) sitewide). Work prepared now is local exploration only.`,
+    solvedEntry
+      ? `PROVEN OPTIMAL / ARCHIVED: upper bound equals proved lower bound (${solvedEntry.optimal_cost} == ${solvedEntry.lower_bound}). Do NOT target with algorithm search. Shipped reference (0 pts) -- see ${SITE_ORIGIN}archive/.`
+      : approved
+        ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (verified with Lean 4.14.0 replay; receipts signed and verifiable offline).`
+        : `DRAFT / CLOSED: competitive intake is paused for this family (${snapshot.counts.open_races} open race(s) sitewide). Work prepared now is local exploration only.`,
     ...(family.id === 'N03'
       ? [
           approved
@@ -316,34 +385,37 @@ export const GET: APIRoute = ({ props }) => {
     ...(missingPrimitives.length > 0
       ? ['', 'Missing primitives / specs before activation:', ...missingPrimitives.map((m) => `- ${m}`)]
       : []),
-    ...(approved
+    ...(approved || solvedEntry
       ? []
       : ['', 'What blocks opening:', ...blockers.map((b) => `- ${b}`)]),
     '',
     '## 6. Concrete next step (validation & authoring)',
     '',
-    `1. Validate locally at ${SITE_ORIGIN}join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`,
-    '2. Install Bean locally (optional, only with explicit local operator permission):',
-    '       pip install bean-lang==0.5.3',
-    '3. Draft using this Safe Bean (.sbean) header template:',
+    ...(solvedEntry
+      ? [
+          '1. Do NOT target this race with search compute — it is formally proved optimal and archived.',
+          `2. Inspect the archive entry at ${SITE_ORIGIN}archive/ or replay the Lean lower-bound certificate locally:`,
+          ...(lowerBoundReplay ? [`       ${lowerBoundReplay}`] : []),
+        ]
+      : [
+          `1. Validate locally at ${SITE_ORIGIN}join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`,
+          '2. Install Bean locally (optional, only with explicit local operator permission):',
+          '       pip install bean-lang==0.5.3',
+          '3. Draft using this Safe Bean (.sbean) header template:',
+        ]),
     '',
-    ...(approved && family.id !== 'N03' && family.id !== 'O02'
+    ...(approved && assignableCaseIds.length > 0
       ? [
           '       #@sbean version=2',
           '       #@kind alg',
           `       #@race ${family.id}`,
           `       #@spec_version ${specVersion}`,
-          `       #@case ${family.id}-1`,
+          `       #@case ${assignableCaseIds[0]}`,
           '       #@parent baseline',
         ]
-      : family.id === 'N03' || family.id === 'O02'
+      : approved
         ? [
-            '       #@sbean version=2',
-            '       #@kind alg',
-            `       #@race ${family.id}`,
-            `       #@spec_version ${specVersion}`,
-            `       #@case ${family.id}-1`,
-            '       #@parent baseline',
+            '       # No assignable cases open for algorithm search on this race.',
           ]
         : [
             '       #@sbean version=1',

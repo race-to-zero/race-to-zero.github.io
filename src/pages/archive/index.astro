@@ -11,16 +11,47 @@ import type {
   SolvedArchiveRecord,
 } from '../../types/snapshot';
 import { ENGINE_REPO_URL, PARTICIPATION_SHORT_NOTICE } from '../../config/site';
+import { formatContractClassificationLabel } from '../../lib/searchSpaceStatus';
+
+interface ArchiveCaseResult {
+  case_id: string;
+  baseline_cost?: number | null;
+  optimal_cost?: number | null;
+  lower_bound?: number | null;
+  theorem?: string | null;
+  status?: string | null;
+  reference_sbean_path?: string | null;
+}
 
 interface ExtendedArchiveRecord extends SolvedArchiveRecord {
   lower_bound_strategy?: string | null;
   admissible_space?: string | null;
   closed_cases?: string[];
+  case_results?: ArchiveCaseResult[];
   total_cases?: number | null;
   successor_race_id?: string | null;
   reopened_reason?: string | null;
   integrity_note?: string | null;
+  reference_sbean_path?: string | null;
+  reference_sbean_sha256?: string | null;
+  baseline_sbean_path?: string | null;
+  baseline_sbean_sha256?: string | null;
+  cases_json_path?: string | null;
+  solution_attribution?: string | null;
+  is_shipped_reference?: boolean;
   is_fixture?: boolean;
+}
+
+function safeArtifactHref(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const normalized = trimmed.startsWith('challenges/') ? `/${trimmed}` : trimmed;
+  if (!normalized.startsWith('/challenges/')) return null;
+  if (normalized.includes('..') || normalized.includes('\\') || normalized.includes('?')) {
+    return null;
+  }
+  if (!/\.(sbean|json|md)$/.test(normalized)) return null;
+  return normalized;
 }
 
 const snapshot = rawSnapshot as unknown as SnapshotV1 & {
@@ -31,7 +62,18 @@ const isNonProduction = snapshot.fixture_mode !== 'production';
 const solvedArchive: ExtendedArchiveRecord[] = Array.isArray(snapshot.solved_archive)
   ? snapshot.solved_archive
   : [];
-const openRaces: ApprovedRace[] = snapshot.open_races ?? [];
+const openRaces: ApprovedRace[] = (snapshot.open_races ?? []).filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
+);
+const totalClosedCases = solvedArchive.reduce((acc, item) => {
+  if (Array.isArray(item.case_results) && item.case_results.length > 0) {
+    return acc + item.case_results.length;
+  }
+  if (Array.isArray(item.closed_cases) && item.closed_cases.length > 0) {
+    return acc + item.closed_cases.length;
+  }
+  return acc + (typeof item.total_cases === 'number' ? item.total_cases : 0);
+}, 0);
 
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
@@ -139,6 +181,9 @@ const PROOF_STRATEGIES = [
       <div class="archive-stat-card">
         <span class="archive-stat-label">Solved / closed races</span>
         <strong class="archive-stat-value tabular">{solvedArchive.length}</strong>
+        {totalClosedCases > 0 && (
+          <span class="archive-stat-sub tabular">{totalClosedCases} cases formally closed</span>
+        )}
       </div>
       <div class="archive-stat-card">
         <span class="archive-stat-label">Open races awaiting optimality</span>
@@ -172,9 +217,7 @@ const PROOF_STRATEGIES = [
         </p>
         <div class="archive-actions">
           <a class="btn-primary" href="/results/">View dual-frontier results</a>
-          <a class="btn-secondary" href="/races/">
-            Browse {snapshot.counts.open_races > 0 ? 'open & draft' : 'draft'} races
-          </a>
+          <a class="btn-secondary" href="/races/">Browse open races</a>
           <a class="btn-secondary" href="/rules/">Read optimality &amp; closure rules</a>
         </div>
       </section>
@@ -197,10 +240,48 @@ const PROOF_STRATEGIES = [
           const meta = lifecycleMeta(isContradiction ? 'quarantined' : item.lifecycle_state);
           const history = Array.isArray(item.history) ? item.history : [];
           const axioms = Array.isArray(item.axioms) ? item.axioms : [];
+          const caseResults = Array.isArray(item.case_results) ? item.case_results : [];
+          const scopeBadge = formatContractClassificationLabel(item.contract_classification) ?? '';
+          const pkgInfo = item.package_info;
+          const refHref = safeArtifactHref(pkgInfo?.reference_sbean_path ?? item.reference_sbean_path);
+          const baseHref = safeArtifactHref(pkgInfo?.baseline_sbean_path ?? item.baseline_sbean_path);
+          const casesHref = safeArtifactHref(pkgInfo?.cases_json_path ?? item.cases_json_path);
+          const refSha = pkgInfo?.reference_sbean_sha256 ?? item.reference_sbean_sha256 ?? null;
+          const baseSha = pkgInfo?.baseline_sbean_sha256 ?? item.baseline_sbean_sha256 ?? null;
+          const effectiveAttribution = item.reference_attribution ?? item.solution_attribution ?? null;
+          const effectiveTheorem = item.theorem ?? item.lower_bound_theorem ?? null;
+          const effectiveAxioms =
+            axioms.length > 0
+              ? axioms
+              : Array.isArray(item.lower_bound_axioms)
+                ? item.lower_bound_axioms
+                : [];
+          const effectiveReplayCmd = item.replay_command ?? item.lower_bound_replay_command ?? null;
+          const isShippedRef =
+            item.is_shipped_reference === true ||
+            (typeof effectiveAttribution === 'string' &&
+              /shipped reference/i.test(effectiveAttribution)) ||
+            (!item.upper_entry_id &&
+              (!item.solution_discoverer || /shipped reference/i.test(item.solution_discoverer)));
+          const discovererLabel = isShippedRef
+            ? effectiveAttribution || `Shipped reference (0 pts) — formally verified optimal under v${item.spec_version} contract`
+            : item.solution_discoverer ?? 'Unassigned';
+          const barBase =
+            typeof item.baseline_cost === 'number' && item.baseline_cost > 0
+              ? item.baseline_cost
+              : typeof upper === 'number' && upper > 0
+                ? upper
+                : null;
+          const barRatioPct =
+            barBase !== null && typeof upper === 'number'
+              ? Math.max(4, Math.min(100, (upper / barBase) * 100))
+              : null;
           const caseNote =
-            Array.isArray(item.closed_cases) && item.closed_cases.length > 0
-              ? `${item.closed_cases.length}${item.total_cases ? ` / ${item.total_cases}` : ''} cases closed`
-              : 'Race-wide closure';
+            caseResults.length > 0
+              ? `${caseResults.length}${item.total_cases ? ` / ${item.total_cases}` : ''} cases closed`
+              : Array.isArray(item.closed_cases) && item.closed_cases.length > 0
+                ? `${item.closed_cases.length}${item.total_cases ? ` / ${item.total_cases}` : ''} cases closed`
+                : 'Race-wide closure';
 
           return (
             <article
@@ -223,10 +304,17 @@ const PROOF_STRATEGIES = [
                         <span aria-hidden="true">{meta.symbol}</span> {meta.label}
                       </span>
                     )}
+                    {scopeBadge && <span class="badge badge-draft">{scopeBadge}</span>}
+                    {isShippedRef && (
+                      <span class="badge badge-draft">Shipped reference (0 pts)</span>
+                    )}
                     {item.is_fixture && <span class="badge badge-retired">Fixture</span>}
                   </div>
                   <h2>{item.title}</h2>
                   {item.summary && <p class="archive-summary">{item.summary}</p>}
+                  {item.executable_scope_note && (
+                    <p class="archive-scope-note">{item.executable_scope_note}</p>
+                  )}
                 </div>
                 <div class="archive-closure-meta tabular">
                   <span>{caseNote}</span>
@@ -279,16 +367,28 @@ const PROOF_STRATEGIES = [
                 {upper === 0 && lower === 0 && ' (zero-cost exact match resolves to 0.0%)'}
               </p>
 
+              {barRatioPct !== null && isOptimal && (
+                <div class="archive-conv" aria-label={`Upper and lower bounds meet at ${fmtNum(upper)} (${fmtNum(barBase)} baseline)`}>
+                  <div class="archive-conv-track" aria-hidden="true">
+                    <span class="archive-conv-bar" style={`width:${barRatioPct}%`}></span>
+                    <span class="archive-conv-pin" style={`left:${barRatioPct}%`}></span>
+                  </div>
+                  <span class="archive-conv-caption tabular">
+                    Upper ({fmtNum(upper)}) = Lower ({fmtNum(lower)}) — frontiers met (0.0% gap)
+                  </span>
+                </div>
+              )}
+
               <section class="archive-section" aria-label={`Recognition for ${item.race_id}`}>
                 <h3>Separate role recognition</h3>
                 <p class="archive-sub">
                   Discovery, lower-bound proof, and closure are credited independently regardless of
-                  arrival order. Humans and agents earn identical points.
+                  arrival order. Shipped references earn 0 points. Humans and agents earn identical points.
                 </p>
                 <div class="archive-roles-grid">
                   <div class="archive-role-box">
                     <span class="archive-role-label">Solution discoverer</span>
-                    <strong>{item.solution_discoverer ?? 'Unassigned'}</strong>
+                    <strong>{discovererLabel}</strong>
                     {item.upper_entry_id && (
                       <a href={`/entries/${encodeURIComponent(item.upper_entry_id)}/`}>
                         Entry {item.upper_entry_id}
@@ -340,7 +440,7 @@ const PROOF_STRATEGIES = [
                       </tr>
                       <tr>
                         <th>Lean theorem</th>
-                        <td>{item.theorem ? <code>{item.theorem}</code> : '—'}</td>
+                        <td>{effectiveTheorem ? <code>{effectiveTheorem}</code> : '—'}</td>
                       </tr>
                       <tr>
                         <th>Lean toolchain</th>
@@ -349,8 +449,8 @@ const PROOF_STRATEGIES = [
                       <tr>
                         <th>Verified axioms</th>
                         <td>
-                          {axioms.length > 0
-                            ? axioms.map((a, i) => (
+                          {effectiveAxioms.length > 0
+                            ? effectiveAxioms.map((a, i) => (
                                 <>
                                   {i > 0 && ', '}
                                   <code>{a}</code>
@@ -363,10 +463,10 @@ const PROOF_STRATEGIES = [
                   </table>
                 </div>
 
-                {item.replay_command && (
+                {effectiveReplayCmd && (
                   <div class="archive-replay">
                     <span class="archive-role-label">Independent Lean replay command</span>
-                    <pre tabindex="0"><code>{item.replay_command}</code></pre>
+                    <pre tabindex="0"><code>{effectiveReplayCmd}</code></pre>
                   </div>
                 )}
               </section>
@@ -424,14 +524,96 @@ const PROOF_STRATEGIES = [
                 </section>
               )}
 
+              {caseResults.length > 0 && (
+                <section
+                  class="archive-section"
+                  aria-label={`Per-case optimal bounds for ${item.race_id}`}
+                >
+                  <h3>Closed cases ({caseResults.length})</h3>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Case</th>
+                          <th>Baseline</th>
+                          <th>Upper (verified)</th>
+                          <th>Lower (proved)</th>
+                          <th>Lean theorem</th>
+                          <th>Artifact</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {caseResults.map((cr) => {
+                          const crHref = safeArtifactHref(cr.reference_sbean_path);
+                          return (
+                            <tr>
+                              <td class="tabular"><strong>{cr.case_id}</strong></td>
+                              <td class="tabular">{fmtNum(cr.baseline_cost)}</td>
+                              <td class="tabular">{fmtNum(cr.optimal_cost)}</td>
+                              <td class="tabular">{fmtNum(cr.lower_bound)}</td>
+                              <td>{cr.theorem ? <code>{cr.theorem}</code> : '—'}</td>
+                              <td>
+                                {crHref ? (
+                                  <a href={crHref} download>.sbean</a>
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {(refHref || baseHref || casesHref) && (
+                <section
+                  class="archive-section"
+                  aria-label={`Downloadable artifacts for ${item.race_id}`}
+                >
+                  <h3>Verified artifacts (.sbean &amp; contract)</h3>
+                  <div class="archive-actions">
+                    {refHref && (
+                      <a class="btn-secondary" href={refHref} download>
+                        Download reference.sbean
+                      </a>
+                    )}
+                    {baseHref && (
+                      <a class="btn-secondary" href={baseHref} download>
+                        Download baseline.sbean
+                      </a>
+                    )}
+                    {casesHref && (
+                      <a class="btn-secondary" href={casesHref} download>
+                        Download cases.json
+                      </a>
+                    )}
+                  </div>
+                  {(refSha || baseSha) && (
+                    <div class="archive-hashes tabular">
+                      {refSha && (
+                        <div><code>reference.sbean</code> SHA-256: <code>{refSha}</code></div>
+                      )}
+                      {baseSha && (
+                        <div><code>baseline.sbean</code> SHA-256: <code>{baseSha}</code></div>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
+
               <div class="archive-card-footer">
                 <div class="archive-actions">
                   <a class="btn-secondary" href={`/results/?race=${encodeURIComponent(item.race_id)}`}>
                     View convergence chart
                   </a>
-                  <a class="btn-secondary" href={`/races/${encodeURIComponent(item.race_id)}/`}>
-                    Race specification
-                  </a>
+                  {openRaces.some((r) => r.id === item.race_id) && (
+                    <a class="btn-secondary" href={`/races/${encodeURIComponent(item.race_id)}/`}>
+                      Race specification
+                    </a>
+                  )}
                   {item.successor_race_id && (
                     <a
                       class="btn-primary"
@@ -592,6 +774,67 @@ const PROOF_STRATEGIES = [
   .archive-stat-date {
     font-size: 14px;
     color: var(--ink);
+  }
+
+  .archive-stat-sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .archive-scope-note {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+    border-left: 2px solid var(--card-border);
+    padding-left: 8px;
+  }
+
+  .archive-conv {
+    margin: 0 0 14px;
+    display: grid;
+    gap: 6px;
+  }
+
+  .archive-conv-track {
+    position: relative;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: visible;
+  }
+
+  .archive-conv-bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--blue);
+  }
+
+  .archive-conv-pin {
+    position: absolute;
+    top: -3px;
+    width: 4px;
+    height: 16px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: var(--red);
+  }
+
+  .archive-conv-caption {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ok-ink);
+  }
+
+  .archive-hashes {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    display: grid;
+    gap: 4px;
   }
 
   .archive-empty-head {

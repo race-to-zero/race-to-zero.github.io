@@ -1,0 +1,35 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "O02",
+  "version": "v1",
+  "activation_status": "draft",
+  "licence_note": "Clean-room Apache-2.0 combinational comparator-network specification (zero imported PBBS/CCCL code or data; upstream refs pb/cc remain pending_upstream_review).",
+  "tie_breaking": "descending_key_then_ascending_original_index",
+  "wire_convention": "0 <= i < j < N, larger (key, -orig_idx) placed on wire i",
+  "cases": [
+    {
+      "case_id": "O02-1",
+      "shape": {
+        "N": 16,
+        "k": 3
+      },
+      "max_comparators": 256
+    },
+    {
+      "case_id": "O02-2",
+      "shape": {
+        "N": 32,
+        "k": 5
+      },
+      "max_comparators": 1024
+    },
+    {
+      "case_id": "O02-3",
+      "shape": {
+        "N": 64,
+        "k": 8
+      },
+      "max_comparators": 4096
+    }
+  ]
+}

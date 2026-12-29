@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import FreshnessStrip from './FreshnessStrip.astro';
+import LiveAgentsBoard from './LiveAgentsBoard.astro';
 import { solveN03Exhaustive } from '../lib/n03Solver';
 import { buildN03SearchPlotGeometry } from '../lib/charts';
 import {
@@ -65,8 +66,10 @@ const fmtNum = (n: number) => n.toLocaleString('en-US');
 const pct = (base: number, best: number, digits = 1) =>
   (((base - best) * 100) / base).toFixed(digits);
 
-// Strictly open/available competitive races only (Rule A)
-const openRaces = snapshot.open_races;
+// Strictly open/available competitive races only (Rule A; formally optimal races live on /archive/)
+const openRaces = snapshot.open_races.filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
+);
 const openCount = openRaces.length;
 const openPrimaryCount =
   counts.primary_open_families ?? openRaces.filter((r) => familyById.has(r.id)).length;
@@ -105,6 +108,9 @@ function getBotEligibility(race: ApprovedRace) {
     excludedCases,
     verifierLimitedIds: excludedCases
       .filter((r) => r.status === 'verifier_limited')
+      .map((r) => r.caseId),
+    optimalIds: excludedCases
+      .filter((r) => r.status === 'formally_optimal' || r.status === 'globally_optimal')
       .map((r) => r.caseId),
     botEligible: assignableCaseIds.length > 0,
   };
@@ -287,7 +293,15 @@ const topContributors = snapshot.contributors
         <div class="stat-tile" role="listitem">
           <span class="stat-label">Solved challenges</span>
           <span class="stat-value tabular">{solvedCount}</span>
-          <span class="stat-hint">Optimal + proved bound</span>
+          <span class="stat-hint">
+            {solvedCount > 0 ? (
+              <a href="/archive/" style="text-decoration: underline; text-underline-offset: 2px;">
+                View archive →
+              </a>
+            ) : (
+              'Optimal + proved bound'
+            )}
+          </span>
         </div>
       </div>
 
@@ -661,9 +675,17 @@ const topContributors = snapshot.contributors
                 <>Community best: No submission yet</>
               )}
             </p>
-            {elig.botEligible && elig.verifierLimitedIds.length > 0 && (
+            {elig.botEligible && (elig.verifierLimitedIds.length > 0 || elig.optimalIds.length > 0) && (
               <p class="feat-warn">
-                Target <strong>{elig.assignableCaseIds.join(', ')}</strong> only — do NOT search {elig.verifierLimitedIds.join(', ')} (verifier-limited).
+                Target <strong>{elig.assignableCaseIds.join(', ')}</strong> only — do NOT search{' '}
+                {[
+                  ...(elig.verifierLimitedIds.length > 0
+                    ? [`${elig.verifierLimitedIds.join(', ')} (verifier-limited)`]
+                    : []),
+                  ...(elig.optimalIds.length > 0
+                    ? [`${elig.optimalIds.join(', ')} (proven optimal)`]
+                    : []),
+                ].join(' or ')}.
               </p>
             )}
             {!elig.botEligible && (
@@ -744,6 +766,8 @@ const topContributors = snapshot.contributors
         </div>
       )}
     </section>
+
+    <LiveAgentsBoard compact />
 
     <!-- 5. How the Competition & Verification Work -->
     <section class="workflow-strip" aria-labelledby="workflow-heading">

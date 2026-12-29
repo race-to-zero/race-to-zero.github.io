@@ -1,0 +1,106 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "O03",
+  "version": "v1",
+  "activation_status": "open",
+  "checker_family": "ComparatorNetwork",
+  "lean_module": "RaceToZero.Families.ComparatorNetwork",
+  "lean_theorem": "RaceToZero.Families.ComparatorNetwork.checkMergeSortedRunsDepth_sound",
+  "alg_block": "network",
+  "alg_submode": "merge_depth",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "O03-1",
+      "baseline_cost": 5,
+      "reference_cost": 3,
+      "search_space_status": "formally_optimal",
+      "spec_data": {
+        "n1": 2,
+        "n2": 2,
+        "max_comparators": 16,
+        "max_depth": 4,
+        "cost_metric": "comps"
+      },
+      "shape": {
+        "n1": 2,
+        "n2": 2,
+        "max_comparators": 16,
+        "max_depth": 4,
+        "cost_metric": "comps"
+      },
+      "lifecycle_state": "optimal",
+      "headroom_status": "PROVEN_OPTIMAL",
+      "headroom_note": "Formally proved optimal in pure core Lean 4.14.0 (upper = lower = 3; Exhaustive Lean 4.14.0 proof that no comparator network with <= 2 comparators merges (2, 2).). Shipped reference earns 0 pts.",
+      "bot_eligible": false,
+      "lower_bound": 3,
+      "lower_bound_status": "proved",
+      "lower_bound_theorem": "RaceToZero.LowerBoundCerts.o03_1_lower_bound_3"
+    },
+    {
+      "case_id": "O03-2",
+      "baseline_cost": 13,
+      "reference_cost": 9,
+      "search_space_status": "open",
+      "spec_data": {
+        "n1": 4,
+        "n2": 4,
+        "max_comparators": 32,
+        "max_depth": 5,
+        "cost_metric": "comps"
+      },
+      "shape": {
+        "n1": 4,
+        "n2": 4,
+        "max_comparators": 32,
+        "max_depth": 5,
+        "cost_metric": "comps"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 9 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "O03-3",
+      "baseline_cost": 33,
+      "reference_cost": 25,
+      "search_space_status": "open",
+      "spec_data": {
+        "n1": 8,
+        "n2": 8,
+        "max_comparators": 64,
+        "max_depth": 6,
+        "cost_metric": "comps"
+      },
+      "shape": {
+        "n1": 8,
+        "n2": 8,
+        "max_comparators": 64,
+        "max_depth": 6,
+        "cost_metric": "comps"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 25 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "lifecycle_state": "open",
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "contract_classification": "complete_problem",
+  "executable_scope_note": "Exact bounded-depth comparator networks merging two sorted runs of sizes (2, 2) depth<=4, (4, 4) depth<=5, and (8, 8) depth<=6. O03-1 is formally proved optimal (M(2,2)=3); O03-2 and O03-3 remain open.",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "O03-2",
+    "O03-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

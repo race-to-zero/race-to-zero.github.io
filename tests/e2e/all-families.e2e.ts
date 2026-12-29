@@ -4,16 +4,22 @@
 import { expect, test, type Page } from '@playwright/test';
 import snapshotRaw from '../../src/data/snapshot.json' with { type: 'json' };
 
-const OPEN_RACES = (
+const ALL_PACKAGE_RACES = (
   snapshotRaw as {
     open_races: Array<{
       id: string;
       spec_version: number;
+      status?: string;
+      lifecycle_state?: string;
       assignable_case_ids?: string[];
       cases: Array<{ case_id: string; bot_eligible?: boolean; search_space_status?: string }>;
     }>;
   }
 ).open_races;
+const OPEN_RACES = ALL_PACKAGE_RACES.filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && (r.status ?? 'open') === 'open',
+);
+const ARCHIVED_OPTIMAL_RACES = ALL_PACKAGE_RACES.filter((r) => r.lifecycle_state === 'optimal');
 
 const SCREENSHOT_DIR =
   (
@@ -39,12 +45,14 @@ async function assertNoHorizontalOverflow(page: Page, label: string): Promise<vo
 }
 
 test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, and 7-viewport visual QA', () => {
-  test('All 22 open races load cleanly on /join/ and /races/<ID>/ while demoted/draft IDs return non-fallback errors', async ({
+  test('All 15 active open races load on /join/ and /races/<ID>/ while 7 archived optimal & demoted IDs stay excluded from /join/', async ({
     page,
     request,
   }) => {
     test.setTimeout(90_000);
-    expect(OPEN_RACES).toHaveLength(22);
+    expect(ALL_PACKAGE_RACES).toHaveLength(22);
+    expect(OPEN_RACES).toHaveLength(15);
+    expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(7);
 
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -71,8 +79,15 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       }
     }
 
-    // Rule A: unavailable / demoted races NEVER appear in /join/ <select>, NEVER fall back, and 404 on /races/<ID>/
-    await expect(page.locator('#join-race option')).toHaveCount(22);
+    // Rule A: ONLY active open races (15) appear in /join/ <select>.
+    // Archived optimal races (7) NEVER appear in /join/ <select> yet still serve HTTP 200 on /races/<ID>/.
+    await expect(page.locator('#join-race option')).toHaveCount(15);
+    for (const archived of ARCHIVED_OPTIMAL_RACES) {
+      await page.goto(`/join/?race=${encodeURIComponent(archived.id)}&version=${archived.spec_version}`);
+      await expect(page.locator('#query-diagnostic'), `diagnostic for archived ${archived.id}`).toBeVisible();
+      await expect(page.locator('#selected-family-card')).toBeHidden();
+      expect((await request.get(`/races/${encodeURIComponent(archived.id)}/`)).status(), `${archived.id} archive HTML 200`).toBe(200);
+    }
     for (const demotedId of ['A01', 'M03', 'CL01']) {
       await page.goto(`/join/?race=${demotedId}&version=1`);
       await expect(page.locator('#query-diagnostic'), `diagnostic for ${demotedId}`).toBeVisible();
@@ -98,10 +113,10 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
     expect(errors).toEqual([]);
   });
 
-  test('All 22 open-race agent.txt briefs are pure ASCII, clean, and enforce Rule B', async ({
+  test('All 22 race agent.txt briefs (15 open + 7 archived) are pure ASCII, clean, and enforce Rule B', async ({
     request,
   }) => {
-    for (const race of OPEN_RACES) {
+    for (const race of ALL_PACKAGE_RACES) {
       const resp = await request.get(`/races/${encodeURIComponent(race.id)}/agent.txt`);
       expect(resp.status(), `${race.id}/agent.txt status`).toBe(200);
       const txt = await resp.text();

@@ -282,13 +282,26 @@ html[data-theme='dark'] .comm-principle {
   border-left-color: #7ea0ff;
 }
 
-html[data-theme='dark'] .maxim-band {
+html[data-theme='dark'] .maxim-band,
+html[data-theme='dark'] .maxim-inline {
   background: #0f172e;
   border-color: #2f406b;
+  color: #f4f7ff;
 }
 
-html[data-theme='dark'] .maxim-lines .maxim-accent {
-  color: #7ea0ff;
+html[data-theme='dark'] .maxim-lines p,
+html[data-theme='dark'] .maxim-inline p,
+html[data-theme='dark'] .maxim-inline strong {
+  color: #f4f7ff;
+}
+
+html[data-theme='dark'] .maxim-lines .maxim-accent,
+html[data-theme='dark'] .maxim-inline .maxim-accent {
+  color: #8fabff;
+}
+
+html[data-theme='dark'] .maxim-copy {
+  color: #c5d2f2;
 }
 
 html[data-theme='dark'] input,
@@ -519,4 +532,89 @@ html[data-theme='dark'] .qp-link {
 
 html[data-theme='dark'] .lb-dot-best {
   background: #6880ff;
+}
+
+/* White foreground on primary blue buttons, active tabs, and skip links
+ * (global.css uses color: var(--white), which dark mode remaps to #121a30). */
+html[data-theme='dark'] .btn-primary,
+html[data-theme='dark'] .hero-copy-btn,
+html[data-theme='dark'] .ppb-copy-btn,
+html[data-theme='dark'] .qp-copy-btn,
+html[data-theme='dark'] .finder-copy-btn,
+html[data-theme='dark'] .join-tab.is-active {
+  background: #304bff;
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .btn-primary:hover,
+html[data-theme='dark'] .hero-copy-btn:hover,
+html[data-theme='dark'] .ppb-copy-btn:hover,
+html[data-theme='dark'] .qp-copy-btn:hover,
+html[data-theme='dark'] .finder-copy-btn:hover {
+  background: #203deb;
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .hero-copy-btn svg {
+  stroke: #ffffff;
+}
+
+html[data-theme='dark'] .skip-link,
+html[data-theme='dark'] .skip-link:focus {
+  background: #304bff;
+  color: #ffffff;
+}
+
+/* Pastel banners, callouts, pills, and warnings */
+html[data-theme='dark'] .finder-panel,
+html[data-theme='dark'] .rsi-principle,
+html[data-theme='dark'] .practice-separation-banner,
+html[data-theme='dark'] .results-root .hm-even {
+  background: #172347;
+  border-color: #3b5399;
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] .safety-boundary,
+html[data-theme='dark'] .sfc-licence-hold,
+html[data-theme='dark'] .status-banner[style*='#fffdf5'] {
+  background: #2b2110 !important;
+  border-color: #8a641b !important;
+  color: #fde68a;
+}
+
+html[data-theme='dark'] .safety-boundary h2,
+html[data-theme='dark'] .safety-boundary h3,
+html[data-theme='dark'] .safety-boundary strong,
+html[data-theme='dark'] .status-banner[style*='#fffdf5'] strong {
+  color: #fde68a;
+}
+
+html[data-theme='dark'] .safety-boundary p,
+html[data-theme='dark'] .safety-boundary li,
+html[data-theme='dark'] .status-banner[style*='#fffdf5'] p {
+  color: #fef3c7;
+}
+
+html[data-theme='dark'] .race-id-lg,
+html[data-theme='dark'] .vd-pill-pending {
+  background: #1c284a;
+  border-color: #3b5399;
+  color: #b7c9ff;
+}
+
+html[data-theme='dark'] .vd-pill-na {
+  background: #1a233b;
+  border-color: #2f406b;
+  color: #b4c0dc;
+}
+
+html[data-theme='dark'] #detail-bookmark-btn[aria-pressed='true'] {
+  background: #1f3066;
+  border-color: #6f8eff;
+  color: #dce6ff;
+}
+
+html[data-theme='dark'] .lb-warn {
+  color: #fdba74;
 }

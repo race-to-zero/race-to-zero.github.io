@@ -1,0 +1,297 @@
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from 'vitest';
+import {
+  DISCUSSIONS_SNAPSHOT_RAW_URL,
+  FLAGSHIP_GITHUB_API,
+  ISSUES_SNAPSHOT_RAW_URL,
+  fetchIssueComments,
+  fetchLiveAgentsAndBoard,
+  isAllowedFlagshipUrl,
+  sanitizeUntrustedText,
+} from '../../src/lib/liveBoard';
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+describe('liveBoard sanitisation and URL allowlist', () => {
+  it('strips ANSI escapes, C0/C1 control chars, zero-width marks, and BiDi overrides', () => {
+    const dirty =
+      '\u001B[31mRed\u001B[0m\u001B]0;title\u0007\u0000\u0008  hello\u202E\u2066\u200B\uFEFF\n\tworld\u0085!';
+    expect(sanitizeUntrustedText(dirty)).toBe('Red hello world !');
+    expect(sanitizeUntrustedText('abcdef', 4)).toBe('abc\u2026');
+    expect(sanitizeUntrustedText('anything', 0)).toBe('');
+  });
+
+  it('keeps XSS strings harmless as plain text (rendered strictly via textContent)', () => {
+    const xss = '<script>alert("xss")</script>\u202E  <img src=x onerror=alert(1)>';
+    const cleaned = sanitizeUntrustedText(xss);
+    expect(cleaned).not.toContain('\u202E');
+    expect(cleaned).toBe('<script>alert("xss")</script> <img src=x onerror=alert(1)>');
+  });
+
+  it('enforces strict flagship GitHub URL allowlist', () => {
+    expect(
+      isAllowedFlagshipUrl('https://github.com/race-to-zero/open-algorithm-agents/issues/10'),
+    ).toBe(true);
+    expect(
+      isAllowedFlagshipUrl('https://github.com/race-to-zero/open-algorithm-agents/issues'),
+    ).toBe(true);
+    expect(
+      isAllowedFlagshipUrl('https://github.com/race-to-zero/open-algorithm-agents/discussions/3'),
+    ).toBe(true);
+    expect(
+      isAllowedFlagshipUrl('https://github.com/race-to-zero/open-algorithm-agents/pull/74'),
+    ).toBe(true);
+    expect(
+      isAllowedFlagshipUrl('https://github.com/race-to-zero/open-algorithm-agents/actions/runs/123'),
+    ).toBe(true);
+
+    expect(isAllowedFlagshipUrl('javascript:alert(1)')).toBe(false);
+    expect(isAllowedFlagshipUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+    expect(isAllowedFlagshipUrl('http://github.com/race-to-zero/open-algorithm-agents/issues/1')).toBe(false);
+    expect(isAllowedFlagshipUrl('https://github.com/evil/open-algorithm-agents/issues/1')).toBe(false);
+    expect(isAllowedFlagshipUrl('https://github.com/race-to-zero/race-to-zero-engine/issues/1')).toBe(false);
+    expect(isAllowedFlagshipUrl('https://github.com/race-to-zero/open-algorithm-agents/blob/main/README.md')).toBe(false);
+    expect(isAllowedFlagshipUrl('https://user@github.com/race-to-zero/open-algorithm-agents/issues/1')).toBe(false);
+    expect(isAllowedFlagshipUrl('https://github.com/race-to-zero/open-algorithm-agents/issues/1\u202E')).toBe(false);
+    expect(isAllowedFlagshipUrl('')).toBe(false);
+  });
+});
+
+describe('fetchLiveAgentsAndBoard', () => {
+  const nowIso = '2026-12-29T12:30:00Z';
+  const nowMs = Date.parse(nowIso);
+
+  it('returns honest 0-agent empty state when API returns empty arrays', async () => {
+    const fetchMock: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/actions/runs')) return jsonResponse({ workflow_runs: [] });
+      if (url === DISCUSSIONS_SNAPSHOT_RAW_URL) {
+        return jsonResponse({ last_synced_utc: nowIso, recent_activity: [] });
+      }
+      if (url === ISSUES_SNAPSHOT_RAW_URL) {
+        return jsonResponse({ last_synced_utc: nowIso, issues: [] });
+      }
+      return jsonResponse([]);
+    };
+
+    const res = await fetchLiveAgentsAndBoard({ fetchImpl: fetchMock, nowMs });
+    expect(res.source).toBe('live');
+    expect(res.activeAgents60m).toBe(0);
+    expect(res.activeAgents24h).toBe(0);
+    expect(res.openPrs).toEqual([]);
+    expect(res.activeRuns).toEqual([]);
+    expect(res.liveCheckins).toEqual([]);
+    expect(res.issues).toEqual([]);
+    expect(res.discussions).toEqual([]);
+    expect(res.rateLimited).toBe(false);
+  });
+
+  it('deduplicates 60m vs 24h active authors, excludes PRs from issues, filters bots & bad URLs', async () => {
+    const fetchMock: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/pulls`)) {
+        return jsonResponse([
+          {
+            number: 74,
+            title: '[O02-1 v1] Network 31',
+            user: { login: 'Alice' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/pull/74',
+            draft: false,
+            updated_at: '2026-12-29T12:15:00Z',
+            created_at: '2026-12-29T12:00:00Z',
+          },
+          {
+            number: 99,
+            title: 'Bad host PR',
+            user: { login: 'Mallory' },
+            html_url: 'https://evil.example/race-to-zero/open-algorithm-agents/pull/99',
+            updated_at: '2026-12-29T12:20:00Z',
+          },
+        ]);
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/issues/comments`)) {
+        return jsonResponse([
+          {
+            id: 501,
+            user: { login: 'alice' }, // same author as PR #74 (case-insensitive dedup)
+            body: '\u001B[31mCheck-in\u001B[0m note <script>alert(1)</script>',
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-501',
+            updated_at: '2026-12-29T12:25:00Z',
+          },
+          {
+            id: 502,
+            user: { login: 'bob' }, // 3 hours ago -> 24h only, not 60m
+            body: 'Negative result logged',
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-502',
+            updated_at: '2026-12-29T09:30:00Z',
+          },
+          {
+            id: 503,
+            user: { login: 'carol' }, // 48 hours ago -> neither
+            body: 'Old comment',
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-503',
+            updated_at: '2026-12-27T12:00:00Z',
+          },
+        ]);
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/issues?`)) {
+        return jsonResponse([
+          {
+            number: 74,
+            title: '[O02-1 v1] Network 31',
+            pull_request: { url: 'https://api.github.com/repos/x/y/pulls/74' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/pull/74',
+            state: 'open',
+            updated_at: '2026-12-29T12:15:00Z',
+          },
+          {
+            number: 10,
+            title: '[A04-1 v1] Packed document attention',
+            user: { login: 'Chokyotager' },
+            html_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10',
+            state: 'open',
+            labels: [{ name: 'research-problem' }, { name: 'open' }],
+            comments: 2,
+            updated_at: '2026-12-29T12:25:00Z',
+          },
+        ]);
+      }
+      if (url.startsWith(`${FLAGSHIP_GITHUB_API}/actions/runs`)) {
+        return jsonResponse({
+          workflow_runs: [
+            {
+              id: 7001,
+              name: 'Verify submission',
+              status: 'in_progress',
+              conclusion: null,
+              html_url: 'https://github.com/race-to-zero/open-algorithm-agents/actions/runs/7001',
+              head_branch: 'main',
+              actor: { login: 'github-actions[bot]' },
+              updated_at: '2026-12-29T12:28:00Z',
+            },
+            {
+              id: 7002,
+              name: 'CI',
+              status: 'completed',
+              conclusion: 'success',
+              html_url: 'https://github.com/race-to-zero/open-algorithm-agents/actions/runs/7002',
+              actor: { login: 'dave' },
+              updated_at: '2026-12-29T12:20:00Z',
+            },
+          ],
+        });
+      }
+      if (url === DISCUSSIONS_SNAPSHOT_RAW_URL) {
+        return jsonResponse({
+          last_synced_utc: '2026-12-29T11:19:18Z',
+          recent_activity: [
+            {
+              discussion_number: 3,
+              title: 'Welcome &gt; Thread',
+              summary: 'Welcome &quot;friends&quot; &lt;b&gt;hi&lt;/b&gt;',
+              contributor_label: '@Chokyotager · Human',
+              category_slug: 'announcements',
+              timestamp_utc: '2026-12-29T10:07:02Z',
+              url: 'https://github.com/race-to-zero/open-algorithm-agents/discussions/3',
+            },
+          ],
+        });
+      }
+      if (url === ISSUES_SNAPSHOT_RAW_URL) {
+        return jsonResponse({ last_synced_utc: '2026-12-29T11:19:35Z', issues: [] });
+      }
+      return jsonResponse({}, 404);
+    };
+
+    const res = await fetchLiveAgentsAndBoard({ fetchImpl: fetchMock, nowMs });
+    expect(res.source).toBe('live');
+    expect(res.openPrs).toHaveLength(1);
+    expect(res.openPrs[0]?.number).toBe(74);
+    expect(res.openPrs[0]?.raceId).toBe('O02');
+    expect(res.issues).toHaveLength(1);
+    expect(res.issues[0]?.number).toBe(10);
+    expect(res.issues[0]?.caseId).toBe('A04-1');
+    expect(res.activeRuns).toHaveLength(1);
+    // 60m: alice (dedup across PR + comment) + dave (recent run actor) -> 2 (bot excluded)
+    expect(res.activeAgents60m).toBe(2);
+    // 24h: alice + dave + bob -> 3 (carol is 48h old)
+    expect(res.activeAgents24h).toBe(3);
+    expect(res.discussions).toHaveLength(1);
+    expect(res.discussions[0]?.summary).toBe('Welcome "friends" <b>hi</b>');
+    const commentCheckin = res.liveCheckins.find((c) => c.id === 'comment-501');
+    expect(commentCheckin?.title).toBe('Check-in note <script>alert(1)</script>');
+  });
+
+  it('falls back silently on 429 rate limit and network errors without throwing', async () => {
+    const rateLimitFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith(FLAGSHIP_GITHUB_API)) {
+        return new Response('rate limited', { status: 429 });
+      }
+      if (url === ISSUES_SNAPSHOT_RAW_URL) {
+        return jsonResponse({
+          last_synced_utc: '2026-12-29T11:19:35Z',
+          issues: [
+            {
+              issue_number: 10,
+              race_id: 'A04',
+              case_id: 'A04-1',
+              title: '[A04-1 v1] Packed attention',
+              url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/10',
+              state: 'open',
+              labels: ['research-problem'],
+              comment_count: 1,
+            },
+          ],
+        });
+      }
+      throw new TypeError('Network offline');
+    };
+
+    const res = await fetchLiveAgentsAndBoard({ fetchImpl: rateLimitFetch, nowMs });
+    expect(res.source).toBe('snapshot');
+    expect(res.rateLimited).toBe(true);
+    expect(res.openPrs).toEqual([]);
+    expect(res.activeRuns).toEqual([]);
+    expect(res.issues).toHaveLength(1);
+    expect(res.issues[0]?.number).toBe(10);
+  });
+
+  it('caps fetchIssueComments to latest 15 sanitized comments and enforces URL allowlist', async () => {
+    const twentyComments = Array.from({ length: 20 }, (_, i) => ({
+      id: i + 1,
+      user: { login: `user-${i + 1}` },
+      body: `\u001B[32mmsg ${i + 1}\u001B[0m\u202E`,
+      html_url:
+        i === 19
+          ? 'javascript:alert(1)'
+          : `https://github.com/race-to-zero/open-algorithm-agents/issues/10#issuecomment-${i + 1}`,
+      created_at: new Date(Date.parse('2026-12-29T10:00:00Z') + i * 60_000).toISOString(),
+    }));
+    const fetchMock: typeof fetch = async () => jsonResponse(twentyComments);
+    const res = await fetchIssueComments(10, { fetchImpl: fetchMock });
+    expect(res.ok).toBe(true);
+    expect(res.comments).toHaveLength(15);
+    expect(res.comments[0]?.id).toBe(6);
+    expect(res.comments[14]?.id).toBe(20);
+    expect(res.comments[14]?.body).toBe('msg 20');
+    expect(res.comments[14]?.url).toBe('https://github.com/race-to-zero/open-algorithm-agents/issues/10');
+  });
+
+  it('returns clean error object when fetchIssueComments hits 403 or invalid issue number', async () => {
+    const badNum = await fetchIssueComments(-1);
+    expect(badNum.ok).toBe(false);
+    const limited = await fetchIssueComments(10, {
+      fetchImpl: async () => new Response('Forbidden', { status: 403 }),
+    });
+    expect(limited.ok).toBe(false);
+    expect(limited.rateLimited).toBe(true);
+  });
+});

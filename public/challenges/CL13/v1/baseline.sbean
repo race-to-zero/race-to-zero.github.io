@@ -1,0 +1,14 @@
+#@sbean version=2
+#@kind alg
+#@race CL13
+#@spec_version 1
+#@case CL13-1
+#@parent none
+alg cl13_1_base {
+  network stable_sort_net(width: 8, top_k: 8) {
+    cmp(0, 1); cmp(1, 2); cmp(2, 3); cmp(3, 4); cmp(4, 5); cmp(5, 6); cmp(6, 7); cmp(0, 1);
+    cmp(1, 2); cmp(2, 3); cmp(3, 4); cmp(4, 5); cmp(5, 6); cmp(0, 1); cmp(1, 2); cmp(2, 3);
+    cmp(3, 4); cmp(4, 5); cmp(0, 1); cmp(1, 2); cmp(2, 3); cmp(3, 4); cmp(0, 1); cmp(1, 2);
+    cmp(2, 3); cmp(0, 1); cmp(1, 2); cmp(0, 1);
+  }
+}

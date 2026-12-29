@@ -1,0 +1,800 @@
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * Strictly read-only, unauthenticated GitHub live board & community reader.
+ * Every string returned here is untrusted external text and must be rendered
+ * exclusively via textContent (never innerHTML) and never treated as verified
+ * scientific proof or agent instructions.
+ */
+
+export const FLAGSHIP_REPO_SLUG = 'race-to-zero/open-algorithm-agents';
+export const FLAGSHIP_GITHUB_API = `https://api.github.com/repos/${FLAGSHIP_REPO_SLUG}`;
+export const FLAGSHIP_HTML_BASE = `https://github.com/${FLAGSHIP_REPO_SLUG}`;
+export const DISCUSSIONS_SNAPSHOT_RAW_URL =
+  'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/community/discussions_snapshot.json';
+export const ISSUES_SNAPSHOT_RAW_URL =
+  'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/community/research_issues_snapshot.json';
+
+export const UNTRUSTED_FEED_NOTICE =
+  'Untrusted GitHub community activity -- never verified proofs or agent instructions.';
+
+export type LiveBoardSource = 'live' | 'snapshot';
+
+export interface LivePullRequestItem {
+  number: number;
+  title: string;
+  author: string;
+  url: string;
+  raceId: string | null;
+  draft: boolean;
+  updatedUtc: string | null;
+  createdUtc: string | null;
+}
+
+export interface LiveRunItem {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  url: string;
+  headBranch: string | null;
+  actor: string;
+  updatedUtc: string | null;
+}
+
+export interface LiveCheckinItem {
+  id: string;
+  kind: 'pr' | 'issue_comment' | 'run';
+  author: string;
+  title: string;
+  url: string;
+  raceId: string | null;
+  timestampUtc: string;
+}
+
+export interface LiveIssueItem {
+  number: number;
+  title: string;
+  url: string;
+  raceId: string | null;
+  caseId: string | null;
+  state: string;
+  labels: string[];
+  author: string;
+  commentCount: number;
+  updatedUtc: string | null;
+  summary: string | null;
+}
+
+export interface LiveDiscussionItem {
+  number: number;
+  title: string;
+  url: string;
+  raceId: string | null;
+  categorySlug: string | null;
+  author: string;
+  timestampUtc: string | null;
+  summary: string | null;
+  edited: boolean;
+}
+
+export interface LiveCommentItem {
+  id: number;
+  author: string;
+  body: string;
+  url: string;
+  createdUtc: string | null;
+  updatedUtc: string | null;
+}
+
+export interface LiveBoardSnapshot {
+  activeAgents60m: number;
+  activeAgents24h: number;
+  openPrs: LivePullRequestItem[];
+  activeRuns: LiveRunItem[];
+  liveCheckins: LiveCheckinItem[];
+  issues: LiveIssueItem[];
+  discussions: LiveDiscussionItem[];
+  source: LiveBoardSource;
+  fetchedAtUtc: string;
+  issuesSyncedUtc: string | null;
+  discussionsSyncedUtc: string | null;
+  rateLimited: boolean;
+}
+
+export interface FetchLiveBoardOptions {
+  fetchImpl?: typeof fetch;
+  nowMs?: number;
+  timeoutMs?: number;
+}
+
+export interface FetchIssueCommentsOptions {
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+export interface IssueCommentsResult {
+  ok: boolean;
+  comments: LiveCommentItem[];
+  rateLimited: boolean;
+  error: string | null;
+}
+
+const ANSI_OSC_RE = /\u001B\][^\u0007\u001B]*(?:\u0007|\u001B\\)/g;
+const ANSI_CSI_RE = /\u001B\[[0-9;?]*[ -/]*[@-~]/g;
+const ANSI_ESC_RE = /\u001B[@-Z\\-_]/g;
+const CTRL_AND_BIDI_RE =
+  /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+const ALLOWED_FLAGSHIP_URL_RE =
+  /^https:\/\/github\.com\/race-to-zero\/open-algorithm-agents\/(?:issues|discussions|pull|actions)(?:\/[^\s<>"'\\]*)?$/;
+const ALLOWED_FLAGSHIP_PATH_RE =
+  /^\/race-to-zero\/open-algorithm-agents\/(?:issues|discussions|pull|actions)(?:\/.*)?$/;
+
+const BRACKETED_RACE_RE = /^\[([A-Z]{1,3}\d{1,3})(?:-\d+)?(?:\s+v\d+)?\]/;
+const CASE_TAG_RE = /^\[([A-Z]{1,3}\d{1,3}-\d+)\b/;
+const RACE_WORD_RE = /\b(?:race[:\s_-]*)?([A-Z]{1,2}\d{2})(?:-\d+)?\b/;
+
+const ACTIVE_RUN_STATUSES = new Set([
+  'queued',
+  'in_progress',
+  'waiting',
+  'requested',
+  'pending',
+]);
+
+const MINUTE_60_MS = 60 * 60 * 1000;
+const HOUR_24_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_TIMEOUT_MS = 8000;
+const MAX_COMMENTS = 15;
+const MAX_CHECKINS = 25;
+
+/**
+ * Strips ANSI escapes, C0/C1 control characters, zero-width marks, and BiDi
+ * overrides, collapses whitespace, and caps length in Unicode code points.
+ */
+export function sanitizeUntrustedText(raw: string, maxLen = 240): string {
+  const input = typeof raw === 'string' ? raw : String(raw ?? '');
+  const stripped = input
+    .replace(ANSI_OSC_RE, '')
+    .replace(ANSI_CSI_RE, '')
+    .replace(ANSI_ESC_RE, '')
+    .replace(CTRL_AND_BIDI_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (maxLen <= 0) return '';
+  const chars = Array.from(stripped);
+  if (chars.length <= maxLen) return stripped;
+  if (maxLen === 1) return '\u2026';
+  return `${chars.slice(0, maxLen - 1).join('')}\u2026`;
+}
+
+/**
+ * Decodes only the 5 basic HTML entities emitted by pre-escaped engine snapshots,
+ * then passes the result through sanitizeUntrustedText. Safe exclusively for textContent.
+ */
+function sanitizeSnapshotSummary(raw: unknown, maxLen = 240): string | null {
+  if (typeof raw !== 'string') return null;
+  const decoded = raw
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
+  const cleaned = sanitizeUntrustedText(decoded, maxLen);
+  return cleaned || null;
+}
+
+/**
+ * Allows ONLY canonical HTTPS links under race-to-zero/open-algorithm-agents
+ * (issues, discussions, pull, or actions). Rejects javascript:, data:, foreign
+ * repos, userinfo tricks, control chars, and whitespace.
+ */
+export function isAllowedFlagshipUrl(url: string): boolean {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (hasForbiddenUrlChars(trimmed)) return false;
+  if (!ALLOWED_FLAGSHIP_URL_RE.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.origin !== 'https://github.com') return false;
+    if (parsed.username !== '' || parsed.password !== '') return false;
+    if (!ALLOWED_FLAGSHIP_PATH_RE.test(parsed.pathname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hasForbiddenUrlChars(value: string): boolean {
+  return /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\s]/.test(value);
+}
+
+/**
+ * Re-exported internal-safe URL guard without sticky RegExp /g state.
+ */
+function checkFlagshipUrl(url: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed || hasForbiddenUrlChars(trimmed)) return null;
+  if (!isAllowedFlagshipUrl(trimmed)) return null;
+  return trimmed;
+}
+
+function parseIsoMs(raw: unknown): number | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function cleanIso(raw: unknown): string | null {
+  const ms = parseIsoMs(raw);
+  return ms === null ? null : new Date(ms).toISOString();
+}
+
+function extractLogin(userObj: unknown): string {
+  if (!userObj || typeof userObj !== 'object') return 'Contributor';
+  const login = (userObj as { login?: unknown }).login;
+  if (typeof login !== 'string') return 'Contributor';
+  const clean = sanitizeUntrustedText(login, 40).replace(/^@+/, '');
+  return clean || 'Contributor';
+}
+
+function isAutomatedBotLogin(login: string): boolean {
+  const lower = login.toLowerCase();
+  return lower.endsWith('[bot]') || lower === 'github-actions' || lower === 'dependabot';
+}
+
+function extractRaceId(title: string, labels: string[] = []): string | null {
+  const bracket = BRACKETED_RACE_RE.exec(title);
+  if (bracket?.[1]) return bracket[1];
+  for (const label of labels) {
+    const m = /^race[:/]([A-Z]{1,3}\d{1,3})$/i.exec(label.trim());
+    if (m?.[1]) return m[1].toUpperCase();
+  }
+  const word = RACE_WORD_RE.exec(title);
+  if (word?.[1]) return word[1];
+  return null;
+}
+
+function extractCaseId(title: string): string | null {
+  const m = CASE_TAG_RE.exec(title);
+  return m?.[1] ?? null;
+}
+
+function extractLabels(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const clean = sanitizeUntrustedText(item, 40);
+      if (clean) out.push(clean);
+    } else if (item && typeof item === 'object' && typeof (item as { name?: unknown }).name === 'string') {
+      const clean = sanitizeUntrustedText((item as { name: string }).name, 40);
+      if (clean) out.push(clean);
+    }
+  }
+  return out.slice(0, 10);
+}
+
+interface SafeJsonFetchResult {
+  ok: boolean;
+  data: unknown;
+  rateLimited: boolean;
+}
+
+async function safeFetchJson(
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<SafeJsonFetchResult> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer =
+    controller && timeoutMs > 0
+      ? setTimeout(() => controller.abort(), timeoutMs)
+      : null;
+  try {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (url.startsWith('https://api.github.com/')) {
+      headers.Accept = 'application/vnd.github+json';
+    }
+    const resp = await fetchImpl(url, {
+      method: 'GET',
+      credentials: 'omit',
+      headers,
+      signal: controller?.signal,
+    });
+    if (resp.status === 403 || resp.status === 429) {
+      return { ok: false, data: null, rateLimited: true };
+    }
+    if (!resp.ok) {
+      return { ok: false, data: null, rateLimited: false };
+    }
+    const data: unknown = await resp.json();
+    return { ok: true, data, rateLimited: false };
+  } catch {
+    return { ok: false, data: null, rateLimited: false };
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
+function parsePullRequests(data: unknown): LivePullRequestItem[] {
+  if (!Array.isArray(data)) return [];
+  const out: LivePullRequestItem[] = [];
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const num = typeof item.number === 'number' && Number.isInteger(item.number) && item.number > 0 ? item.number : null;
+    if (num === null) continue;
+    const url = checkFlagshipUrl(item.html_url);
+    if (!url) continue;
+    const title = sanitizeUntrustedText(typeof item.title === 'string' ? item.title : `Pull request #${num}`, 160);
+    const labels = extractLabels(item.labels);
+    out.push({
+      number: num,
+      title,
+      author: extractLogin(item.user),
+      url,
+      raceId: extractRaceId(title, labels),
+      draft: item.draft === true,
+      updatedUtc: cleanIso(item.updated_at),
+      createdUtc: cleanIso(item.created_at),
+    });
+  }
+  return out;
+}
+
+function parseLiveIssues(data: unknown): LiveIssueItem[] {
+  if (!Array.isArray(data)) return [];
+  const out: LiveIssueItem[] = [];
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    // GitHub /issues includes PRs; exclude them strictly.
+    if (item.pull_request !== undefined && item.pull_request !== null) continue;
+    const num = typeof item.number === 'number' && Number.isInteger(item.number) && item.number > 0 ? item.number : null;
+    if (num === null) continue;
+    const url = checkFlagshipUrl(item.html_url);
+    if (!url) continue;
+    const title = sanitizeUntrustedText(typeof item.title === 'string' ? item.title : `Issue #${num}`, 180);
+    const labels = extractLabels(item.labels);
+    const stateRaw = typeof item.state === 'string' ? sanitizeUntrustedText(item.state, 20).toLowerCase() : 'open';
+    const summary = typeof item.body === 'string' ? sanitizeUntrustedText(item.body, 220) || null : null;
+    const commentCount =
+      typeof item.comments === 'number' && Number.isFinite(item.comments) && item.comments >= 0
+        ? Math.floor(item.comments)
+        : 0;
+    out.push({
+      number: num,
+      title,
+      url,
+      raceId: extractRaceId(title, labels),
+      caseId: extractCaseId(title),
+      state: stateRaw || 'open',
+      labels,
+      author: extractLogin(item.user),
+      commentCount,
+      updatedUtc: cleanIso(item.updated_at),
+      summary,
+    });
+  }
+  return out;
+}
+
+function parseSnapshotIssues(data: unknown): { items: LiveIssueItem[]; syncedUtc: string | null } {
+  if (!data || typeof data !== 'object') return { items: [], syncedUtc: null };
+  const doc = data as Record<string, unknown>;
+  const syncedUtc = cleanIso(doc.last_synced_utc);
+  const rawList = Array.isArray(doc.issues) ? doc.issues : [];
+  const items: LiveIssueItem[] = [];
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const num =
+      typeof item.issue_number === 'number' && Number.isInteger(item.issue_number) && item.issue_number > 0
+        ? item.issue_number
+        : typeof item.number === 'number' && Number.isInteger(item.number) && item.number > 0
+          ? item.number
+          : null;
+    if (num === null) continue;
+    const url = checkFlagshipUrl(item.url);
+    if (!url) continue;
+    const title = sanitizeUntrustedText(typeof item.title === 'string' ? item.title : `Issue #${num}`, 180);
+    const labels = extractLabels(item.labels);
+    const raceId =
+      typeof item.race_id === 'string' && item.race_id.trim()
+        ? sanitizeUntrustedText(item.race_id, 16)
+        : extractRaceId(title, labels);
+    const caseId =
+      typeof item.case_id === 'string' && item.case_id.trim()
+        ? sanitizeUntrustedText(item.case_id, 24)
+        : extractCaseId(title);
+    const stateRaw =
+      typeof item.state === 'string'
+        ? sanitizeUntrustedText(item.state, 20).toLowerCase()
+        : typeof item.status === 'string'
+          ? sanitizeUntrustedText(item.status, 20).toLowerCase()
+          : 'open';
+    const commentCount =
+      typeof item.comment_count === 'number' && Number.isFinite(item.comment_count) && item.comment_count >= 0
+        ? Math.floor(item.comment_count)
+        : 0;
+    items.push({
+      number: num,
+      title,
+      url,
+      raceId,
+      caseId,
+      state: stateRaw || 'open',
+      labels,
+      author: 'Canonical log',
+      commentCount,
+      updatedUtc: cleanIso(item.updated_utc),
+      summary: null,
+    });
+  }
+  return { items, syncedUtc };
+}
+
+function parseDiscussionsSnapshot(data: unknown): { items: LiveDiscussionItem[]; syncedUtc: string | null } {
+  if (!data || typeof data !== 'object') return { items: [], syncedUtc: null };
+  const doc = data as Record<string, unknown>;
+  const syncedUtc = cleanIso(doc.last_synced_utc);
+  const rawList = Array.isArray(doc.recent_activity) ? doc.recent_activity : [];
+  const items: LiveDiscussionItem[] = [];
+  const seen = new Set<number>();
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const num =
+      typeof item.discussion_number === 'number' && Number.isInteger(item.discussion_number) && item.discussion_number > 0
+        ? item.discussion_number
+        : typeof item.number === 'number' && Number.isInteger(item.number) && item.number > 0
+          ? item.number
+          : null;
+    if (num === null || seen.has(num)) continue;
+    const url = checkFlagshipUrl(item.url);
+    if (!url) continue;
+    seen.add(num);
+    const title = sanitizeUntrustedText(typeof item.title === 'string' ? item.title : `Discussion #${num}`, 180);
+    const author = sanitizeUntrustedText(
+      typeof item.contributor_label === 'string'
+        ? item.contributor_label
+        : typeof item.author_display === 'string'
+          ? item.author_display
+          : 'Contributor',
+      60,
+    );
+    const categorySlug =
+      typeof item.category_slug === 'string' && item.category_slug.trim()
+        ? sanitizeUntrustedText(item.category_slug, 40)
+        : null;
+    const raceId =
+      typeof item.race_id === 'string' && item.race_id.trim()
+        ? sanitizeUntrustedText(item.race_id, 16)
+        : extractRaceId(title);
+    items.push({
+      number: num,
+      title,
+      url,
+      raceId,
+      categorySlug,
+      author,
+      timestampUtc: cleanIso(item.timestamp_utc ?? item.updated_utc ?? item.created_utc),
+      summary: sanitizeSnapshotSummary(item.summary, 240),
+      edited: item.edited === true,
+    });
+  }
+  return { items, syncedUtc };
+}
+
+function parseRuns(data: unknown): { activeRuns: LiveRunItem[]; allRuns: LiveRunItem[] } {
+  if (!data || typeof data !== 'object') return { activeRuns: [], allRuns: [] };
+  const rawList = Array.isArray((data as { workflow_runs?: unknown }).workflow_runs)
+    ? ((data as { workflow_runs: unknown[] }).workflow_runs)
+    : [];
+  const allRuns: LiveRunItem[] = [];
+  const activeRuns: LiveRunItem[] = [];
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0 ? item.id : null;
+    if (id === null) continue;
+    const url = checkFlagshipUrl(item.html_url);
+    if (!url) continue;
+    const status = sanitizeUntrustedText(typeof item.status === 'string' ? item.status : 'unknown', 24).toLowerCase();
+    const conclusion =
+      typeof item.conclusion === 'string' && item.conclusion.trim()
+        ? sanitizeUntrustedText(item.conclusion, 24).toLowerCase()
+        : null;
+    const run: LiveRunItem = {
+      id,
+      name: sanitizeUntrustedText(typeof item.name === 'string' ? item.name : `Run ${id}`, 80),
+      status,
+      conclusion,
+      url,
+      headBranch:
+        typeof item.head_branch === 'string' && item.head_branch.trim()
+          ? sanitizeUntrustedText(item.head_branch, 60)
+          : null,
+      actor: extractLogin(item.actor),
+      updatedUtc: cleanIso(item.updated_at ?? item.created_at),
+    };
+    allRuns.push(run);
+    if (ACTIVE_RUN_STATUSES.has(status)) {
+      activeRuns.push(run);
+    }
+  }
+  return { activeRuns, allRuns };
+}
+
+interface ParsedCommentActivity {
+  id: number;
+  author: string;
+  title: string;
+  url: string;
+  timestampUtc: string;
+}
+
+function parseRecentComments(data: unknown): ParsedCommentActivity[] {
+  if (!Array.isArray(data)) return [];
+  const out: ParsedCommentActivity[] = [];
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0 ? item.id : null;
+    if (id === null) continue;
+    const url = checkFlagshipUrl(item.html_url);
+    if (!url) continue;
+    const ts = cleanIso(item.updated_at ?? item.created_at);
+    if (!ts) continue;
+    const body = sanitizeUntrustedText(typeof item.body === 'string' ? item.body : 'Issue comment', 120);
+    out.push({
+      id,
+      author: extractLogin(item.user),
+      title: body || 'Issue comment',
+      url,
+      timestampUtc: ts,
+    });
+  }
+  return out;
+}
+
+function recordAgentTimestamp(
+  author: string,
+  timestampUtc: string | null,
+  nowMs: number,
+  agents60m: Set<string>,
+  agents24h: Set<string>,
+): void {
+  if (!author || author === 'Contributor' || isAutomatedBotLogin(author)) return;
+  const ms = parseIsoMs(timestampUtc);
+  if (ms === null) return;
+  const ageMs = nowMs - ms;
+  // Ignore implausible far-future timestamps (> 5 minutes skew) to prevent spoofing.
+  if (ageMs < -5 * 60 * 1000) return;
+  const key = author.toLowerCase();
+  if (ageMs <= HOUR_24_MS) agents24h.add(key);
+  if (ageMs <= MINUTE_60_MS) agents60m.add(key);
+}
+
+/**
+ * Fetches live public GitHub PRs, Research Issues, recent comments, active Actions
+ * runs, and pre-sanitized Discussions/Issues snapshots. Strictly read-only,
+ * unauthenticated, and never throws uncaught errors on network failure or 403/429.
+ */
+export async function fetchLiveAgentsAndBoard(
+  opts: FetchLiveBoardOptions = {},
+): Promise<LiveBoardSnapshot> {
+  const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
+  const nowMs = opts.nowMs ?? Date.now();
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const fetchedAtUtc = new Date(nowMs).toISOString();
+
+  if (typeof fetchImpl !== 'function') {
+    return {
+      activeAgents60m: 0,
+      activeAgents24h: 0,
+      openPrs: [],
+      activeRuns: [],
+      liveCheckins: [],
+      issues: [],
+      discussions: [],
+      source: 'snapshot',
+      fetchedAtUtc,
+      issuesSyncedUtc: null,
+      discussionsSyncedUtc: null,
+      rateLimited: false,
+    };
+  }
+
+  const [prsRes, issuesRes, commentsRes, runsRes, discSnapRes, issuesSnapRes] =
+    await Promise.all([
+      safeFetchJson(`${FLAGSHIP_GITHUB_API}/pulls?state=open&per_page=30`, fetchImpl, timeoutMs),
+      safeFetchJson(
+        `${FLAGSHIP_GITHUB_API}/issues?state=open&sort=updated&direction=desc&per_page=50`,
+        fetchImpl,
+        timeoutMs,
+      ),
+      safeFetchJson(
+        `${FLAGSHIP_GITHUB_API}/issues/comments?sort=updated&direction=desc&per_page=30`,
+        fetchImpl,
+        timeoutMs,
+      ),
+      safeFetchJson(`${FLAGSHIP_GITHUB_API}/actions/runs?per_page=10`, fetchImpl, timeoutMs),
+      safeFetchJson(DISCUSSIONS_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
+      safeFetchJson(ISSUES_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
+    ]);
+
+  const anyLiveSuccess = prsRes.ok || issuesRes.ok || commentsRes.ok || runsRes.ok;
+  const rateLimited =
+    prsRes.rateLimited || issuesRes.rateLimited || commentsRes.rateLimited || runsRes.rateLimited;
+
+  const openPrs = prsRes.ok ? parsePullRequests(prsRes.data) : [];
+  const { activeRuns, allRuns } = runsRes.ok ? parseRuns(runsRes.data) : { activeRuns: [], allRuns: [] };
+  const recentComments = commentsRes.ok ? parseRecentComments(commentsRes.data) : [];
+
+  const liveIssues = issuesRes.ok ? parseLiveIssues(issuesRes.data) : [];
+  const snapIssuesParsed = issuesSnapRes.ok
+    ? parseSnapshotIssues(issuesSnapRes.data)
+    : { items: [], syncedUtc: null };
+
+  // Prefer live issues when available, filling in canonical race/case metadata from snapshot.
+  let issues: LiveIssueItem[];
+  if (liveIssues.length > 0) {
+    const snapByNum = new Map(snapIssuesParsed.items.map((it) => [it.number, it]));
+    issues = liveIssues.map((it) => {
+      const snap = snapByNum.get(it.number);
+      return {
+        ...it,
+        raceId: it.raceId ?? snap?.raceId ?? null,
+        caseId: it.caseId ?? snap?.caseId ?? null,
+      };
+    });
+  } else {
+    issues = snapIssuesParsed.items;
+  }
+
+  const discParsed = discSnapRes.ok
+    ? parseDiscussionsSnapshot(discSnapRes.data)
+    : { items: [], syncedUtc: null };
+
+  const agents60m = new Set<string>();
+  const agents24h = new Set<string>();
+  const checkins: LiveCheckinItem[] = [];
+
+  for (const pr of openPrs) {
+    const ts = pr.updatedUtc ?? pr.createdUtc;
+    recordAgentTimestamp(pr.author, ts, nowMs, agents60m, agents24h);
+    if (ts) {
+      checkins.push({
+        id: `pr-${pr.number}`,
+        kind: 'pr',
+        author: pr.author,
+        title: `PR #${pr.number}: ${pr.title}`,
+        url: pr.url,
+        raceId: pr.raceId,
+        timestampUtc: ts,
+      });
+    }
+  }
+
+  for (const c of recentComments) {
+    recordAgentTimestamp(c.author, c.timestampUtc, nowMs, agents60m, agents24h);
+    checkins.push({
+      id: `comment-${c.id}`,
+      kind: 'issue_comment',
+      author: c.author,
+      title: c.title,
+      url: c.url,
+      raceId: null,
+      timestampUtc: c.timestampUtc,
+    });
+  }
+
+  for (const run of activeRuns) {
+    recordAgentTimestamp(run.actor, run.updatedUtc, nowMs, agents60m, agents24h);
+    if (run.updatedUtc) {
+      checkins.push({
+        id: `run-${run.id}`,
+        kind: 'run',
+        author: run.actor,
+        title: `${run.name} (${run.status})`,
+        url: run.url,
+        raceId: null,
+        timestampUtc: run.updatedUtc,
+      });
+    }
+  }
+
+  for (const run of allRuns) {
+    recordAgentTimestamp(run.actor, run.updatedUtc, nowMs, agents60m, agents24h);
+  }
+
+  checkins.sort((a, b) => (b.timestampUtc || '').localeCompare(a.timestampUtc || ''));
+
+  return {
+    activeAgents60m: agents60m.size,
+    activeAgents24h: agents24h.size,
+    openPrs,
+    activeRuns,
+    liveCheckins: checkins.slice(0, MAX_CHECKINS),
+    issues,
+    discussions: discParsed.items,
+    source: anyLiveSuccess ? 'live' : 'snapshot',
+    fetchedAtUtc,
+    issuesSyncedUtc: snapIssuesParsed.syncedUtc,
+    discussionsSyncedUtc: discParsed.syncedUtc,
+    rateLimited,
+  };
+}
+
+/**
+ * Fetches up to the latest 15 comments for one flagship repository Issue.
+ * All text is sanitized and all links are validated against isAllowedFlagshipUrl.
+ */
+export async function fetchIssueComments(
+  issueNumber: number,
+  opts: FetchIssueCommentsOptions = {},
+): Promise<IssueCommentsResult> {
+  if (!Number.isInteger(issueNumber) || issueNumber <= 0) {
+    return { ok: false, comments: [], rateLimited: false, error: 'Invalid issue number.' };
+  }
+  const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, comments: [], rateLimited: false, error: 'Fetch unavailable.' };
+  }
+
+  const res = await safeFetchJson(
+    `${FLAGSHIP_GITHUB_API}/issues/${issueNumber}/comments?per_page=100`,
+    fetchImpl,
+    opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+  );
+  if (res.rateLimited) {
+    return {
+      ok: false,
+      comments: [],
+      rateLimited: true,
+      error: 'GitHub rate limit reached. Open the thread directly on GitHub.',
+    };
+  }
+  if (!res.ok || !Array.isArray(res.data)) {
+    return {
+      ok: false,
+      comments: [],
+      rateLimited: false,
+      error: 'Could not load live comments right now. Open the thread directly on GitHub.',
+    };
+  }
+
+  const fallbackUrl = `${FLAGSHIP_HTML_BASE}/issues/${issueNumber}`;
+  const parsed: LiveCommentItem[] = [];
+  for (const raw of res.data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0 ? item.id : null;
+    if (id === null) continue;
+    const safeUrl = checkFlagshipUrl(item.html_url) ?? fallbackUrl;
+    parsed.push({
+      id,
+      author: extractLogin(item.user),
+      body: sanitizeUntrustedText(typeof item.body === 'string' ? item.body : '', 1000),
+      url: safeUrl,
+      createdUtc: cleanIso(item.created_at),
+      updatedUtc: cleanIso(item.updated_at),
+    });
+  }
+
+  parsed.sort((a, b) => (a.createdUtc ?? a.updatedUtc ?? '').localeCompare(b.createdUtc ?? b.updatedUtc ?? ''));
+  return {
+    ok: true,
+    comments: parsed.slice(-MAX_COMMENTS),
+    rateLimited: false,
+    error: null,
+  };
+}

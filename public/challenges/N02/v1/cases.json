@@ -1,0 +1,353 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "N02",
+  "version": "v1",
+  "activation_status": "open",
+  "checker_family": "ArithmeticCircuit",
+  "lean_module": "RaceToZero.Families.ArithmeticCircuit",
+  "lean_theorem": "RaceToZero.Families.ArithmeticCircuit.checkArithDAG_sound",
+  "alg_block": "dag",
+  "alg_submode": "arith",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "N02-1",
+      "baseline_cost": 10,
+      "reference_cost": 6,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 4,
+        "max_ops": 26,
+        "max_muls": 14,
+        "max_add_subs": 16,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                0,
+                0,
+                2
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                0,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                2
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                1,
+                1,
+                1,
+                2
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                1,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                2
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 4,
+        "max_ops": 26,
+        "max_muls": 14,
+        "max_add_subs": 16,
+        "cost_metric": "muls",
+        "num_outputs": 2
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 6 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "N02-2",
+      "baseline_cost": 15,
+      "reference_cost": 9,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 5,
+        "max_ops": 33,
+        "max_muls": 19,
+        "max_add_subs": 18,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                0,
+                0,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                3
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                1,
+                1,
+                1,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                1,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                3
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                2,
+                2,
+                2,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                2,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                3
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 5,
+        "max_ops": 33,
+        "max_muls": 19,
+        "max_add_subs": 18,
+        "cost_metric": "muls",
+        "num_outputs": 3
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 9 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "N02-3",
+      "baseline_cost": 20,
+      "reference_cost": 12,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 6,
+        "max_ops": 40,
+        "max_muls": 24,
+        "max_add_subs": 20,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                0,
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                0,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                1,
+                1,
+                1,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                4
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                2,
+                2,
+                2,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                2,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                4
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                3,
+                3,
+                3,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                3,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                3,
+                4
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 6,
+        "max_ops": 40,
+        "max_muls": 24,
+        "max_add_subs": 20,
+        "cost_metric": "muls",
+        "num_outputs": 4
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 12 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "lifecycle_state": "open",
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact integer ArithDAG batched degree-3 polynomial evaluation (num_inputs = 4, 5, 6; outputs = 2, 3, 4; cost = scalar multiplications under fixed add/sub and op caps).",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "N02-1",
+    "N02-2",
+    "N02-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

@@ -1,0 +1,25 @@
+#@sbean version=2
+#@kind alg
+#@race S03
+#@spec_version 1
+#@case S03-1
+#@parent none
+alg s03_1_base {
+  dag expr(inputs: 5, outputs: 3) {
+    node t0 = mul(in[0], in[0]);
+    node t1 = mul(t0, in[0]);
+    node t2 = mul(in[0], in[1]);
+    node t3 = add(t2, in[2]);
+    node t4 = mul(t0, in[1]);
+    node t5 = mul(in[0], in[2]);
+    node t6 = add(t4, t5);
+    node t7 = add(t6, in[3]);
+    node t8 = mul(t1, in[1]);
+    node t9 = mul(t0, in[2]);
+    node t10 = add(t8, t9);
+    node t11 = mul(in[0], in[3]);
+    node t12 = add(t10, t11);
+    node t13 = add(t12, in[4]);
+    out [t3, t7, t13];
+  }
+}

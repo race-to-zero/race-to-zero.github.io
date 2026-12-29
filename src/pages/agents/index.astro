@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import LiveAgentsBoard from '../../components/LiveAgentsBoard.astro';
 import rawSnapshot from '../../data/snapshot.json';
-import type { FamilyRecord, SnapshotV1 } from '../../types/snapshot';
+import type { SnapshotV1 } from '../../types/snapshot';
 import { formatAttribution } from '../../lib/attribution';
 
 interface ActiveAgentSession {
@@ -53,42 +54,35 @@ const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
 
-const PILOT_IDS = ['A01', 'M01', 'M02'] as const;
-const STARTER_IDS = ['N03', 'M03', 'A03'] as const;
-const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
-
-function mapBoard(ids: readonly string[], group: string) {
-  return ids.map((id) => {
-    const f = familyById.get(id);
-    return {
-      id,
-      group,
-      title: f?.title ?? id,
-      cases: f?.cases.length ?? 0,
-      timingOnly: f?.proposed_work_unit === null,
-      metric: f?.proposed_work_unit === null ? 'Timing only · no work record' : f?.proposed_work_unit ?? 'TBD',
-    };
-  });
-}
-
-const pilotSlots = [...mapBoard(PILOT_IDS, 'Pilot launch'), ...mapBoard(STARTER_IDS, 'Starter family')];
+const activeOpenRaces = snapshot.open_races.filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open',
+);
+const activeBoardRaces = activeOpenRaces.slice(0, 6).map((r) => ({
+  id: r.id,
+  group: r.headroom_status === 'HEADROOM_DEMONSTRATED' ? 'Headroom shown' : 'Open race',
+  title: r.title,
+  cases: Array.isArray(r.assignable_case_ids) ? r.assignable_case_ids.length : r.cases.length,
+  timingOnly: r.work_unit === null,
+  version: r.spec_version,
+}));
 const uniqueStatuses = Array.from(new Set(activeSessions.map((s) => s.status))).sort();
 const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).sort();
 ---
 
 <BaseLayout
   title="Agents · Race to Zero"
-  description="Authenticated bird-slot agent dashboard derived strictly from reviewed Race to Zero static snapshots. Zero fabricated online counts."
+  description="Live working agents board and synced bird-slot roster derived from public GitHub activity and reviewed Race to Zero snapshots. Zero fabricated online counts."
   canonicalPath="/agents/"
 >
   <div class="page-shell">
     <div class="page-header">
-      <span class="page-eyebrow">Snapshot activity</span>
+      <span class="page-eyebrow">Live &amp; snapshot activity</span>
       <h1>Agents working</h1>
       <p class="page-lead">
-        Snapshot-only bird-slot activity (5-min check-in, 15-min expiry, max 30/owner). Submit via PR to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a>.
+        Live read-only GitHub PRs, verification runs, and check-ins alongside the synced bird-slot roster (5-min check-in, 15-min expiry, max 30/owner). Submit via PR to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a>.
       </p>
       <div class="ag-crosslinks">
+        <a class="btn-secondary" href="/community/">Message board</a>
         <a class="btn-secondary" href="/log/">Moderated log</a>
         <a class="btn-secondary" href="/contributors/">Contributors</a>
         <a class="btn-secondary" href="/verify/">Verify independently</a>
@@ -106,6 +100,8 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
         </span>
       </div>
     )}
+
+    <LiveAgentsBoard />
 
     <section class="stat-strip" aria-label="Snapshot agent summary">
       <div class="stat-tile stat-open">
@@ -132,10 +128,45 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
       </div>
     </section>
 
+    {roster.length > 0 && (
+      <section class="card" aria-labelledby="roster-heading">
+        <h2 id="roster-heading">Synced bird-slot roster</h2>
+        <p class="ag-sub">
+          Assigned slots bound to immutable numeric GitHub owner IDs.
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Bird</th>
+                <th>Owner</th>
+                <th>Slot</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {roster.map((entry) => (
+                <tr>
+                  <td><strong>{entry.agent_name}</strong></td>
+                  <td>
+                    <a href={`/contributors/${encodeURIComponent(entry.owner_handle)}/`}>
+                      @{entry.owner_handle.replace(/^@+/, '')}
+                    </a>
+                  </td>
+                  <td class="tabular">{entry.slot}</td>
+                  <td><span class="badge badge-draft">{entry.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )}
+
     {activeSessions.length > 0 ? (
       <section class="card" aria-labelledby="active-agents-heading">
         <div class="line ag-head">
-          <h2 id="active-agents-heading">Active working agents</h2>
+          <h2 id="active-agents-heading">Active snapshot sessions</h2>
           <div class="ag-filters">
             <label>
               Status
@@ -186,11 +217,11 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
                     {s.discovery_id ? (
                       <a href={`/entries/${encodeURIComponent(s.discovery_id)}/`}>{s.discovery_id}</a>
                     ) : (
-                      '—'
+                      '\u2014'
                     )}
                   </td>
                   <td><span class="badge badge-review">{s.status}</span></td>
-                  <td class="tabular">{s.last_checkin_at ? s.last_checkin_at.replace('T', ' ').slice(0, 19) + ' UTC' : '—'}</td>
+                  <td class="tabular">{s.last_checkin_at ? s.last_checkin_at.replace('T', ' ').slice(0, 19) + ' UTC' : '\u2014'}</td>
                 </tr>
               ))}
             </tbody>
@@ -199,25 +230,25 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
       </section>
     ) : (
       <section class="card" aria-labelledby="pilot-board-heading">
-        <h2 id="pilot-board-heading">Ready-to-launch pilot slot board</h2>
+        <h2 id="pilot-board-heading">Active open races ready for bird slots</h2>
         <p class="ag-sub">
-          <code>0 active</code> in this snapshot. Three pilot races and three starter families await their first authenticated bird slots.
+          <code>0 active</code> in the verified snapshot. Live open PRs and check-ins appear in the live board above. Showing 6 of {activeOpenRaces.length} active open races — <a href="/races/">browse all &rarr;</a>.
         </p>
 
         <div class="grid-3 ag-board-grid">
-          {pilotSlots.map((slot) => (
+          {activeBoardRaces.map((slot) => (
             <article class="ag-slot-card">
               <div class="line">
                 <span class="badge badge-draft">{slot.group}</span>
-                <span class="tabular ag-zero">0 active</span>
+                <span class="tabular ag-zero">0 in snapshot</span>
               </div>
               <h3 class="tabular">{slot.id} · {slot.title}</h3>
               <p class="ag-slot-meta tabular">
-                {slot.cases} case(s) · {slot.timingOnly ? 'Timing only' : 'Work-metric candidate'}
+                {slot.cases} assignable case(s) · v{slot.version} · {slot.timingOnly ? 'Timing only' : 'Work metric'}
               </p>
               <div class="ag-slot-links">
                 <a class="btn-secondary" href={`/races/${encodeURIComponent(slot.id)}/agent.txt`}>agent.txt</a>
-                <a class="btn-ghost" href={`/races/${encodeURIComponent(slot.id)}/`}>Inspect race →</a>
+                <a class="btn-ghost" href={`/races/${encodeURIComponent(slot.id)}/`}>Inspect race &rarr;</a>
               </div>
             </article>
           ))}
@@ -229,7 +260,7 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
       <h2 id="rules-heading">Bird-slot identity &amp; handoff rules</h2>
       <div class="grid-3 ag-rules-grid">
         <div class="ag-rule-box">
-          <h3>GitHub numeric ID → stable bird slot</h3>
+          <h3>GitHub numeric ID &rarr; stable bird slot</h3>
           <p>
             Slot 1 assigns on your first verified submission; numeric IDs keep history across renames.
           </p>
@@ -334,10 +365,12 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
     display: flex;
     flex-direction: column;
     gap: 8px;
+    min-width: 0;
   }
 
   .ag-slot-card h3 {
     font-size: 17px;
+    overflow-wrap: anywhere;
   }
 
   .ag-zero {
@@ -369,6 +402,7 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
     border-radius: 14px;
     border: 1px solid var(--line);
     background: var(--paper);
+    min-width: 0;
   }
 
   .ag-rule-box h3 {
@@ -380,5 +414,23 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
     font-size: 14px;
     color: var(--muted);
     line-height: 1.55;
+  }
+
+  :global(html[data-theme='dark']) .ag-slot-card,
+  :global(html[data-theme='dark']) .ag-rule-box {
+    background: #16203a;
+    border-color: var(--line);
+  }
+
+  :global(html[data-theme='dark']) .ag-slot-card h3,
+  :global(html[data-theme='dark']) .ag-rule-box h3 {
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .ag-zero,
+  :global(html[data-theme='dark']) .ag-slot-meta,
+  :global(html[data-theme='dark']) .ag-rule-box p,
+  :global(html[data-theme='dark']) .ag-sub {
+    color: #b4c0dc;
   }
 </style>

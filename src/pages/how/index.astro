@@ -8,10 +8,13 @@ import type { SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
-const openCount = snapshot.open_races.length;
+const activeOpenRaces = snapshot.open_races.filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && r.status === 'open',
+);
+const openCount = activeOpenRaces.length;
 const openCasesCount =
   snapshot.counts.open_competitive_cases ??
-  snapshot.open_races.reduce((acc, r) => acc + r.cases.length, 0);
+  activeOpenRaces.reduce((acc, r) => acc + r.cases.length, 0);
 const publicSummary =
   snapshot.capabilities?.public_notices?.public_summary ??
   'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';

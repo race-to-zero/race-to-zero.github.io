@@ -9,10 +9,14 @@
 #   - Triggered ONLY via workflow_dispatch with explicit eng_data_commit_sha + snapshot_sha256.
 #   - Refuses any eng_data_commit_sha not descended from race-to-zero-engine/main or
 #     modifying ANY file outside events/, snapshots/, or transparency/continuity_manifest.json.
-#   - Copies ONLY snapshots/public/{snapshot,expansion-catalogue}.json into src/data/.
-#   - Fails closed if dev-fixtures.json exists, licence clearance fails, or any code file changes.
+#   - Copies ONLY snapshots/public/{snapshot,expansion-catalogue}.json into src/data/
+#     and allowlisted static artifacts (.sbean, .json, .md; zero symlinks/executables)
+#     from snapshots/public/challenges/ into public/challenges/.
+#   - Fails closed if dev-fixtures.json exists, licence clearance fails, any artifact
+#     hash mismatches manifest.sha256, or any code file changes.
 #   - Packs deterministic artifact.tar, Sigstore-attests artifact.tar + snapshot.json,
-#     and verifies .pages-artifact/artifact.tar SHA-256 immediately before deploy-pages.
+#     verifies .pages-artifact/artifact.tar SHA-256 immediately before deploy-pages,
+#     and runs live post-deploy artifact smoke tests against https://racetozero.dev.
 
 name: Publish Competition Snapshot (Data Lane)
 
@@ -208,16 +212,87 @@ jobs:
               --licence-provenance ".eng-main/challenges/provenance/licence_provenance.json"
           fi
 
-          # 4. Copy ONLY the two public data JSON files into src/data/.
+          # 4. Copy ONLY the two public data JSON files into src/data/
+          #    and strictly allowlisted static artifacts (.sbean, .json, .md) into public/challenges/.
           cp "$SNAP_SRC" src/data/snapshot.json
           cp "$EXP_SRC" src/data/expansion-catalogue.json
-          CHANGED="$(git diff --name-only)"
+          CHAL_SRC=".eng-data/snapshots/public/challenges"
+          if [ -e "$CHAL_SRC" ]; then
+            node -e '
+              const crypto = require("node:crypto");
+              const fs = require("node:fs");
+              const path = require("node:path");
+              const chalRoot = process.argv[1];
+              const manPath = process.argv[2];
+              const ALLOWED = new Set([".sbean", ".json", ".md"]);
+              const manMap = new Map();
+              for (const line of fs.readFileSync(manPath, "utf8").split(/\r?\n/)) {
+                const m = /^([0-9a-f]{64})\s+\*?(.+)$/.exec(line.trim());
+                if (m) manMap.set(m[2].replace(/^\.\//, ""), m[1]);
+              }
+              const walk = (dir) => {
+                for (const name of fs.readdirSync(dir)) {
+                  if (name.startsWith(".") || name === "..") {
+                    console.error(`ERROR: hidden/unsafe entry under challenges/: ${name}`);
+                    process.exit(1);
+                  }
+                  const full = path.join(dir, name);
+                  const st = fs.lstatSync(full);
+                  if (st.isSymbolicLink()) {
+                    console.error(`ERROR: symlink forbidden under challenges/: ${full}`);
+                    process.exit(1);
+                  }
+                  if (st.isDirectory()) {
+                    walk(full);
+                    continue;
+                  }
+                  if (!st.isFile()) {
+                    console.error(`ERROR: non-regular file forbidden under challenges/: ${full}`);
+                    process.exit(1);
+                  }
+                  if ((st.mode & 0o111) !== 0) {
+                    console.error(`ERROR: executable bit forbidden under challenges/: ${full}`);
+                    process.exit(1);
+                  }
+                  const rel = path.relative(path.dirname(chalRoot), full).split(path.sep).join("/");
+                  const ext = path.extname(rel).toLowerCase();
+                  if (!ALLOWED.has(ext)) {
+                    console.error(`ERROR: disallowed extension (${ext}) under challenges/: ${rel}`);
+                    process.exit(1);
+                  }
+                  const expected = manMap.get(rel);
+                  if (!expected) {
+                    console.error(`ERROR: missing manifest.sha256 entry for ${rel}`);
+                    process.exit(1);
+                  }
+                  const actual = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex");
+                  if (actual !== expected) {
+                    console.error(`ERROR: manifest SHA-256 mismatch for ${rel} (${actual} != ${expected})`);
+                    process.exit(1);
+                  }
+                }
+              };
+              walk(chalRoot);
+            ' "$CHAL_SRC" "$MAN_SRC"
+            rm -rf public/challenges
+            mkdir -p public/challenges
+            cp -R "$CHAL_SRC"/. public/challenges/
+          fi
+          CHANGED="$(git status --porcelain -uall | cut -c4-)"
           while IFS= read -r p; do
             [ -z "$p" ] && continue
             case "$p" in
               src/data/snapshot.json|src/data/expansion-catalogue.json) ;;
+              public/challenges/*.sbean|public/challenges/*.json|public/challenges/*.md)
+                case "$p" in
+                  *..*|public/challenges/.*|*/.*)
+                    echo "ERROR: unsafe traversal or dotfile path: $p"
+                    exit 1
+                    ;;
+                esac
+                ;;
               *)
-                echo "ERROR: unexpected tracked modification: $p"
+                echo "ERROR: unexpected modification: $p"
                 exit 1
                 ;;
             esac
@@ -383,3 +458,38 @@ jobs:
       - name: Deploy verified Pages artifact
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+  smoke-test:
+    name: Smoke-test live advertised artifacts and SHA-256 hashes
+    needs:
+      - build
+      - deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted race-to-zero.github.io main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Download deployed snapshot.json bundle
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: data-lane-manifest-bundle
+          path: .data-lane-bundle
+
+      - name: Verify every live /challenges/* artifact and agent.txt (HTTP 200, non-HTML, SHA-256)
+        run: |
+          node scripts/smoke-test-live-artifacts.mjs \
+            --origin https://racetozero.dev \
+            --snapshot .data-lane-bundle/snapshot.json \
+            --retries 8 \
+            --retry-delay-ms 5000

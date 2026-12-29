@@ -1,0 +1,89 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "CL13",
+  "version": "v1",
+  "activation_status": "open",
+  "checker_family": "ComparatorNetwork",
+  "lean_module": "RaceToZero.Families.ComparatorNetwork",
+  "lean_theorem": "RaceToZero.Families.ComparatorNetwork.checkStableSortNet_sound",
+  "alg_block": "network",
+  "alg_submode": "stable_sort",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "CL13-1",
+      "baseline_cost": 28,
+      "reference_cost": 22,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 8,
+        "max_comparators": 64
+      },
+      "shape": {
+        "width": 8,
+        "max_comparators": 64
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (22 -> 19) verified locally (Known 19-comparator optimal stable sorting network on 8 wires.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "CL13-2",
+      "baseline_cost": 45,
+      "reference_cost": 35,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 10,
+        "max_comparators": 96
+      },
+      "shape": {
+        "width": 10,
+        "max_comparators": 96
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (35 -> 29) verified locally (Known 29-comparator optimal stable sorting network on 10 wires.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "CL13-3",
+      "baseline_cost": 66,
+      "reference_cost": 47,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 12,
+        "max_comparators": 128
+      },
+      "shape": {
+        "width": 12,
+        "max_comparators": 128
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (47 -> 41) verified locally (12-comparator half-sorts composed with odd-even merge(6,6) (41 < 47).).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "lifecycle_state": "open",
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "contract_classification": "complete_problem",
+  "executable_scope_note": "Exact stable comparator-network sorting over all 2^N 0-1 inputs for widths N = 8, 10, 12 with Lean-verified multiset preservation and (key, origIdx) tie-break stability.",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "CL13-1",
+    "CL13-2",
+    "CL13-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

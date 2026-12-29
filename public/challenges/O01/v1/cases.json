@@ -1,0 +1,95 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "O01",
+  "version": "v1",
+  "activation_status": "open",
+  "checker_family": "ComparatorNetwork",
+  "lean_module": "RaceToZero.Families.ComparatorNetwork",
+  "lean_theorem": "RaceToZero.Families.ComparatorNetwork.checkMedian01_sound",
+  "alg_block": "network",
+  "alg_submode": "median",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "O01-1",
+      "baseline_cost": 10,
+      "reference_cost": 8,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 5,
+        "mid": 2,
+        "max_comparators": 16
+      },
+      "shape": {
+        "width": 5,
+        "mid": 2,
+        "max_comparators": 16
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (8 -> 7) verified locally (7-comparator median-of-5 network.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "O01-2",
+      "baseline_cost": 15,
+      "reference_cost": 11,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 6,
+        "mid": 2,
+        "max_comparators": 24
+      },
+      "shape": {
+        "width": 6,
+        "mid": 2,
+        "max_comparators": 24
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (11 -> 10) verified locally (Pruned 10-comparator 3rd-of-6 selection network.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "O01-3",
+      "baseline_cost": 21,
+      "reference_cost": 15,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 7,
+        "mid": 3,
+        "max_comparators": 32
+      },
+      "shape": {
+        "width": 7,
+        "mid": 3,
+        "max_comparators": 32
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (15 -> 14) verified locally (Pruned 14-comparator median-of-7 network.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "lifecycle_state": "open",
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "contract_classification": "complete_problem",
+  "executable_scope_note": "Exact median-selecting comparator networks over all 2^N 0-1 inputs for widths N = 5 (mid=2), N = 6 (mid=2), and N = 7 (mid=3), minimizing compare-exchange count.",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "O01-1",
+    "O01-2",
+    "O01-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

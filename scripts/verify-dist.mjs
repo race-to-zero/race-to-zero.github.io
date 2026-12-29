@@ -9,7 +9,8 @@
  * and prints compressed (gzip) asset sizes vs the 500 KB budget.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -32,9 +33,14 @@ function fail(msg) {
 function walkFiles(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
+    const st = lstatSync(full);
+    if (st.isSymbolicLink()) {
+      fail(`Symlink forbidden in dist/: ${path.relative(DIST_DIR, full)}`);
+      continue;
+    }
+    if (st.isDirectory()) {
       walkFiles(full, out);
-    } else if (entry.isFile()) {
+    } else if (st.isFile()) {
       out.push(full);
     }
   }
@@ -337,6 +343,159 @@ if (!/^https:\/\/race-to-zero\.github\.io\/?$/i.test(siteOrigin)) {
       if (STALE_ORIGIN_PATTERN.test(readFileSync(filePath, 'utf8'))) {
         fail(`Stale race-to-zero.github.io origin URL found in dist/${normalizedRel}`);
       }
+    }
+  }
+}
+
+// 4c. Strict /challenges/ artifact integrity & SHA-256 verification gate.
+// Every /challenges/... URL referenced in dist/ HTML, agent.txt briefs, or src/data/snapshot.json
+// must exist as a regular non-symlink .sbean/.json/.md file, be valid UTF-8, non-HTML, and match
+// any recorded SHA-256 hash.
+const ALLOWED_CHALLENGE_EXTS = new Set(['.sbean', '.json', '.md']);
+const utf8Fatal = new TextDecoder('utf-8', { fatal: true });
+const sha256Hex = (buf) => createHash('sha256').update(buf).digest('hex');
+
+const referencedChallenges = new Map();
+const recordChallengeRef = (rawPath, sha = null, sourceLabel = '') => {
+  if (!rawPath || typeof rawPath !== 'string') return;
+  let cleaned = rawPath.trim();
+  if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+    try {
+      cleaned = new URL(cleaned).pathname;
+    } catch {
+      fail(`Invalid challenge artifact URL in ${sourceLabel}: ${rawPath}`);
+      return;
+    }
+  }
+  cleaned = cleaned.split('#')[0].split('?')[0].replace(/^\/+/, '');
+  const idx = cleaned.indexOf('challenges/');
+  if (idx > 0) cleaned = cleaned.slice(idx);
+  if (!cleaned.startsWith('challenges/')) return;
+  // Ignore bare directory references like /challenges/O02/v1/
+  if (cleaned.endsWith('/')) return;
+  // Ignore placeholder strings like <ID>
+  if (cleaned.includes('<') || cleaned.includes('>') || cleaned.includes('[')) return;
+  const normSha = typeof sha === 'string' && /^[0-9a-f]{64}$/i.test(sha) ? sha.toLowerCase() : null;
+  const existing = referencedChallenges.get(cleaned) ?? null;
+  if (normSha && existing && existing !== normSha) {
+    fail(`Conflicting SHA-256 for ${cleaned} (${sourceLabel}): ${existing} vs ${normSha}`);
+    return;
+  }
+  referencedChallenges.set(cleaned, normSha ?? existing);
+};
+
+// Scan dist/challenges/ contents for strict allowlist + valid format
+const distChallengesRoot = path.join(DIST_DIR, 'challenges');
+if (existsSync(distChallengesRoot)) {
+  for (const fp of walkFiles(distChallengesRoot)) {
+    const rel = path.relative(DIST_DIR, fp).split(path.sep).join('/');
+    const segs = rel.split('/');
+    if (segs.some((s) => !s || s === '.' || s === '..' || s.startsWith('.'))) {
+      fail(`Invalid path segment or dotfile in dist/${rel}`);
+      continue;
+    }
+    const ext = path.extname(rel).toLowerCase();
+    if (!ALLOWED_CHALLENGE_EXTS.has(ext)) {
+      fail(`Forbidden extension "${ext}" under dist/challenges/: ${rel} (allowed: .sbean, .json, .md)`);
+    }
+  }
+}
+
+// Collect refs from snapshot.json (open_races + solved_archive + matching families)
+const snapJsonPath = path.join(SITE_ROOT, 'src', 'data', 'snapshot.json');
+if (existsSync(snapJsonPath)) {
+  const snap = JSON.parse(readFileSync(snapJsonPath, 'utf8'));
+  const famById = new Map((snap.families ?? []).map((f) => [f.id, f]));
+  const addPkg = (id, pkg, label) => {
+    if (!pkg || !pkg.has_package) return;
+    const ver = pkg.version || 'v1';
+    if (pkg.reference_sbean_path) recordChallengeRef(pkg.reference_sbean_path, pkg.reference_sbean_sha256, label);
+    if (pkg.baseline_sbean_path) recordChallengeRef(pkg.baseline_sbean_path, pkg.baseline_sbean_sha256, label);
+    if (pkg.cases_json_path) recordChallengeRef(pkg.cases_json_path, pkg.cases_json_sha256, label);
+    if (pkg.readme_path) recordChallengeRef(pkg.readme_path, pkg.readme_sha256, label);
+    for (const ex of pkg.example_sbeans ?? []) {
+      const exPath = ex.path || (ex.name ? `challenges/${id}/${ver}/examples/${ex.name}` : null);
+      if (exPath) recordChallengeRef(exPath, ex.sha256 ?? null, label);
+    }
+  };
+  for (const r of snap.open_races ?? []) {
+    addPkg(r.id, r.package_info ?? famById.get(r.id)?.package_info, `snapshot.open_races[${r.id}]`);
+  }
+  for (const s of snap.solved_archive ?? []) {
+    addPkg(s.race_id, s.package_info ?? famById.get(s.race_id)?.package_info, `snapshot.solved_archive[${s.race_id}]`);
+  }
+}
+
+// Collect refs from dist/**/*.html and dist/**/agent.txt (root-relative /challenges/... or same-origin URLs only;
+// ignore external github.com/.../blob/main/challenges/... source links).
+const originNoSlash = siteOrigin.replace(/\/$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const CHALLENGE_REF_RE = new RegExp(
+  `(?:${originNoSlash}|(?<=["'\\s(]))\\/(challenges\\/[^\\s"')>,]+)(?:\\s*\\(sha256:\\s*([0-9a-f]{64})\\))?`,
+  'gi',
+);
+for (const fp of allDistFiles) {
+  const rel = path.relative(DIST_DIR, fp).split(path.sep).join('/');
+  const isHtml = rel.endsWith('.html');
+  const isAgent = rel === 'agent.txt' || /^races\/[^/]+\/agent\.txt(\/index\.html)?$/.test(rel);
+  if (!isHtml && !isAgent) continue;
+  const txt = readFileSync(fp, 'utf8');
+  for (const m of txt.matchAll(CHALLENGE_REF_RE)) {
+    const clean = m[1].replace(/[.,;:]+$/, '');
+    if (!/\.(sbean|json|md|toml)$/i.test(clean)) continue;
+    recordChallengeRef(clean, m[2] ?? null, `dist/${rel}`);
+  }
+}
+
+// Validate every referenced /challenges/... file exists, is allowed, UTF-8, non-HTML, and matches SHA-256
+for (const [rel, expectedSha] of [...referencedChallenges.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+  const segs = rel.split('/');
+  if (segs.some((s) => !s || s === '.' || s === '..' || s.startsWith('.'))) {
+    fail(`Unsafe referenced challenge artifact path: ${rel}`);
+    continue;
+  }
+  const ext = path.extname(rel).toLowerCase();
+  if (!ALLOWED_CHALLENGE_EXTS.has(ext)) {
+    fail(`Disallowed referenced challenge artifact extension: ${rel}`);
+    continue;
+  }
+  const full = path.join(DIST_DIR, rel);
+  if (!existsSync(full)) {
+    fail(`Missing advertised challenge artifact in dist/: /${rel}`);
+    continue;
+  }
+  const st = lstatSync(full);
+  if (st.isSymbolicLink() || !st.isFile()) {
+    fail(`Advertised challenge artifact is not a regular non-symlink file: /${rel}`);
+    continue;
+  }
+  const buf = readFileSync(full);
+  let text;
+  try {
+    text = utf8Fatal.decode(buf);
+  } catch {
+    fail(`Advertised challenge artifact is not valid UTF-8: /${rel}`);
+    continue;
+  }
+  const head = text.trimStart().slice(0, 32).toLowerCase();
+  if (head.startsWith('<!doctype html') || head.startsWith('<html')) {
+    fail(`Advertised challenge artifact contains HTML instead of plain data: /${rel}`);
+    continue;
+  }
+  if (ext === '.json') {
+    try {
+      JSON.parse(text);
+    } catch (err) {
+      fail(`Advertised challenge JSON is invalid (/${rel}): ${err.message}`);
+      continue;
+    }
+  } else if (ext === '.sbean' && !text.startsWith('#@sbean ')) {
+    fail(`Advertised .sbean artifact missing #@sbean header: /${rel}`);
+    continue;
+  }
+  if (expectedSha) {
+    const actualSha = sha256Hex(buf);
+    if (actualSha !== expectedSha) {
+      fail(`SHA-256 mismatch for /${rel}: expected ${expectedSha}, got ${actualSha}`);
     }
   }
 }

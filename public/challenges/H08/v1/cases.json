@@ -1,0 +1,452 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "H08",
+  "version": "v1",
+  "activation_status": "open",
+  "checker_family": "ArithmeticCircuit",
+  "lean_module": "RaceToZero.Families.ArithmeticCircuit",
+  "lean_theorem": "RaceToZero.Families.ArithmeticCircuit.checkArithDAG_sound",
+  "alg_block": "dag",
+  "alg_submode": "arith",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "H08-1",
+      "baseline_cost": 10,
+      "reference_cost": 6,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 9,
+        "max_ops": 30,
+        "max_muls": 14,
+        "max_add_subs": 20,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                5
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                6
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 9,
+        "max_ops": 30,
+        "max_muls": 14,
+        "max_add_subs": 20,
+        "cost_metric": "muls",
+        "num_outputs": 2
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 6 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "H08-2",
+      "baseline_cost": 15,
+      "reference_cost": 9,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 10,
+        "max_ops": 39,
+        "max_muls": 19,
+        "max_add_subs": 24,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                5
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                6
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                7
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 10,
+        "max_ops": 39,
+        "max_muls": 19,
+        "max_add_subs": 24,
+        "cost_metric": "muls",
+        "num_outputs": 3
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 9 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "H08-3",
+      "baseline_cost": 20,
+      "reference_cost": 12,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 11,
+        "max_ops": 48,
+        "max_muls": 24,
+        "max_add_subs": 28,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                5
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                4
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                6
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                8
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                7
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                0,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                8
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 11,
+        "max_ops": 48,
+        "max_muls": 24,
+        "max_add_subs": 28,
+        "cost_metric": "muls",
+        "num_outputs": 4
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 12 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "lifecycle_state": "open",
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact integer ArithDAG symmetric 5-tap polyphase filter subproblem (num_inputs = 9, 10, 11; outputs = 2, 3, 4; cost = scalar multiplications under fixed add/sub and op caps), not full floating-point audio/image resampling pipelines.",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "H08-1",
+    "H08-2",
+    "H08-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

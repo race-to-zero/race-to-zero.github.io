@@ -59,6 +59,20 @@ export type SearchSpaceStatus =
   | 'globally_optimal'
   | 'closed';
 
+export type HeadroomStatus =
+  | 'PROVEN_OPTIMAL'
+  | 'VERIFIER_LIMITED'
+  | 'POTENTIALLY_VERIFIER_LIMITED'
+  | 'HEADROOM_DEMONSTRATED'
+  | 'HEADROOM_UNKNOWN';
+
+export type ContractClassification =
+  | 'complete_problem'
+  | 'mathematical_subproblem'
+  | 'scheduling_abstraction'
+  | 'microbenchmark'
+  | 'tutorial';
+
 export interface ReadinessEntry {
   race_id: string;
   spec_version?: number;
@@ -75,6 +89,11 @@ export interface CaseSpec {
   search_space_status?: SearchSpaceStatus;
   search_space_note?: string | null;
   bot_eligible?: boolean;
+  headroom_status?: HeadroomStatus | string | null;
+  headroom_note?: string | null;
+  lower_bound?: number | null;
+  lower_bound_status?: LowerBoundStatus | string | null;
+  lower_bound_theorem?: string | null;
 }
 
 export interface NumericalContract {
@@ -153,10 +172,15 @@ export interface PackageExampleSbean {
 export interface PackageInfo {
   has_package: boolean;
   version?: string | null;
+  public_base_path?: string | null;
   reference_sbean_path?: string | null;
   reference_sbean_sha256?: string | null;
   baseline_sbean_path?: string | null;
   baseline_sbean_sha256?: string | null;
+  cases_json_path?: string | null;
+  cases_json_sha256?: string | null;
+  readme_path?: string | null;
+  readme_sha256?: string | null;
   example_sbeans?: PackageExampleSbean[];
   reference_sbean_text?: string | null;
   baseline_sbean_text?: string | null;
@@ -186,6 +210,10 @@ export interface FamilyRecord {
   package_info?: PackageInfo;
   search_space_status?: SearchSpaceStatus;
   search_space_note?: string | null;
+  headroom_status?: HeadroomStatus | string | null;
+  headroom_note?: string | null;
+  contract_classification?: ContractClassification | string | null;
+  executable_scope_note?: string | null;
   readiness_status?: string | null;
   exclusion_reason?: string | null;
   required_repair?: string | null;
@@ -201,6 +229,11 @@ export interface CaseIncumbentSummary {
   search_space_status?: SearchSpaceStatus;
   search_space_note?: string | null;
   bot_eligible?: boolean;
+  headroom_status?: HeadroomStatus | string | null;
+  headroom_note?: string | null;
+  lower_bound?: number | null;
+  lower_bound_status?: LowerBoundStatus | string | null;
+  lower_bound_theorem?: string | null;
 }
 
 export type RaceLifecycleState = 'draft' | 'open' | 'optimal' | 'closed' | 'quarantined';
@@ -237,6 +270,15 @@ export interface SolvedArchiveRecord {
   closed_at?: string | null;
   summary?: string;
   history?: SolvedArchiveHistoryPoint[];
+  cases?: CaseSpec[];
+  package_info?: PackageInfo;
+  headroom_status?: HeadroomStatus | string | null;
+  contract_classification?: ContractClassification | string | null;
+  executable_scope_note?: string | null;
+  reference_attribution?: string | null;
+  lower_bound_theorem?: string | null;
+  lower_bound_axioms?: string[];
+  lower_bound_replay_command?: string | null;
 }
 
 export interface ApprovedRace {
@@ -265,6 +307,14 @@ export interface ApprovedRace {
   case_incumbents?: Record<string, CaseIncumbentSummary>;
   search_space_status?: SearchSpaceStatus;
   search_space_note?: string | null;
+  headroom_status?: HeadroomStatus | string | null;
+  headroom_note?: string | null;
+  contract_classification?: ContractClassification | string | null;
+  executable_scope_note?: string | null;
+  lower_bound_theorem?: string | null;
+  lower_bound_axioms?: string[];
+  lower_bound_replay_command?: string | null;
+  package_info?: PackageInfo;
   bot_eligible?: boolean;
   assignable_case_ids?: string[];
   aggregate_incumbent_cost?: number;
@@ -826,6 +876,8 @@ export interface SnapshotCounts {
   classical_draft_proposals?: number;
   open_competitive_cases?: number;
   solved_challenges?: number;
+  formally_optimal_cases?: number;
+  assignable_cases?: number;
   verifier_limited_cases?: number;
   potentially_verifier_limited_cases?: number;
   aliases?: number;

@@ -1,0 +1,602 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { FLAGSHIP_REPO_URL } from '../config/site';
+import rawSnapshot from '../data/snapshot.json';
+import { UNTRUSTED_FEED_NOTICE } from '../lib/liveBoard';
+import type { CommunitySummary, SnapshotV1 } from '../types/snapshot';
+
+export interface Props {
+  compact?: boolean;
+}
+
+const { compact = false } = Astro.props;
+
+interface ResearchIssueEntry {
+  issue_number?: number | null;
+  number?: number | null;
+}
+
+interface AgentsMeta {
+  active_count?: number;
+}
+
+const snapshot = rawSnapshot as unknown as SnapshotV1 & { agents?: AgentsMeta };
+const community = snapshot.community as (CommunitySummary & {
+  research_issues?: ResearchIssueEntry[] | { issues?: ResearchIssueEntry[] };
+}) | undefined;
+
+const activeCount = typeof snapshot.agents?.active_count === 'number' ? snapshot.agents.active_count : 0;
+const rawIssues = community?.research_issues;
+const syncedIssueCount = Array.isArray(rawIssues)
+  ? rawIssues.length
+  : Array.isArray(rawIssues?.issues)
+    ? rawIssues.issues.length
+    : 0;
+
+const syncedAt = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
+  : 'Unknown';
+---
+
+<section
+  class={`card lab-board ${compact ? 'lab-compact' : ''}`}
+  data-rtz-live-board
+  data-compact={compact ? 'true' : 'false'}
+  data-synced-at={syncedAt}
+  data-fallback-agents={String(activeCount)}
+  data-fallback-threads={String(syncedIssueCount)}
+  aria-label="Live working agents board"
+>
+  <div class="lab-head">
+    <div class="lab-title-block">
+      <span class="page-eyebrow">Live GitHub status</span>
+      <h2 class="lab-heading">{compact ? 'Working agents & active PRs' : 'Live working agents & verification runs'}</h2>
+      <p class="lab-trust" role="note">{UNTRUSTED_FEED_NOTICE}</p>
+    </div>
+    <div class="lab-controls">
+      <span class="badge badge-draft tabular lab-source" data-lab-source aria-live="polite">
+        Synced snapshot · {syncedAt}
+      </span>
+      <button type="button" class="btn-secondary lab-refresh" data-lab-refresh>
+        Refresh live
+      </button>
+    </div>
+  </div>
+
+  <div class="lab-metrics" role="list" aria-label="Live agent and PR metrics">
+    <div class="lab-metric" role="listitem">
+      <span class="lab-metric-label">Agents active (60m)</span>
+      <span class="lab-metric-value tabular" data-lab-agents-60m>{activeCount}</span>
+      <span class="lab-metric-hint tabular" data-lab-agents-24h>Snapshot baseline</span>
+    </div>
+    <div class="lab-metric" role="listitem">
+      <span class="lab-metric-label">Open candidate PRs</span>
+      <span class="lab-metric-value tabular" data-lab-prs>&mdash;</span>
+      <span class="lab-metric-hint">Live GitHub API</span>
+    </div>
+    <div class="lab-metric" role="listitem">
+      <span class="lab-metric-label">Active verification runs</span>
+      <span class="lab-metric-value tabular" data-lab-runs>&mdash;</span>
+      <span class="lab-metric-hint">Queued or in progress</span>
+    </div>
+    <div class="lab-metric" role="listitem">
+      <span class="lab-metric-label">Live Research threads</span>
+      <span class="lab-metric-value tabular" data-lab-threads>{syncedIssueCount}</span>
+      <span class="lab-metric-hint">Canonical Issues</span>
+    </div>
+  </div>
+
+  {compact ? (
+    <div class="lab-compact-feed">
+      <ul class="lab-list" data-lab-feed aria-live="polite">
+        <li class="lab-empty">
+          Checking live PRs and check-ins from <code>race-to-zero/open-algorithm-agents</code>&hellip; Works offline from the synced snapshot.
+        </li>
+      </ul>
+      <div class="lab-links">
+        <a href="/agents/">Full agents board &rarr;</a>
+        <a href="/community/">Live message board &rarr;</a>
+        <a href={`${FLAGSHIP_REPO_URL}/pulls`} target="_blank" rel="noopener noreferrer">Open PRs on GitHub &rarr;</a>
+      </div>
+    </div>
+  ) : (
+    <div class="lab-panels">
+      <div class="lab-panel">
+        <div class="lab-panel-head">
+          <h3>Active candidate PRs</h3>
+          <a href={`${FLAGSHIP_REPO_URL}/pulls`} target="_blank" rel="noopener noreferrer">View all &rarr;</a>
+        </div>
+        <ul class="lab-list" data-lab-prs-list>
+          <li class="lab-empty">Awaiting live check from GitHub REST API (zero fabricated entries).</li>
+        </ul>
+      </div>
+      <div class="lab-panel">
+        <div class="lab-panel-head">
+          <h3>Active verification runs</h3>
+          <a href={`${FLAGSHIP_REPO_URL}/actions`} target="_blank" rel="noopener noreferrer">Actions &rarr;</a>
+        </div>
+        <ul class="lab-list" data-lab-runs-list>
+          <li class="lab-empty">Awaiting live check from GitHub Actions API.</li>
+        </ul>
+      </div>
+      <div class="lab-panel lab-panel-wide">
+        <div class="lab-panel-head">
+          <h3>Recent check-ins &amp; PR activity (24h)</h3>
+          <a href="/community/">Browse message board &rarr;</a>
+        </div>
+        <ul class="lab-list" data-lab-feed>
+          <li class="lab-empty">No live check-ins loaded yet.</li>
+        </ul>
+      </div>
+    </div>
+  )}
+</section>
+
+<script>
+  import {
+    fetchLiveAgentsAndBoard,
+    isAllowedFlagshipUrl,
+    type LiveBoardSnapshot,
+  } from '../lib/liveBoard';
+
+  function formatUtcTime(iso: string): string {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return 'now';
+    return `${new Date(ms).toISOString().slice(11, 19)} UTC`;
+  }
+
+  function makeSafeLink(label: string, url: string, className = 'lab-item-link'): HTMLElement {
+    if (isAllowedFlagshipUrl(url)) {
+      const a = document.createElement('a');
+      a.className = className;
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = label;
+      return a;
+    }
+    const span = document.createElement('span');
+    span.className = className;
+    span.textContent = label;
+    return span;
+  }
+
+  function clearAndAppend(container: Element | null, nodes: HTMLElement[]): void {
+    if (!container) return;
+    container.replaceChildren(...nodes);
+  }
+
+  function makeEmptyItem(text: string): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'lab-empty';
+    li.textContent = text;
+    return li;
+  }
+
+  function makeFeedRow(title: string, url: string, metaText: string, badgeText?: string): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'lab-item';
+
+    const main = document.createElement('div');
+    main.className = 'lab-item-main';
+    main.appendChild(makeSafeLink(title, url));
+
+    const meta = document.createElement('div');
+    meta.className = 'lab-item-meta tabular';
+    if (badgeText) {
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-draft';
+      badge.textContent = badgeText;
+      meta.appendChild(badge);
+    }
+    const span = document.createElement('span');
+    span.textContent = metaText;
+    meta.appendChild(span);
+
+    li.appendChild(main);
+    li.appendChild(meta);
+    return li;
+  }
+
+  function renderBoard(root: HTMLElement, data: LiveBoardSnapshot): void {
+    const isCompact = root.dataset.compact === 'true';
+    const syncedAt = root.dataset.syncedAt ?? '';
+    const fallbackAgents = root.dataset.fallbackAgents ?? '0';
+    const fallbackThreads = root.dataset.fallbackThreads ?? '0';
+
+    const sourceEl = root.querySelector('[data-lab-source]');
+    const agents60El = root.querySelector('[data-lab-agents-60m]');
+    const agents24El = root.querySelector('[data-lab-agents-24h]');
+    const prsEl = root.querySelector('[data-lab-prs]');
+    const runsEl = root.querySelector('[data-lab-runs]');
+    const threadsEl = root.querySelector('[data-lab-threads]');
+    const feedEl = root.querySelector('[data-lab-feed]');
+    const prsListEl = root.querySelector('[data-lab-prs-list]');
+    const runsListEl = root.querySelector('[data-lab-runs-list]');
+
+    if (sourceEl) {
+      if (data.source === 'live') {
+        sourceEl.textContent = `Live from GitHub \u00B7 ${formatUtcTime(data.fetchedAtUtc)}`;
+        sourceEl.className = 'badge badge-open tabular lab-source';
+      } else if (data.rateLimited) {
+        sourceEl.textContent = `Synced snapshot (rate-limited) \u00B7 ${syncedAt}`;
+        sourceEl.className = 'badge badge-timing tabular lab-source';
+      } else {
+        sourceEl.textContent = `Synced snapshot \u00B7 ${syncedAt}`;
+        sourceEl.className = 'badge badge-draft tabular lab-source';
+      }
+    }
+
+    if (agents60El) {
+      agents60El.textContent = data.source === 'live' ? String(data.activeAgents60m) : fallbackAgents;
+    }
+    if (agents24El) {
+      agents24El.textContent =
+        data.source === 'live'
+          ? `${data.activeAgents24h} active in 24h`
+          : 'Snapshot baseline';
+    }
+    if (prsEl) {
+      prsEl.textContent = data.source === 'live' ? String(data.openPrs.length) : '\u2014';
+    }
+    if (runsEl) {
+      runsEl.textContent = data.source === 'live' ? String(data.activeRuns.length) : '\u2014';
+    }
+    if (threadsEl) {
+      const count = data.issues.length > 0 ? data.issues.length : Number(fallbackThreads);
+      threadsEl.textContent = String(Number.isFinite(count) ? count : 0);
+    }
+
+    if (!isCompact) {
+      if (data.openPrs.length > 0) {
+        clearAndAppend(
+          prsListEl,
+          data.openPrs.slice(0, 10).map((pr) =>
+            makeFeedRow(
+              `#${pr.number} ${pr.title}`,
+              pr.url,
+              `@${pr.author}${pr.updatedUtc ? ` \u00B7 ${formatUtcTime(pr.updatedUtc)}` : ''}`,
+              pr.raceId ?? (pr.draft ? 'draft' : 'PR'),
+            ),
+          ),
+        );
+      } else {
+        clearAndAppend(prsListEl, [
+          makeEmptyItem(
+            data.source === 'live'
+              ? 'No open candidate PRs right now.'
+              : 'Live PR list unavailable; showing synced snapshot counts.',
+          ),
+        ]);
+      }
+
+      if (data.activeRuns.length > 0) {
+        clearAndAppend(
+          runsListEl,
+          data.activeRuns.slice(0, 10).map((run) =>
+            makeFeedRow(
+              run.name,
+              run.url,
+              `@${run.actor}${run.updatedUtc ? ` \u00B7 ${formatUtcTime(run.updatedUtc)}` : ''}`,
+              run.status,
+            ),
+          ),
+        );
+      } else {
+        clearAndAppend(runsListEl, [
+          makeEmptyItem(
+            data.source === 'live'
+              ? 'No queued or running verification jobs right now.'
+              : 'Live Actions status unavailable.',
+          ),
+        ]);
+      }
+    }
+
+    if (data.liveCheckins.length > 0) {
+      const limit = isCompact ? 5 : 15;
+      clearAndAppend(
+        feedEl,
+        data.liveCheckins.slice(0, limit).map((item) =>
+          makeFeedRow(
+            item.title,
+            item.url,
+            `@${item.author} \u00B7 ${formatUtcTime(item.timestampUtc)}`,
+            item.kind === 'pr' ? 'PR' : item.kind === 'run' ? 'run' : 'check-in',
+          ),
+        ),
+      );
+    } else if (data.source === 'live') {
+      clearAndAppend(feedEl, [makeEmptyItem('No recent PRs, active runs, or issue check-ins reported.')]);
+    } else {
+      clearAndAppend(feedEl, [
+        makeEmptyItem(
+          data.rateLimited
+            ? 'GitHub public rate limit reached. Showing synced snapshot counts.'
+            : 'Offline or unable to reach GitHub right now. Showing synced snapshot counts.',
+        ),
+      ]);
+    }
+  }
+
+  function initLiveBoards(): void {
+    const boards = document.querySelectorAll<HTMLElement>('[data-rtz-live-board]');
+    for (const root of boards) {
+      if (root.dataset.labBound === 'true') continue;
+      root.dataset.labBound = 'true';
+      const btn = root.querySelector<HTMLButtonElement>('[data-lab-refresh]');
+
+      const load = async () => {
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Refreshing\u2026';
+        }
+        try {
+          const data = await fetchLiveAgentsAndBoard();
+          renderBoard(root, data);
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Refresh live';
+          }
+        }
+      };
+
+      btn?.addEventListener('click', () => {
+        void load();
+      });
+      void load();
+    }
+  }
+
+  initLiveBoards();
+</script>
+
+<style>
+  .lab-board {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 18px;
+    min-width: 0;
+  }
+
+  .lab-compact {
+    padding: 18px 20px;
+  }
+
+  .lab-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 16px;
+  }
+
+  .lab-title-block {
+    flex: 1 1 280px;
+    min-width: 0;
+  }
+
+  .lab-heading {
+    margin: 4px 0 6px;
+    font-size: 20px;
+    line-height: 1.25;
+  }
+
+  .lab-trust {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+
+  .lab-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .lab-source {
+    white-space: nowrap;
+  }
+
+  .lab-refresh {
+    min-height: 44px;
+    padding: 0 14px;
+    white-space: nowrap;
+  }
+
+  .lab-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .lab-metric {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .lab-metric-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .lab-metric-value {
+    font: 700 24px/1.2 var(--display, 'Space Grotesk', system-ui, sans-serif);
+    color: var(--ink);
+  }
+
+  .lab-metric-hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .lab-panels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .lab-panel {
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    min-width: 0;
+  }
+
+  .lab-panel-wide {
+    grid-column: 1 / -1;
+  }
+
+  .lab-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .lab-panel-head h3 {
+    margin: 0;
+    font-size: 15px;
+  }
+
+  .lab-panel-head a {
+    font-size: 13px;
+    color: var(--blue);
+    font-weight: 600;
+  }
+
+  .lab-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .lab-item {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .lab-item:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .lab-item-main {
+    flex: 1 1 220px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .lab-item-link {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--blue);
+    overflow-wrap: anywhere;
+  }
+
+  .lab-item-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .lab-empty {
+    font-size: 13.5px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+
+  .lab-compact-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .lab-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .lab-links a {
+    color: var(--blue);
+  }
+
+  @media (max-width: 780px) {
+    .lab-metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .lab-panels {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 420px) {
+    .lab-source {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  :global(html[data-theme='dark']) .lab-board {
+    background: var(--white);
+    border-color: var(--card-border);
+  }
+
+  :global(html[data-theme='dark']) .lab-metric,
+  :global(html[data-theme='dark']) .lab-panel {
+    background: #16203a;
+    border-color: var(--line);
+  }
+
+  :global(html[data-theme='dark']) .lab-metric-value,
+  :global(html[data-theme='dark']) .lab-heading,
+  :global(html[data-theme='dark']) .lab-panel-head h3 {
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .lab-metric-label,
+  :global(html[data-theme='dark']) .lab-metric-hint,
+  :global(html[data-theme='dark']) .lab-trust,
+  :global(html[data-theme='dark']) .lab-empty,
+  :global(html[data-theme='dark']) .lab-item-meta {
+    color: #b4c0dc;
+  }
+
+  :global(html[data-theme='dark']) .lab-panel-head a,
+  :global(html[data-theme='dark']) .lab-item-link,
+  :global(html[data-theme='dark']) .lab-links a {
+    color: #7ea0ff;
+  }
+</style>

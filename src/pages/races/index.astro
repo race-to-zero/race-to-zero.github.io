@@ -7,59 +7,175 @@ import FreshnessStrip from '../../components/FreshnessStrip.astro';
 import { SITE_ORIGIN, VERIFIER_LIMITED_MESSAGE } from '../../config/site';
 import {
   buildSearchSpaceSummary,
+  formatContractClassificationLabel,
+  formatHeadroomLabel,
+  headroomBadgeClass,
+  normalizeHeadroomStatus,
   searchSpaceBadgeClass,
 } from '../../lib/searchSpaceStatus';
 import { computeProgressPct } from '../../lib/scoring';
 import type { ApprovedRace, FamilyRecord, SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
+type RaceWithDomain = ApprovedRace & { domain?: string };
+
 const EXCLUDED_SEARCH_STATUSES = new Set([
   'verifier_limited',
   'formally_optimal',
   'globally_optimal',
+  'proven_optimal',
   'closed',
 ]);
+
+const EXCLUDED_HEADROOM_STATUSES = new Set([
+  'PROVEN_OPTIMAL',
+  'VERIFIER_LIMITED',
+]);
+
+function resolveHeadroom(raw?: string | null, fallbackSs?: string | null): string {
+  const parsed = normalizeHeadroomStatus(raw);
+  if (parsed) return parsed;
+  const ss = (fallbackSs ?? 'open').trim().toLowerCase();
+  if (ss === 'partially_verifier_limited') return 'PARTIALLY_VERIFIER_LIMITED';
+  if (ss === 'potentially_verifier_limited') return 'POTENTIALLY_VERIFIER_LIMITED';
+  if (ss === 'verifier_limited') return 'VERIFIER_LIMITED';
+  if (ss === 'formally_optimal' || ss === 'globally_optimal') return 'PROVEN_OPTIMAL';
+  return 'HEADROOM_UNKNOWN';
+}
+
+function resolveHeadroomLabel(status: string): string {
+  if (status === 'PARTIALLY_VERIFIER_LIMITED') return 'Partially verifier-limited';
+  return formatHeadroomLabel(status);
+}
+
+function resolveHeadroomBadgeClass(status: string): string {
+  if (status === 'PARTIALLY_VERIFIER_LIMITED') return 'badge badge-review';
+  if (status === 'PROVEN_OPTIMAL') return 'badge badge-optimal-sm';
+  return headroomBadgeClass(status);
+}
+
+function normalizeDomain(race: RaceWithDomain, fam: FamilyRecord | null): string {
+  const raw = (race.domain ?? fam?.domain ?? '').trim();
+  const low = raw.toLowerCase();
+  if (low === 'ml' || low === 'machine learning') return 'Machine learning';
+  if (low === 'general' || low === 'general computing' || low === 'classical') {
+    return 'General computing';
+  }
+  return raw || 'General computing';
+}
+
+function headroomRank(status: string): number {
+  if (status === 'HEADROOM_DEMONSTRATED') return 0;
+  if (status === 'HEADROOM_UNKNOWN') return 1;
+  if (status === 'PARTIALLY_VERIFIER_LIMITED' || status === 'POTENTIALLY_VERIFIER_LIMITED') return 2;
+  return 99;
+}
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
 
-function getBotEligibility(race: ApprovedRace) {
+const issueCommentsByCase = new Map<string, number>();
+const issueCommentsByRace = new Map<string, number>();
+for (const iss of snapshot.community?.research_issues?.issues ?? []) {
+  const cnt = typeof iss.comment_count === 'number' && Number.isFinite(iss.comment_count) ? iss.comment_count : 0;
+  if (iss.case_id) {
+    issueCommentsByCase.set(iss.case_id, (issueCommentsByCase.get(iss.case_id) ?? 0) + cnt);
+  }
+  if (iss.race_id) {
+    issueCommentsByRace.set(iss.race_id, (issueCommentsByRace.get(iss.race_id) ?? 0) + cnt);
+  }
+}
+
+const verifiedEntriesByCase = new Map<string, number>();
+const verifiedEntriesByRace = new Map<string, number>();
+for (const entry of snapshot.entries ?? []) {
+  if (entry.decision !== 'accepted_record' || entry.status !== 'verified') continue;
+  verifiedEntriesByRace.set(entry.race_id, (verifiedEntriesByRace.get(entry.race_id) ?? 0) + 1);
+  if (entry.case_id) {
+    verifiedEntriesByCase.set(entry.case_id, (verifiedEntriesByCase.get(entry.case_id) ?? 0) + 1);
+  }
+}
+
+function getBotEligibility(race: RaceWithDomain) {
   const lifecycleOpen = (race.lifecycle_state ?? 'open') === 'open' && race.status === 'open';
   const caseRows = race.cases.map((c) => {
-    const rawStatus =
-      race.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status ?? 'open';
+    const inc = race.case_incumbents?.[c.case_id];
+    const rawStatus = inc?.search_space_status ?? c.search_space_status ?? 'open';
     const norm = rawStatus.trim().toLowerCase();
+    const rawHeadroom = inc?.headroom_status ?? c.headroom_status ?? race.headroom_status ?? null;
+    const headroom = resolveHeadroom(rawHeadroom, norm);
     const eligible =
       lifecycleOpen &&
-      (typeof (c as { bot_eligible?: boolean }).bot_eligible === 'boolean'
-        ? (c as { bot_eligible?: boolean }).bot_eligible === true
+      !EXCLUDED_HEADROOM_STATUSES.has(headroom) &&
+      (typeof c.bot_eligible === 'boolean'
+        ? c.bot_eligible === true
         : !EXCLUDED_SEARCH_STATUSES.has(norm));
-    return { caseId: c.case_id, status: norm, eligible };
+    return { caseId: c.case_id, status: norm, headroom, eligible };
   });
-  const serverAssignable = (race as { assignable_case_ids?: string[] }).assignable_case_ids;
+  const serverAssignable = race.assignable_case_ids;
   const assignableCaseIds = Array.isArray(serverAssignable)
-    ? serverAssignable.slice()
+    ? serverAssignable.filter((id) => {
+        const row = caseRows.find((r) => r.caseId === id);
+        return row ? !EXCLUDED_HEADROOM_STATUSES.has(row.headroom) && !EXCLUDED_SEARCH_STATUSES.has(row.status) : true;
+      })
     : caseRows.filter((r) => r.eligible).map((r) => r.caseId);
   const excludedCases = caseRows.filter((r) => !assignableCaseIds.includes(r.caseId));
   return {
+    caseRows,
     assignableCaseIds,
     excludedCases,
     verifierLimitedIds: excludedCases
-      .filter((r) => r.status === 'verifier_limited')
+      .filter((r) => r.status === 'verifier_limited' || r.headroom === 'VERIFIER_LIMITED')
+      .map((r) => r.caseId),
+    optimalIds: excludedCases
+      .filter(
+        (r) =>
+          r.status === 'formally_optimal' ||
+          r.status === 'globally_optimal' ||
+          r.status === 'proven_optimal' ||
+          r.headroom === 'PROVEN_OPTIMAL',
+      )
       .map((r) => r.caseId),
     botEligible: assignableCaseIds.length > 0,
   };
 }
 
-function buildPromptForRace(race: ApprovedRace, elig: ReturnType<typeof getBotEligibility>): string {
+function buildPromptForRace(race: RaceWithDomain, elig: ReturnType<typeof getBotEligibility>): string {
   const base = `Read ${SITE_ORIGIN}races/${encodeURIComponent(race.id)}/agent.txt and follow it.`;
-  if (elig.verifierLimitedIds.length > 0 && elig.assignableCaseIds.length > 0) {
-    return `${base} Focus only on open cases (${elig.assignableCaseIds.join(', ')}). Do NOT search verifier-limited cases (${elig.verifierLimitedIds.join(', ')}).`;
+  if (elig.excludedCases.length > 0 && elig.assignableCaseIds.length > 0) {
+    const parts: string[] = [];
+    if (elig.verifierLimitedIds.length > 0) {
+      const noun = elig.verifierLimitedIds.length === 1 ? 'case' : 'cases';
+      parts.push(`verifier-limited ${noun} (${elig.verifierLimitedIds.join(', ')})`);
+    }
+    if (elig.optimalIds.length > 0) {
+      const noun = elig.optimalIds.length === 1 ? 'case' : 'cases';
+      parts.push(`proven optimal ${noun} (${elig.optimalIds.join(', ')})`);
+    }
+    if (parts.length > 0) {
+      return `${base} Focus only on open cases (${elig.assignableCaseIds.join(', ')}). Do NOT search ${parts.join(' or ')}.`;
+    }
   }
   return base;
 }
 
-const openRaces = snapshot.open_races.slice().sort((a, b) => a.id.localeCompare(b.id));
+function buildWarnForElig(elig: ReturnType<typeof getBotEligibility>): string {
+  if (elig.assignableCaseIds.length === 0) return '';
+  const parts: string[] = [];
+  if (elig.verifierLimitedIds.length > 0) {
+    parts.push(`${elig.verifierLimitedIds.join(', ')} (verifier-limited)`);
+  }
+  if (elig.optimalIds.length > 0) {
+    parts.push(`${elig.optimalIds.join(', ')} (proven optimal)`);
+  }
+  if (parts.length === 0) return '';
+  return `Target ${elig.assignableCaseIds.join(', ')} only. Do NOT search ${parts.join(' or ')}.`;
+}
+
+const openRaces = (snapshot.open_races as RaceWithDomain[])
+  .filter((r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL')
+  .slice()
+  .sort((a, b) => a.id.localeCompare(b.id));
 const totalOpenCount = openRaces.length;
 const openPrimaryCount =
   snapshot.counts.primary_open_families ??
@@ -70,6 +186,9 @@ const openClassicalCount =
 const openCasesCount =
   snapshot.counts.open_competitive_cases ??
   openRaces.reduce((acc, r) => acc + r.cases.length, 0);
+const assignableCasesCount =
+  snapshot.counts.assignable_cases ??
+  openRaces.reduce((acc, r) => acc + getBotEligibility(r).assignableCaseIds.length, 0);
 const verifiedDiscoveriesCount = (snapshot.entries ?? []).filter(
   (e) => e.decision === 'accepted_record' && e.status === 'verified',
 ).length;
@@ -79,24 +198,41 @@ const raceCards = openRaces.map((race) => {
   const fam = familyById.get(race.id) ?? null;
   const isClassical = race.source === 'classical' || !fam;
   const sourceKind = isClassical ? 'classical' : 'primary';
+  const domain = normalizeDomain(race, fam);
   const caseStatuses = race.cases.map((c) => ({
     caseId: c.case_id,
     status: race.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status,
   }));
   const ss = buildSearchSpaceSummary(caseStatuses);
   const elig = getBotEligibility(race);
+  const caseHeadrooms = elig.caseRows.map((c) => c.headroom);
+  const raceHeadroom = race.headroom_status
+    ? resolveHeadroom(race.headroom_status, ss.status)
+    : caseHeadrooms.includes('HEADROOM_DEMONSTRATED')
+      ? 'HEADROOM_DEMONSTRATED'
+      : resolveHeadroom(null, ss.status);
+  const headroomLabel = resolveHeadroomLabel(raceHeadroom);
+  const contractScope = (race.contract_classification ?? '').trim().toLowerCase();
+  const contractScopeLabel = formatContractClassificationLabel(contractScope) ?? '';
+  const scopeNote = (race.executable_scope_note ?? '').trim();
   const promptText = elig.botEligible ? buildPromptForRace(race, elig) : '';
   const baseCost = typeof race.baseline_cost === 'number' ? race.baseline_cost : null;
   const refCost =
     typeof race.reference_total_cost === 'number' ? race.reference_total_cost : null;
   const refBeatsBase = baseCost !== null && refCost !== null && refCost < baseCost;
   const refPct = refBeatsBase ? computeProgressPct(refCost!, baseCost!) : null;
-  const searchBlob = `${race.id} ${race.title} ${race.family} ${race.summary} ${race.work_unit ?? ''} ${sourceKind} ${ss.label} ${race.cases.map((c) => c.case_id).join(' ')}`.toLowerCase();
+  const searchBlob = `${race.id} ${race.title} ${race.family} ${domain} ${race.summary} ${race.work_unit ?? ''} ${sourceKind} ${ss.label} ${headroomLabel} ${contractScopeLabel} ${scopeNote} ${race.cases.map((c) => c.case_id).join(' ')}`.toLowerCase();
   return {
     race,
     isClassical,
     sourceKind,
+    domain,
     ss,
+    raceHeadroom,
+    headroomLabel,
+    contractScope,
+    contractScopeLabel,
+    scopeNote,
     elig,
     promptText,
     baseCost,
@@ -108,6 +244,77 @@ const raceCards = openRaces.map((race) => {
 });
 
 const collections = [...new Set(openRaces.map((r) => r.family))].sort((a, b) => a.localeCompare(b));
+const domains = [...new Set(raceCards.map((c) => c.domain))].sort((a, b) => a.localeCompare(b));
+const presentScopes = [...new Set(raceCards.map((c) => c.contractScope).filter(Boolean))].sort(
+  (a, b) => a.localeCompare(b),
+);
+const availableHeadrooms = [...new Set(raceCards.map((c) => c.raceHeadroom))].sort(
+  (a, b) => headroomRank(a) - headroomRank(b) || a.localeCompare(b),
+);
+
+interface RecommendationCandidate {
+  raceId: string;
+  specVersion: number;
+  title: string;
+  caseId: string;
+  collection: string;
+  domain: string;
+  headroom: string;
+  headroomLabel: string;
+  headroomRank: number;
+  scopeLabel: string;
+  activityScore: number;
+  promptText: string;
+  warnText: string;
+  raceUrl: string;
+  agentTxtUrl: string;
+  joinUrl: string | null;
+}
+
+const recommendationCandidates: RecommendationCandidate[] = [];
+for (const card of raceCards) {
+  if (!card.elig.botEligible) continue;
+  for (const row of card.elig.caseRows) {
+    if (!card.elig.assignableCaseIds.includes(row.caseId)) continue;
+    if (EXCLUDED_HEADROOM_STATUSES.has(row.headroom)) continue;
+    if (EXCLUDED_SEARCH_STATUSES.has(row.status)) continue;
+    const caseComments = issueCommentsByCase.get(row.caseId) ?? 0;
+    const raceComments = issueCommentsByRace.get(card.race.id) ?? 0;
+    const caseEntries = verifiedEntriesByCase.get(row.caseId) ?? 0;
+    const raceEntries = verifiedEntriesByRace.get(card.race.id) ?? 0;
+    const activityScore = caseEntries * 10 + raceEntries * 3 + caseComments + Math.floor(raceComments / 4);
+    const warnText = buildWarnForElig(card.elig);
+    recommendationCandidates.push({
+      raceId: card.race.id,
+      specVersion: card.race.spec_version,
+      title: card.race.title,
+      caseId: row.caseId,
+      collection: card.race.family,
+      domain: card.domain,
+      headroom: row.headroom,
+      headroomLabel: resolveHeadroomLabel(row.headroom),
+      headroomRank: headroomRank(row.headroom),
+      scopeLabel: card.contractScopeLabel,
+      activityScore,
+      promptText: card.promptText,
+      warnText,
+      raceUrl: `/races/${encodeURIComponent(card.race.id)}/`,
+      agentTxtUrl: `/races/${encodeURIComponent(card.race.id)}/agent.txt`,
+      joinUrl: snapshot.intake_paused
+        ? null
+        : `/join/?race=${encodeURIComponent(card.race.id)}&version=${card.race.spec_version}`,
+    });
+  }
+}
+recommendationCandidates.sort(
+  (a, b) =>
+    a.headroomRank - b.headroomRank ||
+    a.activityScore - b.activityScore ||
+    a.raceId.localeCompare(b.raceId) ||
+    a.caseId.localeCompare(b.caseId),
+);
+const serializedRecommendations = JSON.stringify(recommendationCandidates).replace(/</g, '\\u003c');
+
 const searchEligibleCards = raceCards.filter((c) => c.elig.botEligible);
 const defaultPromptCard = searchEligibleCards.find((c) => c.race.id === 'N03') ?? searchEligibleCards[0] ?? null;
 
@@ -126,7 +333,10 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Competitions</div>
       <h1>Open races</h1>
       <p class="page-lead">
-        {totalOpenCount} open race{totalOpenCount === 1 ? '' : 's'} ({openCasesCount} competitive cases) verified in Lean 4.14.0. Only currently available races are shown here.
+        {totalOpenCount} open race{totalOpenCount === 1 ? '' : 's'} ({openCasesCount} open cases · {assignableCasesCount} assignable for search) verified in Lean 4.14.0.
+        {solvedCount > 0 && (
+          <> <a href="/archive/">{solvedCount} formally solved race{solvedCount === 1 ? '' : 's'} archived →</a></>
+        )}
       </p>
     </div>
 
@@ -167,14 +377,22 @@ const generatedDisplay = snapshot.generated_at
       <section class="quick-prompt-card" aria-label="Send your AI to an open race">
         <div class="qp-head">
           <strong>Send your AI to an open race</strong>
-          <a
-            id="qp-brief-link"
-            href={`/races/${encodeURIComponent(defaultPromptCard.race.id)}/agent.txt`}
-            class="qp-link"
-          >
-            agent.txt
-          </a>
+          <div class="qp-head-actions">
+            {recommendationCandidates.length > 0 && (
+              <button type="button" id="find-challenge-btn" class="btn-primary find-btn">
+                Find me a challenge
+              </button>
+            )}
+            <a
+              id="qp-brief-link"
+              href={`/races/${encodeURIComponent(defaultPromptCard.race.id)}/agent.txt`}
+              class="qp-link"
+            >
+              agent.txt
+            </a>
+          </div>
         </div>
+        <div id="finder-panel" class="finder-panel" hidden role="status" aria-live="polite"></div>
         <div class="qp-row">
           <label for="qp-race-select" class="sr-only">Choose a search-eligible open race</label>
           <select id="qp-race-select" data-origin={SITE_ORIGIN}>
@@ -183,11 +401,7 @@ const generatedDisplay = snapshot.generated_at
                 value={race.id}
                 selected={race.id === defaultPromptCard.race.id}
                 data-prompt={promptText}
-                data-warn={
-                  elig.verifierLimitedIds.length > 0
-                    ? `Do NOT search ${elig.verifierLimitedIds.join(', ')} (verifier-limited). Target ${elig.assignableCaseIds.join(', ')} only.`
-                    : ''
-                }
+                data-warn={buildWarnForElig(elig)}
               >
                 {race.id} v{race.spec_version} · {race.title}{isClassical ? ' (classical)' : ''}
               </option>
@@ -200,10 +414,8 @@ const generatedDisplay = snapshot.generated_at
             <code id="qp-prompt-text" class="qp-prompt">{defaultPromptCard.promptText}</code>
           </div>
         </div>
-        <p id="qp-warn" class="qp-warn" hidden={defaultPromptCard.elig.verifierLimitedIds.length === 0}>
-          {defaultPromptCard.elig.verifierLimitedIds.length > 0
-            ? `Do NOT search ${defaultPromptCard.elig.verifierLimitedIds.join(', ')} (verifier-limited). Target ${defaultPromptCard.elig.assignableCaseIds.join(', ')} only.`
-            : ''}
+        <p id="qp-warn" class="qp-warn" hidden={!buildWarnForElig(defaultPromptCard.elig)}>
+          {buildWarnForElig(defaultPromptCard.elig)}
         </p>
         <p id="qp-status" class="qp-status" role="status" aria-live="polite"></p>
         <div id="qp-fallback" hidden class="qp-fallback">
@@ -218,8 +430,8 @@ const generatedDisplay = snapshot.generated_at
         <span class="stat-value tabular">{totalOpenCount}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Open cases</span>
-        <span class="stat-value tabular">{openCasesCount}</span>
+        <span class="stat-label">Assignable cases</span>
+        <span class="stat-value tabular">{assignableCasesCount}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Verified discoveries</span>
@@ -227,7 +439,9 @@ const generatedDisplay = snapshot.generated_at
       </div>
       <div class="stat-tile">
         <span class="stat-label">Solved challenges</span>
-        <span class="stat-value tabular">{solvedCount}</span>
+        <span class="stat-value tabular">
+          {solvedCount > 0 ? <a href="/archive/">{solvedCount}</a> : solvedCount}
+        </span>
       </div>
     </section>
 
@@ -242,6 +456,48 @@ const generatedDisplay = snapshot.generated_at
             placeholder="e.g. O02, N03, CL13, sorting, prefix sum, top-k"
             autocomplete="off"
           />
+        </div>
+
+        <div class="filter-field">
+          <label for="race-domain">Domain</label>
+          <select id="race-domain" name="domain">
+            <option value="">All domains</option>
+            {domains.map((dom) => (
+              <option value={dom}>{dom}</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="race-headroom">Headroom status</label>
+          <select id="race-headroom" name="headroom">
+            <option value="">All headroom states</option>
+            <option value="HEADROOM_DEMONSTRATED">Headroom demonstrated</option>
+            <option value="HEADROOM_UNKNOWN">Headroom unknown</option>
+            <option value="PARTIALLY_VERIFIER_LIMITED">Partially verifier-limited</option>
+            {availableHeadrooms.includes('POTENTIALLY_VERIFIER_LIMITED') && (
+              <option value="POTENTIALLY_VERIFIER_LIMITED">Potentially verifier-limited</option>
+            )}
+            {availableHeadrooms.includes('VERIFIER_LIMITED') && (
+              <option value="VERIFIER_LIMITED">Verifier-limited</option>
+            )}
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="race-scope">Contract scope</label>
+          <select id="race-scope" name="scope">
+            <option value="">All contract scopes</option>
+            <option value="complete_problem">Complete problem</option>
+            <option value="mathematical_subproblem">Mathematical subproblem</option>
+            <option value="scheduling_abstraction">Scheduling abstraction</option>
+            {presentScopes.includes('microbenchmark') && (
+              <option value="microbenchmark">Microbenchmark</option>
+            )}
+            {presentScopes.includes('tutorial') && (
+              <option value="tutorial">Tutorial</option>
+            )}
+          </select>
         </div>
 
         <div class="filter-field">
@@ -288,7 +544,7 @@ const generatedDisplay = snapshot.generated_at
     </section>
 
     <div id="catalogue-list" class="race-grid">
-      {raceCards.map(({ race, isClassical, sourceKind, ss, elig, promptText, baseCost, refCost, refBeatsBase, refPct, searchBlob }) => {
+      {raceCards.map(({ race, isClassical, sourceKind, domain, ss, raceHeadroom, headroomLabel, contractScope, contractScopeLabel, scopeNote, elig, promptText, baseCost, refCost, refBeatsBase, refPct, searchBlob }) => {
         const canJoin = elig.botEligible && !snapshot.intake_paused;
         const hasSearchSpaceNote =
           ss.status === 'verifier_limited' ||
@@ -299,6 +555,9 @@ const generatedDisplay = snapshot.generated_at
             class="race-card"
             data-id={race.id}
             data-collection={race.family}
+            data-domain={domain}
+            data-headroom={raceHeadroom}
+            data-scope={contractScope}
             data-source={sourceKind}
             data-ss={ss.status}
             data-search={searchBlob}
@@ -307,10 +566,22 @@ const generatedDisplay = snapshot.generated_at
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;">
                 <span class="race-id tabular">{race.id} v{race.spec_version}</span>
                 {isClassical && <span class="badge badge-draft">Classical</span>}
+                {contractScopeLabel && (
+                  <span class="badge badge-draft">{contractScopeLabel}</span>
+                )}
               </div>
-              <span class={searchSpaceBadgeClass(ss.status)} title={hasSearchSpaceNote ? VERIFIER_LIMITED_MESSAGE : ss.detail}>
-                {ss.label}
-              </span>
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                {raceHeadroom !== 'PARTIALLY_VERIFIER_LIMITED' &&
+                  raceHeadroom !== 'POTENTIALLY_VERIFIER_LIMITED' &&
+                  raceHeadroom !== 'VERIFIER_LIMITED' && (
+                    <span class={resolveHeadroomBadgeClass(raceHeadroom)} title={`Headroom: ${headroomLabel}`}>
+                      {headroomLabel}
+                    </span>
+                  )}
+                <span class={searchSpaceBadgeClass(ss.status)} title={hasSearchSpaceNote ? VERIFIER_LIMITED_MESSAGE : ss.detail}>
+                  {ss.label}
+                </span>
+              </div>
             </div>
 
             <h2 class="race-title">
@@ -318,11 +589,12 @@ const generatedDisplay = snapshot.generated_at
             </h2>
 
             <p class="race-summary">{race.summary}</p>
+            {scopeNote && <p class="scope-note">{scopeNote}</p>}
 
-            {elig.botEligible && elig.verifierLimitedIds.length > 0 && (
+            {elig.botEligible && buildWarnForElig(elig) && (
               <p class="partial-note" role="note">
                 <strong>Target {elig.assignableCaseIds.join(', ')} only:</strong>{' '}
-                Do NOT search {elig.verifierLimitedIds.join(', ')} (verifier-limited).
+                {buildWarnForElig(elig).replace(/^Target [^.]+\.\s*/, '')}
               </p>
             )}
             {!elig.botEligible && (
@@ -395,6 +667,7 @@ const generatedDisplay = snapshot.generated_at
       <button type="button" id="empty-reset-btn" class="btn-secondary">Reset filters</button>
     </div>
   </div>
+  <script type="application/json" id="challenge-finder-data" is:inline set:html={serializedRecommendations}></script>
 </BaseLayout>
 
 <style>
@@ -415,6 +688,129 @@ const generatedDisplay = snapshot.generated_at
     justify-content: space-between;
     gap: 8px;
     margin-bottom: 10px;
+  }
+
+  .qp-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .find-btn {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 13.5px;
+  }
+
+  .finder-panel {
+    margin: 0 0 12px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--blue);
+    background: #eef2ff;
+    color: var(--ink);
+    display: grid;
+    gap: 8px;
+  }
+
+  .finder-panel[hidden] {
+    display: none;
+  }
+
+  :global(html[data-theme='dark']) .finder-panel {
+    background: #172347;
+    border-color: #6f8eff;
+    color: #edf1ff;
+  }
+
+  .finder-panel :global(.finder-head) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .finder-panel :global(.finder-meta) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .finder-panel :global(.finder-prompt-row) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: var(--white);
+    border: 1px solid var(--card-border);
+    min-width: 0;
+  }
+
+  .finder-panel :global(.finder-copy-btn) {
+    flex: none;
+    min-height: 44px;
+    min-width: 68px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 0;
+    background: var(--blue);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .finder-panel :global(.finder-copy-btn:hover) {
+    opacity: 0.94;
+  }
+
+  .finder-panel :global(.finder-prompt-row code) {
+    font-size: 12.5px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    user-select: all;
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+
+  .finder-panel :global(.finder-warn) {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #9a3412;
+  }
+
+  :global(html[data-theme='dark']) .finder-panel :global(.finder-warn) {
+    color: #fdba74;
+  }
+
+  .finder-panel :global(.finder-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .scope-note {
+    margin: -4px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.4;
+    border-left: 2px solid var(--card-border);
+    padding-left: 8px;
+  }
+
+  .badge-optimal-sm {
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+    border: 1px solid var(--ok-border);
   }
 
   .qp-link {
@@ -502,9 +898,13 @@ const generatedDisplay = snapshot.generated_at
 
   .catalogue-controls {
     display: grid;
-    grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     align-items: end;
+  }
+
+  .filter-search {
+    grid-column: span 2;
   }
 
   .filter-field {
@@ -657,6 +1057,10 @@ const generatedDisplay = snapshot.generated_at
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .filter-search {
+      grid-column: 1 / -1;
+    }
+
     .qp-row,
     .race-grid {
       grid-template-columns: minmax(0, 1fr);
@@ -708,6 +1112,9 @@ const generatedDisplay = snapshot.generated_at
   }
 
   const searchInput = document.getElementById('race-search') as HTMLInputElement | null;
+  const domainSelect = document.getElementById('race-domain') as HTMLSelectElement | null;
+  const headroomSelect = document.getElementById('race-headroom') as HTMLSelectElement | null;
+  const scopeSelect = document.getElementById('race-scope') as HTMLSelectElement | null;
   const colSelect = document.getElementById('race-collection') as HTMLSelectElement | null;
   const sourceSelect = document.getElementById('race-source') as HTMLSelectElement | null;
   const ssSelect = document.getElementById('race-ss') as HTMLSelectElement | null;
@@ -736,6 +1143,9 @@ const generatedDisplay = snapshot.generated_at
 
   function applyFilters(): void {
     const query = (searchInput?.value ?? '').trim().toLowerCase();
+    const dom = domainSelect?.value ?? '';
+    const hr = headroomSelect?.value ?? '';
+    const scope = scopeSelect?.value ?? '';
     const col = colSelect?.value ?? '';
     const src = sourceSelect?.value ?? '';
     const ss = ssSelect?.value ?? '';
@@ -745,11 +1155,25 @@ const generatedDisplay = snapshot.generated_at
     for (const card of cards) {
       const id = card.dataset.id ?? '';
       const matchesQuery = !query || (card.dataset.search ?? '').includes(query);
+      const matchesDom = !dom || card.dataset.domain === dom;
+      const matchesHr =
+        !hr ||
+        card.dataset.headroom === hr ||
+        (hr === 'PARTIALLY_VERIFIER_LIMITED' && card.dataset.ss === 'partially_verifier_limited');
+      const matchesScope = !scope || card.dataset.scope === scope;
       const matchesCol = !col || card.dataset.collection === col;
       const matchesSrc = !src || card.dataset.source === src;
       const matchesSs = !ss || card.dataset.ss === ss;
       const matchesBm = !bmOnly || bookmarks.has(id);
-      const visible = matchesQuery && matchesCol && matchesSrc && matchesSs && matchesBm;
+      const visible =
+        matchesQuery &&
+        matchesDom &&
+        matchesHr &&
+        matchesScope &&
+        matchesCol &&
+        matchesSrc &&
+        matchesSs &&
+        matchesBm;
       card.hidden = !visible;
       if (visible) shown += 1;
     }
@@ -762,6 +1186,9 @@ const generatedDisplay = snapshot.generated_at
 
   function resetAll(): void {
     if (searchInput) searchInput.value = '';
+    if (domainSelect) domainSelect.value = '';
+    if (headroomSelect) headroomSelect.value = '';
+    if (scopeSelect) scopeSelect.value = '';
     if (colSelect) colSelect.value = '';
     if (sourceSelect) sourceSelect.value = '';
     if (ssSelect) ssSelect.value = '';
@@ -784,6 +1211,9 @@ const generatedDisplay = snapshot.generated_at
   });
 
   searchInput?.addEventListener('input', applyFilters);
+  domainSelect?.addEventListener('change', applyFilters);
+  headroomSelect?.addEventListener('change', applyFilters);
+  scopeSelect?.addEventListener('change', applyFilters);
   colSelect?.addEventListener('change', applyFilters);
   sourceSelect?.addEventListener('change', applyFilters);
   ssSelect?.addEventListener('change', applyFilters);
@@ -863,5 +1293,166 @@ const generatedDisplay = snapshot.generated_at
     if (!(btn instanceof HTMLButtonElement)) return;
     const text = btn.dataset.copyPrompt;
     if (text) void copyPromptWithFallback(text, btn);
+  });
+
+  // "Find me a challenge": recommends a high-headroom, low-activity, bot-eligible open case.
+  interface RecommendationItem {
+    raceId: string;
+    specVersion: number;
+    title: string;
+    caseId: string;
+    collection: string;
+    domain: string;
+    headroom: string;
+    headroomLabel: string;
+    headroomRank: number;
+    scopeLabel: string;
+    activityScore: number;
+    promptText: string;
+    warnText: string;
+    raceUrl: string;
+    agentTxtUrl: string;
+    joinUrl: string | null;
+  }
+
+  const finderBtn = document.getElementById('find-challenge-btn') as HTMLButtonElement | null;
+  const finderPanel = document.getElementById('finder-panel');
+  const finderDataEl = document.getElementById('challenge-finder-data');
+  const rawRecs: RecommendationItem[] = finderDataEl?.textContent
+    ? (JSON.parse(finderDataEl.textContent) as RecommendationItem[])
+    : [];
+  const candidates = rawRecs.filter(
+    (c) => c.headroom !== 'PROVEN_OPTIMAL' && c.headroom !== 'VERIFIER_LIMITED',
+  );
+  const shownCases = new Set<string>();
+  let lastRaceId = '';
+
+  function pickNextChallenge(): RecommendationItem | null {
+    if (candidates.length === 0) return null;
+    const domFilter = domainSelect?.value ?? '';
+    const scopeFilter = scopeSelect?.value ?? '';
+    const activeCards = new Set(cards.filter((c) => !c.hidden).map((c) => c.dataset.id ?? ''));
+    const matching = candidates.filter((c) => activeCards.has(c.raceId));
+    const pool = matching.length > 0 && (domFilter || scopeFilter) ? matching : candidates;
+
+    let unseen = pool.filter((c) => !shownCases.has(c.caseId));
+    if (unseen.length === 0) {
+      shownCases.clear();
+      unseen = pool.slice();
+    }
+    const diverse = unseen.filter((c) => c.raceId !== lastRaceId);
+    const chosenPool = diverse.length > 0 ? diverse : unseen;
+    const picked = chosenPool[0];
+    if (!picked) return null;
+    shownCases.add(picked.caseId);
+    lastRaceId = picked.raceId;
+    return picked;
+  }
+
+  function renderRecommendation(item: RecommendationItem): void {
+    if (!finderPanel) return;
+    finderPanel.replaceChildren();
+
+    const head = document.createElement('div');
+    head.className = 'finder-head';
+    const title = document.createElement('strong');
+    title.textContent = `Recommended case: ${item.caseId} — ${item.title} (${item.raceId} v${item.specVersion})`;
+    head.append(title);
+
+    const meta = document.createElement('div');
+    meta.className = 'finder-meta';
+    const hrBadge = document.createElement('span');
+    hrBadge.className =
+      item.headroom === 'HEADROOM_DEMONSTRATED' ? 'badge badge-open' : 'badge badge-draft';
+    hrBadge.textContent = item.headroomLabel;
+    meta.append(hrBadge);
+    const domBadge = document.createElement('span');
+    domBadge.className = 'badge badge-draft';
+    domBadge.textContent = item.domain;
+    meta.append(domBadge);
+    if (item.scopeLabel) {
+      const scBadge = document.createElement('span');
+      scBadge.className = 'badge badge-draft';
+      scBadge.textContent = item.scopeLabel;
+      meta.append(scBadge);
+    }
+    const actSpan = document.createElement('span');
+    actSpan.className = 'tabular';
+    actSpan.textContent =
+      item.activityScore === 0
+        ? 'Low activity (fresh target)'
+        : `Activity score: ${item.activityScore}`;
+    meta.append(actSpan);
+    finderPanel.append(head, meta);
+
+    if (item.warnText) {
+      const warn = document.createElement('p');
+      warn.className = 'finder-warn';
+      warn.textContent = item.warnText;
+      finderPanel.append(warn);
+    }
+
+    const promptRow = document.createElement('div');
+    promptRow.className = 'finder-prompt-row';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'finder-copy-btn';
+    copyBtn.textContent = 'Copy';
+    copyBtn.setAttribute('aria-label', `Copy AI prompt for recommended case ${item.caseId}`);
+    copyBtn.addEventListener('click', () => {
+      void copyPromptWithFallback(item.promptText, copyBtn);
+    });
+    const code = document.createElement('code');
+    code.textContent = item.promptText;
+    promptRow.append(copyBtn, code);
+    finderPanel.append(promptRow);
+
+    const actions = document.createElement('div');
+    actions.className = 'finder-actions';
+    const openLink = document.createElement('a');
+    openLink.className = 'btn-secondary';
+    openLink.href = item.raceUrl;
+    openLink.textContent = `Open ${item.raceId} →`;
+    actions.append(openLink);
+
+    const briefLink = document.createElement('a');
+    briefLink.className = 'btn-secondary';
+    briefLink.href = item.agentTxtUrl;
+    briefLink.textContent = 'agent.txt';
+    actions.append(briefLink);
+
+    if (item.joinUrl) {
+      const joinLink = document.createElement('a');
+      joinLink.className = 'btn-secondary';
+      joinLink.href = item.joinUrl;
+      joinLink.textContent = 'Validate & submit';
+      actions.append(joinLink);
+    }
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'btn-ghost';
+    nextBtn.textContent = 'Another suggestion';
+    nextBtn.addEventListener('click', () => {
+      const next = pickNextChallenge();
+      if (next) renderRecommendation(next);
+    });
+    actions.append(nextBtn);
+
+    finderPanel.append(actions);
+    finderPanel.hidden = false;
+  }
+
+  finderBtn?.addEventListener('click', () => {
+    const picked = pickNextChallenge();
+    if (!picked) return;
+    if (qpSelect) {
+      const hasOpt = [...qpSelect.options].some((o) => o.value === picked.raceId);
+      if (hasOpt) {
+        qpSelect.value = picked.raceId;
+        syncQuickPrompt();
+      }
+    }
+    renderRecommendation(picked);
   });
 </script>
