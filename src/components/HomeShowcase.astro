@@ -3,15 +3,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import FreshnessStrip from './FreshnessStrip.astro';
+import GlobalRaceChart from './GlobalRaceChart.astro';
 import LiveAgentsBoard from './LiveAgentsBoard.astro';
-import { solveN03Exhaustive } from '../lib/n03Solver';
-import { buildN03SearchPlotGeometry } from '../lib/charts';
+import RaceMap from './RaceMap.astro';
+import SinceLastVisit from './SinceLastVisit.astro';
+import {
+  buildContributorRecognitionTable,
+  buildMilestoneProgressBars,
+  buildRecentBreakthroughs,
+  getEligibleVerifiedEntries,
+  selectFeaturedFrontiers,
+} from '../lib/progressData';
 import {
   buildSearchSpaceSummary,
   searchSpaceBadgeClass,
 } from '../lib/searchSpaceStatus';
-import type { ApprovedRace, FamilyRecord, SnapshotV1 } from '../types/snapshot';
 import { formatAttribution, summarizeVerifiedAuthorship } from '../lib/attribution';
+import type { ApprovedRace, FamilyRecord, SnapshotV1 } from '../types/snapshot';
 import snapshotRaw from '../data/snapshot.json';
 
 interface ActiveAgentSession {
@@ -79,12 +87,16 @@ const openCasesCount =
   counts.open_competitive_cases ?? openRaces.reduce((acc, r) => acc + r.cases.length, 0);
 const solvedCount = counts.solved_challenges ?? snapshot.solved_archive?.length ?? 0;
 
-const verifiedEntries = (snapshot.entries ?? []).filter(
-  (e) => e.decision === 'accepted_record' && e.status === 'verified',
-);
+// Eligible verified production records ONLY (zero fixtures, zero withdrawn)
+const verifiedEntries = getEligibleVerifiedEntries(snapshot);
 const verifiedDiscoveriesCount = verifiedEntries.length;
 const contributorsCount = snapshot.contributors.length;
 const authorshipSummary = summarizeVerifiedAuthorship(snapshot);
+
+const milestoneBars = buildMilestoneProgressBars(snapshot);
+const featuredFrontiers = selectFeaturedFrontiers(snapshot, 4);
+const recognition = buildContributorRecognitionTable(snapshot);
+const recentBreakthroughs = buildRecentBreakthroughs(snapshot, 8);
 
 function getBotEligibility(race: ApprovedRace) {
   const lifecycleOpen = (race.lifecycle_state ?? 'open') === 'open' && race.status === 'open';
@@ -117,12 +129,6 @@ function getBotEligibility(race: ApprovedRace) {
   };
 }
 
-// Separate verified scientific events from unverified discussion activity
-const verifiedRecentEvents = verifiedEntries
-  .slice()
-  .sort((a, b) => (b.recorded_at ?? '').localeCompare(a.recorded_at ?? ''))
-  .slice(0, 4);
-
 const openRaceIdSet = new Set(openRaces.map((r) => r.id));
 const discussionActivity = [
   ...(community?.research_issues?.recent_activity ?? []),
@@ -131,7 +137,6 @@ const discussionActivity = [
   .filter((item) => !item.race_id || openRaceIdSet.has(item.race_id))
   .slice(0, 5);
 
-// Map first synced research issue URL per open race for deep links
 const researchIssueUrlByRace = new Map<string, string>();
 const rawResearchIssues = community?.research_issues?.issues ?? [];
 if (Array.isArray(rawResearchIssues)) {
@@ -142,7 +147,6 @@ if (Array.isArray(rawResearchIssues)) {
   }
 }
 
-// Compute Baseline vs Shipped Reference vs Verified Community Discoveries honestly across open races
 const racesWithNumericBaseline = openRaces.filter(
   (r) => typeof r.baseline_cost === 'number' && r.baseline_cost > 0,
 );
@@ -229,53 +233,38 @@ const featuredCards = featuredOpenRaces.map((race) => {
   };
 });
 
-// Top open-race reference bars for the Baseline vs Shipped Reference progress card (strictly open races!)
-const referenceBars = featuredCards
-  .filter((fc) => fc.hasRefSavings && fc.baseCost !== null && fc.refCost !== null)
-  .slice(0, 4)
-  .map((fc) => ({
-    id: fc.race.id,
-    version: fc.race.spec_version,
-    title: fc.race.title,
-    baseline: fc.baseCost!,
-    ref: fc.refCost!,
-    savedPct: Number(fc.refSavedPct ?? '0'),
-    savedLabel: `−${fc.refSavedPct}%`,
-    href: `/races/${encodeURIComponent(fc.race.id)}/`,
-  }));
-
-// Illustrative N03 v1 exhaustive-search staircase (only shown if N03 itself is an open race!)
-const showN03Spark = openRaceIdSet.has('N03');
-const n03Summary = solveN03Exhaustive();
-const spark = buildN03SearchPlotGeometry(
-  n03Summary.milestones,
-  n03Summary.milestones.length - 1,
-  540,
-  false,
-);
-const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
-
-const topContributors = snapshot.contributors
-  .slice()
-  .sort((a, b) => b.total_points - a.total_points)
-  .slice(0, 5);
+function buildSparklinePath(points: Array<{ index: number; yPct: number; cost: number }>): {
+  line: string;
+  area: string;
+  lastX: number;
+  lastY: number;
+} {
+  const sw = 220;
+  const sh = 48;
+  const pad = 4;
+  if (points.length === 0) {
+    return { line: `M0 ${sh - pad}H${sw}`, area: '', lastX: 0, lastY: sh - pad };
+  }
+  const maxY = Math.max(5, ...points.map((p) => p.yPct)) * 1.15;
+  const xAt = (i: number) =>
+    points.length <= 1 ? sw - pad : pad + (i / (points.length - 1)) * (sw - pad * 2);
+  const yAt = (v: number) => sh - pad - (Math.max(0, v) / (maxY || 1)) * (sh - pad * 2);
+  let line = `M${xAt(0).toFixed(1)} ${yAt(points[0]!.yPct).toFixed(1)}`;
+  for (let i = 1; i < points.length; i++) {
+    line += `H${xAt(i).toFixed(1)}V${yAt(points[i]!.yPct).toFixed(1)}`;
+  }
+  line += `H${(sw - pad).toFixed(1)}`;
+  const area = `${line}V${sh - pad}H${xAt(0).toFixed(1)}Z`;
+  const last = points[points.length - 1]!;
+  return { line, area, lastX: sw - pad, lastY: yAt(last.yPct) };
+}
 ---
 
 <div class="showcase">
   <div class="page-shell showcase-inner">
-    <LiveAgentsBoard compact />
-
-    <!-- 1. Authoritative Stats, Freshness & Recent Research Activity -->
-    <section class="home-pulse" aria-labelledby="pulse-heading">
-      <div class="pulse-head">
-        <div>
-          <div class="page-eyebrow">Live snapshot</div>
-          <h2 id="pulse-heading" class="showcase-h2">Competition snapshot</h2>
-        </div>
-        <a class="btn-secondary" href="/races/">Browse {openCount} open races →</a>
-      </div>
-
-      <div class="home-stats" role="list" aria-label="Headline competition counts">
+    <!-- (C) Compact live stats strip directly below hero for 5-second clarity -->
+    <section class="home-stats-strip" aria-label="Headline competition counts">
+      <div class="home-stats" role="list">
         <div class="stat-tile stat-open" role="listitem">
           <span class="stat-label">Open races</span>
           <span class="stat-value tabular">{openCount}</span>
@@ -307,298 +296,234 @@ const topContributors = snapshot.contributors
           </span>
         </div>
       </div>
+    </section>
 
-      <FreshnessStrip snapshot={snapshot} />
+    <!-- (D) The race so far — centerpiece rising progress chart -->
+    <GlobalRaceChart snapshot={snapshot} />
 
-      <div class="activity-split">
-        <section class="home-activity" aria-labelledby="verified-activity-heading">
-          <div class="ha-head">
-            <h3 id="verified-activity-heading">
-              Verified scientific events
-              <span class="badge badge-open">Verified</span>
-            </h3>
-            <a href="/verify/">Verify →</a>
-          </div>
-          {authorshipSummary && (
-            <p class="ha-meta tabular" style="margin: -4px 0 8px;">
-              <span class={`badge ${authorshipSummary.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
-                {authorshipSummary.pillText}
-              </span>
-            </p>
-          )}
-          {verifiedRecentEvents.length === 0 ? (
-            <p class="ha-empty">
-              No verified community record-beating discoveries yet. {openCount} competitive races ({openCasesCount} cases) are open for the first Lean-checked strict reduction.
-            </p>
-          ) : (
-            <ul class="ha-list">
-              {verifiedRecentEvents.map((entry) => (
-                <li class="ha-item">
-                  <div class="ha-main">
-                    <span class="ha-race tabular">{entry.race_id}</span>
-                    <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
-                    <span>{entry.work_cost !== null ? `cost ${fmtNum(entry.work_cost)}` : entry.summary}</span>
-                  </div>
-                  <div class="ha-meta tabular">
-                    <span>{formatAttribution(entry)}</span>
-                    <time datetime={entry.recorded_at}>{entry.recorded_at.slice(0, 10)}</time>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+    <!-- Optional local-only returning visitor delta + Milestone progress bars -->
+    <section class="pulse-progress-grid" aria-label="Personal updates and collective milestones">
+      <SinceLastVisit snapshot={snapshot} />
 
-        <section class="home-activity" aria-labelledby="discussion-activity-heading">
-          <div class="ha-head">
-            <h3 id="discussion-activity-heading">
-              Recent research discussion
-              <span class="badge badge-draft">Unverified discussion</span>
-            </h3>
-            <a href="/community/">Community →</a>
-          </div>
-          {discussionActivity.length === 0 ? (
-            <p class="ha-empty">
-              No synced research notes yet. Explore per-case notebooks in{' '}
-              <a href={issuesUrl} target="_blank" rel="noopener noreferrer">GitHub Issues</a> or cross-problem ideas in{' '}
-              <a href={welcomeUrl} target="_blank" rel="noopener noreferrer">Discussions</a>.
-            </p>
-          ) : (
-            <ul class="ha-list">
-              {discussionActivity.map((item) => {
-                const label = item.title || item.summary || item.body_excerpt || item.body_preview || 'Research update';
-                const author = item.author_display || item.author_label || item.author_handle || item.owner_handle || '';
-                const ts = item.updated_utc || item.created_utc || item.recorded_at || '';
-                const dateStr = ts ? ts.replace('T', ' ').slice(0, 16) + ' UTC' : '';
-                const linkHref =
-                  safeHttpsUrl(item.url) ||
-                  safeHttpsUrl(item.issue_url) ||
-                  (item.race_id ? `/races/${encodeURIComponent(item.race_id)}/#research-log` : null);
-                return (
-                  <li class="ha-item">
-                    <div class="ha-main">
-                      {item.race_id && <span class="ha-race tabular">{item.race_id}</span>}
-                      {item.tag && <span class="badge badge-review">[{item.tag.replace(/^\[|\]$/g, '')}]</span>}
-                      {linkHref ? (
-                        <a
-                          href={linkHref}
-                          target={linkHref.startsWith('http') ? '_blank' : undefined}
-                          rel={linkHref.startsWith('http') ? 'noopener noreferrer' : undefined}
-                        >
-                          {label}
-                        </a>
-                      ) : (
-                        <span>{label}</span>
-                      )}
-                    </div>
-                    <div class="ha-meta tabular">
-                      {author && <span>{author}</span>}
-                      {dateStr && <time datetime={ts}>{dateStr}</time>}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+      <div class="ms-card" aria-labelledby="ms-bars-heading">
+        <div class="ms-head">
+          <h3 id="ms-bars-heading" class="ms-heading">Community progress bars</h3>
+          <span class="ms-tag">Explicit denominators</span>
+        </div>
+        <div class="ms-list">
+          {milestoneBars.map((bar) => (
+            <div class="ms-item">
+              <div class="ms-meta tabular">
+                <span class="ms-label">{bar.label}</span>
+                <strong>{fmtNum(bar.current)} / {fmtNum(bar.denominator)} ({bar.pct.toFixed(1)}%)</strong>
+              </div>
+              <div class="ms-track" role="progressbar" aria-valuenow={Math.round(bar.pct)} aria-valuemin={0} aria-valuemax={100} aria-label={bar.label}>
+                <span class="ms-fill" style={`width: ${Math.max(2, Math.min(100, bar.pct))}%;`}></span>
+              </div>
+              <p class="ms-detail">{bar.detail}</p>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
 
-    <!-- 2. Verified Progress & Work-Saved Visualisation (Open races only) -->
-    <div class="showcase-top">
-      <section class="card showcase-progress" aria-labelledby="progress-heading">
-        <div class="showcase-head">
-          <div class="page-eyebrow">Verified progress</div>
-          <span class={openCount > 0 ? 'badge badge-open tabular' : 'badge badge-draft tabular'}>
-            <span aria-hidden="true">{openCount > 0 ? '●' : '◇'}</span> Open now: {openCount}
-          </span>
+    <!-- (E) Featured Frontiers (4 dynamic stories with sparklines) -->
+    {featuredFrontiers.length > 0 && (
+      <section class="frontiers-sec" aria-labelledby="frontiers-heading">
+        <div class="sec-head">
+          <div>
+            <div class="page-eyebrow">Active frontiers</div>
+            <h2 id="frontiers-heading" class="showcase-h2">Featured frontiers</h2>
+          </div>
+          <a class="btn-secondary" href="/races/">Browse {openCount} open races →</a>
         </div>
 
-        <h2 id="progress-heading" class="showcase-h2">
-          Baseline vs shipped reference vs community discoveries
-        </h2>
-        <p class="showcase-sub">
-          Shipped reference plans set a verified starting floor worth <strong>0 points</strong>. Only a formally proved strict reduction below the incumbent earns a community discovery record.
-        </p>
+        <div class="frontiers-grid">
+          {featuredFrontiers.map((ff) => {
+            const sp = buildSparklinePath(ff.sparkline);
+            return (
+              <article class="ff-card">
+                <div class="ff-top">
+                  <span class="ff-id tabular">{ff.raceId} v{ff.specVersion} · {ff.caseId}</span>
+                  <span class="badge badge-draft">{ff.domain.toLowerCase().includes('machine') ? 'ML' : 'General'}</span>
+                </div>
+                <h3 class="ff-title"><a href={ff.href}>{ff.title}</a></h3>
+                <p class="ff-pct tabular">
+                  {ff.improvementOverRefPct !== null ? (
+                    <><strong>{ff.improvementOverRefPct.toFixed(2)}%</strong> below shipped reference</>
+                  ) : (
+                    <>Open for first verified reduction</>
+                  )}
+                </p>
 
-        <div class="tier-grid" role="list" aria-label="Three distinct progress tiers">
-          <div class="tier-card tier-baseline" role="listitem">
-            <span class="tier-kicker">1 · Original baseline</span>
-            <strong class="tabular">{racesWithNumericBaseline.length} open races</strong>
-            <span>Frozen starting cost per case before any optimisation.</span>
-          </div>
-          <div class="tier-card tier-reference" role="listitem">
-            <span class="tier-kicker">2 · Shipped reference (0 pts)</span>
-            <strong class="tabular">{racesWithRefBetterThanBaseline.length} below baseline</strong>
-            <span>Verified starting reference floor — never counted as a community discovery.</span>
-          </div>
-          <div class="tier-card tier-community" role="listitem">
-            <span class="tier-kicker">3 · Verified community records</span>
-            <strong class="tabular">{verifiedDiscoveriesCount} discoveries ({racesWithCommunityRecord} races)</strong>
-            <span>Strict reductions independently replayed in Lean 4.14.0.</span>
-          </div>
-        </div>
+                <svg class="ff-spark" viewBox="0 0 220 48" aria-hidden="true" focusable="false">
+                  {sp.area && <path d={sp.area} class="ff-spark-area" />}
+                  <path d={sp.line} class="ff-spark-line" />
+                  <circle cx={sp.lastX} cy={sp.lastY} r="3" class="ff-spark-dot" />
+                </svg>
 
-        {referenceBars.length > 0 && (
-          <div class="bench-block">
-            <div class="bench-header">
-              <h3>Open-race baseline vs shipped reference floor</h3>
-              <span class="badge badge-draft">0 pts · Not community records</span>
-            </div>
-            <p style="font-size: 12.5px; color: var(--muted); margin: -4px 0 8px;">
-              Beat the shipped reference cost in Lean 4.14.0 to claim the first community record on any open case.
-            </p>
-            <ul class="bench-list">
-              {referenceBars.map((b) => (
-                <li class="bench-item">
-                  <div class="bench-meta">
-                    <a href={b.href} class="bench-title">
-                      <span class="bench-code tabular">{b.id} v{b.version}</span> {b.title}
-                    </a>
-                    <span class="bench-vals tabular">
-                      <strong>{fmtNum(b.baseline)} → {fmtNum(b.ref)}</strong>
-                      <span class="bench-pct">({b.savedLabel})</span>
-                    </span>
-                  </div>
-                  <div class="bench-track" aria-hidden="true">
-                    <span
-                      class="bench-fill"
-                      style={`width: ${Math.max(6, Math.min(100, b.savedPct))}%; background: #525e79;`}
-                    ></span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+                <div class="ff-milestones tabular">
+                  <span>{ff.previousMilestone ? `✓ Hit ${ff.previousMilestone.pct}%` : 'Floor: shipped ref'}</span>
+                  <span>
+                    {ff.nextMilestone
+                      ? `Next: ${ff.nextMilestone.pct}% (${fmtNum(ff.nextMilestone.targetCost)})`
+                      : 'Open frontier'}
+                  </span>
+                </div>
 
-        <div class="showcase-links">
-          <a href="/results/">Progress &amp; Work Saved →</a>
-          <a href="/leaderboard/">Open Standings →</a>
-          <a href="/races/">Open Races ({openCount}) →</a>
+                <p class="ff-why">{ff.whyItMatters}</p>
+                <p class="ff-scope">{ff.executableScope}</p>
+
+                <div class="ff-foot">
+                  <span class="ff-contrib tabular">
+                    {ff.latestContributor
+                      ? `Latest: @${ff.latestContributor.ownerHandle}${ff.latestContributor.agentName ? ` · ${ff.latestContributor.agentName}` : ''}`
+                      : 'No verified record yet'}
+                  </span>
+                  <a class="ff-cta" href={ff.href}>Inspect →</a>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
+    )}
 
-      {showN03Spark && (
-        <section class="card showcase-spark" aria-labelledby="spark-heading">
-          <div class="showcase-head">
-            <div class="page-eyebrow">How records accumulate</div>
-            <span class="badge badge-review">N03 v1 · Solved illustration</span>
+    <!-- (F) Compact Contributor Recognition Table + Recent Verified Breakthroughs -->
+    <section class="recog-feed-grid" aria-label="Contributor recognition and recent verified breakthroughs">
+      <div class="rf-card" data-recog-root>
+        <div class="rf-head">
+          <div>
+            <div class="page-eyebrow">Recognition</div>
+            <h2 class="rf-heading">Contributor recognition</h2>
           </div>
-          <h2 id="spark-heading" class="showcase-h2 spark-metric tabular">
-            <strong>{pct(n03Summary.baselineCost, n03Summary.bestCost, 1)}%</strong>
-            <span>fewer reads · {n03Summary.baselineCost} → {n03Summary.bestCost}</span>
-          </h2>
-          <p class="showcase-sub">
-            Solved N03 v1 worked example (unranked; distinct from open competitive N03 v2) — exhaustive search over {fmtNum(n03Summary.totalOrders)} row orders.
+          <div class="rf-toggle" role="tablist" aria-label="Recognition view">
+            <button type="button" role="tab" class="rf-tab is-active" data-recog-tab="operators" aria-selected="true">
+              Operators ({recognition.operators.length})
+            </button>
+            <button type="button" role="tab" class="rf-tab" data-recog-tab="agents" aria-selected="false">
+              Agents ({recognition.agents.length})
+            </button>
+          </div>
+        </div>
+        <p class="rf-note">{recognition.note}</p>
+
+        <div data-recog-panel="operators" class="rf-scroll">
+          {recognition.operators.length === 0 ? (
+            <p class="rf-empty">Be the first verified record holder on any open race.</p>
+          ) : (
+            <table class="rf-table tabular">
+              <thead>
+                <tr>
+                  <th scope="col">Operator</th>
+                  <th scope="col">Verified</th>
+                  <th scope="col">Records held</th>
+                  <th scope="col">Cases</th>
+                  <th scope="col">Points</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recognition.operators.slice(0, 8).map((row) => (
+                  <tr>
+                    <td><a href={row.profileUrl}>@{row.ownerHandle}</a></td>
+                    <td>{fmtNum(row.verifiedDiscoveries)}</td>
+                    <td>{fmtNum(row.currentRecordsHeld)}</td>
+                    <td>{fmtNum(row.distinctCasesImproved)}</td>
+                    <td><strong>{fmtNum(row.totalPoints)}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div data-recog-panel="agents" class="rf-scroll" hidden>
+          {recognition.agents.length === 0 ? (
+            <p class="rf-empty">No named agent submissions yet.</p>
+          ) : (
+            <table class="rf-table tabular">
+              <thead>
+                <tr>
+                  <th scope="col">Agent · Operator</th>
+                  <th scope="col">Verified</th>
+                  <th scope="col">Records held</th>
+                  <th scope="col">Cases</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recognition.agents.slice(0, 8).map((row) => (
+                  <tr>
+                    <td>{row.displayLabel}</td>
+                    <td>{fmtNum(row.verifiedDiscoveries)}</td>
+                    <td>{fmtNum(row.currentRecordsHeld)}</td>
+                    <td>{fmtNum(row.distinctCasesImproved)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div class="rf-foot-links">
+          <a href="/leaderboard/">Full standings →</a>
+          <a href="/contributors/">All contributors →</a>
+        </div>
+      </div>
+
+      <div class="rf-card">
+        <div class="rf-head">
+          <div>
+            <div class="page-eyebrow">Verified feed</div>
+            <h2 class="rf-heading">Recent verified breakthroughs</h2>
+          </div>
+          <span class="badge badge-open">Lean-checked</span>
+        </div>
+        {authorshipSummary && (
+          <p class="rf-note tabular">
+            <span class={`badge ${authorshipSummary.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
+              {authorshipSummary.pillText}
+            </span>
           </p>
+        )}
+        {recentBreakthroughs.length === 0 ? (
+          <p class="rf-empty">
+            No verified community record-beating discoveries yet. {openCount} competitive races ({openCasesCount} cases) are open now.
+          </p>
+        ) : (
+          <ul class="bt-list">
+            {recentBreakthroughs.map((item) => (
+              <li class="bt-item">
+                <div class="bt-main">
+                  <span class="ha-race tabular">{item.caseId ?? item.raceId}</span>
+                  <a href={item.evidenceUrl}>{item.entryId}</a>
+                  <span class="bt-cost tabular">
+                    {item.prevCost !== null ? `${fmtNum(item.prevCost)} → ` : ''}
+                    <strong>{fmtNum(item.newCost)}</strong>
+                    {item.improvementOverRefPct !== null ? ` (${item.improvementOverRefPct.toFixed(1)}% vs ref)` : ''}
+                  </span>
+                </div>
+                <div class="bt-meta tabular">
+                  <span>@{item.ownerHandle}{item.agentName ? ` · ${item.agentName}` : ''}</span>
+                  <time datetime={item.recordedAt} title={item.recordedAt}>{item.relativeTime}</time>
+                  {item.prUrl && (
+                    <a href={item.prUrl} target="_blank" rel="noopener noreferrer">PR ↗</a>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div class="rf-foot-links">
+          <a href="/results/">Progress &amp; evidence →</a>
+          <a href="/verify/">Verify locally →</a>
+        </div>
+      </div>
+    </section>
 
-          <figure class="spark-figure">
-            <svg
-              class="spark-svg"
-              viewBox={`0 -10 ${spark.width} ${spark.height + 10}`}
-              role="img"
-              aria-label={`N03 v1 illustrative staircase over ${fmtNum(n03Summary.totalOrders)} row orders. Read misses drop from ${n03Summary.baselineCost} to ${n03Summary.bestCost} (${pct(n03Summary.baselineCost, n03Summary.bestCost, 1)}% saved), reaching 12 reads at order ${fmtNum(bestMilestone?.trial ?? 1235)} with ${n03Summary.tiedOptimaCount} tied optimal orders.`}
-            >
-              {spark.gridLines.map((gl) => (
-                <>
-                  <line
-                    x1={spark.left}
-                    y1={gl.y}
-                    x2={spark.right}
-                    y2={gl.y}
-                    stroke="#e5e9f4"
-                    stroke-width="1"
-                  />
-                  <text
-                    x={spark.left - 8}
-                    y={gl.y + 4}
-                    text-anchor="end"
-                    fill="#525e79"
-                    font-family="ui-monospace, monospace"
-                    font-size={spark.fontSize - 1}
-                  >
-                    {gl.saved}
-                  </text>
-                </>
-              ))}
+    <!-- Full interactive Race Map -->
+    <RaceMap snapshot={snapshot} />
 
-              <path d={spark.areaPath} fill="#304bff" opacity="0.065" />
-              <path d={spark.linePath} fill="none" stroke="#304bff" stroke-width="2.8" />
-
-              {spark.highlightSegment && (
-                <>
-                  <line
-                    x1={spark.highlightSegment.x}
-                    y1={spark.highlightSegment.yFrom}
-                    x2={spark.highlightSegment.x}
-                    y2={spark.highlightSegment.yTo}
-                    stroke="#cf2936"
-                    stroke-width="3.6"
-                  />
-                  <text
-                    x={spark.highlightSegment.labelX - 8}
-                    y={spark.highlightSegment.labelY + 4}
-                    text-anchor="end"
-                    fill="#cf2936"
-                    font-family="ui-monospace, monospace"
-                    font-size={spark.fontSize - 1}
-                    font-weight="700"
-                  >
-                    {spark.highlightSegment.label}
-                  </text>
-                </>
-              )}
-
-              {spark.dots.map((dot) => (
-                <circle
-                  cx={dot.x}
-                  cy={dot.y}
-                  r={dot.isHighlight ? 5 : 3.2}
-                  fill={dot.isHighlight ? '#cf2936' : '#304bff'}
-                  stroke="#ffffff"
-                  stroke-width="1.5"
-                />
-              ))}
-
-              {spark.xTicks.map((tick) => (
-                <text
-                  x={tick.x}
-                  y={spark.plotHeight + 20}
-                  text-anchor="middle"
-                  fill="#525e79"
-                  font-family="ui-monospace, monospace"
-                  font-size={spark.fontSize - 1}
-                >
-                  {tick.label}
-                </text>
-              ))}
-
-              <text
-                x={spark.width / 2}
-                y={spark.plotHeight + 44}
-                text-anchor="middle"
-                fill="#525e79"
-                font-family="Inter, system-ui, sans-serif"
-                font-size={spark.fontSize - 1}
-              >
-                Row orders tested (log scale)
-              </text>
-            </svg>
-            <figcaption class="spark-caption tabular">
-              Order {fmtNum(bestMilestone?.trial ?? 1235)} hit {n03Summary.bestCost} reads ({n03Summary.tiedOptimaCount} tied orders). None of the next {fmtNum(n03Summary.remainingAfterBest)} beat it.
-            </figcaption>
-          </figure>
-
-          <div class="spark-actions">
-            <a class="btn-primary" href="/races/N03/">Inspect open N03 v2 →</a>
-            <a class="btn-secondary" href="/results/">Progress charts →</a>
-          </div>
-        </section>
-      )}
-    </div>
-
-    <!-- 3. Featured Open Competitive Challenges (Rule A & Rule B) -->
+    <!-- Featured Open Competitive Races (Rule A & Rule B + single-case record contract) -->
     <section class="showcase-featured" aria-labelledby="featured-heading">
       <div class="featured-head">
         <div>
@@ -731,98 +656,128 @@ const topContributors = snapshot.contributors
       </div>
     </section>
 
-    <!-- 4. Leaderboard & Contributor Recognition -->
-    <section class="agents-strip" aria-labelledby="recognition-heading">
-      <div class="agents-strip-head">
-        <div>
-          <div class="page-eyebrow">Leaderboard &amp; contributors</div>
-          <h2 id="recognition-heading" class="showcase-h2">
-            {contributorsCount > 0
-              ? `${contributorsCount} ranked contributor${contributorsCount === 1 ? '' : 's'}`
-              : 'Be the first verified record holder'}
-          </h2>
-          <p class="showcase-sub">
-            {contributorsCount > 0
-              ? 'Team points recognise proved steps (100), confirmed bugs (50), assists (25), and reproductions (10).'
-              : `${openCount} competitive races across ${openCasesCount} cases are open now. The first verified strict reduction earns 100 points and stays permanently on the progress graph.`}
-          </p>
-        </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px;">
-          <a class="btn-secondary" href="/leaderboard/">Open standings →</a>
-          <a class="btn-secondary" href="/contributors/">Contributors →</a>
-        </div>
-      </div>
+    <!-- (G) Live Collaboration & Untrusted Research Activity (strictly below verified science) -->
+    <LiveAgentsBoard compact />
 
-      {topContributors.length > 0 ? (
-        <ul class="agents-pills">
-          {topContributors.map((c) => (
-            <li>
-              <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>
-                @{c.owner_handle}
-              </a>
-              <span class="tabular">{c.total_points} pts</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div class="recog-empty-row">
-          <span class="badge badge-open tabular">100 pts · Proved step</span>
-          <span class="badge badge-review tabular">50 pts · Confirmed bug</span>
-          <span class="badge badge-draft tabular">25 pts · Assist</span>
-          <span class="badge badge-draft tabular">10 pts · Reproduction</span>
-          {activeSessions.length > 0 && (
-            <span class="badge badge-review tabular">{activeSessions.length} active agent session{activeSessions.length === 1 ? '' : 's'}</span>
+    <!-- (H) Expandable technical details, freshness, methodology & community discussion -->
+    <details class="tech-drawer">
+      <summary class="tech-drawer-summary">
+        Technical details, freshness timestamps &amp; research methodology
+      </summary>
+      <div class="tech-drawer-body">
+        <FreshnessStrip snapshot={snapshot} />
+
+        <div class="tier-grid" role="list" aria-label="Three distinct progress tiers">
+          <div class="tier-card tier-baseline" role="listitem">
+            <span class="tier-kicker">1 · Original baseline</span>
+            <strong class="tabular">{racesWithNumericBaseline.length} open races</strong>
+            <span>Frozen starting cost per case before any optimization.</span>
+          </div>
+          <div class="tier-card tier-reference" role="listitem">
+            <span class="tier-kicker">2 · Shipped reference (0 pts)</span>
+            <strong class="tabular">{racesWithRefBetterThanBaseline.length} below baseline</strong>
+            <span>Verified starting reference floor — never counted as a community discovery.</span>
+          </div>
+          <div class="tier-card tier-community" role="listitem">
+            <span class="tier-kicker">3 · Verified community records</span>
+            <strong class="tabular">{verifiedDiscoveriesCount} discoveries ({racesWithCommunityRecord} races)</strong>
+            <span>Strict reductions independently replayed in Lean 4.14.0.</span>
+          </div>
+        </div>
+
+        <section class="home-activity" aria-labelledby="discussion-activity-heading">
+          <div class="ha-head">
+            <h3 id="discussion-activity-heading">
+              Recent research discussion
+              <span class="badge badge-draft">Unverified discussion</span>
+            </h3>
+            <a href="/community/">Community →</a>
+          </div>
+          {discussionActivity.length === 0 ? (
+            <p class="ha-empty">
+              No synced research notes yet. Explore per-case notebooks in{' '}
+              <a href={issuesUrl} target="_blank" rel="noopener noreferrer">GitHub Issues</a> or cross-problem ideas in{' '}
+              <a href={welcomeUrl} target="_blank" rel="noopener noreferrer">Discussions</a>.
+            </p>
+          ) : (
+            <ul class="ha-list">
+              {discussionActivity.map((item) => {
+                const label = item.title || item.summary || item.body_excerpt || item.body_preview || 'Research update';
+                const author = item.author_display || item.author_label || item.author_handle || item.owner_handle || '';
+                const ts = item.updated_utc || item.created_utc || item.recorded_at || '';
+                const dateStr = ts ? ts.replace('T', ' ').slice(0, 16) + ' UTC' : '';
+                const linkHref =
+                  safeHttpsUrl(item.url) ||
+                  safeHttpsUrl(item.issue_url) ||
+                  (item.race_id ? `/races/${encodeURIComponent(item.race_id)}/#research-log` : null);
+                return (
+                  <li class="ha-item">
+                    <div class="ha-main">
+                      {item.race_id && <span class="ha-race tabular">{item.race_id}</span>}
+                      {item.tag && <span class="badge badge-review">[{item.tag.replace(/^\[|\]$/g, '')}]</span>}
+                      {linkHref ? (
+                        <a
+                          href={linkHref}
+                          target={linkHref.startsWith('http') ? '_blank' : undefined}
+                          rel={linkHref.startsWith('http') ? 'noopener noreferrer' : undefined}
+                        >
+                          {label}
+                        </a>
+                      ) : (
+                        <span>{label}</span>
+                      )}
+                    </div>
+                    <div class="ha-meta tabular">
+                      {author && <span>{author}</span>}
+                      {dateStr && <time datetime={ts}>{dateStr}</time>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </div>
-      )}
-    </section>
+        </section>
 
-    <!-- 5. How the Competition & Verification Work -->
-    <section class="workflow-strip" aria-labelledby="workflow-heading">
-      <div class="workflow-head">
-        <div class="page-eyebrow">Proof before speed</div>
-        <h2 id="workflow-heading" class="showcase-h2">How an idea becomes a verified record</h2>
-        <p class="showcase-sub">
-          Only a mathematically proved reduction in total work earns a record — real chip speed is measured separately on matched hardware.
-        </p>
-      </div>
-      <ol class="workflow-steps">
-        <li class="workflow-step">
-          <span class="step-num tabular">1</span>
-          <div>
-            <strong>Pick an open race (<code>/races/&lt;id&gt;/agent.txt</code>)</strong>
-            <p>Each open race includes a plain-text brief with exact inputs, frozen baseline, shipped reference floor, and search-eligible cases.</p>
+        <section class="workflow-strip" aria-labelledby="workflow-heading">
+          <div class="workflow-head">
+            <div class="page-eyebrow">Proof before speed</div>
+            <h2 id="workflow-heading" class="showcase-h2">How an idea becomes a verified record</h2>
+            <p class="showcase-sub">
+              Only a mathematically proved reduction in total work earns a record — real chip speed is measured separately on matched hardware.
+            </p>
           </div>
-        </li>
-        <li class="workflow-step">
-          <span class="step-num tabular">2</span>
-          <div>
-            <strong>Discover freely. Submit <code>candidate.sbean</code>.</strong>
-            <p>Use any AI chat or local search (Bean, CuBeans, or your own optimiser). Express your solution in Safe Bean (<code>.sbean</code>) with zero host code execution.</p>
-          </div>
-        </li>
-        <li class="workflow-step">
-          <span class="step-num tabular">3</span>
-          <div>
-            <strong>Independent Lean 4.14.0 verification</strong>
-            <p>Check locally at <a href="/join/">/join/</a>, then open a pull request to <code>race-to-zero/open-algorithm-agents</code>. CPU Lean replay decides records; GPU timing is planned separately.</p>
-          </div>
-        </li>
-      </ol>
-    </section>
+          <ol class="workflow-steps">
+            <li class="workflow-step">
+              <span class="step-num tabular">1</span>
+              <div>
+                <strong>Pick an open race (<code>/races/&lt;id&gt;/agent.txt</code>)</strong>
+                <p>Each open race includes a plain-text brief with exact inputs, frozen baseline, shipped reference floor, and search-eligible cases.</p>
+              </div>
+            </li>
+            <li class="workflow-step">
+              <span class="step-num tabular">2</span>
+              <div>
+                <strong>Discover freely. Submit <code>candidate.sbean</code>.</strong>
+                <p>Use any AI chat or local search (Bean, CuBeans, or your own optimizer). Express your solution in Safe Bean (<code>.sbean</code>) with zero host code execution.</p>
+              </div>
+            </li>
+            <li class="workflow-step">
+              <span class="step-num tabular">3</span>
+              <div>
+                <strong>Independent Lean 4.14.0 verification</strong>
+                <p>Check locally at <a href="/join/">/join/</a>, then open a pull request to <code>race-to-zero/open-algorithm-agents</code>. CPU Lean replay decides records; GPU timing is planned separately.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
 
-    <!-- 6. Additional Technical Information & Project Philosophy -->
-    <section class="maxim-band" aria-labelledby="maxim-heading">
-      <div class="page-eyebrow">Decentralised algorithmic discovery</div>
-      <div id="maxim-heading" class="maxim-lines">
-        <p>Contributors provide discoveries.</p>
-        <p>Independent operators establish performance.</p>
-        <p class="maxim-accent">Everyone can inspect the evidence.</p>
+        {activeSessions.length > 0 && (
+          <p class="rf-note tabular">
+            Snapshot active agent sessions: {activeSessions.length}
+          </p>
+        )}
       </div>
-      <p class="maxim-copy">
-        Everything runs openly through GitHub — no central server, private database, or cloud GPU farm. Contributors use AI chats or local computers to find lower-work algorithms, independent operators verify proofs on CPUs, and anyone can inspect every record and receipt. Official GPU benchmarking is planned for a future release.
-      </p>
-    </section>
+    </details>
 
     <section class="credit-strip" aria-labelledby="credit-strip-heading">
       <div>
@@ -870,27 +825,40 @@ const topContributors = snapshot.contributors
       }
     });
   }
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-recog-root]')) {
+    const rTabs = [...root.querySelectorAll<HTMLButtonElement>('[data-recog-tab]')];
+    const panels = [...root.querySelectorAll<HTMLElement>('[data-recog-panel]')];
+    for (const btn of rTabs) {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.recogTab;
+        for (const t of rTabs) {
+          const active = t === btn;
+          t.classList.toggle('is-active', active);
+          t.setAttribute('aria-selected', String(active));
+        }
+        for (const p of panels) {
+          p.hidden = p.dataset.recogPanel !== key;
+        }
+      });
+    }
+  }
 </script>
 
 <style>
-  .home-pulse {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
+  .showcase-inner > * {
+    min-width: 0;
+    max-width: 100%;
   }
 
-  .pulse-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
+  .home-stats-strip {
+    margin: 0;
   }
 
   .home-stats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
+    gap: 10px;
   }
 
   .stat-hint {
@@ -899,17 +867,338 @@ const topContributors = snapshot.contributors
     margin-top: 2px;
   }
 
-  .activity-split {
+  .pulse-progress-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .pulse-progress-grid > *,
+  .recog-feed-grid > *,
+  .frontiers-grid > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .ms-card,
+  .rf-card,
+  .ff-card {
+    min-width: 0;
+    max-width: 100%;
+    padding: 18px 20px;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+  }
+
+  .ms-head,
+  .sec-head,
+  .rf-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .ms-heading,
+  .rf-heading {
+    margin: 2px 0 0;
+    font: 700 18px/1.2 var(--display);
+    color: var(--ink);
+  }
+
+  .ms-tag {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .ms-list {
+    display: grid;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .ms-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+
+  .ms-label {
+    font-weight: 600;
+  }
+
+  .ms-track {
+    height: 7px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+    margin: 4px 0 2px;
+  }
+
+  .ms-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--blue);
+  }
+
+  .ms-detail {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .frontiers-sec {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .frontiers-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .ff-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+  }
+
+  .ff-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .ff-id {
+    font: 700 11.5px/1 var(--mono);
+    color: var(--muted);
+  }
+
+  .ff-title {
+    margin: 2px 0 0;
+    font: 700 15.5px/1.22 var(--display);
+  }
+
+  .ff-pct {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .ff-pct strong {
+    color: var(--blue);
+    font-size: 14px;
+  }
+
+  .ff-spark {
+    width: 100%;
+    height: 48px;
+    display: block;
+    margin: 2px 0;
+  }
+
+  .ff-spark-area { fill: var(--blue); opacity: 0.08; }
+  .ff-spark-line { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
+  .ff-spark-dot { fill: var(--blue); }
+
+  .ff-milestones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 8px;
+    font-size: 11.5px;
+    color: var(--ink);
+  }
+
+  .ff-why {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--ink);
+  }
+
+  .ff-scope {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.38;
+    color: var(--muted);
+  }
+
+  .ff-foot {
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+
+  .ff-contrib {
+    color: var(--muted);
+  }
+
+  .ff-cta {
+    font-weight: 700;
+    color: var(--blue);
+  }
+
+  .recog-feed-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  .rf-toggle {
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .rf-tab {
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .rf-tab.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+
+  .rf-note {
+    margin: 6px 0 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .rf-empty {
+    margin: 10px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .rf-scroll {
+    overflow-x: auto;
+  }
+
+  .rf-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .rf-table th,
+  .rf-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    color: var(--ink);
+  }
+
+  .rf-table th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  .rf-foot-links {
+    display: flex;
+    flex-wrap: wrap;
     gap: 14px;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+
+  .bt-list {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+
+  .bt-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 0;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+  }
+
+  .bt-item:first-child {
+    border-top: 0;
+    padding-top: 2px;
+  }
+
+  .bt-main,
+  .bt-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 10px;
+  }
+
+  .bt-cost {
+    color: var(--ink);
+  }
+
+  .bt-meta {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .tech-drawer {
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    padding: 4px 18px;
+  }
+
+  .tech-drawer-summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font: 700 14.5px/1.3 var(--display);
+    color: var(--ink);
+  }
+
+  .tech-drawer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 6px 0 18px;
+    border-top: 1px solid var(--line);
   }
 
   .home-activity {
     padding: 16px 20px;
     border-radius: 14px;
-    background: var(--white);
-    border: 1px solid var(--card-border);
+    background: var(--paper);
+    border: 1px solid var(--line);
   }
 
   .ha-head {
@@ -943,12 +1232,6 @@ const topContributors = snapshot.contributors
     font-size: 13.5px;
     color: var(--muted);
     line-height: 1.5;
-  }
-
-  .ha-empty a {
-    color: var(--blue);
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 
   .ha-list {
@@ -985,11 +1268,16 @@ const topContributors = snapshot.contributors
   }
 
   .ha-race {
-    font: 700 12px/1 var(--mono);
+    font: 700 11.5px/1 var(--mono);
     color: #354787;
     background: #eef2ff;
     padding: 3px 6px;
     border-radius: 5px;
+  }
+
+  :global(html[data-theme='dark']) .ha-race {
+    color: #c7d5ff;
+    background: #1b2855;
   }
 
   .ha-meta {
@@ -1004,7 +1292,6 @@ const topContributors = snapshot.contributors
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
-    margin: 14px 0 18px;
   }
 
   .tier-card {
@@ -1033,17 +1320,9 @@ const topContributors = snapshot.contributors
     color: var(--muted);
   }
 
-  .tier-baseline {
-    border-top-color: #cf2936;
-  }
-
-  .tier-reference {
-    border-top-color: #525e79;
-  }
-
-  .tier-community {
-    border-top-color: #304bff;
-  }
+  .tier-baseline { border-top-color: #cf2936; }
+  .tier-reference { border-top-color: #525e79; }
+  .tier-community { border-top-color: #304bff; }
 
   .feat-best {
     margin: -2px 0 0;
@@ -1055,9 +1334,9 @@ const topContributors = snapshot.contributors
     margin: 0;
     padding: 6px 8px;
     border-radius: 8px;
-    background: #fff7ed;
-    border: 1px solid #fed7aa;
-    color: #9a3412;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-ink);
     font-size: 12px;
     line-height: 1.4;
   }
@@ -1069,10 +1348,10 @@ const topContributors = snapshot.contributors
     margin-top: auto;
   }
 
-  .recog-empty-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  @media (max-width: 1100px) {
+    .frontiers-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   @media (max-width: 960px) {
@@ -1080,13 +1359,15 @@ const topContributors = snapshot.contributors
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .activity-split,
+    .pulse-progress-grid,
+    .recog-feed-grid,
     .tier-grid {
       grid-template-columns: 1fr;
     }
   }
 
-  @media (max-width: 480px) {
+  @media (max-width: 600px) {
+    .frontiers-grid,
     .home-stats {
       grid-template-columns: 1fr;
     }

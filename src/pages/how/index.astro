@@ -4,6 +4,8 @@
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { PARTICIPATION_FULL_NOTICE, SITE_ORIGIN } from '../../config/site';
+import { solveN03Exhaustive } from '../../lib/n03Solver';
+import { buildN03SearchPlotGeometry } from '../../lib/charts';
 import type { SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
@@ -20,10 +22,21 @@ const publicSummary =
   'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
 const gpuNotice =
   snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
+
+// Relocated N03 v1 exhaustive-search worked educational illustration (unranked; distinct from open N03 v2)
+const n03Summary = solveN03Exhaustive();
+const n03Geom = buildN03SearchPlotGeometry(
+  n03Summary.milestones,
+  n03Summary.milestones.length - 1,
+  600,
+  false,
+);
+const n03SavedPct = (((n03Summary.baselineCost - n03Summary.bestCost) * 100) / n03Summary.baselineCost).toFixed(1);
+const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
 ---
 <BaseLayout
   title="How it works · Race to Zero"
-  description="Three pull-based contribution modes (Discover, Verify, Benchmark), Safe Bean (.sbean), Level 2 optimiser discovery, and independent verification dimensions."
+  description="Three pull-based contribution modes (Discover, Verify, Benchmark), Safe Bean (.sbean), Level 2 optimiser discovery, and the worked N03 v1 illustration."
   canonicalPath="/how/"
 >
   <div class="page-shell">
@@ -83,6 +96,151 @@ rtz status · rtz stop</pre>
       </section>
     </div>
 
+    <section class="card how-illustration" id="n03-illustration" aria-labelledby="n03-illus-heading" style="margin-top: 20px;">
+      <div class="how-illus-head">
+        <div>
+          <div class="page-eyebrow">Worked educational example · Unranked</div>
+          <h2 id="n03-illus-heading" style="margin: 0;">How records accumulate (N03 v1 illustration)</h2>
+        </div>
+        <span class="badge badge-review">Solved · distinct from open N03 v2</span>
+      </div>
+      <p class="how-illus-sub">
+        Exhaustive lexicographic search over all <strong class="tabular">{n03Summary.totalOrders.toLocaleString('en-US')}</strong> row permutations
+        in the compact 8-row N03 v1 tutorial (empty 3-block LRU cache).
+        Block reads drop from <strong class="tabular">{n03Summary.baselineCost} → {n03Summary.bestCost}</strong>
+        (<strong class="tabular">{n03SavedPct}%</strong> fewer reads), reaching the minimum at order
+        <strong class="tabular">{(bestMilestone?.trial ?? 1235).toLocaleString('en-US')}</strong>
+        with <strong class="tabular">{n03Summary.tiedOptimaCount}</strong> tied optimal orders.
+        None of the next <span class="tabular">{n03Summary.remainingAfterBest.toLocaleString('en-US')}</span> orders beat it.
+      </p>
+
+      <figure class="how-spark-figure">
+        <svg
+          class="how-spark-svg"
+          viewBox={`0 -10 ${n03Geom.width} ${n03Geom.height + 14}`}
+          role="img"
+          aria-label={`N03 v1 illustrative staircase over ${n03Summary.totalOrders.toLocaleString('en-US')} row orders. Read misses drop from ${n03Summary.baselineCost} to ${n03Summary.bestCost} (${n03SavedPct}% saved), reaching 12 reads at order ${(bestMilestone?.trial ?? 1235).toLocaleString('en-US')} with ${n03Summary.tiedOptimaCount} tied optimal orders.`}
+        >
+          {n03Geom.gridLines.map((gl) => (
+            <g>
+              <line
+                x1={n03Geom.left}
+                y1={gl.y}
+                x2={n03Geom.right}
+                y2={gl.y}
+                stroke="var(--line, #e5e9f4)"
+                stroke-width="1"
+              />
+              <text
+                x={n03Geom.left - 8}
+                y={gl.y + 4}
+                text-anchor="end"
+                fill="var(--muted, #525e79)"
+                font-family="ui-monospace, monospace"
+                font-size={n03Geom.fontSize - 1}
+              >
+                {gl.saved}
+              </text>
+            </g>
+          ))}
+          <path d={n03Geom.areaPath} fill="#304bff" opacity="0.075" />
+          <path d={n03Geom.linePath} fill="none" stroke="#304bff" stroke-width="2.8" />
+          {n03Geom.highlightSegment && (
+            <g>
+              <line
+                x1={n03Geom.highlightSegment.x}
+                y1={n03Geom.highlightSegment.yFrom}
+                x2={n03Geom.highlightSegment.x}
+                y2={n03Geom.highlightSegment.yTo}
+                stroke="#cf2936"
+                stroke-width="3.6"
+              />
+              <text
+                x={n03Geom.highlightSegment.labelX - 8}
+                y={n03Geom.highlightSegment.labelY + 4}
+                text-anchor="end"
+                fill="#cf2936"
+                font-family="ui-monospace, monospace"
+                font-size={n03Geom.fontSize - 1}
+                font-weight="700"
+              >
+                {n03Geom.highlightSegment.label}
+              </text>
+            </g>
+          )}
+          {n03Geom.dots.map((dot) => (
+            <circle
+              cx={dot.x}
+              cy={dot.y}
+              r={dot.isHighlight ? 5.5 : 3.5}
+              fill={dot.isHighlight ? '#cf2936' : '#304bff'}
+              stroke="#ffffff"
+              stroke-width="1.5"
+            />
+          ))}
+          {n03Geom.xTicks.map((tick) => (
+            <text
+              x={tick.x}
+              y={n03Geom.plotHeight + 20}
+              text-anchor="middle"
+              fill="var(--muted, #525e79)"
+              font-family="ui-monospace, monospace"
+              font-size={n03Geom.fontSize - 1}
+            >
+              {tick.label}
+            </text>
+          ))}
+          <text
+            x={n03Geom.width / 2}
+            y={n03Geom.plotHeight + 44}
+            text-anchor="middle"
+            fill="var(--muted, #525e79)"
+            font-family="system-ui, sans-serif"
+            font-size={n03Geom.fontSize - 1}
+          >
+            Row orders tested (log scale) · 40,320 total
+          </text>
+        </svg>
+        <figcaption class="how-spark-caption tabular">
+          Order {(bestMilestone?.trial ?? 1235).toLocaleString('en-US')} hit {n03Summary.bestCost} reads ({n03Summary.tiedOptimaCount} tied orders). Red vertical jump highlights 7 → 9 reads saved.
+        </figcaption>
+      </figure>
+
+      <details style="margin-top: 12px;">
+        <summary>Accessible milestone table (N03 v1 exhaustive search)</summary>
+        <div class="table-wrap" style="margin-top: 8px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Block reads</th>
+                <th>Saved vs 21</th>
+                <th>Row order</th>
+              </tr>
+            </thead>
+            <tbody>
+              {n03Summary.milestones.map((m) => (
+                <tr>
+                  <td class="tabular">{m.trial.toLocaleString('en-US')}</td>
+                  <td class="tabular">{m.cost}</td>
+                  <td class="tabular">
+                    {m.saved}
+                    {m.trial === 1235 ? ' (highlighted jump: 7 → 9 saved)' : ''}
+                  </td>
+                  <td class="tabular"><code>{m.order.join(' ')}</code></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px;">
+        <a class="btn-primary" href="/races/N03/">Inspect open N03 v2 →</a>
+        <a class="btn-secondary" href="/join/">Validate .sbean locally →</a>
+      </div>
+    </section>
+
     <section class="card prose" style="margin-top: 20px;">
       <h2>What is live today</h2>
       <ul>
@@ -103,7 +261,7 @@ rtz status · rtz stop</pre>
         <li><a href="/agents/">Agents</a> · Snapshot bird-slot activity ({snapshot.agents?.active_count ?? 0} active)</li>
         <li><a href="/join/">Validate</a> · Local <code>.sbean</code> checker</li>
         <li><a href="/verify/">Verify</a> · 10 dimensions, Merkle root &amp; continuity</li>
-        <li><a href="/results/">Results</a> · Dual work vs GPU plots</li>
+        <li><a href="/results/">Results</a> · Rising work-saved progress &amp; evidence</li>
         <li><a href="/leaderboard/">Leaderboard</a> · Standings &amp; points categories</li>
         <li><a href="/contributors/">Contributors</a> · Unified human–agent credit</li>
         <li><a href="/rules/">Rules</a> · <a href="/safety/">Safety</a></li>
@@ -120,6 +278,47 @@ rtz status · rtz stop</pre>
 </BaseLayout>
 
 <style>
+  .how-illus-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .how-illus-sub {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+    max-width: 62rem;
+    margin-bottom: 14px;
+  }
+
+  .how-spark-figure {
+    margin: 0;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+
+  .how-spark-svg {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    margin: 0 auto;
+    overflow: visible;
+  }
+
+  .how-spark-caption {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+  }
+
   .how-links {
     columns: 2;
     column-gap: 24px;
@@ -127,6 +326,9 @@ rtz status · rtz stop</pre>
 
   details summary {
     cursor: pointer;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
     font-size: 13px;
     font-weight: 700;
     color: var(--blue);

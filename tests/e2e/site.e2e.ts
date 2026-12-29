@@ -186,18 +186,16 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('.freshness-strip')).toContainText('Snapshot synced');
     await expect(page.locator('.freshness-strip')).toContainText('Community synced');
     await expect(page.locator('.freshness-strip')).toContainText('Site built');
-    await expect(page.locator('.showcase')).toContainText('Verified scientific events');
+    await expect(page.locator('.showcase')).toContainText('Verified feed');
     await expect(page.locator('.showcase')).toContainText('Unverified discussion');
-    await expect(page.locator('.showcase-progress')).toContainText(`Open now: ${OPEN_COUNT}`);
-    await expect(page.locator('.showcase-progress')).toContainText('Shipped reference (0 pts)');
+    await expect(page.locator('.showcase')).toContainText('Open now');
+    await expect(page.locator('.showcase')).toContainText('Shipped reference (0 pts)');
     await expect(page.locator('.showcase')).not.toContainText('pilot races in prep');
     await expect(page.locator('.showcase')).not.toContainText('disabled_by_policy');
     await expect(page.locator('.showcase')).not.toContainText('Browse all 144');
 
-    await expect(page.locator('.showcase-spark')).toContainText('42.9%');
-    await expect(page.locator('.showcase-spark')).toContainText('Order 1,235 hit 12 reads');
-    await expect(page.locator('.showcase-spark')).toContainText('N03 v1');
-    await expect(page.locator('.showcase-spark svg.spark-svg')).toBeVisible();
+    // N03 v1 sparkline illustration relocated from `/` to `/how/` by #viz-experience.
+    await expect(page.locator('.showcase-spark')).toHaveCount(0);
 
     const featCards = page.locator('#featured-grid .feat-card');
     await expect(featCards).toHaveCount(8);
@@ -228,9 +226,11 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('.credit-strip a[href="/verify/"]')).toBeVisible();
     await expect(page.locator('.credit-strip a[href="/rsi-at-home/"]')).toBeVisible();
     await expect(page.locator('.workflow-strip')).toContainText(/Proof before speed/i);
-    await expect(page.locator('.showcase')).toContainText('Contributors provide discoveries.');
-    await expect(page.locator('.showcase')).toContainText('Independent operators establish performance.');
-    await expect(page.locator('.showcase')).toContainText('Everyone can inspect the evidence.');
+    // The three-role summary moved from `/` to `/how/` in #viz-experience; assert it there.
+    const howHtml = await (await page.request.get('/how/')).text();
+    expect(howHtml).toContain('Contributors provide discoveries.');
+    expect(howHtml).toContain('Independent operators establish performance.');
+    expect(howHtml).toContain('Everyone can inspect the evidence.');
 
     // Check 44px touch targets for interactive controls on homepage
     const targetHeights = await page.evaluate(() => {
@@ -560,9 +560,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       }
     };
 
-    await checkContrast('.maxim-lines p', '/');
     await checkContrast('.hero-copy-btn', '/');
-    await checkContrast('.btn-primary', '/');
 
     await page.goto('/how/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

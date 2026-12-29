@@ -374,7 +374,7 @@ export interface ApprovedRace {
   dispatch_enabled: boolean;
   approved_at: string;
   approved_by?: string[];
-  source?: 'primary' | 'classical';
+  source?: 'primary' | 'classical' | 'ml_frontier';
   checker_family?: string;
   lean_module?: string;
   lean_theorem?: string;
@@ -917,6 +917,68 @@ export interface ExpansionCatalogue {
   };
 }
 
+export interface MlFrontierImpactArea {
+  key: string;
+  label: string;
+  description: string;
+  primary_family_count: number;
+  total_related_family_count?: number;
+  wave_a_open_ids: string[];
+}
+
+export interface MlFrontierDomain {
+  domain_key: string;
+  label: string;
+  priority: string;
+  range: string;
+  count: number;
+}
+
+export interface MlFrontierMultiObjectiveMetrics {
+  primary: string;
+  secondary?: string[];
+}
+
+export type MlFrontierFamilyStatus = 'open' | 'needs_new_verifier' | 'research_draft' | string;
+
+export interface MlFrontierFamily {
+  ml_id: string;
+  number: number;
+  priority: string;
+  wave: string;
+  domain_key: string;
+  impact_area: string;
+  secondary_impact_areas?: string[];
+  title: string;
+  why_it_matters: string;
+  status: MlFrontierFamilyStatus;
+  verifier_family: string;
+  needed_verifier_semantics?: string | null;
+  existing_related_races?: string[];
+  difficulty_tiers?: string[];
+  discovery_levels?: string[];
+  contract_classification?: ContractClassification | string | null;
+  baseline_methods?: string[];
+  multi_objective_metrics?: MlFrontierMultiObjectiveMetrics;
+}
+
+export interface MlFrontierRoadmap {
+  schema_version: 'rtz-ml-frontier-roadmap-v1' | string;
+  generated_by?: string;
+  title?: string;
+  invariant_note?: string;
+  total_families: number;
+  wave_a_open_count: number;
+  wave_a_open_ids: string[];
+  counts_by_status: Record<string, number>;
+  counts_by_priority?: Record<string, number>;
+  counts_by_wave?: Record<string, number>;
+  counts_by_verifier_family?: Record<string, number>;
+  impact_areas: MlFrontierImpactArea[];
+  domains: MlFrontierDomain[];
+  families: MlFrontierFamily[];
+}
+
 export interface SnapshotCounts {
   open_races: number;
   primary_families_total?: number;
@@ -927,6 +989,9 @@ export interface SnapshotCounts {
   classical_open_families?: number;
   classical_open_races?: number;
   classical_draft_proposals?: number;
+  ml_frontier_open_count?: number;
+  ml_frontier_open_families?: number;
+  ml_frontier_total_families?: number;
   open_competitive_cases?: number;
   solved_challenges?: number;
   formally_optimal_cases?: number;
@@ -1165,6 +1230,7 @@ export interface SnapshotV1 {
   expansion_summary?: ExpansionSummary;
   family_aliases?: FamilyAliasesMap;
   classical_backlog?: ClassicalBacklog;
+  ml_frontier?: MlFrontierRoadmap;
   community?: CommunitySummary;
   continuity?: ContinuitySummary;
   capabilities?: CapabilitiesV1;

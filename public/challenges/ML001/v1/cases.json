@@ -1,0 +1,496 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML001",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "BilinearTensor",
+  "lean_module": "RaceToZero.Families.BilinearTensor",
+  "lean_theorem": "RaceToZero.Families.BilinearTensor.checkBilinearTensor_sound",
+  "alg_block": "bilin_tensor",
+  "alg_submode": null,
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact non-commutative integer bilinear tensor decompositions for dense GEMM <2,2,2> (naive 8 -> Strassen 7), <2,3,3> (naive 18 -> Hopcroft-Kerr 15), and <3,3,3> (naive 27 -> Laderman 23; open integer rank 19..23). Bounded add_ops prevents linear bloat.",
+  "scope_disclaimer": null,
+  "ml_frontier": {
+    "ml_id": "ML001",
+    "priority": "A",
+    "wave": "A",
+    "domain_key": "matrix_mult_linalg",
+    "impact_area": "faster_matrix_multiplication",
+    "difficulty_tiers": [
+      "Tier 2",
+      "Tier 4",
+      "Tier 5",
+      "Frontier"
+    ],
+    "discovery_levels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "multi_objective_metrics": {
+      "primary": "Bilinear multiplications (rank R)",
+      "secondary": [
+        "Linear add/sub ops",
+        "Scale denominator D",
+        "Circuit depth"
+      ]
+    },
+    "generator_id": "ml_frontier_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "252ef8e55eb044e983192ee49f632e48bb9f517197a0210cf9a68b0b72bf669a",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML001-1",
+      "literature_note": {
+        "literature_rank_lower_bound": 7,
+        "source": "Winograd (1971); Hopcroft & Kerr (1971): rank of <2,2,2> is exactly 7.",
+        "expected_headroom": "none (calibration case; shipped Strassen reference meets the published lower bound)",
+        "lean_lower_bound": null,
+        "recommended_bot_eligible": false
+      },
+      "difficulty_tier": "Tier 2",
+      "baseline_cost": 8,
+      "reference_cost": 7,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 4,
+        "n_b": 4,
+        "n_c": 4,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            2,
+            0,
+            1
+          ],
+          [
+            1,
+            3,
+            1,
+            1
+          ],
+          [
+            2,
+            0,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            2,
+            1
+          ],
+          [
+            3,
+            3,
+            3,
+            1
+          ]
+        ],
+        "max_rank": 8,
+        "max_add_ops": 146,
+        "max_coeff_abs": 1000,
+        "max_denom": 1000
+      },
+      "shape": {
+        "n_a": 4,
+        "n_b": 4,
+        "n_c": 4,
+        "max_rank": 8,
+        "max_add_ops": 146,
+        "max_denom": 1000,
+        "num_entries": 8
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Calibration case excluded from bot targeting (shipped reference 7 matches published literature bound; no Lean lower-bound proof yet, so status stays HEADROOM_UNKNOWN rather than PROVEN_OPTIMAL). Winograd (1971); Hopcroft & Kerr (1971): rank of <2,2,2> is exactly 7.",
+      "bot_eligible": false,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML001-2",
+      "difficulty_tier": "Tier 4",
+      "baseline_cost": 18,
+      "reference_cost": 15,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 6,
+        "n_b": 9,
+        "n_c": 6,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            0,
+            2,
+            2,
+            1
+          ],
+          [
+            1,
+            3,
+            0,
+            1
+          ],
+          [
+            1,
+            4,
+            1,
+            1
+          ],
+          [
+            1,
+            5,
+            2,
+            1
+          ],
+          [
+            2,
+            6,
+            0,
+            1
+          ],
+          [
+            2,
+            7,
+            1,
+            1
+          ],
+          [
+            2,
+            8,
+            2,
+            1
+          ],
+          [
+            3,
+            0,
+            3,
+            1
+          ],
+          [
+            3,
+            1,
+            4,
+            1
+          ],
+          [
+            3,
+            2,
+            5,
+            1
+          ],
+          [
+            4,
+            3,
+            3,
+            1
+          ],
+          [
+            4,
+            4,
+            4,
+            1
+          ],
+          [
+            4,
+            5,
+            5,
+            1
+          ],
+          [
+            5,
+            6,
+            3,
+            1
+          ],
+          [
+            5,
+            7,
+            4,
+            1
+          ],
+          [
+            5,
+            8,
+            5,
+            1
+          ]
+        ],
+        "max_rank": 18,
+        "max_add_ops": 201,
+        "max_coeff_abs": 1000,
+        "max_denom": 1000
+      },
+      "shape": {
+        "n_a": 6,
+        "n_b": 9,
+        "n_c": 6,
+        "max_rank": 18,
+        "max_add_ops": 201,
+        "max_denom": 1000,
+        "num_entries": 18
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 15 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML001-3",
+      "literature_note": {
+        "literature_rank_lower_bound": 19,
+        "source": "Blaser (2003): rank of <3,3,3> is at least 19; best known integer upper bound is 23 (Laderman 1976).",
+        "expected_headroom": "open (19..23)",
+        "lean_lower_bound": null,
+        "recommended_bot_eligible": true
+      },
+      "difficulty_tier": "Frontier",
+      "baseline_cost": 27,
+      "reference_cost": 23,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 9,
+        "n_b": 9,
+        "n_c": 9,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            0,
+            2,
+            2,
+            1
+          ],
+          [
+            1,
+            3,
+            0,
+            1
+          ],
+          [
+            1,
+            4,
+            1,
+            1
+          ],
+          [
+            1,
+            5,
+            2,
+            1
+          ],
+          [
+            2,
+            6,
+            0,
+            1
+          ],
+          [
+            2,
+            7,
+            1,
+            1
+          ],
+          [
+            2,
+            8,
+            2,
+            1
+          ],
+          [
+            3,
+            0,
+            3,
+            1
+          ],
+          [
+            3,
+            1,
+            4,
+            1
+          ],
+          [
+            3,
+            2,
+            5,
+            1
+          ],
+          [
+            4,
+            3,
+            3,
+            1
+          ],
+          [
+            4,
+            4,
+            4,
+            1
+          ],
+          [
+            4,
+            5,
+            5,
+            1
+          ],
+          [
+            5,
+            6,
+            3,
+            1
+          ],
+          [
+            5,
+            7,
+            4,
+            1
+          ],
+          [
+            5,
+            8,
+            5,
+            1
+          ],
+          [
+            6,
+            0,
+            6,
+            1
+          ],
+          [
+            6,
+            1,
+            7,
+            1
+          ],
+          [
+            6,
+            2,
+            8,
+            1
+          ],
+          [
+            7,
+            3,
+            6,
+            1
+          ],
+          [
+            7,
+            4,
+            7,
+            1
+          ],
+          [
+            7,
+            5,
+            8,
+            1
+          ],
+          [
+            8,
+            6,
+            6,
+            1
+          ],
+          [
+            8,
+            7,
+            7,
+            1
+          ],
+          [
+            8,
+            8,
+            8,
+            1
+          ]
+        ],
+        "max_rank": 27,
+        "max_add_ops": 226,
+        "max_coeff_abs": 1000,
+        "max_denom": 1000
+      },
+      "shape": {
+        "n_a": 9,
+        "n_b": 9,
+        "n_c": 9,
+        "max_rank": 27,
+        "max_add_ops": 226,
+        "max_denom": 1000,
+        "num_entries": 27
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 23 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML001-2",
+    "ML001-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

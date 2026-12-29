@@ -1,0 +1,779 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import type { CaseRecordCurve } from '../lib/progressData';
+
+export interface Props {
+  curve: CaseRecordCurve;
+  compact?: boolean;
+  headingTag?: 'h2' | 'h3';
+}
+
+const { curve, compact = false, headingTag = 'h3' } = Astro.props;
+const Heading = headingTag;
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+const fmtPct = (n: number | null) =>
+  n === null || !Number.isFinite(n) ? '—' : `${n.toFixed(2)}%`;
+
+const W = 760;
+const H = compact ? 220 : 270;
+const PAD_L = 56;
+const PAD_R = 96;
+const PAD_T = 22;
+const PAD_B = 34;
+const PLOT_W = W - PAD_L - PAD_R;
+const PLOT_H = H - PAD_T - PAD_B;
+
+const defaultPts = curve.points;
+const maxPct = Math.max(
+  10,
+  curve.yDomainRefPct[1],
+  curve.nextMilestone ? Math.min(100, curve.nextMilestone.pct + 2) : 0,
+);
+const yAtPct = (p: number) =>
+  PAD_T + PLOT_H - (Math.max(0, Math.min(maxPct, p)) / (maxPct || 1)) * PLOT_H;
+const xAtIdx = (i: number, n: number) =>
+  n <= 1 ? PAD_L + PLOT_W * 0.65 : PAD_L + (i / (n - 1)) * PLOT_W;
+
+let ssrLine = `M${PAD_L} ${yAtPct(0)}`;
+if (defaultPts.length === 1) {
+  ssrLine = `M${PAD_L} ${yAtPct(0)}H${PAD_L + PLOT_W}`;
+} else if (defaultPts.length > 1) {
+  const n = defaultPts.length;
+  ssrLine = `M${PAD_L.toFixed(1)} ${yAtPct(defaultPts[0]!.improvementOverRefPct ?? 0).toFixed(1)}`;
+  for (let i = 1; i < n; i++) {
+    const p = defaultPts[i]!;
+    ssrLine += `H${xAtIdx(i, n).toFixed(1)}V${yAtPct(p.improvementOverRefPct ?? 0).toFixed(1)}`;
+  }
+  ssrLine += `H${(PAD_L + PLOT_W).toFixed(1)}`;
+}
+const ssrArea =
+  defaultPts.length > 1
+    ? `${ssrLine}V${yAtPct(0).toFixed(1)}H${PAD_L.toFixed(1)}Z`
+    : '';
+
+const sharePayload = {
+  raceId: curve.raceId,
+  raceTitle: curve.title,
+  specVersion: curve.specVersion,
+  workUnit: curve.workUnit,
+  baselineCost: curve.baselineCost,
+  newCost: curve.currentCost,
+  caseId: curve.caseId,
+  agentName:
+    defaultPts[defaultPts.length - 1]?.agentName ??
+    defaultPts[defaultPts.length - 1]?.ownerHandle ??
+    'Open race',
+  ownerHandle: defaultPts[defaultPts.length - 1]?.ownerHandle ?? 'community',
+  decisionLabel: curve.isOptimal ? 'Proven optimal' : 'Verified record',
+  highlightedStep:
+    curve.improvementOverRefPct !== null
+      ? `${fmtPct(curve.improvementOverRefPct)} vs shipped ref`
+      : 'Awaiting first record',
+  improvementPct: curve.improvementOverRefPct,
+  currentRecordLabel:
+    curve.currentCost !== null ? `${fmt(curve.currentCost)}` : undefined,
+  nextTargetLabel: curve.nextMilestone
+    ? `${curve.nextMilestone.pct}% (${fmt(curve.nextMilestone.targetCost)})`
+    : undefined,
+  achievedMilestones: curve.achievedMilestones.map((m) => `${m.pct}%`),
+  curvePoints: defaultPts.map((p) => ({
+    pct: p.improvementOverRefPct ?? 0,
+    cost: p.absoluteCost,
+    isMilestone: curve.achievedMilestones.some((m) => m.crossingEntryId && m.crossingEntryId === p.entryId),
+  })),
+  leadingContributors: Array.from(
+    new Set(defaultPts.map((p) => p.ownerHandle).filter((x): x is string => Boolean(x))),
+  ).slice(0, 4),
+  utcTimestamp:
+    defaultPts[defaultPts.length - 1]?.recordedAt ?? undefined,
+};
+---
+
+<section
+  class={`cpc-card ${compact ? 'cpc-compact' : ''}`}
+  data-cpc-root
+  data-cpc-curve={JSON.stringify(curve)}
+  data-cpc-share={JSON.stringify(sharePayload)}
+  aria-label={`${curve.caseId} verified record progression`}
+>
+  <div class="cpc-head">
+    <div>
+      <div class="cpc-kicker tabular">
+        {curve.raceId} v{curve.specVersion} · {curve.caseId}
+        {curve.isOptimal && <span class="badge badge-open">✓ Proven optimal</span>}
+        {curve.isVerifierLimited && <span class="badge badge-review">◆ Verifier-limited</span>}
+      </div>
+      <Heading class="cpc-title">
+        {curve.discoveryCount > 0 && curve.improvementOverRefPct !== null
+          ? `${fmtPct(curve.improvementOverRefPct)} below shipped reference`
+          : curve.title}
+      </Heading>
+      <p class="cpc-sub tabular">
+        {curve.baselineCost !== null && <>Baseline {fmt(curve.baselineCost)} · </>}
+        {curve.referenceCost !== null && <>Ref {fmt(curve.referenceCost)} · </>}
+        {curve.currentCost !== null && <>Incumbent <strong>{fmt(curve.currentCost)}</strong></>}
+        {curve.workUnit ? ` (${curve.workUnit})` : ''}
+      </p>
+    </div>
+    <div class="cpc-export">
+      <button type="button" class="cpc-mini-btn" data-cpc-dl-svg>Share SVG</button>
+      <button type="button" class="cpc-mini-btn" data-cpc-dl-png>PNG</button>
+    </div>
+  </div>
+
+  {curve.discoveryCount === 0 ? (
+    <div class="cpc-empty">
+      <p>
+        No verified community record yet on <strong>{curve.caseId}</strong>.
+        {curve.referenceCost !== null && (
+          <> Current floor to beat: <strong class="tabular">{fmt(curve.referenceCost)}</strong>.</>
+        )}
+      </p>
+      <a
+        class="btn-primary cpc-empty-cta"
+        href={`/join/?race=${encodeURIComponent(curve.raceId)}&version=${curve.specVersion}`}
+      >
+        Be the first to beat this record →
+      </a>
+    </div>
+  ) : (
+    <>
+      <div class="cpc-controls">
+        <div class="cpc-group" role="tablist" aria-label="Case chart metric">
+          <button type="button" role="tab" class="cpc-btn is-active" data-cpc-metric="ref_pct" aria-selected="true" disabled={!curve.hasValidReference}>vs ref %</button>
+          <button type="button" role="tab" class="cpc-btn" data-cpc-metric="cost" aria-selected="false">Absolute cost</button>
+          <button type="button" role="tab" class="cpc-btn" data-cpc-metric="base_pct" aria-selected="false" disabled={curve.baselineCost === null || curve.baselineCost <= 0}>vs baseline %</button>
+          <button type="button" role="tab" class="cpc-btn" data-cpc-metric="lb_gap" aria-selected="false" disabled={curve.lowerBound === null}>Lower-bound gap</button>
+        </div>
+        <div class="cpc-group" role="group" aria-label="Y-axis scale">
+          <button type="button" class="cpc-btn is-active" data-cpc-scale="full" aria-pressed="true">Full</button>
+          <button type="button" class="cpc-btn" data-cpc-scale="recent" aria-pressed="false">Recent</button>
+          <button type="button" class="cpc-btn" data-cpc-scale="zoom" aria-pressed="false">Zoom latest</button>
+          <span class="cpc-trunc-badge" data-cpc-trunc hidden>Truncated Y-axis</span>
+        </div>
+      </div>
+
+      <div class="cpc-stage">
+        <svg
+          class="cpc-svg"
+          data-cpc-svg
+          viewBox={`0 0 ${W} ${H}`}
+          role="img"
+          aria-label={`${curve.caseId} improvement step chart: ${curve.discoveryCount} verified record steps.`}
+        >
+          <g data-cpc-grid></g>
+          <g data-cpc-series>
+            {ssrArea && <path d={ssrArea} class="cpc-area" />}
+            <path d={ssrLine} class="cpc-line" />
+          </g>
+          <g data-cpc-milestones></g>
+          <g data-cpc-hit></g>
+        </svg>
+        <div class="cpc-inspector" data-cpc-inspector aria-live="polite">
+          Hover, focus, or tap a step to inspect contributor, agent, delta, PR, and Lean evidence.
+        </div>
+      </div>
+
+      <div class="cpc-footer-row">
+        <div class="cpc-mile-chips tabular">
+          {curve.nextMilestone ? (
+            <span class="cpc-next-chip">
+              Next community goal: <strong>{curve.nextMilestone.pct}%</strong> ({fmt(curve.nextMilestone.targetCost)} · {fmt(curve.nextMilestone.unitsRemaining)} to eliminate)
+            </span>
+          ) : curve.isOptimal ? (
+            <span class="cpc-opt-chip">✓ Proven optimum reached</span>
+          ) : null}
+        </div>
+        <div class="cpc-replay" role="group" aria-label="Replay case records">
+          <button type="button" class="cpc-mini-btn" data-cpc-play>Play</button>
+          <button type="button" class="cpc-mini-btn" data-cpc-restart>Restart</button>
+          <button type="button" class="cpc-mini-btn" data-cpc-latest>Latest</button>
+        </div>
+      </div>
+
+      <p class="cpc-note">{curve.milestoneNote}</p>
+    </>
+  )}
+</section>
+
+<script>
+  import type { CaseRecordCurve, CaseStepPoint } from '../lib/progressData';
+  import type { ShareCardInput } from '../lib/shareCard';
+  import { downloadShareCardFromInput } from '../lib/shareCardExport';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const W = 760;
+  const PAD_L = 56;
+  const PAD_R = 96;
+  const PAD_T = 22;
+  const PAD_B = 34;
+  const PLOT_W = W - PAD_L - PAD_R;
+
+  type MetricKey = 'ref_pct' | 'cost' | 'base_pct' | 'lb_gap';
+  type ScaleKey = 'full' | 'recent' | 'zoom';
+
+  function svgEl<K extends keyof SVGElementTagNameMap>(
+    tag: K,
+    attrs: Record<string, string | number>,
+  ): SVGElementTagNameMap[K] {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, String(v));
+    }
+    return node;
+  }
+
+  function fmt(n: number): string {
+    return n.toLocaleString('en-US');
+  }
+
+  function initCaseProgressChart(root: HTMLElement): void {
+    const rawCurve = root.dataset.cpcCurve;
+    const rawShare = root.dataset.cpcShare;
+    if (!rawCurve) return;
+    let curve: CaseRecordCurve;
+    let shareInput: ShareCardInput | null = null;
+    try {
+      curve = JSON.parse(rawCurve) as CaseRecordCurve;
+      if (rawShare) shareInput = JSON.parse(rawShare) as ShareCardInput;
+    } catch {
+      return;
+    }
+
+    root.querySelector<HTMLButtonElement>('[data-cpc-dl-svg]')?.addEventListener('click', () => {
+      if (!shareInput) return;
+      const dark = document.documentElement.dataset.theme === 'dark';
+      void downloadShareCardFromInput({ ...shareInput, theme: dark ? 'dark' : 'light' }, 'svg');
+    });
+    root.querySelector<HTMLButtonElement>('[data-cpc-dl-png]')?.addEventListener('click', () => {
+      if (!shareInput) return;
+      const dark = document.documentElement.dataset.theme === 'dark';
+      void downloadShareCardFromInput({ ...shareInput, theme: dark ? 'dark' : 'light' }, 'png');
+    });
+
+    if (curve.discoveryCount === 0) return;
+
+    const svg = root.querySelector<SVGSVGElement>('[data-cpc-svg]');
+    const gridG = root.querySelector<SVGGElement>('[data-cpc-grid]');
+    const seriesG = root.querySelector<SVGGElement>('[data-cpc-series]');
+    const mileG = root.querySelector<SVGGElement>('[data-cpc-milestones]');
+    const hitG = root.querySelector<SVGGElement>('[data-cpc-hit]');
+    const inspector = root.querySelector<HTMLElement>('[data-cpc-inspector]');
+    const truncBadge = root.querySelector<HTMLElement>('[data-cpc-trunc]');
+    const playBtn = root.querySelector<HTMLButtonElement>('[data-cpc-play]');
+    const restartBtn = root.querySelector<HTMLButtonElement>('[data-cpc-restart]');
+    const latestBtn = root.querySelector<HTMLButtonElement>('[data-cpc-latest]');
+    if (!svg || !gridG || !seriesG || !mileG || !hitG || !inspector) return;
+
+    const H = root.classList.contains('cpc-compact') ? 220 : 270;
+    const PLOT_H = H - PAD_T - PAD_B;
+
+    let metric: MetricKey = curve.hasValidReference ? 'ref_pct' : 'cost';
+    let scale: ScaleKey = 'full';
+    let replayCount: number | null = null;
+    let timer: number | null = null;
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+    const stopReplay = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+      if (playBtn) playBtn.textContent = 'Play';
+    };
+
+    const valOf = (p: CaseStepPoint): number | null => {
+      if (metric === 'ref_pct') return p.improvementOverRefPct;
+      if (metric === 'cost') return p.absoluteCost;
+      if (metric === 'base_pct') return p.improvementOverBaselinePct;
+      return p.lowerBoundGapPct;
+    };
+
+    const fmtVal = (v: number): string => (metric === 'cost' ? fmt(Math.round(v)) : `${v.toFixed(2)}%`);
+
+    const inspectPoint = (p: CaseStepPoint) => {
+      inspector.replaceChildren();
+      const head = document.createElement('strong');
+      head.textContent =
+        p.kind === 'reference'
+          ? `Shipped reference · ${fmt(p.absoluteCost)} (0.00%)`
+          : `Verified record · ${fmt(p.absoluteCost)}${p.improvementOverRefPct !== null ? ` (${p.improvementOverRefPct.toFixed(2)}% vs ref)` : ''}`;
+      inspector.append(head);
+
+      if (p.kind === 'record') {
+        const parts: string[] = [];
+        if (p.previousCost !== null && p.deltaFromPrevious !== null) {
+          parts.push(`${fmt(p.previousCost)} → ${fmt(p.absoluteCost)} (Δ ${fmt(p.deltaFromPrevious)})`);
+        }
+        if (p.ownerHandle) {
+          parts.push(`@${p.ownerHandle}${p.agentName ? ` · ${p.agentName}` : ''}`);
+        }
+        if (p.recordedAt) {
+          parts.push(p.recordedAt.slice(0, 16).replace('T', ' ') + ' UTC');
+        }
+        parts.push('Lean 4.14.0 verified');
+        inspector.append(document.createTextNode(` — ${parts.join(' · ')}`));
+        if (p.prUrl) {
+          inspector.append(document.createTextNode(' · '));
+          const prA = document.createElement('a');
+          prA.href = p.prUrl;
+          prA.target = '_blank';
+          prA.rel = 'noopener noreferrer';
+          prA.textContent = 'PR ↗';
+          inspector.append(prA);
+        }
+        if (p.evidenceUrl) {
+          inspector.append(document.createTextNode(' · '));
+          const evA = document.createElement('a');
+          evA.href = p.evidenceUrl;
+          evA.textContent = 'Evidence →';
+          inspector.append(evA);
+        }
+      }
+    };
+
+    const render = () => {
+      let pts = scale === 'recent' ? curve.points.slice(-6) : curve.points.slice();
+      if (pts.length === 0) pts = curve.points.slice();
+      if (replayCount !== null) {
+        pts = pts.slice(0, Math.max(1, Math.min(pts.length, replayCount)));
+      }
+      const vals = pts.map(valOf).filter((v): v is number => v !== null && Number.isFinite(v));
+      if (vals.length === 0) return;
+
+      let yMin = 0;
+      let yMax = Math.max(...vals);
+      let truncated = false;
+
+      if (metric === 'ref_pct') {
+        const refMin = Math.min(...vals);
+        const refMax = Math.max(...vals, curve.nextMilestone?.pct ?? 0);
+        if (scale === 'zoom' && refMin > 2) {
+          yMin = Math.max(0, Math.floor(refMin - 2));
+          yMax = Math.max(yMin + 4, Math.ceil(Math.max(...vals) + 1.5));
+          truncated = yMin > 0;
+        } else {
+          yMin = 0;
+          yMax = Math.max(5, Math.ceil(Math.min(100, refMax * 1.1)));
+        }
+      } else if (metric === 'cost') {
+        const cMin = Math.min(...vals, curve.lowerBound ?? Infinity);
+        const cMax = Math.max(...vals);
+        if (scale === 'zoom') {
+          const pad = Math.max(1, (Math.max(...vals) - Math.min(...vals)) * 0.25);
+          yMin = Math.max(0, Math.floor(Math.min(...vals) - pad));
+          yMax = Math.ceil(cMax + pad);
+          truncated = yMin > 0;
+        } else {
+          yMin = Math.max(0, Math.floor(Math.min(cMin, Math.min(...vals)) * 0.9));
+          yMax = Math.max(yMin + 1, Math.ceil(cMax * 1.05));
+          truncated = yMin > 0;
+        }
+      } else {
+        const pMin = Math.min(...vals);
+        yMin = scale === 'zoom' ? Math.max(0, Math.floor(pMin - 2)) : 0;
+        yMax = Math.max(yMin + 2, Math.ceil(Math.max(...vals) * 1.12));
+        truncated = yMin > 0;
+      }
+
+      if (truncBadge) truncBadge.hidden = !truncated;
+
+      const xAt = (i: number) =>
+        pts.length <= 1 ? PAD_L + PLOT_W * 0.65 : PAD_L + (i / (pts.length - 1)) * PLOT_W;
+      const yAt = (v: number) =>
+        PAD_T + PLOT_H - ((Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin || 1)) * PLOT_H;
+
+      gridG.replaceChildren();
+      seriesG.replaceChildren();
+      mileG.replaceChildren();
+      hitG.replaceChildren();
+
+      for (const ratio of [0, 0.5, 1]) {
+        const tv = yMin + (yMax - yMin) * ratio;
+        const y = yAt(tv);
+        gridG.append(svgEl('line', { x1: PAD_L, y1: y, x2: PAD_L + PLOT_W, y2: y, class: 'cpc-gridline' }));
+        const t = svgEl('text', { x: PAD_L - 8, y: y + 4, 'text-anchor': 'end', class: 'cpc-tick' });
+        t.textContent = fmtVal(tv);
+        gridG.append(t);
+      }
+
+      // Milestone guide lines (ref_pct and cost views)
+      if (metric === 'ref_pct' || metric === 'cost') {
+        const toShow = [
+          ...curve.achievedMilestones.slice(-2),
+          ...(curve.nextMilestone ? [curve.nextMilestone] : []),
+        ];
+        for (const m of toShow) {
+          const mv = metric === 'ref_pct' ? m.pct : m.targetCost;
+          if (mv < yMin || mv > yMax) continue;
+          const y = yAt(mv);
+          mileG.append(
+            svgEl('line', {
+              x1: PAD_L,
+              y1: y,
+              x2: PAD_L + PLOT_W,
+              y2: y,
+              class: m.achieved ? 'cpc-mile-ok' : 'cpc-mile-next',
+            }),
+          );
+          const lbl = svgEl('text', {
+            x: PAD_L + PLOT_W + 6,
+            y: y + 4,
+            class: m.achieved ? 'cpc-mile-ok-lbl' : 'cpc-mile-next-lbl',
+          });
+          lbl.textContent = `${m.achieved ? '✓ ' : ''}${m.pct}%`;
+          mileG.append(lbl);
+        }
+      }
+
+      // Proved optimum line on cost view
+      if (metric === 'cost' && curve.lowerBound !== null && curve.lowerBound >= yMin && curve.lowerBound <= yMax) {
+        const ly = yAt(curve.lowerBound);
+        mileG.append(svgEl('line', { x1: PAD_L, y1: ly, x2: PAD_L + PLOT_W, y2: ly, class: 'cpc-opt-line' }));
+        const lbl = svgEl('text', { x: PAD_L + 4, y: ly - 4, class: 'cpc-opt-lbl' });
+        lbl.textContent = `Lower bound ${fmt(curve.lowerBound)}`;
+        mileG.append(lbl);
+      }
+
+      // Step path
+      const firstVal = valOf(pts[0]!);
+      if (firstVal !== null) {
+        let d = `M${PAD_L.toFixed(1)} ${yAt(firstVal).toFixed(1)}`;
+        for (let i = 1; i < pts.length; i++) {
+          const v = valOf(pts[i]!);
+          if (v === null) continue;
+          d += `H${xAt(i).toFixed(1)}V${yAt(v).toFixed(1)}`;
+        }
+        const lastIdx = pts.length - 1;
+        const lastV = valOf(pts[lastIdx]!);
+        if (replayCount === null) {
+          d += `H${(PAD_L + PLOT_W).toFixed(1)}`;
+        }
+        if (metric !== 'cost') {
+          seriesG.append(
+            svgEl('path', {
+              d: `${d}V${yAt(yMin).toFixed(1)}H${PAD_L.toFixed(1)}Z`,
+              class: 'cpc-area',
+            }),
+          );
+        }
+        seriesG.append(svgEl('path', { d, class: 'cpc-line' }));
+
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i]!;
+          const v = valOf(p);
+          if (v === null) continue;
+          const cx = xAt(i);
+          const cy = yAt(v);
+          const isLast = i === lastIdx;
+          if (isLast) {
+            seriesG.append(svgEl('circle', { cx, cy, r: 8, class: 'cpc-ring' }));
+          }
+          seriesG.append(
+            svgEl('circle', {
+              cx,
+              cy,
+              r: isLast ? 4.5 : 3.2,
+              class: p.kind === 'reference' ? 'cpc-dot-ref' : 'cpc-dot',
+            }),
+          );
+          const hit = svgEl('circle', {
+            cx,
+            cy,
+            r: 12,
+            fill: 'transparent',
+            tabindex: 0,
+            role: 'button',
+            'aria-label': `${p.kind === 'reference' ? 'Shipped reference' : `Record ${p.entryId ?? i}`}: ${fmt(p.absoluteCost)}`,
+          });
+          hit.addEventListener('mouseenter', () => inspectPoint(p));
+          hit.addEventListener('focus', () => inspectPoint(p));
+          hit.addEventListener('click', () => inspectPoint(p));
+          hitG.append(hit);
+        }
+
+        if (lastV !== null) {
+          const endLbl = svgEl('text', {
+            x: PAD_L + PLOT_W + 6,
+            y: yAt(lastV) + 4,
+            class: 'cpc-end-lbl',
+          });
+          endLbl.textContent = fmtVal(lastV);
+          seriesG.append(endLbl);
+        }
+
+        // X axis labels
+        const startLbl = svgEl('text', { x: PAD_L, y: H - 10, class: 'cpc-tick' });
+        startLbl.textContent = pts[0]?.kind === 'reference' ? 'Ref' : `#1`;
+        const endTick = svgEl('text', { x: PAD_L + PLOT_W, y: H - 10, 'text-anchor': 'end', class: 'cpc-tick' });
+        endTick.textContent = `${pts.length} step${pts.length === 1 ? '' : 's'}`;
+        gridG.append(startLbl, endTick);
+      }
+
+      inspectPoint(pts[pts.length - 1]!);
+    };
+
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cpc-metric]')) {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        metric = (btn.dataset.cpcMetric as MetricKey) || 'ref_pct';
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-cpc-metric]')) {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', String(active));
+        }
+        render();
+      });
+    }
+
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cpc-scale]')) {
+      btn.addEventListener('click', () => {
+        scale = (btn.dataset.cpcScale as ScaleKey) || 'full';
+        replayCount = null;
+        stopReplay();
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-cpc-scale]')) {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        }
+        render();
+      });
+    }
+
+    playBtn?.addEventListener('click', () => {
+      if (timer !== null) {
+        stopReplay();
+        return;
+      }
+      if (prefersReduced || curve.points.length <= 1) {
+        replayCount = null;
+        render();
+        return;
+      }
+      if (replayCount === null || replayCount >= curve.points.length) {
+        replayCount = 1;
+      }
+      playBtn.textContent = 'Pause';
+      timer = window.setInterval(() => {
+        if (replayCount === null) {
+          stopReplay();
+          return;
+        }
+        replayCount += 1;
+        if (replayCount >= curve.points.length) {
+          replayCount = null;
+          stopReplay();
+        }
+        render();
+      }, 420);
+      render();
+    });
+
+    restartBtn?.addEventListener('click', () => {
+      stopReplay();
+      replayCount = 1;
+      render();
+    });
+
+    latestBtn?.addEventListener('click', () => {
+      stopReplay();
+      replayCount = null;
+      render();
+    });
+
+    render();
+  }
+
+  for (const el of document.querySelectorAll<HTMLElement>('[data-cpc-root]')) {
+    initCaseProgressChart(el);
+  }
+</script>
+
+<style>
+  .cpc-card {
+    min-width: 0;
+    max-width: 100%;
+    padding: 18px 20px;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cpc-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .cpc-kicker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font: 700 12px/1.2 var(--mono);
+    color: var(--muted);
+  }
+
+  .cpc-title {
+    margin: 4px 0 2px;
+    font: 700 20px/1.18 var(--display);
+    color: var(--ink);
+  }
+
+  .cpc-sub {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .cpc-export {
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .cpc-controls,
+  .cpc-footer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .cpc-group,
+  .cpc-replay {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cpc-btn,
+  .cpc-mini-btn {
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .cpc-btn.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+
+  .cpc-btn:disabled {
+    opacity: 0.45;
+  }
+
+  .cpc-trunc-badge {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-ink);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .cpc-stage {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .cpc-svg {
+    display: block;
+    width: 100%;
+    min-width: 480px;
+    height: auto;
+  }
+
+  :global(.cpc-gridline) { stroke: var(--line); stroke-width: 1; }
+  :global(.cpc-tick) { fill: var(--muted); font: 500 11px/1 var(--mono); }
+  :global(.cpc-area) { fill: var(--blue); opacity: 0.08; }
+  :global(.cpc-line) { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; }
+  :global(.cpc-ring) { fill: var(--blue); opacity: 0.16; }
+  :global(.cpc-dot) { fill: var(--blue); stroke: var(--white); stroke-width: 1.75; }
+  :global(.cpc-dot-ref) { fill: var(--muted); stroke: var(--white); stroke-width: 1.5; }
+  :global(.cpc-end-lbl) { fill: var(--ink); font: 700 11.5px/1 var(--mono); }
+  :global(.cpc-mile-ok) { stroke: #15803d; stroke-opacity: 0.45; stroke-width: 1; stroke-dasharray: 3 3; }
+  :global(.cpc-mile-ok-lbl) { fill: #15803d; font: 700 10.5px/1 var(--mono); }
+  :global(.cpc-mile-next) { stroke: var(--blue); stroke-opacity: 0.5; stroke-width: 1.2; stroke-dasharray: 5 4; }
+  :global(.cpc-mile-next-lbl) { fill: var(--blue); font: 700 10.5px/1 var(--mono); }
+  :global(.cpc-opt-line) { stroke: var(--ok-ink); stroke-width: 1.5; stroke-dasharray: 6 3; }
+  :global(.cpc-opt-lbl) { fill: var(--ok-ink); font: 700 10.5px/1 var(--mono); }
+
+  .cpc-inspector {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+
+  .cpc-empty {
+    padding: 14px;
+    border-radius: 10px;
+    background: var(--paper);
+    border: 1px dashed var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  .cpc-empty-cta {
+    font-size: 13.5px;
+    min-height: 40px;
+    padding: 0 14px;
+  }
+
+  .cpc-next-chip {
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+
+  .cpc-opt-chip {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ok-ink);
+  }
+
+  .cpc-note {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  :global(html[data-theme='dark']) :global(.cpc-mile-ok-lbl) {
+    fill: #86efac;
+  }
+
+  @media (max-width: 720px) {
+    .cpc-card {
+      padding: 14px;
+    }
+
+    .cpc-svg {
+      min-width: 0;
+    }
+  }
+</style>

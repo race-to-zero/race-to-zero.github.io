@@ -70,7 +70,12 @@ describe('single-case verified record display', () => {
         expect(rowHtml).toContain('Derived agg');
       }
 
-      const isFeaturedOnHome = homeHtml.includes(`href="${raceAnchor}"`);
+      const featuredGridStart = homeHtml.indexOf('id="featured-grid"');
+      const featuredGridChunk =
+        featuredGridStart >= 0
+          ? homeHtml.slice(featuredGridStart, homeHtml.indexOf('</section>', featuredGridStart))
+          : '';
+      const isFeaturedOnHome = featuredGridChunk.includes(`href="${raceAnchor}"`);
       for (const [caseId, inc] of Object.entries(race.case_incumbents ?? {})) {
         if (inc?.source !== 'competitive_record') continue;
         expect(rowHtml).toContain(`${caseId}: ${inc.cost.toLocaleString('en-US')}`);
@@ -78,11 +83,11 @@ describe('single-case verified record display', () => {
         if (inc.entry_id) {
           expect(rowHtml).toContain(`/entries/${encodeURIComponent(inc.entry_id)}/`);
           if (isFeaturedOnHome) {
-            expect(homeHtml).toContain(`/entries/${encodeURIComponent(inc.entry_id)}/`);
+            expect(featuredGridChunk).toContain(`/entries/${encodeURIComponent(inc.entry_id)}/`);
           }
         }
         if (isFeaturedOnHome) {
-          expect(homeHtml).toContain(`${caseId}: ${inc.cost.toLocaleString('en-US')}`);
+          expect(featuredGridChunk).toContain(`${caseId}: ${inc.cost.toLocaleString('en-US')}`);
         }
       }
     }

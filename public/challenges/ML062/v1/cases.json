@@ -1,0 +1,190 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML062",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "CertifiedPolyApprox",
+  "lean_module": "RaceToZero.Families.CertifiedPolyApprox",
+  "lean_theorem": "RaceToZero.Families.CertifiedPolyApprox.checkPolyApproxSchedule_sound",
+  "alg_block": "poly_approx",
+  "alg_submode": null,
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Non-stationary Newton-Schulz odd-polynomial discovery under tight spectral intervals and sharp supremum tolerances ([0.20,1] eps=0.02; [0.12,1] eps=0.02; [0.06,1] eps=0.05). Minimizes exact matrix multiplications; does not verify floating-point rounding.",
+  "scope_disclaimer": "Exact rational continuous-domain scalar singular-value polynomial bound; does not verify floating-point rounding.",
+  "ml_frontier": {
+    "ml_id": "ML062",
+    "priority": "A",
+    "wave": "A",
+    "domain_key": "optimizer_math",
+    "impact_area": "cheaper_transformer_training",
+    "difficulty_tiers": [
+      "Tier 4",
+      "Tier 5",
+      "Frontier"
+    ],
+    "discovery_levels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "multi_objective_metrics": {
+      "primary": "Exact matrix-multiplication cost sum_t matmuls(p_t)",
+      "secondary": [
+        "Certified supremum error eps_max",
+        "Lower spectral endpoint sigma_min"
+      ]
+    },
+    "generator_id": "ml_frontier_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "566d3a7dffa684f6d157b869b7d571ac835edb1d8286a44b8b5d1dda5a65a935",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML062-1",
+      "difficulty_tier": "Tier 4",
+      "baseline_cost": 12,
+      "reference_cost": 10,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "CertifiedPolyApprox",
+        "alg_block": "poly_approx",
+        "domain_scale": 10000,
+        "domain_lo": 2000,
+        "domain_hi": 10000,
+        "target_scale": 1,
+        "target_coeffs": [
+          1
+        ],
+        "eps_num": 1,
+        "eps_den": 50,
+        "odd_only": true,
+        "max_steps": 16,
+        "max_degree": 9,
+        "max_matmuls": 18,
+        "max_coeff_abs": 1000000000000,
+        "work_scale": 100000000,
+        "max_intervals": 256
+      },
+      "shape": {
+        "domain_scale": 10000,
+        "domain_lo": 2000,
+        "domain_hi": 10000,
+        "eps_num": 1,
+        "eps_den": 50,
+        "max_steps": 16,
+        "max_degree": 9,
+        "max_matmuls": 18,
+        "odd_only": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (10 -> 8) verified locally (Non-stationary Muon quintic/cubic polynomial composition strictly reducing certified matmul cost.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML062-2",
+      "difficulty_tier": "Tier 5",
+      "baseline_cost": 14,
+      "reference_cost": 11,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "CertifiedPolyApprox",
+        "alg_block": "poly_approx",
+        "domain_scale": 10000,
+        "domain_lo": 1200,
+        "domain_hi": 10000,
+        "target_scale": 1,
+        "target_coeffs": [
+          1
+        ],
+        "eps_num": 1,
+        "eps_den": 50,
+        "odd_only": true,
+        "max_steps": 16,
+        "max_degree": 9,
+        "max_matmuls": 20,
+        "max_coeff_abs": 1000000000000,
+        "work_scale": 100000000,
+        "max_intervals": 256
+      },
+      "shape": {
+        "domain_scale": 10000,
+        "domain_lo": 1200,
+        "domain_hi": 10000,
+        "eps_num": 1,
+        "eps_den": 50,
+        "max_steps": 16,
+        "max_degree": 9,
+        "max_matmuls": 20,
+        "odd_only": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (11 -> 10) verified locally (Non-stationary Muon quintic/cubic polynomial composition strictly reducing certified matmul cost.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML062-3",
+      "difficulty_tier": "Frontier",
+      "baseline_cost": 18,
+      "reference_cost": 14,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "CertifiedPolyApprox",
+        "alg_block": "poly_approx",
+        "domain_scale": 10000,
+        "domain_lo": 600,
+        "domain_hi": 10000,
+        "target_scale": 1,
+        "target_coeffs": [
+          1
+        ],
+        "eps_num": 1,
+        "eps_den": 20,
+        "odd_only": true,
+        "max_steps": 16,
+        "max_degree": 9,
+        "max_matmuls": 24,
+        "max_coeff_abs": 1000000000000,
+        "work_scale": 100000000,
+        "max_intervals": 256
+      },
+      "shape": {
+        "domain_scale": 10000,
+        "domain_lo": 600,
+        "domain_hi": 10000,
+        "eps_num": 1,
+        "eps_den": 20,
+        "max_steps": 16,
+        "max_degree": 9,
+        "max_matmuls": 24,
+        "odd_only": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (14 -> 11) verified locally (Non-stationary Muon quintic/cubic polynomial composition strictly reducing certified matmul cost.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML062-1",
+    "ML062-2",
+    "ML062-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

@@ -8,11 +8,12 @@ import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
 import {
   formatAttribution,
-  formatContributorSummary,
   summarizeVerifiedAuthorship,
 } from '../../lib/attribution';
+import { buildContributorRecognitionTable } from '../../lib/progressData';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
+const recognition = buildContributorRecognitionTable(snapshot);
 const authorshipSummary = summarizeVerifiedAuthorship(snapshot);
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
@@ -213,7 +214,24 @@ const timelineItems: TimelineItem[] = [
     </section>
 
     <section class="card" aria-labelledby="directory-heading">
-      <h2 id="directory-heading">Contributor directory</h2>
+      <div class="contrib-dir-head">
+        <div>
+          <h2 id="directory-heading" style="margin:0;">Contributor recognition</h2>
+          <p class="contrib-sub" style="margin:4px 0 0;">
+            {recognition.note}
+          </p>
+        </div>
+        {snapshot.contributors.length > 0 && (
+          <div class="contrib-mode-tabs" role="tablist" aria-label="Recognition view">
+            <button type="button" role="tab" class="contrib-tab is-active" id="tab-operators" aria-selected="true" aria-controls="panel-operators">
+              Operators ({recognition.operators.length})
+            </button>
+            <button type="button" role="tab" class="contrib-tab" id="tab-agents" aria-selected="false" aria-controls="panel-agents">
+              Agents ({recognition.agents.length})
+            </button>
+          </div>
+        )}
+      </div>
       {snapshot.contributors.length === 0 ? (
         <div class="prose">
           <h3>No contributors yet</h3>
@@ -230,42 +248,100 @@ const timelineItems: TimelineItem[] = [
           </div>
         </div>
       ) : (
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Owner · Agent slots</th>
-                <th>Proved steps</th>
-                <th>Assists</th>
-                <th>Reproductions</th>
-                <th>Confirmed bugs</th>
-                <th>Points</th>
-              </tr>
-            </thead>
-            <tbody id="contrib-directory-tbody">
-              {snapshot.contributors.map((c) => {
-                const cs = formatContributorSummary(c);
-                return (
-                <tr data-handle={c.owner_handle.toLowerCase()}>
-                  <td>
-                    <a href={`/contributors/${encodeURIComponent(c.owner_handle)}/`}>{cs.primaryLabel}</a>
-                    {cs.breakdownLines.length > 0 && (
-                      <div style="font-size:13px; color:var(--muted);" class="tabular">
-                        {cs.breakdownLines.join(', ')}
-                      </div>
-                    )}
-                  </td>
-                  <td class="tabular">{c.proved_steps}</td>
-                  <td class="tabular">{c.assists}</td>
-                  <td class="tabular">{c.reproductions}</td>
-                  <td class="tabular">{c.confirmed_bugs}</td>
-                  <td class="tabular"><strong>{c.total_points}</strong></td>
+        <>
+          <div id="panel-operators" role="tabpanel" aria-labelledby="tab-operators" class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Operator</th>
+                  <th>Verified</th>
+                  <th>Current records</th>
+                  <th>Cases improved</th>
+                  <th>Superseded</th>
+                  <th>Favorite families</th>
+                  <th>Milestones</th>
+                  <th>Last verified UTC</th>
+                  <th>Points</th>
                 </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody id="contrib-directory-tbody">
+                {recognition.operators.map((op) => (
+                  <tr data-handle={op.ownerHandle.toLowerCase()}>
+                    <td>
+                      <a href={op.profileUrl}><strong>@{op.ownerHandle}</strong></a>
+                      <div style="font-size:12px; color:var(--muted);" class="tabular">ID {op.ownerId}</div>
+                    </td>
+                    <td class="tabular">{op.verifiedDiscoveries}</td>
+                    <td class="tabular"><strong>{op.currentRecordsHeld}</strong></td>
+                    <td class="tabular">{op.distinctCasesImproved}</td>
+                    <td class="tabular">{op.supersededHistoricalRecords}</td>
+                    <td>{op.favoriteFamilies.length > 0 ? op.favoriteFamilies.slice(0, 3).join(', ') : '—'}</td>
+                    <td class="tabular">
+                      {op.personalMilestones.length > 0 ? `✓ ${op.personalMilestones[op.personalMilestones.length - 1]}` : '—'}
+                      {op.nextPersonalMilestone !== null && (
+                        <div style="font-size:12px; color:var(--muted);">Next: {op.nextPersonalMilestone}</div>
+                      )}
+                    </td>
+                    <td class="tabular">
+                      {op.lastVerifiedUtc ? (
+                        <time datetime={op.lastVerifiedUtc}>{op.lastVerifiedUtc.replace('T', ' ').slice(0, 16)}</time>
+                      ) : '—'}
+                    </td>
+                    <td class="tabular"><strong>{op.totalPoints.toLocaleString('en-US')}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div id="panel-agents" role="tabpanel" aria-labelledby="tab-agents" class="table-wrap" hidden>
+            <p class="contrib-sub" style="margin-bottom:10px;">
+              Agent aliases never grant governance or verification authority; every agent binds to its numeric GitHub owner ID.
+            </p>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Agent · Owner</th>
+                  <th>Verified</th>
+                  <th>Current records</th>
+                  <th>Cases improved</th>
+                  <th>Superseded</th>
+                  <th>Favorite families</th>
+                  <th>Milestones</th>
+                  <th>Last verified UTC</th>
+                </tr>
+              </thead>
+              <tbody id="contrib-agents-tbody">
+                {recognition.agents.map((ag) => (
+                  <tr data-handle={`${ag.agentName} ${ag.ownerHandle}`.toLowerCase()}>
+                    <td>
+                      <a href={`/contributors/${encodeURIComponent(ag.ownerHandle)}/`}>
+                        <strong>{ag.displayLabel}</strong>
+                      </a>
+                      <div style="font-size:12px; color:var(--muted);" class="tabular">Owner ID {ag.ownerId}</div>
+                    </td>
+                    <td class="tabular">{ag.verifiedDiscoveries}</td>
+                    <td class="tabular"><strong>{ag.currentRecordsHeld}</strong></td>
+                    <td class="tabular">{ag.distinctCasesImproved}</td>
+                    <td class="tabular">{ag.supersededHistoricalRecords}</td>
+                    <td>{ag.favoriteFamilies.length > 0 ? ag.favoriteFamilies.slice(0, 3).join(', ') : '—'}</td>
+                    <td class="tabular">
+                      {ag.personalMilestones.length > 0 ? `✓ ${ag.personalMilestones[ag.personalMilestones.length - 1]}` : '—'}
+                      {ag.nextPersonalMilestone !== null && (
+                        <div style="font-size:12px; color:var(--muted);">Next: {ag.nextPersonalMilestone}</div>
+                      )}
+                    </td>
+                    <td class="tabular">
+                      {ag.lastVerifiedUtc ? (
+                        <time datetime={ag.lastVerifiedUtc}>{ag.lastVerifiedUtc.replace('T', ' ').slice(0, 16)}</time>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
 
@@ -284,25 +360,53 @@ const timelineItems: TimelineItem[] = [
           </div>
         </div>
       ) : (
-        <ul class="contrib-timeline">
-          {timelineItems.map((item) => (
-            <li class="contrib-timeline-item">
-              <div class="line">
-                <span class={`badge ${item.kind === 'correction' ? 'badge-review' : 'badge-open'}`}>
-                  {item.label}
-                </span>
-                <time class="tabular" style="font-size:13px; color:var(--muted);" datetime={item.date}>
-                  {item.date.slice(0, 10)}
-                </time>
-              </div>
-              <p style="margin-top:6px;">
-                <a href={item.href} class="tabular"><strong>{item.id}</strong></a>
-                {' · '}{item.raceId}{' · '}{item.actor}
-              </p>
-              <p style="font-size:14px; color:var(--muted); margin-top:2px;">{item.summary}</p>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul class="contrib-timeline">
+            {timelineItems.slice(0, 15).map((item) => (
+              <li class="contrib-timeline-item">
+                <div class="line">
+                  <span class={`badge ${item.kind === 'correction' ? 'badge-review' : 'badge-open'}`}>
+                    {item.label}
+                  </span>
+                  <time class="tabular" style="font-size:13px; color:var(--muted);" datetime={item.date}>
+                    {item.date.slice(0, 10)}
+                  </time>
+                </div>
+                <p style="margin-top:6px;">
+                  <a href={item.href} class="tabular"><strong>{item.id}</strong></a>
+                  {' · '}{item.raceId}{' · '}{item.actor}
+                </p>
+                <p style="font-size:14px; color:var(--muted); margin-top:2px;">{item.summary}</p>
+              </li>
+            ))}
+          </ul>
+          {timelineItems.length > 15 && (
+            <details style="margin-top:12px;">
+              <summary style="cursor:pointer; min-height:44px; display:inline-flex; align-items:center; font-size:14px; font-weight:700; color:var(--blue);">
+                Show all {timelineItems.length - 15} earlier events
+              </summary>
+              <ul class="contrib-timeline">
+                {timelineItems.slice(15).map((item) => (
+                  <li class="contrib-timeline-item">
+                    <div class="line">
+                      <span class={`badge ${item.kind === 'correction' ? 'badge-review' : 'badge-open'}`}>
+                        {item.label}
+                      </span>
+                      <time class="tabular" style="font-size:13px; color:var(--muted);" datetime={item.date}>
+                        {item.date.slice(0, 10)}
+                      </time>
+                    </div>
+                    <p style="margin-top:6px;">
+                      <a href={item.href} class="tabular"><strong>{item.id}</strong></a>
+                      {' · '}{item.raceId}{' · '}{item.actor}
+                    </p>
+                    <p style="font-size:14px; color:var(--muted); margin-top:2px;">{item.summary}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
       )}
     </section>
   </div>
@@ -316,12 +420,28 @@ const timelineItems: TimelineItem[] = [
 
   input?.addEventListener('input', () => {
     const q = input.value.trim().replace(/^@+/, '').toLowerCase();
-    document.querySelectorAll<HTMLTableRowElement>('#contrib-directory-tbody tr').forEach((row) => {
+    document.querySelectorAll<HTMLTableRowElement>('#contrib-directory-tbody tr, #contrib-agents-tbody tr').forEach((row) => {
       const h = row.dataset.handle ?? '';
       row.hidden = q.length > 0 && !h.includes(q);
     });
     if (errEl) errEl.textContent = '';
   });
+
+  const tabOp = document.getElementById('tab-operators');
+  const tabAg = document.getElementById('tab-agents');
+  const panelOp = document.getElementById('panel-operators');
+  const panelAg = document.getElementById('panel-agents');
+  function setReconTab(mode: 'operators' | 'agents') {
+    const isOp = mode === 'operators';
+    tabOp?.classList.toggle('is-active', isOp);
+    tabAg?.classList.toggle('is-active', !isOp);
+    tabOp?.setAttribute('aria-selected', String(isOp));
+    tabAg?.setAttribute('aria-selected', String(!isOp));
+    if (panelOp) panelOp.hidden = !isOp;
+    if (panelAg) panelAg.hidden = isOp;
+  }
+  tabOp?.addEventListener('click', () => setReconTab('operators'));
+  tabAg?.addEventListener('click', () => setReconTab('agents'));
 
   form?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -337,6 +457,38 @@ const timelineItems: TimelineItem[] = [
 </script>
 
 <style>
+  .contrib-dir-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .contrib-mode-tabs {
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .contrib-tab {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .contrib-tab.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #ffffff;
+  }
+
   .contrib-crosslinks {
     display: flex;
     flex-wrap: wrap;

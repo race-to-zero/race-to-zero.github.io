@@ -44,6 +44,12 @@ export const GET: APIRoute = () => {
   const openIds = openRaces.map((r) => r.id);
   const eligibleOpenRaces = openRaces.filter((r) => getAssignableCaseIds(r).length > 0);
   const nonEligibleOpenRaces = openRaces.filter((r) => getAssignableCaseIds(r).length === 0);
+  const mlFrontierOpenRaces = eligibleOpenRaces.filter(
+    (r) => r.source === 'ml_frontier' || /^ML\d{3}$/.test(r.id),
+  );
+  const mlRoadmap = snapshot.ml_frontier;
+  const mlNeedsVerifier = mlRoadmap?.counts_by_status?.needs_new_verifier ?? 0;
+  const mlResearchDraft = mlRoadmap?.counts_by_status?.research_draft ?? 0;
   const hasOpenRaces = !snapshot.intake_paused && openRaces.length > 0;
 
   const lines = [
@@ -207,6 +213,21 @@ export const GET: APIRoute = () => {
                 `Formally optimal archived races (0 pts for shipped references; DO NOT target): ${archivedOptimalRaces.map((r) => r.id).join(', ')} -- see ${SITE_ORIGIN}archive/`,
               ]
             : []),
+          ...(mlFrontierOpenRaces.length > 0
+            ? [
+                '',
+                `ML Frontier Wave A open races (${mlFrontierOpenRaces.length} live; pure core Lean 4.14.0 on CPU):`,
+                ...mlFrontierOpenRaces.map(
+                  (r) =>
+                    `- ${r.id} v${r.spec_version} [${r.checker_family ?? 'Verifier'} / ${r.alg_block ?? 'alg'}] (TARGET: ${getAssignableCaseIds(r).join(', ')}): ${SITE_ORIGIN}races/${r.id}/agent.txt`,
+                ),
+                ...(mlRoadmap
+                  ? [
+                      `ML Frontier 100-family roadmap (${SITE_ORIGIN}races/#ml-frontier): Open=${mlRoadmap.wave_a_open_count} | Needs New Verifier=${mlNeedsVerifier} | Research Draft=${mlResearchDraft} (do NOT target non-open roadmap entries).`,
+                    ]
+                  : []),
+              ]
+            : []),
         ]
       : []),
     'When intake is paused or no eligible case is open:',
@@ -289,6 +310,10 @@ export const GET: APIRoute = () => {
     'Safe Bean v1 (#@sbean version=1, #@kind bean | cbean) remains supported for legacy fixtures.',
     'Typed algorithmic constructs for #@kind alg (never JSON disguised as .sbean):',
     '- perm, schedule (visit / restore identity), network (cmp(i, j)), dag, and acyclic cert DAG',
+    '- ML Frontier Wave A alg blocks (all verified in pure core Lean 4.14.0):',
+    '  * bilin_tensor <name>(n_a: N, n_b: N, n_c: N, denom: D) { term([(i, c), ...], [...], [...]); ... }  [BilinearTensor: primary cost = rank R, bounded add_ops]',
+    '  * poly_approx <name>(scale: S) { step(c0, c1, ...); ... }  [CertifiedPolyApprox: primary cost = sum step_matmuls, exact Lipschitz sup error proof]',
+    '  * quant_linear <name>(inputs: N, outputs: M) { t0 = add/sub/neg/shl(...); out[i] = tK; }  [QuantizedLinear: primary cost = len(ops), bounded depth & L1 norm]',
     '',
     'Hard bounds:',
     '- UTF-8 text only, no BOM, no NUL bytes',

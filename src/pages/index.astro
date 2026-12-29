@@ -27,9 +27,31 @@ import FileModal from '../components/FileModal.astro';
     position: relative;
   }
 
+  /* Compact hero framing at desktop viewports without editing locked HomePrompt.astro / global.css */
+  .hero-stage :global(.hero) {
+    min-height: auto;
+  }
+
+  .hero-stage :global(.hero-inner) {
+    padding: 46px 0 30px;
+  }
+
+  .hero-stage :global(.hero-lead) {
+    margin: 14px auto 20px;
+  }
+
+  .hero-stage :global(.hero-microcopy) {
+    margin-top: 10px;
+  }
+
+  .hero-stage :global(.hero-actions) {
+    margin-top: 8px;
+  }
+
   @media (max-width: 720px) {
     .hero-stage :global(.hero-inner) {
-      padding-top: 58px;
+      padding-top: 52px;
+      padding-bottom: 28px;
     }
   }
 </style>

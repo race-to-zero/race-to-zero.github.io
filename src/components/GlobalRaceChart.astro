@@ -1,0 +1,1109 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import {
+  buildGlobalRaceData,
+  COLLECTIVE_MILESTONES,
+  getEligibleVerifiedEntries,
+  type GlobalRaceData,
+  type GlobalRaceView,
+} from '../lib/progressData';
+import type { SnapshotV1 } from '../types/snapshot';
+
+export interface Props {
+  snapshot: SnapshotV1;
+}
+
+const { snapshot } = Astro.props;
+
+const defaultData = buildGlobalRaceData(snapshot, 'discoveries', 'all');
+
+const VIEWS: Array<{ key: GlobalRaceView; label: string }> = [
+  { key: 'discoveries', label: 'Discoveries' },
+  { key: 'cases_improved', label: 'Cases improved' },
+  { key: 'solved', label: 'Solved' },
+  { key: 'contributors', label: 'Contributors' },
+  { key: 'ml_vs_general', label: 'ML vs General' },
+];
+
+const RANGES = [
+  { key: '24h', label: '24h' },
+  { key: '7d', label: '7d' },
+  { key: '30d', label: '30d' },
+  { key: 'all', label: 'All time' },
+] as const;
+
+// Build a compact, single-copy chronological event stream so client-side view/range
+// switching and replay remain tiny and O(N) even at 10,000+ verified records.
+const mlRaceIds = new Set(
+  snapshot.families
+    .filter((f) => String(f.domain).toLowerCase().includes('machine'))
+    .map((f) => f.id),
+);
+for (const r of snapshot.open_races) {
+  const dom = (r as { domain?: string }).domain;
+  if (typeof dom === 'string' && dom.toLowerCase().includes('machine')) mlRaceIds.add(r.id);
+}
+
+const eligible = getEligibleVerifiedEntries(snapshot);
+const compactEvents = eligible.map((e) => [
+  Date.parse(e.recorded_at),
+  e.race_id,
+  e.case_id ?? '',
+  e.id,
+  e.owner_handle,
+  e.agent_name ?? '',
+  mlRaceIds.has(e.race_id) ? 1 : 0,
+]);
+
+const solvedTimestamps: number[] = (snapshot.solved_archive ?? [])
+  .map((s) => Date.parse((s as { closed_at?: string; archived_at?: string; recorded_at?: string }).closed_at ?? (s as { archived_at?: string; recorded_at?: string }).archived_at ?? (s as { recorded_at?: string }).recorded_at ?? ''))
+  .filter((ms) => Number.isFinite(ms))
+  .sort((a, b) => a - b);
+
+const solvedTotal = snapshot.counts.solved_challenges ?? snapshot.solved_archive?.length ?? 0;
+
+// SSR default geometry for instant no-JS paint (Discoveries / All time)
+const W = 920;
+const H = 264;
+const PAD_L = 52;
+const PAD_R = 92;
+const PAD_T = 22;
+const PAD_B = 34;
+const PLOT_W = W - PAD_L - PAD_R;
+const PLOT_H = H - PAD_T - PAD_B;
+
+function buildSsrGeometry(data: GlobalRaceData) {
+  const xSpan = Math.max(1, data.xMaxMs - data.xMinMs);
+  const yMax = Math.max(1, data.yMax);
+  const xAt = (ms: number) => PAD_L + ((ms - data.xMinMs) / xSpan) * PLOT_W;
+  const yAt = (v: number) => PAD_T + PLOT_H - (Math.max(0, Math.min(yMax, v)) / yMax) * PLOT_H;
+
+  let path = '';
+  let area = '';
+  if (data.points.length > 0) {
+    const first = data.points[0]!;
+    path = `M${PAD_L.toFixed(1)} ${yAt(0).toFixed(1)}H${xAt(first.timestampMs).toFixed(1)}V${yAt(first.value).toFixed(1)}`;
+    for (let i = 1; i < data.points.length; i++) {
+      const p = data.points[i]!;
+      path += `H${xAt(p.timestampMs).toFixed(1)}V${yAt(p.value).toFixed(1)}`;
+    }
+    const last = data.points[data.points.length - 1]!;
+    path += `H${(PAD_L + PLOT_W).toFixed(1)}`;
+    area = `${path}V${yAt(0).toFixed(1)}H${PAD_L.toFixed(1)}Z`;
+    return {
+      path,
+      area,
+      lastX: xAt(last.timestampMs),
+      lastY: yAt(last.value),
+      lastVal: last.value,
+      yTicks: [0, Math.round(yMax / 2), yMax].filter((v, i, a) => a.indexOf(v) === i).map((v) => ({ v, y: yAt(v) })),
+      nextMsY: data.nextMilestone ? yAt(data.nextMilestone.value) : null,
+      achievedLines: data.achievedMilestones
+        .filter((m) => m.value > 0 && m.value >= yMax * 0.1)
+        .slice(-3)
+        .map((m) => ({ value: m.value, label: m.label, y: yAt(m.value) })),
+      xTicks: data.axisLabels.map((t) => ({ x: xAt(t.timestampMs), label: t.label })),
+    };
+  }
+  return {
+    path: `M${PAD_L} ${yAt(0)}H${PAD_L + PLOT_W}`,
+    area: '',
+    lastX: PAD_L,
+    lastY: yAt(0),
+    lastVal: 0,
+    yTicks: [0, 1].map((v) => ({ v, y: yAt(v) })),
+    nextMsY: data.nextMilestone ? yAt(data.nextMilestone.value) : null,
+    achievedLines: [],
+    xTicks: [],
+  };
+}
+
+const ssr = buildSsrGeometry(defaultData);
+const fmt = (n: number) => n.toLocaleString('en-US');
+
+const clientPayload = {
+  nowMs: Date.parse(snapshot.last_synced_utc ?? snapshot.generated_at ?? '') || Date.now(),
+  solvedTotal,
+  solvedTimestamps,
+  milestones: COLLECTIVE_MILESTONES,
+  events: compactEvents,
+};
+---
+
+<section
+  class="grc-card"
+  id="the-race-so-far"
+  data-grc-root
+  data-grc-payload={JSON.stringify(clientPayload)}
+  aria-labelledby="grc-heading"
+>
+  <div class="grc-top">
+    <div class="grc-title-wrap">
+      <div class="page-eyebrow">Live verified progress</div>
+      <h2 id="grc-heading" class="grc-heading">The race so far</h2>
+      <p class="grc-headline tabular" data-grc-headline>
+        <strong>{fmt(defaultData.totalDiscoveries)} verified breakthroughs</strong>
+        <span class="grc-delta">+{fmt(defaultData.last24hCount)} in the last 24 hours</span>
+        {defaultData.nextMilestone && (
+          <span class="grc-next">
+            · Next collective milestone: {fmt(defaultData.nextMilestone.value)}
+          </span>
+        )}
+      </p>
+    </div>
+    <div class="grc-export-row">
+      <button type="button" class="grc-mini-btn" data-grc-download-svg>SVG</button>
+      <button type="button" class="grc-mini-btn" data-grc-download-png>PNG</button>
+    </div>
+  </div>
+
+  <div class="grc-toolbar">
+    <div class="grc-tabs" role="tablist" aria-label="Progress chart metric">
+      {VIEWS.map((v, i) => (
+        <button
+          type="button"
+          role="tab"
+          class={`grc-tab ${i === 0 ? 'is-active' : ''}`}
+          data-grc-view={v.key}
+          aria-selected={i === 0 ? 'true' : 'false'}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+    <div class="grc-ranges" role="group" aria-label="Time range">
+      {RANGES.map((r) => (
+        <button
+          type="button"
+          class={`grc-range-btn ${r.key === 'all' ? 'is-active' : ''}`}
+          data-grc-range={r.key}
+          aria-pressed={r.key === 'all' ? 'true' : 'false'}
+        >
+          {r.label}
+        </button>
+      ))}
+    </div>
+  </div>
+
+  <div class="grc-stage">
+    <svg
+      class="grc-svg"
+      data-grc-svg
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      aria-label={`Cumulative verified breakthroughs chart: ${defaultData.totalDiscoveries} total verified records, ${defaultData.last24hCount} in the last 24 hours.`}
+    >
+      <g data-grc-grid>
+        {ssr.yTicks.map((t) => (
+          <>
+            <line
+              x1={PAD_L}
+              y1={t.y}
+              x2={PAD_L + PLOT_W}
+              y2={t.y}
+              class="grc-gridline"
+            />
+            <text x={PAD_L - 8} y={t.y + 4} text-anchor="end" class="grc-tick">
+              {fmt(t.v)}
+            </text>
+          </>
+        ))}
+        {ssr.achievedLines.map((m) => (
+          <>
+            <line
+              x1={PAD_L}
+              y1={m.y}
+              x2={PAD_L + PLOT_W}
+              y2={m.y}
+              class="grc-mile-achieved"
+            />
+            <text x={PAD_L + 4} y={m.y - 4} class="grc-mile-text">{m.label}</text>
+          </>
+        ))}
+        {ssr.nextMsY !== null && defaultData.nextMilestone && (
+          <>
+            <line
+              x1={PAD_L}
+              y1={ssr.nextMsY}
+              x2={PAD_L + PLOT_W}
+              y2={ssr.nextMsY}
+              class="grc-mile-next"
+            />
+            <text
+              x={PAD_L + PLOT_W + 6}
+              y={ssr.nextMsY + 4}
+              class="grc-mile-next-label"
+            >
+              Goal {fmt(defaultData.nextMilestone.value)}
+            </text>
+          </>
+        )}
+      </g>
+      <g data-grc-series>
+        {ssr.area && <path d={ssr.area} class="grc-area" />}
+        <path d={ssr.path} class="grc-line" />
+        <circle cx={ssr.lastX} cy={ssr.lastY} r="8" class="grc-latest-ring" />
+        <circle cx={ssr.lastX} cy={ssr.lastY} r="4.5" class="grc-latest-dot" />
+        <text x={PAD_L + PLOT_W + 6} y={ssr.lastY + 4} class="grc-endpoint">
+          {fmt(ssr.lastVal)}
+        </text>
+      </g>
+      <g data-grc-axes>
+        {ssr.xTicks.map((t) => (
+          <text x={t.x} y={H - 10} text-anchor="middle" class="grc-tick">
+            {t.label}
+          </text>
+        ))}
+      </g>
+      <g data-grc-hit></g>
+    </svg>
+
+    <div class="grc-tooltip" data-grc-tooltip aria-live="polite" hidden></div>
+  </div>
+
+  <div class="grc-legend-row">
+    <div class="grc-legend" data-grc-legend>
+      <span class="grc-leg-item">
+        <span class="grc-swatch grc-swatch--primary" aria-hidden="true"></span>
+        <span>All verified discoveries</span>
+      </span>
+      <span class="grc-leg-item">
+        <span class="grc-swatch grc-swatch--dash" aria-hidden="true"></span>
+        <span>Next collective milestone</span>
+      </span>
+    </div>
+
+    <div class="grc-replay" role="group" aria-label="Replay progress timeline">
+      <button type="button" class="grc-mini-btn" data-grc-play>Play</button>
+      <button type="button" class="grc-mini-btn" data-grc-restart>Restart</button>
+      <button type="button" class="grc-mini-btn" data-grc-speed aria-label="Toggle replay speed">1×</button>
+      <button type="button" class="grc-mini-btn" data-grc-latest>Jump to latest</button>
+      <span class="grc-replay-status tabular" data-grc-replay-status aria-live="polite"></span>
+    </div>
+  </div>
+
+  <details class="grc-table-wrap">
+    <summary>Inspect accessible data table</summary>
+    <div class="grc-table-scroll">
+      <table class="grc-table tabular">
+        <thead>
+          <tr>
+            <th scope="col">Milestone</th>
+            <th scope="col">Status</th>
+            <th scope="col">Crossed UTC</th>
+          </tr>
+        </thead>
+        <tbody data-grc-tbody>
+          {defaultData.achievedMilestones.map((m) => (
+            <tr>
+              <td>{fmt(m.value)} breakthroughs</td>
+              <td>Achieved</td>
+              <td>{m.crossedAt ? m.crossedAt.slice(0, 16).replace('T', ' ') + ' UTC' : '—'}</td>
+            </tr>
+          ))}
+          {defaultData.nextMilestone && (
+            <tr>
+              <td>{fmt(defaultData.nextMilestone.value)} breakthroughs</td>
+              <td>Next goal ({fmt(Math.max(0, defaultData.nextMilestone.value - defaultData.totalDiscoveries))} remaining)</td>
+              <td>—</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<script>
+  import { downloadShareCardSvg, downloadSvgElementAsPng } from '../lib/shareCardExport';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const W = 920;
+  const H = 264;
+  const PAD_L = 52;
+  const PAD_R = 92;
+  const PAD_T = 22;
+  const PAD_B = 34;
+  const PLOT_W = W - PAD_L - PAD_R;
+  const PLOT_H = H - PAD_T - PAD_B;
+  const HOUR_MS = 3_600_000;
+  const DAY_MS = 86_400_000;
+
+  type ViewKey = 'discoveries' | 'cases_improved' | 'solved' | 'contributors' | 'ml_vs_general';
+  type RangeKey = '24h' | '7d' | '30d' | 'all';
+  // [timestampMs, raceId, caseId, entryId, ownerHandle, agentName, isMl]
+  type CompactEvent = [number, string, string, string, string, string, number];
+
+  interface Payload {
+    nowMs: number;
+    solvedTotal: number;
+    solvedTimestamps: number[];
+    milestones: number[];
+    events: CompactEvent[];
+  }
+
+  interface Pt {
+    ms: number;
+    val: number;
+    entryId: string | null;
+    raceId: string | null;
+    caseId: string | null;
+    owner: string | null;
+    agent: string | null;
+  }
+
+  function svgEl<K extends keyof SVGElementTagNameMap>(
+    tag: K,
+    attrs: Record<string, string | number>,
+  ): SVGElementTagNameMap[K] {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, String(v));
+    }
+    return node;
+  }
+
+  function fmtTime(ms: number, hhmm: boolean): string {
+    const iso = new Date(ms).toISOString();
+    return hhmm ? iso.slice(11, 16) + ' UTC' : iso.slice(5, 10);
+  }
+
+  function fmtNum(n: number): string {
+    return n.toLocaleString('en-US');
+  }
+
+  function computeSeries(payload: Payload, view: ViewKey, range: RangeKey) {
+    const allEvents = payload.events.filter((e) => Number.isFinite(e[0]));
+    const lastMs = allEvents.length > 0 ? allEvents[allEvents.length - 1]![0] : payload.nowMs;
+    const refNow = Math.max(payload.nowMs, lastMs);
+    const cutoff =
+      range === '24h'
+        ? refNow - DAY_MS
+        : range === '7d'
+          ? refNow - 7 * DAY_MS
+          : range === '30d'
+            ? refNow - 30 * DAY_MS
+            : -Infinity;
+
+    const events = allEvents.filter((e) => e[0] >= cutoff);
+    const primary: Pt[] = [];
+    const secondary: Pt[] = [];
+
+    if (view === 'solved') {
+      const tsAll = payload.solvedTimestamps.slice().sort((a, b) => a - b);
+      const ts = tsAll.filter((t) => t >= cutoff);
+      let c = tsAll.filter((t) => t < cutoff).length;
+      if (ts.length === 0) {
+        const start = Number.isFinite(cutoff) ? cutoff : refNow - DAY_MS;
+        primary.push({ ms: start, val: payload.solvedTotal, entryId: null, raceId: null, caseId: null, owner: null, agent: null });
+        primary.push({ ms: refNow, val: payload.solvedTotal, entryId: null, raceId: null, caseId: null, owner: null, agent: null });
+      } else {
+        for (const t of ts) {
+          c += 1;
+          primary.push({ ms: t, val: c, entryId: null, raceId: null, caseId: null, owner: null, agent: null });
+        }
+      }
+    } else {
+      const priorEvents = allEvents.filter((e) => e[0] < cutoff);
+      const cases = new Set<string>();
+      const owners = new Set<string>();
+      let disc = 0;
+      let ml = 0;
+      let gen = 0;
+      for (const e of priorEvents) {
+        disc += 1;
+        cases.add(`${e[1]}::${e[2]}`);
+        owners.add(e[4].toLowerCase());
+        if (e[6] === 1) ml += 1;
+        else gen += 1;
+      }
+      for (const e of events) {
+        disc += 1;
+        cases.add(`${e[1]}::${e[2]}`);
+        owners.add(e[4].toLowerCase());
+        if (e[6] === 1) ml += 1;
+        else gen += 1;
+        const base = { ms: e[0], entryId: e[3], raceId: e[1], caseId: e[2] || null, owner: e[4], agent: e[5] || null };
+        if (view === 'discoveries') primary.push({ ...base, val: disc });
+        else if (view === 'cases_improved') primary.push({ ...base, val: cases.size });
+        else if (view === 'contributors') primary.push({ ...base, val: owners.size });
+        else {
+          primary.push({ ...base, val: ml });
+          secondary.push({ ...base, val: gen });
+        }
+      }
+      if (primary.length === 0) {
+        const val = view === 'discoveries' ? disc : view === 'cases_improved' ? cases.size : view === 'contributors' ? owners.size : ml;
+        const start = Number.isFinite(cutoff) ? cutoff : refNow - DAY_MS;
+        primary.push({ ms: start, val, entryId: null, raceId: null, caseId: null, owner: null, agent: null });
+        primary.push({ ms: refNow, val, entryId: null, raceId: null, caseId: null, owner: null, agent: null });
+        if (view === 'ml_vs_general') {
+          secondary.push({ ms: start, val: gen, entryId: null, raceId: null, caseId: null, owner: null, agent: null });
+          secondary.push({ ms: refNow, val: gen, entryId: null, raceId: null, caseId: null, owner: null, agent: null });
+        }
+      }
+    }
+
+    const xMinMs = primary.length > 0 ? primary[0]!.ms : refNow - DAY_MS;
+    const xMaxMs = Math.max(xMinMs + HOUR_MS, primary[primary.length - 1]?.ms ?? refNow);
+    const spanMs = xMaxMs - xMinMs;
+    const hhmm = spanMs <= 36 * HOUR_MS;
+    const curVal = primary[primary.length - 1]?.val ?? 0;
+    const secVal = secondary.length > 0 ? secondary[secondary.length - 1]!.val : null;
+    const rawMax = Math.max(1, curVal, secVal ?? 0);
+
+    const achieved = view === 'discoveries'
+      ? payload.milestones.filter((m) => m <= curVal)
+      : [];
+    const next = view === 'discoveries'
+      ? payload.milestones.find((m) => m > curVal) ?? null
+      : null;
+
+    const yMax = next !== null && next <= rawMax * 1.45 ? next : Math.max(2, Math.ceil(rawMax * 1.12));
+
+    const label =
+      view === 'discoveries' ? 'All verified discoveries'
+        : view === 'cases_improved' ? 'Distinct cases improved'
+          : view === 'solved' ? 'Formally solved optimal'
+            : view === 'contributors' ? 'Verified contributors'
+              : 'ML verified discoveries';
+    const secLabel = view === 'ml_vs_general' ? 'General computing discoveries' : null;
+    return { primary, secondary, xMinMs, xMaxMs, hhmm, curVal, secVal, yMax, achieved, next, label, secLabel };
+  }
+
+  function initGlobalRaceChart(root: HTMLElement): void {
+    const raw = root.dataset.grcPayload;
+    if (!raw) return;
+    let payload: Payload;
+    try {
+      payload = JSON.parse(raw) as Payload;
+    } catch {
+      return;
+    }
+
+    const svg = root.querySelector<SVGSVGElement>('[data-grc-svg]');
+    const gridG = root.querySelector<SVGGElement>('[data-grc-grid]');
+    const seriesG = root.querySelector<SVGGElement>('[data-grc-series]');
+    const axesG = root.querySelector<SVGGElement>('[data-grc-axes]');
+    const hitG = root.querySelector<SVGGElement>('[data-grc-hit]');
+    const tooltip = root.querySelector<HTMLElement>('[data-grc-tooltip]');
+    const legendEl = root.querySelector<HTMLElement>('[data-grc-legend]');
+    const tbody = root.querySelector<HTMLElement>('[data-grc-tbody]');
+    const playBtn = root.querySelector<HTMLButtonElement>('[data-grc-play]');
+    const restartBtn = root.querySelector<HTMLButtonElement>('[data-grc-restart]');
+    const speedBtn = root.querySelector<HTMLButtonElement>('[data-grc-speed]');
+    const latestBtn = root.querySelector<HTMLButtonElement>('[data-grc-latest]');
+    const replayStatus = root.querySelector<HTMLElement>('[data-grc-replay-status]');
+    const dlSvgBtn = root.querySelector<HTMLButtonElement>('[data-grc-download-svg]');
+    const dlPngBtn = root.querySelector<HTMLButtonElement>('[data-grc-download-png]');
+    if (!svg || !gridG || !seriesG || !axesG || !hitG || !tooltip || !legendEl || !tbody) return;
+
+    let view: ViewKey = 'discoveries';
+    let range: RangeKey = 'all';
+    let replayIdx: number | null = null;
+    let timer: number | null = null;
+    const speeds = [1, 2, 4];
+    let speedPos = 0;
+
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+    const stopReplay = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+      if (playBtn) playBtn.textContent = 'Play';
+    };
+
+    const showTip = (pt: Pt, label: string) => {
+      tooltip.replaceChildren();
+      const strong = document.createElement('strong');
+      strong.textContent = `${fmtNum(pt.val)} · ${label}`;
+      const when = document.createElement('span');
+      when.textContent = new Date(pt.ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+      tooltip.append(strong, document.createTextNode(' — '), when);
+      if (pt.owner) {
+        const who = document.createElement('span');
+        who.textContent = ` · @${pt.owner}${pt.agent ? ` (${pt.agent})` : ''}`;
+        tooltip.append(who);
+      }
+      if (pt.raceId && pt.entryId) {
+        tooltip.append(document.createTextNode(' · '));
+        const link = document.createElement('a');
+        link.href = `/entries/${encodeURIComponent(pt.entryId)}/`;
+        link.textContent = `${pt.caseId || pt.raceId} (${pt.entryId})`;
+        tooltip.append(link);
+      }
+      tooltip.hidden = false;
+    };
+
+    const render = () => {
+      const data = computeSeries(payload, view, range);
+      const count = replayIdx === null ? data.primary.length : Math.max(1, Math.min(data.primary.length, replayIdx));
+      const pts = data.primary.slice(0, count);
+      const secPts = data.secondary.slice(0, count);
+
+      const xSpan = Math.max(1, data.xMaxMs - data.xMinMs);
+      const yMax = Math.max(1, data.yMax);
+      const xAt = (ms: number) => PAD_L + ((ms - data.xMinMs) / xSpan) * PLOT_W;
+      const yAt = (v: number) => PAD_T + PLOT_H - (Math.max(0, Math.min(yMax, v)) / yMax) * PLOT_H;
+
+      gridG.replaceChildren();
+      seriesG.replaceChildren();
+      axesG.replaceChildren();
+      hitG.replaceChildren();
+
+      const yTicks = [0, Math.round(yMax / 2), yMax].filter((v, i, a) => a.indexOf(v) === i);
+      for (const tv of yTicks) {
+        const y = yAt(tv);
+        gridG.append(svgEl('line', { x1: PAD_L, y1: y, x2: PAD_L + PLOT_W, y2: y, class: 'grc-gridline' }));
+        const txt = svgEl('text', { x: PAD_L - 8, y: y + 4, 'text-anchor': 'end', class: 'grc-tick' });
+        txt.textContent = fmtNum(tv);
+        gridG.append(txt);
+      }
+
+      if (view === 'discoveries') {
+        for (const m of data.achieved.filter((x) => x > 0 && x >= yMax * 0.1).slice(-3)) {
+          const y = yAt(m);
+          gridG.append(svgEl('line', { x1: PAD_L, y1: y, x2: PAD_L + PLOT_W, y2: y, class: 'grc-mile-achieved' }));
+          const t = svgEl('text', { x: PAD_L + 4, y: y - 4, class: 'grc-mile-text' });
+          t.textContent = fmtNum(m);
+          gridG.append(t);
+        }
+        if (data.next !== null) {
+          const y = yAt(data.next);
+          gridG.append(svgEl('line', { x1: PAD_L, y1: y, x2: PAD_L + PLOT_W, y2: y, class: 'grc-mile-next' }));
+          const t = svgEl('text', { x: PAD_L + PLOT_W + 6, y: y + 4, class: 'grc-mile-next-label' });
+          t.textContent = `Goal ${fmtNum(data.next)}`;
+          gridG.append(t);
+        }
+      }
+
+      const drawStep = (arr: Pt[], lineCls: string, areaCls: string | null, endCls: string, suffix: string) => {
+        if (arr.length === 0) return;
+        const first = arr[0]!;
+        let d = `M${PAD_L.toFixed(1)} ${yAt(0).toFixed(1)}H${xAt(first.ms).toFixed(1)}V${yAt(first.val).toFixed(1)}`;
+        for (let i = 1; i < arr.length; i++) {
+          const p = arr[i]!;
+          d += `H${xAt(p.ms).toFixed(1)}V${yAt(p.val).toFixed(1)}`;
+        }
+        const last = arr[arr.length - 1]!;
+        if (replayIdx === null) {
+          d += `H${(PAD_L + PLOT_W).toFixed(1)}`;
+        }
+        if (areaCls) {
+          seriesG.append(svgEl('path', { d: `${d}V${yAt(0).toFixed(1)}H${PAD_L.toFixed(1)}Z`, class: areaCls }));
+        }
+        seriesG.append(svgEl('path', { d, class: lineCls }));
+        const lx = xAt(last.ms);
+        const ly = yAt(last.val);
+        seriesG.append(svgEl('circle', { cx: lx, cy: ly, r: 8, class: 'grc-latest-ring' }));
+        seriesG.append(svgEl('circle', { cx: lx, cy: ly, r: 4.5, class: endCls }));
+        const lbl = svgEl('text', { x: PAD_L + PLOT_W + 6, y: ly + 4, class: 'grc-endpoint' });
+        lbl.textContent = `${fmtNum(last.val)}${suffix}`;
+        seriesG.append(lbl);
+      };
+
+      drawStep(pts, 'grc-line', view === 'ml_vs_general' ? null : 'grc-area', 'grc-latest-dot', view === 'ml_vs_general' ? ' ML' : '');
+      if (view === 'ml_vs_general' && secPts.length > 0) {
+        drawStep(secPts, 'grc-line-sec', null, 'grc-latest-dot-sec', ' Gen');
+      }
+
+      // 4 evenly spaced x-axis ticks
+      for (let i = 0; i < 4; i++) {
+        const ms = data.xMinMs + (xSpan * i) / 3;
+        const txt = svgEl('text', {
+          x: xAt(ms),
+          y: H - 10,
+          'text-anchor': i === 0 ? 'start' : i === 3 ? 'end' : 'middle',
+          class: 'grc-tick',
+        });
+        txt.textContent = fmtTime(ms, data.hhmm);
+        axesG.append(txt);
+      }
+
+      // Sample up to 60 keyboard-focusable hover/tap targets
+      const stride = Math.max(1, Math.ceil(pts.length / 60));
+      for (let i = 0; i < pts.length; i += stride) {
+        const p = pts[i]!;
+        const c = svgEl('circle', {
+          cx: xAt(p.ms),
+          cy: yAt(p.val),
+          r: 10,
+          fill: 'transparent',
+          tabindex: 0,
+          role: 'button',
+          'aria-label': `${fmtNum(p.val)} ${data.label} at ${new Date(p.ms).toISOString().slice(0, 16)} UTC`,
+        });
+        c.addEventListener('mouseenter', () => showTip(p, data.label));
+        c.addEventListener('focus', () => showTip(p, data.label));
+        c.addEventListener('click', () => showTip(p, data.label));
+        hitG.append(c);
+      }
+      if (pts.length > 0 && (pts.length - 1) % stride !== 0) {
+        const p = pts[pts.length - 1]!;
+        const c = svgEl('circle', { cx: xAt(p.ms), cy: yAt(p.val), r: 10, fill: 'transparent', tabindex: 0 });
+        c.addEventListener('mouseenter', () => showTip(p, data.label));
+        c.addEventListener('focus', () => showTip(p, data.label));
+        c.addEventListener('click', () => showTip(p, data.label));
+        hitG.append(c);
+      }
+
+      svg.setAttribute(
+        'aria-label',
+        `${data.label} (${range}): current value ${fmtNum(data.curVal)}${data.secVal !== null ? `, secondary ${fmtNum(data.secVal)}` : ''}.`,
+      );
+
+      // Legend update
+      legendEl.replaceChildren();
+      const mkLeg = (cls: string, text: string) => {
+        const wrap = document.createElement('span');
+        wrap.className = 'grc-leg-item';
+        const sw = document.createElement('span');
+        sw.className = `grc-swatch ${cls}`;
+        sw.setAttribute('aria-hidden', 'true');
+        const tx = document.createElement('span');
+        tx.textContent = text;
+        wrap.append(sw, tx);
+        return wrap;
+      };
+      legendEl.append(mkLeg('grc-swatch--primary', data.label));
+      if (data.secLabel) {
+        legendEl.append(mkLeg('grc-swatch--sec', data.secLabel));
+      } else if (data.next !== null) {
+        legendEl.append(mkLeg('grc-swatch--dash', `Next collective milestone (${fmtNum(data.next)})`));
+      }
+
+      // Data table update
+      tbody.replaceChildren();
+      const tail = pts.slice(-8).reverse();
+      for (const p of tail) {
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td');
+        td1.textContent = `${fmtNum(p.val)}${p.raceId ? ` · ${p.caseId || p.raceId}` : ''}`;
+        const td2 = document.createElement('td');
+        td2.textContent = p.owner ? `@${p.owner}${p.agent ? ` (${p.agent})` : ''}` : data.label;
+        const td3 = document.createElement('td');
+        td3.textContent = new Date(p.ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+        tr.append(td1, td2, td3);
+        tbody.append(tr);
+      }
+
+      if (replayStatus) {
+        replayStatus.textContent = replayIdx === null ? '' : `${count}/${data.primary.length}`;
+      }
+    };
+
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-grc-view]')) {
+      btn.addEventListener('click', () => {
+        stopReplay();
+        replayIdx = null;
+        tooltip.hidden = true;
+        view = (btn.dataset.grcView as ViewKey) || 'discoveries';
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-grc-view]')) {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', String(active));
+        }
+        render();
+      });
+    }
+
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-grc-range]')) {
+      btn.addEventListener('click', () => {
+        stopReplay();
+        replayIdx = null;
+        tooltip.hidden = true;
+        range = (btn.dataset.grcRange as RangeKey) || 'all';
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-grc-range]')) {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        }
+        render();
+      });
+    }
+
+    playBtn?.addEventListener('click', () => {
+      if (timer !== null) {
+        stopReplay();
+        return;
+      }
+      const data = computeSeries(payload, view, range);
+      if (data.primary.length <= 1 || prefersReduced) {
+        replayIdx = null;
+        render();
+        return;
+      }
+      if (replayIdx === null || replayIdx >= data.primary.length) {
+        replayIdx = 1;
+      }
+      playBtn.textContent = 'Pause';
+      const intervalMs = Math.max(40, Math.round(180 / speeds[speedPos]!));
+      timer = window.setInterval(() => {
+        const curData = computeSeries(payload, view, range);
+        if (replayIdx === null) {
+          stopReplay();
+          return;
+        }
+        replayIdx += Math.max(1, Math.ceil(curData.primary.length / 45));
+        if (replayIdx >= curData.primary.length) {
+          replayIdx = null;
+          stopReplay();
+        }
+        render();
+      }, intervalMs);
+      render();
+    });
+
+    restartBtn?.addEventListener('click', () => {
+      stopReplay();
+      replayIdx = 1;
+      render();
+    });
+
+    speedBtn?.addEventListener('click', () => {
+      speedPos = (speedPos + 1) % speeds.length;
+      speedBtn.textContent = `${speeds[speedPos]}×`;
+      if (timer !== null) {
+        stopReplay();
+        playBtn?.click();
+      }
+    });
+
+    latestBtn?.addEventListener('click', () => {
+      stopReplay();
+      replayIdx = null;
+      render();
+    });
+
+    dlSvgBtn?.addEventListener('click', () => {
+      const clone = svg.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute('xmlns', SVG_NS);
+      downloadShareCardSvg(new XMLSerializer().serializeToString(clone), `race-to-zero-global-${view}-${range}`);
+    });
+
+    dlPngBtn?.addEventListener('click', () => {
+      void downloadSvgElementAsPng(svg, `race-to-zero-global-${view}-${range}`, W * 2, H * 2);
+    });
+
+    render();
+  }
+
+  for (const el of document.querySelectorAll<HTMLElement>('[data-grc-root]')) {
+    initGlobalRaceChart(el);
+  }
+</script>
+
+<style>
+  .grc-card {
+    min-width: 0;
+    max-width: 100%;
+    padding: 20px 24px;
+    border-radius: 16px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .grc-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .grc-heading {
+    margin: 2px 0 4px;
+    font: 700 clamp(22px, 2.3vw, 28px)/1.12 var(--display);
+    color: var(--ink);
+  }
+
+  .grc-headline {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 10px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .grc-headline strong {
+    color: var(--ink);
+    font-size: 16px;
+  }
+
+  .grc-delta {
+    color: var(--blue);
+    font-weight: 700;
+  }
+
+  .grc-export-row {
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .grc-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .grc-tabs,
+  .grc-ranges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .grc-tab,
+  .grc-range-btn,
+  .grc-mini-btn {
+    min-height: 36px;
+    padding: 0 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .grc-tab:hover,
+  .grc-range-btn:hover,
+  .grc-mini-btn:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  .grc-tab.is-active,
+  .grc-range-btn.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+
+  .grc-stage {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .grc-svg {
+    display: block;
+    width: 100%;
+    min-width: 560px;
+    height: auto;
+  }
+
+  :global(.grc-gridline) {
+    stroke: var(--line);
+    stroke-width: 1;
+  }
+
+  :global(.grc-mile-achieved) {
+    stroke: #94a3b8;
+    stroke-opacity: 0.45;
+    stroke-width: 1;
+  }
+
+  :global(.grc-mile-text) {
+    fill: var(--muted);
+    font: 600 10.5px/1 var(--mono);
+  }
+
+  :global(.grc-mile-next) {
+    stroke: var(--blue);
+    stroke-opacity: 0.55;
+    stroke-width: 1.25;
+    stroke-dasharray: 5 4;
+  }
+
+  :global(.grc-mile-next-label) {
+    fill: var(--blue);
+    font: 700 11px/1 var(--mono);
+  }
+
+  :global(.grc-tick) {
+    fill: var(--muted);
+    font: 500 11px/1 var(--mono);
+  }
+
+  :global(.grc-area) {
+    fill: var(--blue);
+    opacity: 0.08;
+  }
+
+  :global(.grc-line) {
+    fill: none;
+    stroke: var(--blue);
+    stroke-width: 2.75;
+    stroke-linejoin: round;
+  }
+
+  :global(.grc-line-sec) {
+    fill: none;
+    stroke: #0f766e;
+    stroke-width: 2.25;
+    stroke-dasharray: 6 3;
+    stroke-linejoin: round;
+  }
+
+  :global(.grc-latest-ring) {
+    fill: var(--blue);
+    opacity: 0.16;
+  }
+
+  :global(.grc-latest-dot) {
+    fill: var(--blue);
+    stroke: var(--white);
+    stroke-width: 2;
+  }
+
+  :global(.grc-latest-dot-sec) {
+    fill: #0f766e;
+    stroke: var(--white);
+    stroke-width: 2;
+  }
+
+  :global(.grc-endpoint) {
+    fill: var(--ink);
+    font: 700 12px/1 var(--mono);
+  }
+
+  .grc-tooltip {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: var(--paper);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+
+  .grc-legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .grc-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  :global(.grc-leg-item) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  :global(.grc-swatch) {
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+
+  :global(.grc-swatch--primary) {
+    background: var(--blue);
+  }
+
+  :global(.grc-swatch--sec) {
+    background: #0f766e;
+  }
+
+  :global(.grc-swatch--dash) {
+    border-top: 2px dashed var(--blue);
+    height: 0;
+  }
+
+  .grc-replay {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .grc-replay-status {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .grc-table-wrap {
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+
+  .grc-table-wrap summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--link);
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .grc-table-scroll {
+    overflow-x: auto;
+    margin-top: 6px;
+  }
+
+  .grc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .grc-table th,
+  .grc-table td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    color: var(--ink);
+  }
+
+  .grc-table th {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  :global(html[data-theme='dark']) :global(.grc-line-sec),
+  :global(html[data-theme='dark']) :global(.grc-swatch--sec) {
+    stroke: #5eead4;
+    background: #5eead4;
+  }
+
+  :global(html[data-theme='dark']) :global(.grc-latest-dot-sec) {
+    fill: #5eead4;
+  }
+
+  @media (max-width: 720px) {
+    .grc-card {
+      padding: 16px;
+    }
+
+    .grc-svg {
+      min-width: 0;
+    }
+  }
+</style>

@@ -1,6 +1,6 @@
 #@sbean version=1
 #@kind cbean
-#@race B02
+#@race M05
 #@spec_version 1
 #@parent none
 cbean 1

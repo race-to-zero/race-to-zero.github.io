@@ -1,0 +1,848 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML014",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "BilinearTensor",
+  "lean_module": "RaceToZero.Families.BilinearTensor",
+  "lean_theorem": "RaceToZero.Families.BilinearTensor.checkBilinearTensor_sound",
+  "alg_block": "bilin_tensor",
+  "alg_submode": null,
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact joint forward+backward linear-layer bilinear tensor (Y=XW, dX=dY W^T, dW=X^T dY) over Z for (B,I,O) in {(2,2,2), (2,3,2), (2,3,3)} (naive 24/36/54 -> 3x-fast reference 21/33/45). Forward and backward share X and W inputs; covers exact integer multilinearity, not FP rounding.",
+  "scope_disclaimer": "Exact integer bilinear forward+backward linear-layer tensor only; does not verify floating-point rounding.",
+  "ml_frontier": {
+    "ml_id": "ML014",
+    "priority": "A",
+    "wave": "A",
+    "domain_key": "matrix_mult_linalg",
+    "impact_area": "faster_matrix_multiplication",
+    "difficulty_tiers": [
+      "Tier 3",
+      "Tier 4",
+      "Tier 5",
+      "Frontier"
+    ],
+    "discovery_levels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "multi_objective_metrics": {
+      "primary": "Total joint fwd+bwd bilinear multiplications (rank R)",
+      "secondary": [
+        "Linear add/sub ops",
+        "Scale denominator D"
+      ]
+    },
+    "generator_id": "ml_frontier_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "bd2e9433a26bb5a885b50a7193c135d95857e8ad2ddf3200c366f1cd1951d258",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML014-1",
+      "difficulty_tier": "Tier 3",
+      "baseline_cost": 24,
+      "reference_cost": 21,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 8,
+        "n_b": 8,
+        "n_c": 12,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            2,
+            0,
+            1
+          ],
+          [
+            1,
+            3,
+            1,
+            1
+          ],
+          [
+            2,
+            0,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            2,
+            1
+          ],
+          [
+            3,
+            3,
+            3,
+            1
+          ],
+          [
+            4,
+            0,
+            4,
+            1
+          ],
+          [
+            4,
+            2,
+            5,
+            1
+          ],
+          [
+            5,
+            1,
+            4,
+            1
+          ],
+          [
+            5,
+            3,
+            5,
+            1
+          ],
+          [
+            6,
+            0,
+            6,
+            1
+          ],
+          [
+            6,
+            2,
+            7,
+            1
+          ],
+          [
+            7,
+            1,
+            6,
+            1
+          ],
+          [
+            7,
+            3,
+            7,
+            1
+          ],
+          [
+            0,
+            4,
+            8,
+            1
+          ],
+          [
+            0,
+            5,
+            9,
+            1
+          ],
+          [
+            2,
+            6,
+            8,
+            1
+          ],
+          [
+            2,
+            7,
+            9,
+            1
+          ],
+          [
+            1,
+            4,
+            10,
+            1
+          ],
+          [
+            1,
+            5,
+            11,
+            1
+          ],
+          [
+            3,
+            6,
+            10,
+            1
+          ],
+          [
+            3,
+            7,
+            11,
+            1
+          ]
+        ],
+        "max_rank": 24,
+        "max_add_ops": 246,
+        "max_coeff_abs": 1000,
+        "max_denom": 1000
+      },
+      "shape": {
+        "n_a": 8,
+        "n_b": 8,
+        "n_c": 12,
+        "max_rank": 24,
+        "max_add_ops": 246,
+        "max_denom": 1000,
+        "num_entries": 24
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 21 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML014-2",
+      "difficulty_tier": "Tier 4",
+      "baseline_cost": 36,
+      "reference_cost": 33,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 10,
+        "n_b": 10,
+        "n_c": 16,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            2,
+            0,
+            1
+          ],
+          [
+            1,
+            3,
+            1,
+            1
+          ],
+          [
+            2,
+            4,
+            0,
+            1
+          ],
+          [
+            2,
+            5,
+            1,
+            1
+          ],
+          [
+            3,
+            0,
+            2,
+            1
+          ],
+          [
+            3,
+            1,
+            3,
+            1
+          ],
+          [
+            4,
+            2,
+            2,
+            1
+          ],
+          [
+            4,
+            3,
+            3,
+            1
+          ],
+          [
+            5,
+            4,
+            2,
+            1
+          ],
+          [
+            5,
+            5,
+            3,
+            1
+          ],
+          [
+            6,
+            0,
+            4,
+            1
+          ],
+          [
+            6,
+            2,
+            5,
+            1
+          ],
+          [
+            6,
+            4,
+            6,
+            1
+          ],
+          [
+            7,
+            1,
+            4,
+            1
+          ],
+          [
+            7,
+            3,
+            5,
+            1
+          ],
+          [
+            7,
+            5,
+            6,
+            1
+          ],
+          [
+            8,
+            0,
+            7,
+            1
+          ],
+          [
+            8,
+            2,
+            8,
+            1
+          ],
+          [
+            8,
+            4,
+            9,
+            1
+          ],
+          [
+            9,
+            1,
+            7,
+            1
+          ],
+          [
+            9,
+            3,
+            8,
+            1
+          ],
+          [
+            9,
+            5,
+            9,
+            1
+          ],
+          [
+            0,
+            6,
+            10,
+            1
+          ],
+          [
+            0,
+            7,
+            11,
+            1
+          ],
+          [
+            3,
+            8,
+            10,
+            1
+          ],
+          [
+            3,
+            9,
+            11,
+            1
+          ],
+          [
+            1,
+            6,
+            12,
+            1
+          ],
+          [
+            1,
+            7,
+            13,
+            1
+          ],
+          [
+            4,
+            8,
+            12,
+            1
+          ],
+          [
+            4,
+            9,
+            13,
+            1
+          ],
+          [
+            2,
+            6,
+            14,
+            1
+          ],
+          [
+            2,
+            7,
+            15,
+            1
+          ],
+          [
+            5,
+            8,
+            14,
+            1
+          ],
+          [
+            5,
+            9,
+            15,
+            1
+          ]
+        ],
+        "max_rank": 36,
+        "max_add_ops": 254,
+        "max_coeff_abs": 1000,
+        "max_denom": 1000
+      },
+      "shape": {
+        "n_a": 10,
+        "n_b": 10,
+        "n_c": 16,
+        "max_rank": 36,
+        "max_add_ops": 254,
+        "max_denom": 1000,
+        "num_entries": 36
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 33 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML014-3",
+      "difficulty_tier": "Frontier",
+      "baseline_cost": 54,
+      "reference_cost": 45,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 12,
+        "n_b": 15,
+        "n_c": 21,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            0,
+            2,
+            2,
+            1
+          ],
+          [
+            1,
+            3,
+            0,
+            1
+          ],
+          [
+            1,
+            4,
+            1,
+            1
+          ],
+          [
+            1,
+            5,
+            2,
+            1
+          ],
+          [
+            2,
+            6,
+            0,
+            1
+          ],
+          [
+            2,
+            7,
+            1,
+            1
+          ],
+          [
+            2,
+            8,
+            2,
+            1
+          ],
+          [
+            3,
+            0,
+            3,
+            1
+          ],
+          [
+            3,
+            1,
+            4,
+            1
+          ],
+          [
+            3,
+            2,
+            5,
+            1
+          ],
+          [
+            4,
+            3,
+            3,
+            1
+          ],
+          [
+            4,
+            4,
+            4,
+            1
+          ],
+          [
+            4,
+            5,
+            5,
+            1
+          ],
+          [
+            5,
+            6,
+            3,
+            1
+          ],
+          [
+            5,
+            7,
+            4,
+            1
+          ],
+          [
+            5,
+            8,
+            5,
+            1
+          ],
+          [
+            6,
+            0,
+            6,
+            1
+          ],
+          [
+            6,
+            3,
+            7,
+            1
+          ],
+          [
+            6,
+            6,
+            8,
+            1
+          ],
+          [
+            7,
+            1,
+            6,
+            1
+          ],
+          [
+            7,
+            4,
+            7,
+            1
+          ],
+          [
+            7,
+            7,
+            8,
+            1
+          ],
+          [
+            8,
+            2,
+            6,
+            1
+          ],
+          [
+            8,
+            5,
+            7,
+            1
+          ],
+          [
+            8,
+            8,
+            8,
+            1
+          ],
+          [
+            9,
+            0,
+            9,
+            1
+          ],
+          [
+            9,
+            3,
+            10,
+            1
+          ],
+          [
+            9,
+            6,
+            11,
+            1
+          ],
+          [
+            10,
+            1,
+            9,
+            1
+          ],
+          [
+            10,
+            4,
+            10,
+            1
+          ],
+          [
+            10,
+            7,
+            11,
+            1
+          ],
+          [
+            11,
+            2,
+            9,
+            1
+          ],
+          [
+            11,
+            5,
+            10,
+            1
+          ],
+          [
+            11,
+            8,
+            11,
+            1
+          ],
+          [
+            0,
+            9,
+            12,
+            1
+          ],
+          [
+            0,
+            10,
+            13,
+            1
+          ],
+          [
+            0,
+            11,
+            14,
+            1
+          ],
+          [
+            3,
+            12,
+            12,
+            1
+          ],
+          [
+            3,
+            13,
+            13,
+            1
+          ],
+          [
+            3,
+            14,
+            14,
+            1
+          ],
+          [
+            1,
+            9,
+            15,
+            1
+          ],
+          [
+            1,
+            10,
+            16,
+            1
+          ],
+          [
+            1,
+            11,
+            17,
+            1
+          ],
+          [
+            4,
+            12,
+            15,
+            1
+          ],
+          [
+            4,
+            13,
+            16,
+            1
+          ],
+          [
+            4,
+            14,
+            17,
+            1
+          ],
+          [
+            2,
+            9,
+            18,
+            1
+          ],
+          [
+            2,
+            10,
+            19,
+            1
+          ],
+          [
+            2,
+            11,
+            20,
+            1
+          ],
+          [
+            5,
+            12,
+            18,
+            1
+          ],
+          [
+            5,
+            13,
+            19,
+            1
+          ],
+          [
+            5,
+            14,
+            20,
+            1
+          ]
+        ],
+        "max_rank": 54,
+        "max_add_ops": 408,
+        "max_coeff_abs": 1000,
+        "max_denom": 1000
+      },
+      "shape": {
+        "n_a": 12,
+        "n_b": 15,
+        "n_c": 21,
+        "max_rank": 54,
+        "max_add_ops": 408,
+        "max_denom": 1000,
+        "num_entries": 54
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 45 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML014-1",
+    "ML014-2",
+    "ML014-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

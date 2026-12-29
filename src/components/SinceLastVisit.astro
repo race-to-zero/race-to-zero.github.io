@@ -1,0 +1,642 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import type { SnapshotV1 } from '../types/snapshot';
+
+export interface Props {
+  snapshot: SnapshotV1;
+}
+
+const { snapshot } = Astro.props;
+
+interface VisitEntryPayload {
+  id: string;
+  race_id: string;
+  case_id: string | null;
+  owner_handle: string;
+  agent_name: string | null;
+  recorded_at: string;
+  work_cost: number | null;
+}
+
+const eligibleEntries: VisitEntryPayload[] = (snapshot.entries ?? [])
+  .filter(
+    (e) =>
+      e.decision === 'accepted_record' &&
+      e.status === 'verified' &&
+      !e.is_fixture &&
+      !e.withdrawn_reason &&
+      typeof e.recorded_at === 'string' &&
+      e.recorded_at.length > 0,
+  )
+  .map((e) => ({
+    id: e.id,
+    race_id: e.race_id,
+    case_id: e.case_id ?? null,
+    owner_handle: e.owner_handle,
+    agent_name: e.agent_name ?? null,
+    recorded_at: e.recorded_at,
+    work_cost: typeof e.work_cost === 'number' ? e.work_cost : null,
+  }));
+
+const seenIds = new Set<string>();
+const dedupEntries = eligibleEntries.filter((e) => {
+  if (seenIds.has(e.id)) return false;
+  seenIds.add(e.id);
+  return true;
+});
+
+const openRaceIds = snapshot.open_races
+  .filter((r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL')
+  .map((r) => r.id)
+  .sort();
+
+const solvedCount =
+  snapshot.counts.solved_challenges ?? snapshot.solved_archive?.length ?? 0;
+
+const payload = {
+  builtUtc: snapshot.last_synced_utc ?? snapshot.generated_at ?? new Date().toISOString(),
+  solvedCount,
+  openRaceIds,
+  entries: dedupEntries,
+};
+---
+
+<section
+  class="slv-panel"
+  data-slv-root
+  data-slv-payload={JSON.stringify(payload)}
+  aria-labelledby="slv-heading"
+>
+  <div class="slv-head">
+    <div class="slv-title-row">
+      <span class="slv-dot" aria-hidden="true"></span>
+      <h3 id="slv-heading" class="slv-heading">Since your last visit</h3>
+      <span class="slv-tag">Stored locally only · no cookies or tracking</span>
+    </div>
+    <div class="slv-actions">
+      <button type="button" class="slv-btn" data-slv-toggle aria-expanded="false" aria-controls="slv-controls">
+        Follow races / handles
+      </button>
+      <button type="button" class="slv-btn slv-btn--primary" data-slv-mark hidden>
+        Mark seen
+      </button>
+    </div>
+  </div>
+
+  <p class="slv-summary tabular" data-slv-summary aria-live="polite">
+    Local visit tracking starts automatically in your browser. Zero data leaves your device.
+  </p>
+
+  <ul class="slv-highlights" data-slv-highlights hidden></ul>
+
+  <div id="slv-controls" class="slv-controls" data-slv-controls hidden>
+    <div class="slv-control-group">
+      <label for="slv-race-select">Follow a race</label>
+      <div class="slv-input-row">
+        <select id="slv-race-select" data-slv-race-select>
+          <option value="">Select open race…</option>
+          {openRaceIds.map((rid) => (
+            <option value={rid}>{rid}</option>
+          ))}
+        </select>
+        <button type="button" class="slv-btn" data-slv-add-race>Follow</button>
+      </div>
+      <div class="slv-chips" data-slv-race-chips aria-label="Followed races"></div>
+    </div>
+
+    <div class="slv-control-group">
+      <label for="slv-handle-input">Watch public GitHub handle</label>
+      <div class="slv-input-row">
+        <input
+          id="slv-handle-input"
+          type="text"
+          inputmode="text"
+          autocomplete="off"
+          placeholder="e.g. Chokyotager"
+          maxlength="39"
+          data-slv-handle-input
+        />
+        <button type="button" class="slv-btn" data-slv-add-handle>Watch</button>
+      </div>
+      <div class="slv-chips" data-slv-handle-chips aria-label="Watched contributor handles"></div>
+    </div>
+
+    <div class="slv-control-footer">
+      <button type="button" class="slv-link-btn" data-slv-reset>Clear local tracking data</button>
+    </div>
+  </div>
+</section>
+
+<script>
+  const LAST_VISIT_KEY = 'rtz-last-visit-v1';
+  const FOLLOWED_RACES_KEY = 'rtz-followed-races-v1';
+  const WATCHED_HANDLES_KEY = 'rtz-watched-handles-v1';
+  const RACE_ID_RE = /^[A-Z]{1,3}\d{1,3}$/;
+  const HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+
+  interface VisitEntry {
+    id: string;
+    race_id: string;
+    case_id: string | null;
+    owner_handle: string;
+    agent_name: string | null;
+    recorded_at: string;
+    work_cost: number | null;
+  }
+
+  interface VisitPayload {
+    builtUtc: string;
+    solvedCount: number;
+    openRaceIds: string[];
+    entries: VisitEntry[];
+  }
+
+  interface LastVisitState {
+    visitedAt: string;
+    entryIds: string[];
+    owners: string[];
+    solvedCount: number;
+  }
+
+  function safeReadJson<T>(key: string): T | null {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  function safeWriteJson(key: string, value: unknown): void {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Ignore quota / private-browsing storage errors.
+    }
+  }
+
+  function readFollowedRaces(): string[] {
+    const raw = safeReadJson<unknown>(FOLLOWED_RACES_KEY);
+    if (!Array.isArray(raw)) return [];
+    const out: string[] = [];
+    for (const item of raw) {
+      if (typeof item === 'string') {
+        const norm = item.trim().toUpperCase();
+        if (RACE_ID_RE.test(norm) && !out.includes(norm)) out.push(norm);
+      }
+    }
+    return out.slice(0, 64);
+  }
+
+  function readWatchedHandles(): string[] {
+    const raw = safeReadJson<unknown>(WATCHED_HANDLES_KEY);
+    if (!Array.isArray(raw)) return [];
+    const out: string[] = [];
+    for (const item of raw) {
+      if (typeof item === 'string') {
+        const norm = item.trim().replace(/^@+/, '').toLowerCase();
+        if (HANDLE_RE.test(norm) && !out.includes(norm)) out.push(norm);
+      }
+    }
+    return out.slice(0, 32);
+  }
+
+  function initSinceLastVisit(root: HTMLElement): void {
+    const rawPayload = root.dataset.slvPayload;
+    if (!rawPayload) return;
+    let payload: VisitPayload;
+    try {
+      payload = JSON.parse(rawPayload) as VisitPayload;
+    } catch {
+      return;
+    }
+
+    const summaryEl = root.querySelector<HTMLElement>('[data-slv-summary]');
+    const listEl = root.querySelector<HTMLUListElement>('[data-slv-highlights]');
+    const markBtn = root.querySelector<HTMLButtonElement>('[data-slv-mark]');
+    const toggleBtn = root.querySelector<HTMLButtonElement>('[data-slv-toggle]');
+    const controlsEl = root.querySelector<HTMLElement>('[data-slv-controls]');
+    const raceSelect = root.querySelector<HTMLSelectElement>('[data-slv-race-select]');
+    const addRaceBtn = root.querySelector<HTMLButtonElement>('[data-slv-add-race]');
+    const raceChips = root.querySelector<HTMLElement>('[data-slv-race-chips]');
+    const handleInput = root.querySelector<HTMLInputElement>('[data-slv-handle-input]');
+    const addHandleBtn = root.querySelector<HTMLButtonElement>('[data-slv-add-handle]');
+    const handleChips = root.querySelector<HTMLElement>('[data-slv-handle-chips]');
+    const resetBtn = root.querySelector<HTMLButtonElement>('[data-slv-reset]');
+    if (!summaryEl || !listEl || !markBtn || !toggleBtn || !controlsEl || !raceChips || !handleChips) {
+      return;
+    }
+
+    const currentSnapshotState = (): LastVisitState => ({
+      visitedAt: payload.builtUtc,
+      entryIds: payload.entries.map((e) => e.id),
+      owners: Array.from(new Set(payload.entries.map((e) => e.owner_handle.toLowerCase()))),
+      solvedCount: payload.solvedCount,
+    });
+
+    const renderChips = (
+      container: HTMLElement,
+      items: string[],
+      prefix: string,
+      onRemove: (val: string) => void,
+    ) => {
+      container.replaceChildren();
+      if (items.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'slv-chip-empty';
+        empty.textContent = 'None saved yet.';
+        container.appendChild(empty);
+        return;
+      }
+      for (const item of items) {
+        const chip = document.createElement('span');
+        chip.className = 'slv-chip';
+        const label = document.createElement('span');
+        label.textContent = `${prefix}${item}`;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'slv-chip-remove';
+        remove.setAttribute('aria-label', `Remove ${prefix}${item}`);
+        remove.textContent = '×';
+        remove.addEventListener('click', () => onRemove(item));
+        chip.append(label, remove);
+        container.appendChild(chip);
+      }
+    };
+
+    const render = () => {
+      const followedRaces = readFollowedRaces();
+      const watchedHandles = readWatchedHandles();
+      const prev = safeReadJson<LastVisitState>(LAST_VISIT_KEY);
+
+      renderChips(raceChips, followedRaces, '', (rid) => {
+        const next = readFollowedRaces().filter((r) => r !== rid);
+        safeWriteJson(FOLLOWED_RACES_KEY, next);
+        window.dispatchEvent(new Event('rtz:follows-changed'));
+        render();
+      });
+      renderChips(handleChips, watchedHandles, '@', (h) => {
+        const next = readWatchedHandles().filter((x) => x !== h);
+        safeWriteJson(WATCHED_HANDLES_KEY, next);
+        window.dispatchEvent(new Event('rtz:follows-changed'));
+        render();
+      });
+
+      listEl.replaceChildren();
+
+      if (!prev || !Array.isArray(prev.entryIds)) {
+        // Initialize silently on first visit so returning visits get an exact diff.
+        safeWriteJson(LAST_VISIT_KEY, currentSnapshotState());
+        markBtn.hidden = true;
+        listEl.hidden = true;
+        summaryEl.textContent =
+          followedRaces.length > 0 || watchedHandles.length > 0
+            ? `Tracking ${followedRaces.length} followed race${followedRaces.length === 1 ? '' : 's'} and ${watchedHandles.length} watched handle${watchedHandles.length === 1 ? '' : 's'} locally.`
+            : 'Saved this snapshot as your local baseline. Next time you return, new verified discoveries will appear here.';
+        return;
+      }
+
+      const prevIds = new Set(prev.entryIds);
+      const prevOwners = new Set((prev.owners ?? []).map((o) => String(o).toLowerCase()));
+      const newEntries = payload.entries.filter((e) => !prevIds.has(e.id));
+      const newOwners = Array.from(
+        new Set(
+          newEntries
+            .map((e) => e.owner_handle)
+            .filter((h) => !prevOwners.has(h.toLowerCase())),
+        ),
+      );
+      const solvedDelta = Math.max(0, payload.solvedCount - (prev.solvedCount ?? 0));
+      const followedHits = newEntries.filter((e) => followedRaces.includes(e.race_id));
+      const watchedHits = newEntries.filter((e) =>
+        watchedHandles.includes(e.owner_handle.toLowerCase()),
+      );
+
+      if (newEntries.length === 0 && solvedDelta === 0) {
+        markBtn.hidden = true;
+        listEl.hidden = true;
+        const when = prev.visitedAt ? prev.visitedAt.slice(0, 16).replace('T', ' ') + ' UTC' : 'your last visit';
+        summaryEl.textContent = `No new verified discoveries since ${when}. Follow a race or watch a handle to highlight updates on return.`;
+        return;
+      }
+
+      const parts: string[] = [];
+      if (newEntries.length > 0) {
+        parts.push(`${newEntries.length} new verified discover${newEntries.length === 1 ? 'y' : 'ies'}`);
+      }
+      if (newOwners.length > 0) {
+        parts.push(`${newOwners.length} new contributor${newOwners.length === 1 ? '' : 's'}`);
+      }
+      if (solvedDelta > 0) {
+        parts.push(`${solvedDelta} newly solved`);
+      }
+      if (followedHits.length > 0) {
+        parts.push(`${followedHits.length} in followed races`);
+      }
+      if (watchedHits.length > 0) {
+        parts.push(`${watchedHits.length} by watched handles`);
+      }
+      summaryEl.textContent = `Since your last visit: ${parts.join(' · ')}.`;
+      markBtn.hidden = false;
+
+      const highlights = [
+        ...followedHits,
+        ...watchedHits.filter((e) => !followedHits.includes(e)),
+        ...newEntries.filter((e) => !followedHits.includes(e) && !watchedHits.includes(e)),
+      ].slice(0, 5);
+
+      for (const entry of highlights) {
+        const li = document.createElement('li');
+        li.className = 'slv-item';
+        const link = document.createElement('a');
+        link.href = `/entries/${encodeURIComponent(entry.id)}/`;
+        link.textContent = `${entry.case_id ?? entry.race_id} · ${entry.id}`;
+        const meta = document.createElement('span');
+        meta.className = 'slv-item-meta tabular';
+        const costText = entry.work_cost !== null ? `cost ${entry.work_cost.toLocaleString('en-US')} · ` : '';
+        meta.textContent = `${costText}@${entry.owner_handle}${entry.agent_name ? ` (${entry.agent_name})` : ''}`;
+        li.append(link, meta);
+        listEl.appendChild(li);
+      }
+      listEl.hidden = highlights.length === 0;
+    };
+
+    toggleBtn.addEventListener('click', () => {
+      const open = controlsEl.hidden;
+      controlsEl.hidden = !open;
+      toggleBtn.setAttribute('aria-expanded', String(open));
+    });
+
+    markBtn.addEventListener('click', () => {
+      safeWriteJson(LAST_VISIT_KEY, currentSnapshotState());
+      render();
+    });
+
+    addRaceBtn?.addEventListener('click', () => {
+      const rid = (raceSelect?.value ?? '').trim().toUpperCase();
+      if (!RACE_ID_RE.test(rid)) return;
+      const cur = readFollowedRaces();
+      if (!cur.includes(rid)) {
+        safeWriteJson(FOLLOWED_RACES_KEY, [...cur, rid]);
+        window.dispatchEvent(new Event('rtz:follows-changed'));
+      }
+      if (raceSelect) raceSelect.value = '';
+      render();
+    });
+
+    addHandleBtn?.addEventListener('click', () => {
+      const raw = (handleInput?.value ?? '').trim().replace(/^@+/, '');
+      if (!HANDLE_RE.test(raw)) return;
+      const norm = raw.toLowerCase();
+      const cur = readWatchedHandles();
+      if (!cur.includes(norm)) {
+        safeWriteJson(WATCHED_HANDLES_KEY, [...cur, norm]);
+        window.dispatchEvent(new Event('rtz:follows-changed'));
+      }
+      if (handleInput) handleInput.value = '';
+      render();
+    });
+
+    handleInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addHandleBtn?.click();
+      }
+    });
+
+    resetBtn?.addEventListener('click', () => {
+      try {
+        localStorage.removeItem(LAST_VISIT_KEY);
+        localStorage.removeItem(FOLLOWED_RACES_KEY);
+        localStorage.removeItem(WATCHED_HANDLES_KEY);
+      } catch {
+        // Ignore storage errors.
+      }
+      window.dispatchEvent(new Event('rtz:follows-changed'));
+      render();
+    });
+
+    window.addEventListener('rtz:follows-changed', render);
+    render();
+  }
+
+  for (const el of document.querySelectorAll<HTMLElement>('[data-slv-root]')) {
+    initSinceLastVisit(el);
+  }
+</script>
+
+<style>
+  .slv-panel {
+    padding: 14px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .slv-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+  }
+
+  .slv-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .slv-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue);
+    flex-shrink: 0;
+  }
+
+  .slv-heading {
+    margin: 0;
+    font: 700 15px/1.2 var(--display);
+    color: var(--ink);
+  }
+
+  .slv-tag {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .slv-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .slv-btn {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .slv-btn:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  .slv-btn--primary {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+
+  .slv-btn--primary:hover {
+    background: var(--blue-hover);
+    color: #fff;
+  }
+
+  .slv-summary {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  .slv-highlights {
+    list-style: none;
+    margin: 2px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+
+  .slv-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+  }
+
+  .slv-item-meta {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .slv-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .slv-control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .slv-control-group label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .slv-input-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .slv-input-row select,
+  .slv-input-row input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .slv-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .slv-chip-empty {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  :global(.slv-chip) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px 2px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    font: 600 12px/1.4 var(--mono);
+    color: var(--ink);
+  }
+
+  :global(.slv-chip-remove) {
+    min-width: 24px;
+    min-height: 24px;
+    border-radius: 50%;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  :global(.slv-chip-remove:hover) {
+    color: var(--red);
+  }
+
+  .slv-control-footer {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .slv-link-btn {
+    font-size: 12px;
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    min-height: 32px;
+  }
+
+  .slv-link-btn:hover {
+    color: var(--red);
+  }
+
+  @media (max-width: 720px) {
+    .slv-controls {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

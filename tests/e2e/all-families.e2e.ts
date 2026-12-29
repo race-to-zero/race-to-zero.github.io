@@ -51,7 +51,7 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
   }) => {
     test.setTimeout(180_000);
     expect(ALL_PACKAGE_RACES.length).toBe(OPEN_RACES.length + ARCHIVED_OPTIMAL_RACES.length);
-    expect(OPEN_RACES).toHaveLength(143);
+    expect(OPEN_RACES).toHaveLength(155);
     expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(0);
 
     const errors: string[] = [];
@@ -156,6 +156,90 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
         }
       }
     }
+  });
+
+  test('ML Frontier (Milestone 5): 12 Wave A races, 100-family roadmap filters, honest counts, and alg-block briefs', async ({
+    page,
+    request,
+  }) => {
+    const mlOpen = OPEN_RACES.filter((r) => /^ML\d{3}$/.test(r.id));
+    expect(mlOpen).toHaveLength(12);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/races/');
+      await assertNoHorizontalOverflow(page, `/races/ ML Frontier ${vp.width}`);
+      const section = page.locator('#ml-frontier');
+      await expect(section).toBeVisible();
+      await expect(section.locator('.ml-impact-card')).toHaveCount(6);
+      for (const label of [
+        'Faster matrix multiplication',
+        'Cheaper transformer training',
+        'Lower-cost LLM inference',
+        'More efficient attention',
+        'Better numerical representations',
+        'More efficient GPU memory use',
+      ]) {
+        await expect(section).toContainText(label);
+      }
+      await expect(section.locator('.ml-wave-card')).toHaveCount(12);
+      await expect(section.locator('.ml-roadmap-row')).toHaveCount(100);
+      await expect(section).toContainText('Open: 12');
+      await expect(section).toContainText('Needs New Verifier: 27');
+      await expect(section).toContainText('Research Draft: 61');
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/races/');
+    const status = page.locator('#ml-roadmap-status');
+    await page.locator('button[data-ml-status="needs_new_verifier"]').click();
+    await expect(status).toContainText('Showing 27 of 100');
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(27);
+    await page.locator('button[data-ml-status="research_draft"]').click();
+    await expect(status).toContainText('Showing 61 of 100');
+    await page.locator('button[data-ml-status="open"]').click();
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(12);
+    await page.locator('#ml-reset-filters').click();
+    await page.locator('#ml-roadmap-search').fill('ML061');
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible').first()).toContainText('ML061');
+    await page.locator('#ml-roadmap-search').fill('zzz-no-such-family');
+    await expect(page.locator('#ml-roadmap-empty')).toBeVisible();
+    await page.locator('#ml-reset-filters').click();
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(100);
+
+    // Open-race board is not inflated by roadmap drafts: exactly 155 race cards.
+    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(155);
+    await expect(page.locator('#catalogue-list .race-card[data-id="ML001"]')).toContainText('ML001-1');
+    await expect(page.locator('#catalogue-list .race-card[data-id="ML001"]')).toContainText(/calibration/i);
+    await page.locator('#race-source').selectOption('ml_frontier');
+    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(12);
+
+    const expectedBlock: Record<string, string> = {
+      ML001: 'bilin_tensor',
+      ML014: 'bilin_tensor',
+      ML005: 'quant_linear',
+      ML034: 'quant_linear',
+      ML061: 'poly_approx',
+      ML062: 'poly_approx',
+    };
+    for (const race of mlOpen) {
+      const resp = await request.get(`/races/${race.id}/agent.txt`);
+      expect(resp.status(), `${race.id}/agent.txt`).toBe(200);
+      const txt = await resp.text();
+      expect(txt).toContain('Track: ML Frontier Wave A');
+      if (expectedBlock[race.id]) {
+        expect(txt, `${race.id} template`).toContain(`${expectedBlock[race.id]} body template`);
+      }
+    }
+    const root = await (await request.get('/agent.txt')).text();
+    expect(root).toContain('ML Frontier Wave A open races (12 live');
+    expect(root).toMatch(/^[\x09\x0a\x0d\x20-\x7e]*$/);
+    expect(errors).toEqual([]);
   });
 
   test('Homepage 7-viewport visual QA (320, 375, 390, 768, 1280, 1440, 1920) with zero overflow and Copy strictly left', async ({

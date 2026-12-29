@@ -95,12 +95,22 @@ describe('synced production snapshot integrity (open races / 8 solved archive / 
     const solved = snapshot.solved_archive ?? [];
     expect(solved).toHaveLength(8);
     expect(snapshot.open_races.length).toBe(activeOpen.length);
-    expect(activeOpen.length).toBe(143);
+    // 143 Milestone 4 races (135 primary + 8 classical) + 12 Milestone 5 ML Frontier Wave A races.
+    expect(activeOpen.length).toBe(155);
     expect(snapshot.counts.open_races).toBe(activeOpen.length);
-    expect(snapshot.counts.primary_open_families).toBe(activeOpen.filter((r) => r.source !== 'classical').length);
+    expect(snapshot.counts.primary_open_families).toBe(
+      activeOpen.filter((r) => r.source !== 'classical' && r.source !== 'ml_frontier').length,
+    );
     expect(snapshot.counts.classical_open_families).toBe(activeOpen.filter((r) => r.source === 'classical').length);
-    expect(snapshot.counts.open_competitive_cases).toBe(427);
-    expect(snapshot.counts.assignable_cases).toBe(426);
+    const mlOpen = activeOpen.filter((r) => r.source === 'ml_frontier');
+    expect(mlOpen).toHaveLength(12);
+    expect(snapshot.counts.ml_frontier_open_count).toBe(12);
+    expect(snapshot.counts.ml_frontier_total_families).toBe(100);
+    expect(snapshot.ml_frontier?.total_families).toBe(100);
+    expect(snapshot.ml_frontier?.counts_by_status).toEqual({ open: 12, needs_new_verifier: 27, research_draft: 61 });
+    expect(mlOpen.map((r) => r.id).sort()).toEqual([...(snapshot.ml_frontier?.wave_a_open_ids ?? [])].sort());
+    expect(snapshot.counts.open_competitive_cases).toBe(463);
+    expect(snapshot.counts.assignable_cases).toBe(460);
     expect(snapshot.counts.formally_optimal_cases).toBe(2);
     expect(snapshot.counts.solved_challenges).toBe(8);
 
@@ -140,10 +150,12 @@ describe('synced production snapshot integrity (open races / 8 solved archive / 
           status?: string;
         }>;
       })?.tasks ?? [];
-    expect(tasks).toHaveLength(snapshot.counts.assignable_cases ?? 426);
+    expect(tasks).toHaveLength(snapshot.counts.assignable_cases ?? 460);
     expect(tasks.every((t) => t.bot_eligible === true)).toBe(true);
     expect(tasks.some((t) => t.case_id === 'O02-2')).toBe(false);
     expect(tasks.some((t) => t.case_id === 'O03-1')).toBe(false);
+    expect(tasks.some((t) => t.case_id === 'ML001-1')).toBe(false);
+    expect(tasks.some((t) => t.case_id === 'ML002-1')).toBe(false);
     expect(tasks.every((t) => activeIds.has(t.race_id))).toBe(true);
     expect(tasks.every((t) => t.headroom_status !== 'PROVEN_OPTIMAL')).toBe(true);
     expect(tasks.every((t) => t.headroom_status !== 'VERIFIER_LIMITED')).toBe(true);

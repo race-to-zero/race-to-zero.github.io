@@ -394,4 +394,232 @@ describe('Safe Bean v2 (#@sbean version=2) client validator', () => {
     ].join('\n');
     expect(validateSbean(mk(tooMany)).errors.join(' ')).toMatch(/exceeds max 512/);
   });
+
+  it('validates ML001..ML100 race IDs and bilin_tensor syntax, cost, addOps, and adversarial bounds', () => {
+    const mk = (body: string, race = 'ML001', c = 'ML001-1') =>
+      [
+        '#@sbean version=2',
+        '#@kind alg',
+        `#@race ${race}`,
+        '#@spec_version 1',
+        `#@case ${c}`,
+        '#@parent baseline',
+        'alg ml001_case1 {',
+        body,
+        '}',
+      ].join('\n');
+
+    const ok = validateSbean(
+      mk(
+        [
+          '  bilin_tensor matmul_2x2x2(n_a: 4, n_b: 4, n_c: 4, denom: 1) {',
+          '    term([(0, 1), (3, 1)], [(0, 1), (3, 1)], [(0, 1), (3, 1)]);',
+          '    term([(2, 1), (3, 1)], [(0, 1)], [(2, 1), (3, -1)]);',
+          '  }',
+        ].join('\n'),
+      ),
+    );
+    expect(ok.ok).toBe(true);
+    expect(ok.header?.race).toBe('ML001');
+    // uAdds=(1+1)=2, vAdds=(1+0)=1, faninC={0:1, 2:1, 3:2}->wAdds=1 => total addOps=4
+    expect(ok.algSummary?.bilinTensor).toEqual({
+      name: 'matmul_2x2x2',
+      nA: 4,
+      nB: 4,
+      nC: 4,
+      denom: 1,
+      rank: 2,
+      addOps: 4,
+      cost: 2,
+    });
+
+    // Empty block rejected
+    expect(
+      validateSbean(mk('  bilin_tensor t(n_a: 2, n_b: 2, n_c: 2, denom: 1) { }')).errors.join(' '),
+    ).toMatch(/at least 1 term/);
+
+    // Unsorted indices rejected
+    expect(
+      validateSbean(
+        mk('  bilin_tensor t(n_a: 4, n_b: 4, n_c: 4, denom: 1) { term([(2, 1), (1, 1)], [(0, 1)], [(0, 1)]); }'),
+      ).errors.join(' '),
+    ).toMatch(/strictly increasing/);
+
+    // Zero coeff rejected
+    expect(
+      validateSbean(
+        mk('  bilin_tensor t(n_a: 4, n_b: 4, n_c: 4, denom: 1) { term([(0, 0)], [(0, 1)], [(0, 1)]); }'),
+      ).errors.join(' '),
+    ).toMatch(/non-zero/);
+
+    // Out-of-bounds dim / denom / coeff / term count
+    expect(
+      validateSbean(
+        mk('  bilin_tensor t(n_a: 65, n_b: 2, n_c: 2, denom: 1) { term([(0, 1)], [(0, 1)], [(0, 1)]); }'),
+      ).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+    expect(
+      validateSbean(
+        mk('  bilin_tensor t(n_a: 2, n_b: 2, n_c: 2, denom: 1000001) { term([(0, 1)], [(0, 1)], [(0, 1)]); }'),
+      ).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+    expect(
+      validateSbean(
+        mk('  bilin_tensor t(n_a: 2, n_b: 2, n_c: 2, denom: 1) { term([(0, 1000001)], [(0, 1)], [(0, 1)]); }'),
+      ).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+    expect(
+      validateSbean(
+        mk(
+          [
+            '  bilin_tensor t(n_a: 2, n_b: 2, n_c: 2, denom: 1) {',
+            ...Array.from({ length: 129 }, () => '    term([(0, 1)], [(0, 1)], [(0, 1)]);'),
+            '  }',
+          ].join('\n'),
+        ),
+      ).errors.join(' '),
+    ).toMatch(/exceeds max 128/);
+
+    // Invalid race ID ML1000 still rejected
+    expect(validateSbean(mk('  bilin_tensor t(n_a: 2, n_b: 2, n_c: 2, denom: 1) { term([(0, 1)], [(0, 1)], [(0, 1)]); }', 'ML1000')).ok).toBe(false);
+  });
+
+  it('validates poly_approx (odd & general matmul costs, 10^12 BigInt coeffs) and rejects invalid steps', () => {
+    const mk = (body: string) =>
+      [
+        '#@sbean version=2',
+        '#@kind alg',
+        '#@race ML061',
+        '#@spec_version 1',
+        '#@case ML061-1',
+        '#@parent baseline',
+        'alg ml061_case1 {',
+        body,
+        '}',
+      ].join('\n');
+
+    const okOdd = validateSbean(
+      mk(
+        [
+          '  poly_approx muon_ns(scale: 10000) {',
+          '    step(0, 34445, 0, -47750, 0, 20315);',
+          '    step(0, 15000, 0, -5000);',
+          '  }',
+        ].join('\n'),
+      ),
+    );
+    expect(okOdd.ok).toBe(true);
+    expect(okOdd.algSummary?.polyApprox).toEqual({
+      name: 'muon_ns',
+      scale: 10000,
+      stepCount: 2,
+      maxDegree: 5,
+      allStepsOdd: true,
+      matmulsGeneral: 6, // (5-1) + (3-1)
+      matmulsOdd: 5, // (5+1)/2 + (3+1)/2 = 3 + 2
+    });
+
+    // Trailing zero rejected
+    expect(
+      validateSbean(mk('  poly_approx p(scale: 100) { step(0, 100, 0); }')).errors.join(' '),
+    ).toMatch(/trailing coefficient/);
+
+    // Large 10^12 coeff allowed; 10^12 + 1 rejected
+    expect(
+      validateSbean(mk('  poly_approx p(scale: 1000000000) { step(0, 1000000000000); }')).ok,
+    ).toBe(true);
+    expect(
+      validateSbean(mk('  poly_approx p(scale: 100) { step(0, 1000000000001); }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+
+    // Degree > 9 (> 10 coeffs) rejected
+    expect(
+      validateSbean(mk('  poly_approx p(scale: 100) { step(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1); }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+
+    // Scale > 10^9 rejected
+    expect(
+      validateSbean(mk('  poly_approx p(scale: 1000000001) { step(0, 1); }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+
+    // > 20 steps rejected
+    expect(
+      validateSbean(
+        mk(
+          [
+            '  poly_approx p(scale: 100) {',
+            ...Array.from({ length: 21 }, () => '    step(0, 100);'),
+            '  }',
+          ].join('\n'),
+        ),
+      ).errors.join(' '),
+    ).toMatch(/exceeds max 20/);
+  });
+
+  it('validates quant_linear (add/sub/neg/shl, depth, SSA, bounds) and rejects invalid ops/shifts/outputs', () => {
+    const mk = (body: string) =>
+      [
+        '#@sbean version=2',
+        '#@kind alg',
+        '#@race ML005',
+        '#@spec_version 1',
+        '#@case ML005-1',
+        '#@parent baseline',
+        'alg ml005_case1 {',
+        body,
+        '}',
+      ].join('\n');
+
+    const ok = validateSbean(
+      mk(
+        [
+          '  quant_linear ternary_4x2(inputs: 4, outputs: 2) {',
+          '    t0 = add(x0, x1);',
+          '    t1 = sub(t0, x2);',
+          '    t2 = shl(t1, 12);',
+          '    t3 = neg(t2);',
+          '    out[0] = t3;',
+          '    out[1] = x3;',
+          '  }',
+        ].join('\n'),
+      ),
+    );
+    expect(ok.ok).toBe(true);
+    expect(ok.algSummary?.quantLinear).toEqual({
+      name: 'ternary_4x2',
+      inputs: 4,
+      outputs: 2,
+      opCount: 4,
+      depth: 4,
+      cost: 4,
+    });
+
+    // 0-op wire-through allowed
+    const wire = validateSbean(mk('  quant_linear id2(inputs: 2, outputs: 2) { out[0] = x1; out[1] = x0; }'));
+    expect(wire.ok).toBe(true);
+    expect(wire.algSummary?.quantLinear?.depth).toBe(0);
+
+    // Shift > 12 rejected
+    expect(
+      validateSbean(mk('  quant_linear q(inputs: 2, outputs: 1) { t0 = shl(x0, 13); out[0] = t0; }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+
+    // Unsupported op mul rejected
+    expect(
+      validateSbean(mk('  quant_linear q(inputs: 2, outputs: 1) { t0 = mul(x0, x1); out[0] = t0; }')).errors.join(' '),
+    ).toMatch(/unsupported op "mul"/);
+
+    // Forward ref & missing out rejected
+    expect(
+      validateSbean(mk('  quant_linear q(inputs: 2, outputs: 2) { t0 = neg(t0); out[0] = t0; }')).errors.join(' '),
+    ).toMatch(/forward\/undefined temp/);
+    expect(
+      validateSbean(mk('  quant_linear q(inputs: 2, outputs: 2) { out[0] = x0; }')).errors.join(' '),
+    ).toMatch(/missing output.*out\[1\]/);
+
+    // Inputs > 128 rejected
+    expect(
+      validateSbean(mk('  quant_linear q(inputs: 129, outputs: 1) { out[0] = x0; }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+  });
 });

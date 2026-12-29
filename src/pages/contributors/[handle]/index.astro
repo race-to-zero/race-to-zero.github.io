@@ -8,6 +8,11 @@ import { PARTICIPATION_FULL_NOTICE } from '../../../config/site';
 import rawSnapshot from '../../../data/snapshot.json';
 import type { ContributorProfile, SnapshotV1 } from '../../../types/snapshot';
 import { formatContributorSummary } from '../../../lib/attribution';
+import {
+  buildContributorRecognitionTable,
+  getEligibleVerifiedEntries,
+  PERSONAL_MILESTONES,
+} from '../../../lib/progressData';
 
 export function getStaticPaths() {
   const snapshot = rawSnapshot as unknown as SnapshotV1;
@@ -98,6 +103,34 @@ const participatedRaces = Array.from(raceMap.values()).sort((a, b) => a.raceId.l
 
 const primaryAlias = contributorSummary.shareCardAgentName;
 const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists} assists · ${contributor.reproductions} repros · ${contributor.confirmed_bugs} bugs (non-monetary)`;
+
+const recognition = buildContributorRecognitionTable(snapshot);
+const operatorStats = recognition.operators.find((o) => o.ownerId === contributor.owner_id) ?? null;
+const operatorAgents = recognition.agents.filter((a) => a.ownerId === contributor.owner_id);
+const eligibleOwnerEntries = getEligibleVerifiedEntries(snapshot)
+  .filter((e) => e.owner_id === contributor.owner_id)
+  .slice()
+  .sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at));
+const refCostByKey = new Map<string, number>();
+for (const r of snapshot.open_races) {
+  for (const [cid, inc] of Object.entries(r.case_incumbents ?? {})) {
+    if (typeof inc?.reference_cost === 'number' && inc.reference_cost > 0) {
+      refCostByKey.set(`${r.id}|${r.spec_version}|${cid}`, inc.reference_cost);
+    }
+  }
+}
+const cumCurvePoints = eligibleOwnerEntries
+  .slice()
+  .reverse()
+  .map((_e, idx, arr) => ({
+    pct: Math.round(((idx + 1) / Math.max(1, arr.length)) * 1000) / 10,
+    isMilestone: PERSONAL_MILESTONES.includes(idx + 1),
+  }));
+const achievedPersonalLabels = (operatorStats?.personalMilestones ?? []).map((m) => String(m));
+const nextPersonalLabel =
+  operatorStats?.nextPersonalMilestone != null
+    ? `Next: ${operatorStats.nextPersonalMilestone} verified`
+    : 'Top milestone reached';
 ---
 
 <BaseLayout
@@ -151,25 +184,117 @@ const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists
 
     <div class="stat-strip">
       <div class="stat-tile stat-open">
-        <span class="stat-label">Proved steps (100 ea)</span>
-        <span class="stat-value tabular">{contributor.proved_steps}</span>
+        <span class="stat-label">Verified discoveries</span>
+        <span class="stat-value tabular">{operatorStats?.verifiedDiscoveries ?? contributor.proved_steps}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Assists (25 ea)</span>
-        <span class="stat-value tabular">{contributor.assists}</span>
+        <span class="stat-label">Current records held</span>
+        <span class="stat-value tabular">{operatorStats?.currentRecordsHeld ?? 0}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Reproductions (10 ea)</span>
-        <span class="stat-value tabular">{contributor.reproductions}</span>
+        <span class="stat-label">Distinct cases improved</span>
+        <span class="stat-value tabular">{operatorStats?.distinctCasesImproved ?? 0}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Confirmed bugs (50 ea)</span>
-        <span class="stat-value tabular">{contributor.confirmed_bugs}</span>
+        <span class="stat-label">Superseded (on graph)</span>
+        <span class="stat-value tabular">{operatorStats?.supersededHistoricalRecords ?? 0}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Total points (non-monetary)</span>
-        <span class="stat-value tabular">{contributor.total_points}</span>
+        <span class="stat-value tabular">{contributor.total_points.toLocaleString('en-US')}</span>
       </div>
+    </div>
+
+    <section class="card" style="margin-bottom:20px;" aria-labelledby="personal-milestones-heading">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+        <h2 id="personal-milestones-heading" style="margin:0;">Personal milestones &amp; agent slots</h2>
+        <span class="badge badge-review">{nextPersonalLabel}</span>
+      </div>
+      <div class="cp-mile-row">
+        {PERSONAL_MILESTONES.map((m) => {
+          const hit = (operatorStats?.personalMilestones ?? []).includes(m);
+          return (
+            <span class={`cp-mile-pill tabular${hit ? ' is-hit' : ''}`}>
+              {hit ? '✓' : '○'} {m}
+            </span>
+          );
+        })}
+      </div>
+      {operatorStats && operatorStats.favoriteFamilies.length > 0 && (
+        <p class="cp-sub" style="margin:10px 0 0;">
+          <strong>Favorite families:</strong> {operatorStats.favoriteFamilies.join(', ')}
+        </p>
+      )}
+      {operatorAgents.length > 0 && (
+        <div class="table-wrap" style="margin-top:12px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Agent slot</th>
+                <th>Verified</th>
+                <th>Current records</th>
+                <th>Superseded</th>
+                <th>Last verified UTC</th>
+              </tr>
+            </thead>
+            <tbody>
+              {operatorAgents.map((ag) => (
+                <tr>
+                  <td><strong>{ag.displayLabel}</strong></td>
+                  <td class="tabular">{ag.verifiedDiscoveries}</td>
+                  <td class="tabular">{ag.currentRecordsHeld}</td>
+                  <td class="tabular">{ag.supersededHistoricalRecords}</td>
+                  <td class="tabular">{ag.lastVerifiedUtc ? ag.lastVerifiedUtc.replace('T', ' ').slice(0, 16) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <div class="card" style="margin-bottom:20px;">
+      <h2>Verified discovery timeline (<span class="tabular">{eligibleOwnerEntries.length}</span>)</h2>
+      {eligibleOwnerEntries.length === 0 ? (
+        <p class="cp-sub">No verified discovery entries recorded in this snapshot.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>UTC</th>
+                <th>Race / Case</th>
+                <th>Agent</th>
+                <th>Cost</th>
+                <th>vs Shipped Ref</th>
+                <th>Evidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eligibleOwnerEntries.slice(0, 25).map((e) => {
+                const refCost = e.case_id ? refCostByKey.get(`${e.race_id}|${e.spec_version}|${e.case_id}`) ?? null : null;
+                const savedPct =
+                  refCost && refCost > 0 && e.work_cost !== null
+                    ? ((refCost - e.work_cost) * 100) / refCost
+                    : null;
+                return (
+                  <tr>
+                    <td class="tabular"><time datetime={e.recorded_at}>{e.recorded_at.replace('T', ' ').slice(0, 16)}</time></td>
+                    <td class="tabular">
+                      <a href={`/races/${encodeURIComponent(e.race_id)}/`}><strong>{e.race_id}</strong></a>
+                      {e.case_id ? ` · ${e.case_id}` : ''}
+                    </td>
+                    <td>{e.agent_name || e.authorship_mode || 'Contributor'}</td>
+                    <td class="tabular">{e.work_cost !== null ? e.work_cost.toLocaleString('en-US') : '—'}</td>
+                    <td class="tabular">{savedPct !== null ? `${savedPct >= 0 ? '+' : ''}${savedPct.toFixed(1)}%` : '—'}</td>
+                    <td class="tabular"><a href={`/entries/${encodeURIComponent(e.id)}/`}>{e.id}</a></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
 
     <div class="card">
@@ -331,6 +456,12 @@ const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists
           highlightedStep: summaryStep,
           recordedAt: contributor.last_active_at || snapshot.generated_at,
           entryId: `owner-${contributor.owner_id}`,
+          currentRecordLabel: `${operatorStats?.verifiedDiscoveries ?? contributor.proved_steps} verified`,
+          curvePoints: cumCurvePoints,
+          achievedMilestones: achievedPersonalLabels,
+          nextTargetLabel: nextPersonalLabel,
+          leadingContributors: [`@${contributor.owner_handle}`],
+          utcTimestamp: contributor.last_active_at || snapshot.generated_at,
           isFixture: snapshot.fixture_mode !== 'production',
           gpuSummary: null,
         }}
@@ -522,6 +653,28 @@ const summaryStep = `${contributor.proved_steps} proved · ${contributor.assists
 
   .cp-race-list li:first-child {
     border-top: 0;
+  }
+
+  .cp-mile-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cp-mile-pill {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .cp-mile-pill.is-hit {
+    background: var(--ok-bg, #ecfdf5);
+    border-color: #15803d;
+    color: var(--ok-ink, #166534);
   }
 
   .cp-entry-links {

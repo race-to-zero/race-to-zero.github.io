@@ -20,7 +20,9 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
       <a class="aa-status" href="#live-board">
         <span class="aa-dot" aria-hidden="true"></span>
         <span class="aa-primary tabular" data-aa-count aria-live="polite">
-          {fallbackActive} {fallbackActive === 1 ? 'agent' : 'agents'} working
+          {fallbackActive > 0
+            ? `${fallbackActive} ${fallbackActive === 1 ? 'agent' : 'agents'} working`
+            : 'Live agents'}
         </span>
       </a>
       <span class="aa-sep" aria-hidden="true">·</span>

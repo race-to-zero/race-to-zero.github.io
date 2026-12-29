@@ -29,6 +29,7 @@ export const getStaticPaths: GetStaticPaths = () => {
   const snapshot = snapshotRaw as unknown as SnapshotV1;
   const primaryById = new Map(snapshot.families.map((f) => [f.id, f]));
   const backlogProposals = snapshot.classical_backlog?.proposals ?? [];
+  const mlFamilyById = new Map((snapshot.ml_frontier?.families ?? []).map((f) => [f.ml_id, f]));
   const norm = (s: string) => s.replaceAll('-', '').toUpperCase();
   const seen = new Set<string>();
   const out: Array<{ params: { id: string }; props: { family: FamilyRecord } }> = [];
@@ -41,23 +42,28 @@ export const getStaticPaths: GetStaticPaths = () => {
       out.push({ params: { id: r.id }, props: { family: primary } });
       continue;
     }
-    const prop = backlogProposals.find((p) => norm(p.id) === norm(r.id));
+    const isMl = r.source === 'ml_frontier' || /^ML\d{3}$/.test(r.id);
+    const mlFam = isMl ? mlFamilyById.get(r.id) : undefined;
+    const prop = isMl ? undefined : backlogProposals.find((p) => norm(p.id) === norm(r.id));
     out.push({
       params: { id: r.id },
       props: {
         family: {
           id: r.id,
           title: r.title,
-          family: r.family || prop?.area || 'Classical algorithms',
+          family: r.family || (isMl ? 'ML Frontier' : prop?.area || 'Classical algorithms'),
           phase: 'open',
           cases: r.cases ?? [],
-          task: r.summary || prop?.check_summary || r.title,
-          required_result: prop?.check_summary || r.summary || 'Exact verified solution matching frozen case contract.',
+          task: r.summary || mlFam?.why_it_matters || prop?.check_summary || r.title,
+          required_result:
+            mlFam?.multi_objective_metrics?.primary
+              ? `Minimize ${mlFam.multi_objective_metrics.primary}${mlFam.multi_objective_metrics.secondary?.length ? ` (bounded: ${mlFam.multi_objective_metrics.secondary.join(', ')})` : ''}.`
+              : prop?.check_summary || r.summary || 'Exact verified solution matching frozen case contract.',
           proposed_work_unit: r.work_unit,
           publication: 'open',
           record_enabled: r.record_enabled,
           dispatch_enabled: r.dispatch_enabled,
-          domain: 'General computing',
+          domain: isMl ? 'Machine learning' : 'General computing',
           reference_ids: [],
           blockers: [],
           status: r.status,
@@ -65,6 +71,9 @@ export const getStaticPaths: GetStaticPaths = () => {
           maturity_level: 4,
           maturity_label: 'OPEN',
           missing_primitives: [],
+          contract_classification: r.contract_classification ?? mlFam?.contract_classification ?? null,
+          executable_scope_note: r.executable_scope_note ?? null,
+          headroom_status: r.headroom_status ?? null,
           search_space_status: r.search_space_status,
           search_space_note: r.search_space_note,
           readiness_status: prop?.readiness_status ?? null,
@@ -284,6 +293,55 @@ export const GET: APIRoute = ({ props }) => {
     ? approvedAny.saturation_flags.filter((x): x is string => typeof x === 'string')
     : [];
   const hasSearchPlateau = saturationFlags.some((fl) => fl.toLowerCase().includes('plateau'));
+  const isMlFrontier = approved?.source === 'ml_frontier' || /^ML\d{3}$/.test(family.id);
+  const mlFam = isMlFrontier
+    ? (snapshot.ml_frontier?.families ?? []).find((f) => f.ml_id === family.id)
+    : undefined;
+  const mlImpactLabel = mlFam
+    ? (snapshot.ml_frontier?.impact_areas ?? []).find((ia) => ia.key === mlFam.impact_area)?.label ?? mlFam.impact_area
+    : null;
+  const mlBlockTemplate: string[] =
+    approved?.alg_block === 'bilin_tensor'
+      ? [
+          '',
+          'Safe Bean v2 bilin_tensor body template (BilinearTensor):',
+          '    alg <case_name> {',
+          '      bilin_tensor <name>(n_a: <int>, n_b: <int>, n_c: <int>, denom: <int >= 1>) {',
+          '        term([(idx, coeff), ...], [(idx, coeff), ...], [(idx, coeff), ...]);',
+          '      }',
+          '    }',
+          'Bounds: 1 <= n_a,n_b,n_c <= 64, 1 <= denom <= 1_000_000, 1 <= terms <= 128, strictly increasing idx, coeff != 0, |coeff| <= 1_000_000.',
+          'Primary cost: rank R = len(terms); bounded secondary add_ops prevents linear bloat.',
+        ]
+      : approved?.alg_block === 'poly_approx'
+        ? [
+            '',
+            'Safe Bean v2 poly_approx body template (CertifiedPolyApprox):',
+            '    alg <case_name> {',
+            '      poly_approx <name>(scale: <int >= 1>) {',
+            '        step(c0, c1, ..., cd);',
+            '      }',
+            '    }',
+            'Bounds: 1 <= scale <= 1_000_000_000, 1 <= steps <= 20, deg <= 9 (1..10 coeffs), |c_k| <= 10^12, trailing c_d != 0.',
+            'Primary cost: sum_t step_matmuls(p_t, odd_only); Lean certifies universal sup |F(s) - g(s)| <= eps_num/eps_den over [lo/scale, hi/scale].',
+          ]
+        : approved?.alg_block === 'quant_linear'
+          ? [
+              '',
+              'Safe Bean v2 quant_linear body template (QuantizedLinear):',
+              '    alg <case_name> {',
+              '      quant_linear <name>(inputs: <N>, outputs: <M>) {',
+              '        t0 = add(x0, x1);',
+              '        t1 = sub(t0, x2);',
+              '        t2 = shl(t1, 2);',
+              '        t3 = neg(t2);',
+              '        out[0] = t3;',
+              '      }',
+              '    }',
+              'Bounds: 1 <= inputs,outputs <= 128, 0 <= ops <= 1024, ops in {add, sub, neg, shl}, 0 <= shift <= 12.',
+              'Primary cost: len(ops); bounded circuit depth and per-node L1 norm for overflow freedom.',
+            ]
+          : [];
 
   const defaultKind = requiresBackward
     ? acceptedKinds.includes('cbean')
@@ -305,6 +363,13 @@ export const GET: APIRoute = ({ props }) => {
     `Maturity: Level ${maturityLevel} · ${maturityLabel}`,
     `Activation status: ${statusLabel}${approved ? '' : ' (not open for competitive intake)'}`,
     ...(contractClassLabel ? [`Contract classification: ${contractClassLabel} (${contractClassRaw})`] : []),
+    ...(isMlFrontier
+      ? [
+          `Track: ML Frontier Wave A (verifier: ${approved?.checker_family ?? mlFam?.verifier_family ?? 'Lean 4.14.0'}${approved?.alg_block ? `, alg_block: ${approved.alg_block}` : ''})`,
+          ...(mlImpactLabel ? [`Impact area: ${mlImpactLabel}`] : []),
+          ...(mlFam?.baseline_methods?.length ? [`Reference / baseline methods: ${mlFam.baseline_methods.join('; ')}`] : []),
+        ]
+      : []),
     ...(scopeNote ? [`Executable scope note: ${scopeNote}`] : []),
     ...(headroomLabel ? [`Headroom status: ${headroomStatus ?? headroomLabel} (${headroomLabel})`] : []),
     ...(equivalenceGroupId
@@ -491,6 +556,7 @@ export const GET: APIRoute = ({ props }) => {
           `       #@case ${assignableCaseIds[0]}`,
           `       #@parent ${templateParent}`,
           '   Note: set #@parent to the active community entry_id for your target case listed in Section 3 (or baseline if no community record exists yet), and strictly beat the listed incumbent cost.',
+          ...mlBlockTemplate,
         ]
       : approved
         ? [

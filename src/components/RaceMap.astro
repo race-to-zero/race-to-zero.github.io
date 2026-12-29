@@ -1,0 +1,317 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import {
+  buildRaceMapCells,
+  type RaceMapFilterTag,
+  type RaceMapStatus,
+} from '../lib/progressData';
+import type { SnapshotV1 } from '../types/snapshot';
+
+export interface Props {
+  snapshot: SnapshotV1;
+}
+
+const { snapshot } = Astro.props;
+const cells = buildRaceMapCells(snapshot);
+
+const STATUS_META: Record<RaceMapStatus, { symbol: string; label: string; cls: string }> = {
+  recently_improved: { symbol: '▲', label: 'Recently improved', cls: 'rm-cell--recent' },
+  community_record: { symbol: '●', label: 'Community record', cls: 'rm-cell--record' },
+  open_awaiting_first: { symbol: '○', label: 'Open, awaiting first record', cls: 'rm-cell--open' },
+  proved_optimal: { symbol: '✓', label: 'Proven optimal', cls: 'rm-cell--optimal' },
+  verifier_limited: { symbol: '◆', label: 'Verifier-limited', cls: 'rm-cell--limited' },
+  archived: { symbol: '□', label: 'Archived', cls: 'rm-cell--archived' },
+};
+
+const FILTERS: Array<{ key: 'all' | RaceMapFilterTag; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'ml', label: 'ML' },
+  { key: 'llm_training', label: 'LLM training' },
+  { key: 'inference', label: 'Inference' },
+  { key: 'general', label: 'General' },
+  { key: 'scientific', label: 'Scientific' },
+  { key: 'most_active', label: 'Most active' },
+  { key: 'recently_improved', label: 'Recently improved' },
+  { key: 'no_record_yet', label: 'No record yet' },
+  { key: 'hardest', label: 'Hardest' },
+  { key: 'near_milestone', label: 'Near milestone' },
+];
+
+const counts = {
+  recently_improved: cells.filter((c) => c.status === 'recently_improved').length,
+  community_record: cells.filter((c) => c.status === 'community_record').length,
+  open_awaiting_first: cells.filter((c) => c.status === 'open_awaiting_first').length,
+  proved_optimal: cells.filter((c) => c.status === 'proved_optimal').length,
+  verifier_limited: cells.filter((c) => c.status === 'verifier_limited').length,
+};
+---
+
+<section class="rm-card" data-rm-root aria-labelledby="rm-heading">
+  <div class="rm-head">
+    <div>
+      <div class="page-eyebrow">Full race landscape</div>
+      <h2 id="rm-heading" class="rm-heading">Race map</h2>
+      <p class="rm-sub tabular">
+        {cells.length} races plotted — click any cell to inspect cases, curves, and verification evidence.
+      </p>
+    </div>
+    <span class="rm-count tabular" data-rm-count aria-live="polite">
+      Showing {cells.length} of {cells.length}
+    </span>
+  </div>
+
+  <div class="rm-filters" role="group" aria-label="Filter race map">
+    {FILTERS.map((f, i) => (
+      <button
+        type="button"
+        class={`rm-chip ${i === 0 ? 'is-active' : ''}`}
+        data-rm-filter={f.key}
+        aria-pressed={i === 0 ? 'true' : 'false'}
+      >
+        {f.label}
+      </button>
+    ))}
+  </div>
+
+  <div class="rm-legend tabular" aria-label="Race status symbols">
+    <span><strong class="rm-sym rm-sym--recent" aria-hidden="true">▲</strong> Recently improved ({counts.recently_improved})</span>
+    <span><strong class="rm-sym rm-sym--record" aria-hidden="true">●</strong> Community record ({counts.community_record})</span>
+    <span><strong class="rm-sym rm-sym--open" aria-hidden="true">○</strong> Awaiting first ({counts.open_awaiting_first})</span>
+    <span><strong class="rm-sym rm-sym--optimal" aria-hidden="true">✓</strong> Proven optimal ({counts.proved_optimal})</span>
+    {counts.verifier_limited > 0 && (
+      <span><strong class="rm-sym rm-sym--limited" aria-hidden="true">◆</strong> Verifier-limited ({counts.verifier_limited})</span>
+    )}
+  </div>
+
+  <div class="rm-grid" role="list" aria-label="Race map grid">
+    {cells.map((cell) => {
+      const meta = STATUS_META[cell.status];
+      const titleText = [
+        `${cell.raceId} v${cell.specVersion}: ${cell.title}`,
+        meta.label,
+        `${cell.improvedCaseCount}/${cell.totalCases} cases improved`,
+        cell.bestImprovementOverRefPct !== null
+          ? `best ${cell.bestImprovementOverRefPct.toFixed(1)}% vs ref`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return (
+        <a
+          role="listitem"
+          href={cell.href}
+          class={`rm-cell ${meta.cls}`}
+          data-rm-tags={cell.tags.join(',')}
+          title={titleText}
+          aria-label={titleText}
+        >
+          <span class="rm-cell-sym" aria-hidden="true">{meta.symbol}</span>
+          <span class="rm-cell-id tabular">{cell.raceId}</span>
+        </a>
+      );
+    })}
+  </div>
+</section>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-rm-root]')) {
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-rm-filter]'));
+    const cells = Array.from(root.querySelectorAll<HTMLElement>('.rm-cell'));
+    const countEl = root.querySelector<HTMLElement>('[data-rm-count]');
+    const total = cells.length;
+
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.rmFilter || 'all';
+        for (const b of buttons) {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        }
+        let shown = 0;
+        for (const cell of cells) {
+          const tags = (cell.dataset.rmTags || '').split(',').filter(Boolean);
+          const match = key === 'all' || tags.includes(key);
+          cell.hidden = !match;
+          if (match) shown += 1;
+        }
+        if (countEl) countEl.textContent = `Showing ${shown} of ${total}`;
+      });
+    }
+  }
+</script>
+
+<style>
+  .rm-card {
+    padding: 20px 24px;
+    border-radius: 16px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .rm-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .rm-heading {
+    margin: 2px 0 4px;
+    font: 700 22px/1.15 var(--display);
+    color: var(--ink);
+  }
+
+  .rm-sub {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .rm-count {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .rm-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .rm-chip {
+    min-height: 34px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .rm-chip:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  .rm-chip.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+
+  .rm-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .rm-sym--recent { color: var(--blue); }
+  .rm-sym--record { color: #0f766e; }
+  .rm-sym--open { color: var(--muted); }
+  .rm-sym--optimal { color: var(--ok-ink); }
+  .rm-sym--limited { color: var(--warn-ink); }
+
+  .rm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    gap: 6px;
+  }
+
+  .rm-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 4px 2px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    text-decoration: none;
+    gap: 1px;
+    transition: border-color 0.12s ease, transform 0.12s ease;
+  }
+
+  .rm-cell:hover,
+  .rm-cell:focus-visible {
+    border-color: var(--blue);
+    transform: translateY(-1px);
+  }
+
+  .rm-cell-sym {
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  .rm-cell-id {
+    font: 700 11px/1.1 var(--mono);
+  }
+
+  .rm-cell--recent {
+    background: #eef2ff;
+    border-color: #93a7ff;
+    color: #1e32a8;
+  }
+
+  .rm-cell--record {
+    background: #ecfdf5;
+    border-color: #86efac;
+    color: #115e59;
+  }
+
+  .rm-cell--optimal {
+    background: var(--ok-bg);
+    border-color: var(--ok-border);
+    color: var(--ok-ink);
+  }
+
+  .rm-cell--limited {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    color: var(--warn-ink);
+  }
+
+  .rm-cell--open {
+    background: var(--paper);
+    border-color: var(--line);
+    color: var(--muted);
+  }
+
+  :global(html[data-theme='dark']) .rm-cell--recent {
+    background: #1b2855;
+    border-color: #526dff;
+    color: #c7d5ff;
+  }
+
+  :global(html[data-theme='dark']) .rm-cell--record {
+    background: #0d2b28;
+    border-color: #2dd4bf;
+    color: #99f6e4;
+  }
+
+  :global(html[data-theme='dark']) .rm-sym--record {
+    color: #5eead4;
+  }
+
+  @media (max-width: 720px) {
+    .rm-card {
+      padding: 16px;
+    }
+
+    .rm-grid {
+      grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    }
+  }
+</style>

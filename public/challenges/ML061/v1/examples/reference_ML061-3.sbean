@@ -1,0 +1,14 @@
+#@sbean version=2
+#@kind alg
+#@race ML061
+#@spec_version 1
+#@case ML061-3
+#@parent baseline
+alg ml061_3 {
+  poly_approx muon_ns_c3(scale: 10000) {
+    step(0, 25000, 0, -23000, 0, 8000);
+    step(0, 25000, 0, -23000, 0, 8000);
+    step(0, 25000, 0, -23000, 0, 8000);
+    step(0, 25000, 0, -23000, 0, 8000);
+  }
+}

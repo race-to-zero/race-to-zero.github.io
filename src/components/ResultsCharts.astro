@@ -13,6 +13,7 @@ import {
 } from '../lib/scoring';
 import { getN03SearchSummary } from '../lib/n03Solver';
 import { formatAttribution } from '../lib/attribution';
+import { buildCaseRecordCurve, COMMUNITY_MILESTONE_NOTE } from '../lib/progressData';
 
 export interface Props {
   snapshot: SnapshotV1;
@@ -60,6 +61,17 @@ const selectedRace =
 
 const chartData =
   hasData && selectedRace ? buildDualChartSeries(snapshot, selectedRace.id) : null;
+
+const selectedRaceCurves = selectedRace
+  ? selectedRace.cases
+      .map((c) => buildCaseRecordCurve(snapshot, selectedRace.id, c.case_id, { specVersion: selectedRace.spec_version }))
+      .filter((c): c is NonNullable<typeof c> => c !== null)
+  : [];
+const initialRisingCurve =
+  selectedRaceCurves
+    .slice()
+    .sort((a, b) => b.discoveryCount - a.discoveryCount || (b.improvementOverRefPct ?? 0) - (a.improvementOverRefPct ?? 0))[0] ??
+  null;
 
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
@@ -522,6 +534,40 @@ function decisionLabel(d: string): string {
         </span>
       </div>
 
+      <div class="card chart-panel" id="rising-ref-card" style="margin-bottom: 18px;">
+        <div class="line chart-head">
+          <div>
+            <h3>
+              Rising % improvement over shipped reference{' '}
+              <span class="badge badge-open" id="rising-ref-badge">
+                {initialRisingCurve && initialRisingCurve.discoveryCount > 0 && initialRisingCurve.improvementOverRefPct !== null
+                  ? `+${initialRisingCurve.improvementOverRefPct.toFixed(1)}%`
+                  : '0.0% ref floor'}
+              </span>
+            </h3>
+            <p class="chart-sub" id="rising-ref-sub">
+              {COMMUNITY_MILESTONE_NOTE}
+            </p>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <label for="results-case-select" class="sr-only">Case</label>
+            <select id="results-case-select" class="results-case-select">
+              {selectedRaceCurves.map((c) => (
+                <option value={c.caseId} selected={c.caseId === initialRisingCurve?.caseId}>
+                  {c.caseId}{c.discoveryCount > 0 ? ` (+${(c.improvementOverRefPct ?? 0).toFixed(1)}%)` : ' (0.0%)'}
+                </option>
+              ))}
+            </select>
+            <button type="button" class="btn-secondary" id="results-share-svg">Share SVG</button>
+            <button type="button" class="btn-secondary" id="results-share-png">Share PNG</button>
+          </div>
+        </div>
+        <div class="results-svg-wrap">
+          <svg id="rising-ref-svg" viewBox={`0 0 ${svgW} ${workH}`} role="img" aria-label="Rising percent improvement over shipped reference"></svg>
+        </div>
+        <p id="results-share-status" class="chart-sub" role="status" aria-live="polite"></p>
+      </div>
+
       <div class="card chart-panel" id="work-chart-card" hidden={!(chartData?.showWorkChart ?? false)}>
         <div class="line chart-head">
           <div>
@@ -636,72 +682,99 @@ function decisionLabel(d: string): string {
         </div>
       </div>
 
-      <div class="card chart-panel" id="gpu-chart-card">
-        <div class="line chart-head">
-          <div>
-            <h3>Measured GPU speed</h3>
-            <p class="chart-sub" id="gpu-chart-sub">
-              Independent scale · 1× reference · 95% CI whiskers · Hollow = provisional (1 operator) · Solid = reproduced (≥2 operators) · × = failed check (no speed claim)
-            </p>
-          </div>
-          <button type="button" class="btn-secondary" id="results-download-csv">Download CSV</button>
-        </div>
+      {gpuDisabledByPolicy ? (
+        <details class="card gpu-disclosure" id="gpu-disclosure">
+          <summary class="gpu-disclosure-summary">
+            <span><strong>GPU benchmarking:</strong> {gpuNotice} (disabled by policy — expand methodology &amp; empty frame)</span>
+            <span class="badge badge-timing">Planned</span>
+          </summary>
+          <div class="chart-panel" id="gpu-chart-card" style="margin-top: 12px;">
+            <div class="line chart-head">
+              <div>
+                <h3>Measured GPU speed</h3>
+                <p class="chart-sub" id="gpu-chart-sub">
+                  Independent scale · 1× reference · 95% CI whiskers · Hollow = provisional (1 operator) · Solid = reproduced (≥2 operators) · × = failed check (no speed claim) · <a href="/safety/">Methodology →</a>
+                </p>
+              </div>
+              <button type="button" class="btn-secondary" id="results-download-csv">Download CSV</button>
+            </div>
 
-        <div class="results-svg-wrap" tabindex="0" id="gpu-chart-focus" aria-label="Measured GPU speed chart. Use Left and Right arrow keys to inspect runs.">
-          <svg id="gpu-chart-svg" viewBox={`0 0 ${svgW} ${gpuH}`} role="img" aria-label="Measured GPU speed plot">
-            <line x1={svgLeft} y1={gpuYScale(1)} x2={svgRight} y2={gpuYScale(1)} stroke="#525E79" stroke-dasharray="5 5" />
-            <text x={svgLeft - 10} y={gpuYScale(1) + 4} text-anchor="end" fill="#525E79" font-size="12">1×</text>
-            {chartData?.gpuSegments.map((seg) =>
-              seg.length > 1 ? (
-                <polyline
-                  fill="none"
-                  stroke="#CF2936"
-                  stroke-width="2.5"
-                  points={seg
-                    .filter((p) => p.value !== null)
-                    .map((p) => `${xScale(p.timestampMs).toFixed(1)},${gpuYScale(p.value!).toFixed(1)}`)
-                    .join(' ')}
-                />
-              ) : null,
-            )}
-            {chartData?.gpuPoints.map((pt) => {
-              const cx = xScale(pt.timestampMs);
-              if (pt.isFailed || pt.value === null) {
-                return (
-                  <g>
-                    <line x1={cx - 6} y1={gpuYScale(1) - 6} x2={cx + 6} y2={gpuYScale(1) + 6} stroke="#8F1A24" stroke-width="2.5" />
-                    <line x1={cx + 6} y1={gpuYScale(1) - 6} x2={cx - 6} y2={gpuYScale(1) + 6} stroke="#8F1A24" stroke-width="2.5" />
-                  </g>
-                );
-              }
-              const cy = gpuYScale(pt.value);
-              return (
-                <g>
-                  {pt.ciLow !== null && pt.ciHigh !== null && (
-                    <line x1={cx} y1={gpuYScale(pt.ciLow)} x2={cx} y2={gpuYScale(pt.ciHigh)} stroke="#CF2936" stroke-width="2" />
-                  )}
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r="6"
-                    fill={pt.isReproduced ? '#CF2936' : '#FFFFFF'}
+            <div class="results-svg-wrap" tabindex="0" id="gpu-chart-focus" aria-label="Measured GPU speed chart. Use Left and Right arrow keys to inspect runs.">
+              <svg id="gpu-chart-svg" viewBox={`0 0 ${svgW} ${gpuH}`} role="img" aria-label="Measured GPU speed plot">
+                <line x1={svgLeft} y1={gpuYScale(1)} x2={svgRight} y2={gpuYScale(1)} stroke="#525E79" stroke-dasharray="5 5" />
+                <text x={svgLeft - 10} y={gpuYScale(1) + 4} text-anchor="end" fill="#525E79" font-size="12">1×</text>
+              </svg>
+            </div>
+          </div>
+        </details>
+      ) : (
+        <div class="card chart-panel" id="gpu-chart-card">
+          <div class="line chart-head">
+            <div>
+              <h3>Measured GPU speed</h3>
+              <p class="chart-sub" id="gpu-chart-sub">
+                Independent scale · 1× reference · 95% CI whiskers · Hollow = provisional (1 operator) · Solid = reproduced (≥2 operators) · × = failed check (no speed claim)
+              </p>
+            </div>
+            <button type="button" class="btn-secondary" id="results-download-csv">Download CSV</button>
+          </div>
+
+          <div class="results-svg-wrap" tabindex="0" id="gpu-chart-focus" aria-label="Measured GPU speed chart. Use Left and Right arrow keys to inspect runs.">
+            <svg id="gpu-chart-svg" viewBox={`0 0 ${svgW} ${gpuH}`} role="img" aria-label="Measured GPU speed plot">
+              <line x1={svgLeft} y1={gpuYScale(1)} x2={svgRight} y2={gpuYScale(1)} stroke="#525E79" stroke-dasharray="5 5" />
+              <text x={svgLeft - 10} y={gpuYScale(1) + 4} text-anchor="end" fill="#525E79" font-size="12">1×</text>
+              {chartData?.gpuSegments.map((seg) =>
+                seg.length > 1 ? (
+                  <polyline
+                    fill="none"
                     stroke="#CF2936"
                     stroke-width="2.5"
+                    points={seg
+                      .filter((p) => p.value !== null)
+                      .map((p) => `${xScale(p.timestampMs).toFixed(1)},${gpuYScale(p.value!).toFixed(1)}`)
+                      .join(' ')}
                   />
-                </g>
-              );
-            })}
-          </svg>
-        </div>
+                ) : null,
+              )}
+              {chartData?.gpuPoints.map((pt) => {
+                const cx = xScale(pt.timestampMs);
+                if (pt.isFailed || pt.value === null) {
+                  return (
+                    <g>
+                      <line x1={cx - 6} y1={gpuYScale(1) - 6} x2={cx + 6} y2={gpuYScale(1) + 6} stroke="#8F1A24" stroke-width="2.5" />
+                      <line x1={cx + 6} y1={gpuYScale(1) - 6} x2={cx - 6} y2={gpuYScale(1) + 6} stroke="#8F1A24" stroke-width="2.5" />
+                    </g>
+                  );
+                }
+                const cy = gpuYScale(pt.value);
+                return (
+                  <g>
+                    {pt.ciLow !== null && pt.ciHigh !== null && (
+                      <line x1={cx} y1={gpuYScale(pt.ciLow)} x2={cx} y2={gpuYScale(pt.ciHigh)} stroke="#CF2936" stroke-width="2" />
+                    )}
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r="6"
+                      fill={pt.isReproduced ? '#CF2936' : '#FFFFFF'}
+                      stroke="#CF2936"
+                      stroke-width="2.5"
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
 
-        <div class="legend-row">
-          <span><i class="leg-solid" aria-hidden="true"></i> Reproduced (≥2 operators)</span>
-          <span><i class="leg-hollow" aria-hidden="true"></i> Provisional (1 operator)</span>
-          <span><i class="leg-whisker" aria-hidden="true">│</i> 95% CI whisker</span>
-          <span><i class="leg-fail" aria-hidden="true">×</i> Failed check (no speed claim)</span>
-          <span class="leg-note">Lines break across missing runs or changed setups.</span>
+          <div class="legend-row">
+            <span><i class="leg-solid" aria-hidden="true"></i> Reproduced (≥2 operators)</span>
+            <span><i class="leg-hollow" aria-hidden="true"></i> Provisional (1 operator)</span>
+            <span><i class="leg-whisker" aria-hidden="true">│</i> 95% CI whisker</span>
+            <span><i class="leg-fail" aria-hidden="true">×</i> Failed check (no speed claim)</span>
+            <span class="leg-note">Lines break across missing runs or changed setups.</span>
+          </div>
         </div>
-      </div>
+      )}
 
       <div class="card inspector-card" id="results-inspector" aria-live="polite">
         <h3>Selected step details</h3>
@@ -709,41 +782,84 @@ function decisionLabel(d: string): string {
         <div id="inspector-body" hidden></div>
       </div>
 
-      <div class="card">
-        <h3>Kernel-by-device heatmap</h3>
-        <p class="chart-sub">A dash (—) means untested on that device.</p>
-        <div class="table-wrap">
-          <table class="data-table heatmap-table" id="heatmap-table">
-            <thead>
-              <tr>
-                <th>Case</th>
-                {heatmapDevices.map((d) => (
-                  <th>{d}</th>
-                ))}
-                {heatmapDevices.length === 0 && <th>Device</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {heatmapCases.map((caseId) => (
+      {gpuDisabledByPolicy || snapshot.gpu_timings.length === 0 ? (
+        <details class="card gpu-disclosure" id="heatmap-disclosure">
+          <summary class="gpu-disclosure-summary">
+            <span><strong>Kernel-by-device heatmap:</strong> No isolated GPU timings measured yet (expand empty workload matrix)</span>
+            <span class="badge badge-draft">Unmeasured</span>
+          </summary>
+          <div style="margin-top: 12px;">
+            <p class="chart-sub">A dash (—) means untested on that device.</p>
+            <div class="table-wrap">
+              <table class="data-table heatmap-table" id="heatmap-table">
+                <thead>
+                  <tr>
+                    <th>Case</th>
+                    {heatmapDevices.map((d) => (
+                      <th>{d}</th>
+                    ))}
+                    {heatmapDevices.length === 0 && <th>Device</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {heatmapCases.map((caseId) => (
+                    <tr>
+                      <td class="tabular"><code>{caseId}</code></td>
+                      {heatmapDevices.map((dev) => {
+                        const cell = heatmapMap.get(`${caseId}||${dev}`);
+                        if (!cell || cell.status === 'untested') return <td class="hm-untested">—</td>;
+                        if (cell.status === 'failed' || cell.ratio === null) return <td class="hm-fail">Failed</td>;
+                        const cls = cell.ratio >= 1.05 ? 'hm-gain' : cell.ratio < 1 ? 'hm-regress' : 'hm-even';
+                        return <td class={`tabular ${cls}`}>{cell.ratio.toFixed(2)}×</td>;
+                      })}
+                      {heatmapDevices.length === 0 && <td class="hm-untested">—</td>}
+                    </tr>
+                  ))}
+                  {heatmapCases.length === 0 && (
+                    <tr><td colspan="2">No shape measurements yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      ) : (
+        <div class="card">
+          <h3>Kernel-by-device heatmap</h3>
+          <p class="chart-sub">A dash (—) means untested on that device.</p>
+          <div class="table-wrap">
+            <table class="data-table heatmap-table" id="heatmap-table">
+              <thead>
                 <tr>
-                  <td class="tabular"><code>{caseId}</code></td>
-                  {heatmapDevices.map((dev) => {
-                    const cell = heatmapMap.get(`${caseId}||${dev}`);
-                    if (!cell || cell.status === 'untested') return <td class="hm-untested">—</td>;
-                    if (cell.status === 'failed' || cell.ratio === null) return <td class="hm-fail">Failed</td>;
-                    const cls = cell.ratio >= 1.05 ? 'hm-gain' : cell.ratio < 1 ? 'hm-regress' : 'hm-even';
-                    return <td class={`tabular ${cls}`}>{cell.ratio.toFixed(2)}×</td>;
-                  })}
-                  {heatmapDevices.length === 0 && <td class="hm-untested">—</td>}
+                  <th>Case</th>
+                  {heatmapDevices.map((d) => (
+                    <th>{d}</th>
+                  ))}
+                  {heatmapDevices.length === 0 && <th>Device</th>}
                 </tr>
-              ))}
-              {heatmapCases.length === 0 && (
-                <tr><td colspan="2">No shape measurements yet.</td></tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {heatmapCases.map((caseId) => (
+                  <tr>
+                    <td class="tabular"><code>{caseId}</code></td>
+                    {heatmapDevices.map((dev) => {
+                      const cell = heatmapMap.get(`${caseId}||${dev}`);
+                      if (!cell || cell.status === 'untested') return <td class="hm-untested">—</td>;
+                      if (cell.status === 'failed' || cell.ratio === null) return <td class="hm-fail">Failed</td>;
+                      const cls = cell.ratio >= 1.05 ? 'hm-gain' : cell.ratio < 1 ? 'hm-regress' : 'hm-even';
+                      return <td class={`tabular ${cls}`}>{cell.ratio.toFixed(2)}×</td>;
+                    })}
+                    {heatmapDevices.length === 0 && <td class="hm-untested">—</td>}
+                  </tr>
+                ))}
+                {heatmapCases.length === 0 && (
+                  <tr><td colspan="2">No shape measurements yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
 
       <div class="card">
         <h3>Forward / backward &amp; evidence table</h3>
@@ -762,37 +878,53 @@ function decisionLabel(d: string): string {
               </tr>
             </thead>
             <tbody id="results-data-tbody">
-              {snapshot.entries.map((entry) => {
-                const entryTimings = snapshot.gpu_timings.filter((g) => g.entry_id === entry.id);
-                const rows = entryTimings.length > 0 ? entryTimings : [null];
-                return rows.map((t) => (
-                  <tr>
-                    <td class="tabular">
-                      <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
-                    </td>
-                    <td>{formatAttribution(entry)}</td>
-                    <td>{decisionLabel(entry.decision)}</td>
-                    <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
-                    <td>{t ? `${t.device} / ${t.precision}` : '—'}</td>
-                    <td class="tabular">
-                      {t && t.checks_passed && t.median_ratio !== null
-                        ? `${t.median_ratio.toFixed(2)}×${t.is_regression ? ' (slower)' : ''}`
-                        : t && !t.checks_passed
-                          ? `${t.operator_status === 'quarantined' ? 'Quarantined' : 'Failed check'}`
-                          : 'Pending'}
-                    </td>
-                    <td class="tabular">
-                      {t && t.forward_ms !== null && t.backward_ms !== null
-                        ? `${t.forward_ms.toFixed(2)} / ${t.backward_ms.toFixed(2)}`
-                        : '—'}
-                    </td>
-                    <td>{t ? t.operator_status : entry.status}</td>
-                  </tr>
-                ));
-              })}
+              {snapshot.entries
+                .slice()
+                .sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at))
+                .map((entry, idx) => {
+                  const entryTimings = snapshot.gpu_timings.filter((g) => g.entry_id === entry.id);
+                  const rows = entryTimings.length > 0 ? entryTimings : [null];
+                  const isOlder = idx >= 15;
+                  return rows.map((t) => (
+                    <tr class={isOlder ? 'evidence-row-older' : undefined} hidden={isOlder}>
+                      <td class="tabular">
+                        <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
+                      </td>
+                      <td>{formatAttribution(entry)}</td>
+                      <td>{decisionLabel(entry.decision)}</td>
+                      <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
+                      <td>{t ? `${t.device} / ${t.precision}` : '—'}</td>
+                      <td class="tabular">
+                        {t && t.checks_passed && t.median_ratio !== null
+                          ? `${t.median_ratio.toFixed(2)}×${t.is_regression ? ' (slower)' : ''}`
+                          : t && !t.checks_passed
+                            ? `${t.operator_status === 'quarantined' ? 'Quarantined' : 'Failed check'}`
+                            : 'Pending'}
+                      </td>
+                      <td class="tabular">
+                        {t && t.forward_ms !== null && t.backward_ms !== null
+                          ? `${t.forward_ms.toFixed(2)} / ${t.backward_ms.toFixed(2)}`
+                          : '—'}
+                      </td>
+                      <td>{t ? t.operator_status : entry.status}</td>
+                    </tr>
+                  ));
+                })}
             </tbody>
           </table>
         </div>
+        {snapshot.entries.length > 15 && (
+          <button
+            type="button"
+            class="btn-secondary"
+            id="evidence-toggle-all"
+            data-older-count={String(snapshot.entries.length - 15)}
+            aria-expanded="false"
+            style="margin-top: 12px;"
+          >
+            Show all {snapshot.entries.length - 15} earlier events
+          </button>
+        )}
       </div>
 
       <div class="card" id="corrections">
@@ -835,6 +967,8 @@ function decisionLabel(d: string): string {
   import type { SnapshotV1, GpuTimingResult } from '../types/snapshot';
   import { buildDualChartSeries, buildLinearScale, buildTimingCsv } from '../lib/charts';
   import { formatAttribution } from '../lib/attribution';
+  import { buildCaseRecordCurve } from '../lib/progressData';
+  import { downloadShareCardFromInput } from '../lib/shareCardExport';
 
   // Pilot race switcher for honest unmeasured state
   const pilotButtons = document.querySelectorAll<HTMLButtonElement>('[data-pilot-race]');
@@ -912,6 +1046,10 @@ function decisionLabel(d: string): string {
     };
 
     const raceSelect = document.getElementById('results-race-select') as HTMLSelectElement | null;
+    const caseSelect = document.getElementById('results-case-select') as HTMLSelectElement | null;
+    const risingSvg = document.getElementById('rising-ref-svg') as SVGSVGElement | null;
+    const risingBadge = document.getElementById('rising-ref-badge');
+    const shareStatus = document.getElementById('results-share-status');
     const devSelect = document.getElementById('results-device-select') as HTMLSelectElement | null;
     const precSelect = document.getElementById('results-precision-select') as HTMLSelectElement | null;
     const workSvg = document.getElementById('work-chart-svg') as SVGSVGElement | null;
@@ -1009,7 +1147,101 @@ function decisionLabel(d: string): string {
       inspectorBody.append(links);
     }
 
+    function syncCaseSelectOptions() {
+      if (!caseSelect) return;
+      const race = snapshot.open_races.find((r) => r.id === (raceSelect?.value ?? ''));
+      const cases = race?.cases ?? [];
+      const prev = caseSelect.value;
+      caseSelect.replaceChildren();
+      for (const c of cases) {
+        const curve = race
+          ? buildCaseRecordCurve(snapshot, race.id, c.case_id, { specVersion: race.spec_version })
+          : null;
+        const opt = document.createElement('option');
+        opt.value = c.case_id;
+        opt.textContent =
+          curve && curve.discoveryCount > 0
+            ? `${c.case_id} (+${(curve.improvementOverRefPct ?? 0).toFixed(1)}%)`
+            : `${c.case_id} (0.0%)`;
+        caseSelect.append(opt);
+      }
+      if (cases.some((c) => c.case_id === prev)) {
+        caseSelect.value = prev;
+      } else if (cases.length > 0 && race) {
+        const best = cases
+          .map((c) => buildCaseRecordCurve(snapshot, race.id, c.case_id, { specVersion: race.spec_version }))
+          .filter((x): x is NonNullable<typeof x> => x !== null)
+          .sort((a, b) => b.discoveryCount - a.discoveryCount || (b.improvementOverRefPct ?? 0) - (a.improvementOverRefPct ?? 0))[0];
+        if (best) caseSelect.value = best.caseId;
+      }
+    }
+
+    function renderRisingCurve() {
+      if (!risingSvg) return;
+      const race = snapshot.open_races.find((r) => r.id === (raceSelect?.value ?? ''));
+      const cid = caseSelect?.value || race?.cases[0]?.case_id || '';
+      const curve = race && cid
+        ? buildCaseRecordCurve(snapshot, race.id, cid, { specVersion: race.spec_version })
+        : null;
+      risingSvg.replaceChildren();
+      if (!curve) return;
+      if (risingBadge) {
+        risingBadge.textContent =
+          curve.discoveryCount > 0 && curve.improvementOverRefPct !== null
+            ? `+${curve.improvementOverRefPct.toFixed(1)}%`
+            : '0.0% ref floor';
+      }
+      const L = 64;
+      const R = 830;
+      const T = 22;
+      const B = 184;
+      const recs = curve.points.filter((p) => p.kind === 'record');
+      const maxPct = Math.max(10, ...recs.map((p) => p.improvementOverRefPct ?? 0), curve.nextMilestone?.pct ?? 0);
+      const yMax = Math.min(100, Math.ceil(maxPct / 5) * 5);
+      const yAt = (pct: number) => B - (Math.max(0, Math.min(yMax, pct)) / (yMax || 1)) * (B - T);
+      for (const v of [0, Math.round(yMax / 2), yMax].filter((x, i, a) => a.indexOf(x) === i)) {
+        const y = yAt(v);
+        risingSvg.append(makeSvg('line', { x1: L, y1: y, x2: R, y2: y, stroke: '#DCE3F0', ...(v === 0 ? {} : { 'stroke-dasharray': '4 4' }) }));
+        risingSvg.append(makeSvg('text', { x: L - 10, y: y + 4, 'text-anchor': 'end', fill: '#525E79', 'font-size': 12 }, `${v}%`));
+      }
+      if (curve.nextMilestone && curve.nextMilestone.pct <= yMax) {
+        const ny = yAt(curve.nextMilestone.pct);
+        risingSvg.append(makeSvg('line', { x1: L, y1: ny, x2: R, y2: ny, stroke: '#15803D', 'stroke-dasharray': '6 4', opacity: 0.75 }));
+        risingSvg.append(makeSvg('text', { x: R, y: Math.max(14, ny - 5), 'text-anchor': 'end', fill: '#15803D', 'font-size': 11, 'font-weight': 700 }, `Community goal ${curve.nextMilestone.pct}% (<= ${curve.nextMilestone.targetCost})`));
+      }
+      let d = `M${L} ${yAt(0).toFixed(1)}`;
+      const denom = Math.max(1, recs.length - 1);
+      const dots: Array<{ x: number; y: number; pct: number }> = [];
+      for (let i = 0; i < recs.length; i++) {
+        const p = recs[i]!;
+        const x = recs.length === 1 ? L + (R - L) * 0.65 : L + (i / denom) * (R - L);
+        const pct = p.improvementOverRefPct ?? 0;
+        const y = yAt(pct);
+        d += `H${x.toFixed(1)}V${y.toFixed(1)}`;
+        dots.push({ x, y, pct });
+      }
+      d += `H${R}`;
+      risingSvg.append(makeSvg('path', { d: `${d}V${yAt(0).toFixed(1)}H${L}Z`, fill: '#304BFF', opacity: 0.08 }));
+      risingSvg.append(makeSvg('path', { d, fill: 'none', stroke: '#304BFF', 'stroke-width': 3.2 }));
+      dots.forEach((pt, idx) => {
+        const last = idx === dots.length - 1;
+        risingSvg.append(makeSvg('circle', { cx: pt.x, cy: pt.y, r: last ? 6.5 : 4.5, fill: last ? '#304BFF' : '#FFFFFF', stroke: '#304BFF', 'stroke-width': 2.5 }));
+      });
+      if (dots.length > 0) {
+        const last = dots[dots.length - 1]!;
+        const goalY = curve.nextMilestone && curve.nextMilestone.pct <= yMax
+          ? Math.max(14, yAt(curve.nextMilestone.pct) - 5)
+          : null;
+        const rawEndY = Math.max(16, last.y - 10);
+        const endY = goalY !== null && Math.abs(rawEndY - goalY) < 16 ? Math.min(B - 8, last.y + 18) : rawEndY;
+        risingSvg.append(makeSvg('text', { x: R, y: endY, 'text-anchor': 'end', fill: '#304BFF', 'font-size': 13, 'font-weight': 700 }, `+${last.pct.toFixed(1)}%`));
+      } else {
+        risingSvg.append(makeSvg('text', { x: (L + R) / 2, y: (T + B) / 2, 'text-anchor': 'middle', fill: '#525E79', 'font-size': 14 }, 'Shipped reference floor (0.0%) — awaiting first verified reduction'));
+      }
+    }
+
     function render() {
+      renderRisingCurve();
       const series = getSeries();
       currentTimings = series.gpuPoints.map((p) => p.timing);
       if (workCard) workCard.hidden = !series.showWorkChart;
@@ -1266,8 +1498,45 @@ function decisionLabel(d: string): string {
     raceSelect?.addEventListener('change', () => {
       stopPlay();
       cursorIdx = -1;
+      syncCaseSelectOptions();
       render();
     });
+    caseSelect?.addEventListener('change', renderRisingCurve);
+    const shareResults = async (fmt: 'svg' | 'png') => {
+      const race = snapshot.open_races.find((r) => r.id === (raceSelect?.value ?? ''));
+      const cid = caseSelect?.value || race?.cases[0]?.case_id || '';
+      const curve = race && cid
+        ? buildCaseRecordCurve(snapshot, race.id, cid, { specVersion: race.spec_version })
+        : null;
+      if (!race || !curve) return;
+      const recs = curve.points.filter((p) => p.kind === 'record');
+      const latest = recs[recs.length - 1] ?? null;
+      const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const res = await downloadShareCardFromInput({
+        raceId: race.id,
+        raceTitle: race.title,
+        specVersion: race.spec_version,
+        caseId: curve.caseId,
+        workUnit: curve.workUnit,
+        baselineCost: curve.referenceCost ?? curve.baselineCost,
+        newCost: curve.currentCost,
+        improvementPct: curve.improvementOverRefPct,
+        agentName: latest?.agentName || 'Shipped ref',
+        ownerHandle: latest?.ownerHandle || 'race-to-zero',
+        decisionLabel: curve.discoveryCount > 0 ? `${curve.discoveryCount} verified` : 'Open frontier',
+        highlightedStep: curve.nextMilestone ? `${curve.nextMilestone.label}` : curve.milestoneNote,
+        curvePoints: recs.map((p) => ({ pct: p.improvementOverRefPct ?? 0, cost: p.absoluteCost })),
+        achievedMilestones: curve.achievedMilestones.map((m) => `${m.pct}%`),
+        nextTargetLabel: curve.nextMilestone ? `Next: ${curve.nextMilestone.pct}%` : '',
+        utcTimestamp: latest?.recordedAt || snapshot.generated_at,
+        theme: dark ? 'dark' : 'light',
+      }, fmt);
+      if (shareStatus) {
+        shareStatus.textContent = res.ok ? `Downloaded ${fmt.toUpperCase()} share card.` : (res.error || 'Export failed.');
+      }
+    };
+    document.getElementById('results-share-svg')?.addEventListener('click', () => void shareResults('svg'));
+    document.getElementById('results-share-png')?.addEventListener('click', () => void shareResults('png'));
     devSelect?.addEventListener('change', render);
     precSelect?.addEventListener('change', render);
     document.querySelectorAll<HTMLButtonElement>('[data-gpu-mode]').forEach((btn) => {
@@ -1345,6 +1614,20 @@ function decisionLabel(d: string): string {
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
+
+    const evToggle = document.getElementById('evidence-toggle-all') as HTMLButtonElement | null;
+    if (evToggle) {
+      evToggle.addEventListener('click', () => {
+        const expanded = evToggle.getAttribute('aria-expanded') === 'true';
+        const nextExpanded = !expanded;
+        document.querySelectorAll<HTMLTableRowElement>('#results-data-tbody tr.evidence-row-older').forEach((tr) => {
+          tr.hidden = !nextExpanded;
+        });
+        evToggle.setAttribute('aria-expanded', String(nextExpanded));
+        const count = evToggle.dataset.olderCount ?? '';
+        evToggle.textContent = nextExpanded ? 'Show newest 15 events' : `Show all ${count} earlier events`;
+      });
+    }
 
     render();
   }
@@ -1515,6 +1798,31 @@ function decisionLabel(d: string): string {
     border-radius: 10px;
     border: 1px solid #c5cde2;
     background: var(--white);
+    color: var(--ink);
+  }
+
+  .results-case-select {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #c5cde2;
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  .gpu-disclosure {
+    margin-bottom: 18px;
+  }
+
+  .gpu-disclosure-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    min-height: 44px;
+    font-size: 14px;
     color: var(--ink);
   }
 
@@ -1728,7 +2036,32 @@ function decisionLabel(d: string): string {
   }
 
   @media (max-width: 720px) {
-    .results-mode-toggle {
+    .results-case-select {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #c5cde2;
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  .gpu-disclosure {
+    margin-bottom: 18px;
+  }
+
+  .gpu-disclosure-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    min-height: 44px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .results-mode-toggle {
       margin-left: 0;
     }
 

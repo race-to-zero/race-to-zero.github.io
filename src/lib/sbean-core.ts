@@ -95,10 +95,43 @@ export interface MemSchedSummary {
   instrCount: number;
 }
 
+export interface BilinTensorSummary {
+  name: string;
+  nA: number;
+  nB: number;
+  nC: number;
+  denom: number;
+  rank: number;
+  addOps: number;
+  cost: number;
+}
+
+export interface PolyApproxSummary {
+  name: string;
+  scale: number;
+  stepCount: number;
+  maxDegree: number;
+  allStepsOdd: boolean;
+  matmulsGeneral: number;
+  matmulsOdd: number;
+}
+
+export interface QuantLinearSummary {
+  name: string;
+  inputs: number;
+  outputs: number;
+  opCount: number;
+  depth: number;
+  cost: number;
+}
+
 export interface SbeanAlgSummary {
   bitdag?: BitDagSummary;
   tropdag?: TropDagSummary;
   memsched?: MemSchedSummary;
+  bilinTensor?: BilinTensorSummary;
+  polyApprox?: PolyApproxSummary;
+  quantLinear?: QuantLinearSummary;
 }
 
 export interface SbeanValidationResult {
@@ -232,7 +265,7 @@ const SHARED_BLOCKED_PATTERNS: readonly BlockedPattern[] = [
   { label: 'Infinity', regex: /\bInfinity\b/ },
 ];
 
-const RACE_ID_RE = /^(?:[A-Z][0-9]{2}|CL[0-9]{2}|demo-spmv|demo-causal|demo-ternary)$/;
+const RACE_ID_RE = /^(?:[A-Z][0-9]{2}|CL[0-9]{2}|ML[0-9]{3}|demo-spmv|demo-causal|demo-ternary)$/;
 const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SPEC_VERSION_RE = /^[1-9][0-9]*$/;
 const ENTRY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -263,6 +296,136 @@ const TROPDAG_MAX_CONST_ABS = 10_000;
 const MEMSCHED_MAX_CAPACITY = 64;
 const MEMSCHED_MAX_INSTRS = 512;
 const MEMSCHED_MAX_ID = 255;
+const BILIN_TENSOR_MAX_DIM = 64;
+const BILIN_TENSOR_MAX_DENOM = 1_000_000;
+const BILIN_TENSOR_MAX_TERMS = 128;
+const BILIN_TENSOR_MAX_COEFF_ABS = 1_000_000;
+const POLY_APPROX_MAX_SCALE = 1_000_000_000;
+const POLY_APPROX_MAX_STEPS = 20;
+const POLY_APPROX_MAX_COEFFS = 10;
+const POLY_APPROX_MAX_COEFF_ABS = 1_000_000_000_000n;
+const QUANT_LINEAR_MAX_DIM = 128;
+const QUANT_LINEAR_MAX_OPS = 1_024;
+const QUANT_LINEAR_MAX_SHIFT = 12;
+
+function parseCanonSignedBigIntToken(tok: string): bigint | null {
+  if (!/^(?:0|-?[1-9][0-9]*)$/.test(tok)) return null;
+  try {
+    return BigInt(tok);
+  } catch {
+    return null;
+  }
+}
+
+function splitTopLevelBracketArgs(raw: string): string[] | null {
+  const parts: string[] = [];
+  let bracketDepth = 0;
+  let parenDepth = 0;
+  let start = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '[') bracketDepth += 1;
+    else if (ch === ']') {
+      bracketDepth -= 1;
+      if (bracketDepth < 0) return null;
+    } else if (ch === '(') parenDepth += 1;
+    else if (ch === ')') {
+      parenDepth -= 1;
+      if (parenDepth < 0) return null;
+    } else if (ch === ',' && bracketDepth === 0 && parenDepth === 0) {
+      parts.push(raw.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  if (bracketDepth !== 0 || parenDepth !== 0) return null;
+  parts.push(raw.slice(start).trim());
+  return parts;
+}
+
+function parseSparseTensorList(
+  raw: string,
+  dim: number,
+  label: string,
+  lc: string,
+  errors: string[],
+  markSyntax: () => void,
+  markLimit: () => void,
+): Array<[number, number]> | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) {
+    errors.push(`${lc}: bilin_tensor ${label} must be a bracketed list [(idx, coeff), ...].`);
+    markSyntax();
+    return null;
+  }
+  const inner = trimmed.slice(1, -1).trim();
+  if (!inner) {
+    errors.push(`${lc}: bilin_tensor ${label} list must be non-empty.`);
+    markSyntax();
+    return null;
+  }
+  const pairTokens = splitTopLevelBracketArgs(inner);
+  if (!pairTokens || pairTokens.some((t) => !t)) {
+    errors.push(`${lc}: bilin_tensor ${label} has malformed tuple syntax.`);
+    markSyntax();
+    return null;
+  }
+  const pairs: Array<[number, number]> = [];
+  let prevIdx = -1;
+  for (const tok of pairTokens) {
+    const pm = /^\(\s*([0-9]+)\s*,\s*(-?[0-9]+)\s*\)$/.exec(tok);
+    if (!pm) {
+      errors.push(`${lc}: bilin_tensor ${label} entry "${tok.slice(0, 32)}" must be (idx, coeff).`);
+      markSyntax();
+      return null;
+    }
+    const idx = parseCanonNatToken(pm[1]!);
+    const coeffBig = parseCanonSignedBigIntToken(pm[2]!);
+    if (idx === null || coeffBig === null) {
+      errors.push(`${lc}: bilin_tensor ${label} entry "${tok.slice(0, 32)}" uses non-canonical integer.`);
+      markSyntax();
+      return null;
+    }
+    if (idx < 0 || idx >= dim) {
+      errors.push(`${lc}: bilin_tensor ${label} index ${idx} out of bounds (expected 0..${Math.max(0, dim - 1)}).`);
+      markSyntax();
+      return null;
+    }
+    if (idx <= prevIdx) {
+      errors.push(`${lc}: bilin_tensor ${label} indices must be strictly increasing (got ${idx} after ${prevIdx}).`);
+      markSyntax();
+      return null;
+    }
+    prevIdx = idx;
+    if (coeffBig === 0n) {
+      errors.push(`${lc}: bilin_tensor ${label} coeff must be non-zero at index ${idx}.`);
+      markSyntax();
+      return null;
+    }
+    if (coeffBig > BigInt(BILIN_TENSOR_MAX_COEFF_ABS) || coeffBig < -BigInt(BILIN_TENSOR_MAX_COEFF_ABS)) {
+      errors.push(
+        `${lc}: bilin_tensor ${label} coeff ${coeffBig.toString()} exceeds max abs ${BILIN_TENSOR_MAX_COEFF_ABS}.`,
+      );
+      markLimit();
+      return null;
+    }
+    pairs.push([idx, Number(coeffBig)]);
+  }
+  return pairs;
+}
+
+function circuitRefDepth(ref: string, nInputs: number, opDepths: number[]): number | null {
+  const xm = /^x(0|[1-9][0-9]*)$/.exec(ref);
+  if (xm) {
+    const idx = Number(xm[1]);
+    return Number.isSafeInteger(idx) && idx >= 0 && idx < nInputs ? 0 : null;
+  }
+  const tm = /^t(0|[1-9][0-9]*)$/.exec(ref);
+  if (tm) {
+    const idx = Number(tm[1]);
+    return Number.isSafeInteger(idx) && idx >= 0 && idx < opDepths.length ? (opDepths[idx] ?? null) : null;
+  }
+  return null;
+}
 
 function parseCanonNatToken(tok: string): number | null {
   if (!/^(?:0|[1-9][0-9]*)$/.test(tok)) return null;
@@ -1694,6 +1857,415 @@ function validateSbeanAlg(
       continue;
     }
 
+    if (/^bilin_tensor\b/.test(rest)) {
+      const bm =
+        /^bilin_tensor\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*n_a\s*:\s*([0-9]+)\s*,\s*n_b\s*:\s*([0-9]+)\s*,\s*n_c\s*:\s*([0-9]+)\s*,\s*denom\s*:\s*([0-9]+)\s*\)\s*\{/.exec(
+          rest,
+        );
+      if (!bm) {
+        errors.push(
+          `${lc}: Invalid bilin_tensor header. Expected "bilin_tensor <name>(n_a: <A>, n_b: <B>, n_c: <C>, denom: <D>) { ... }".`,
+        );
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const bOpen = openIdx + 1 + pos + bm[0].length - 1;
+      const bClose = findMatchingBrace(cleaned, bOpen);
+      if (bClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in bilin_tensor ${bm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.bilinTensor) {
+        errors.push(`${lc}: Duplicate bilin_tensor declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = bm[1]!;
+      const nA = parseCanonNatToken(bm[2]!);
+      const nB = parseCanonNatToken(bm[3]!);
+      const nC = parseCanonNatToken(bm[4]!);
+      const denom = parseCanonNatToken(bm[5]!);
+      if (nA === null || nA < 1 || nA > BILIN_TENSOR_MAX_DIM) {
+        errors.push(`${lc}: bilin_tensor n_a (${bm[2]}) must be in 1..${BILIN_TENSOR_MAX_DIM}.`);
+        markLimit();
+      }
+      if (nB === null || nB < 1 || nB > BILIN_TENSOR_MAX_DIM) {
+        errors.push(`${lc}: bilin_tensor n_b (${bm[3]}) must be in 1..${BILIN_TENSOR_MAX_DIM}.`);
+        markLimit();
+      }
+      if (nC === null || nC < 1 || nC > BILIN_TENSOR_MAX_DIM) {
+        errors.push(`${lc}: bilin_tensor n_c (${bm[4]}) must be in 1..${BILIN_TENSOR_MAX_DIM}.`);
+        markLimit();
+      }
+      if (denom === null || denom < 1 || denom > BILIN_TENSOR_MAX_DENOM) {
+        errors.push(`${lc}: bilin_tensor denom (${bm[5]}) must be in 1..${BILIN_TENSOR_MAX_DENOM}.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(
+        cleaned.slice(bOpen + 1, bClose),
+        bOpen + 1,
+        cleaned,
+        baseLine,
+        `bilin_tensor ${name}`,
+        errors,
+      );
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        let rank = 0;
+        let uvAdds = 0;
+        const faninC = new Map<number, number>();
+        for (const { stmt, lc: slc } of stmts) {
+          const tm = /^term\s*\(([\s\S]*)\)$/.exec(stmt);
+          if (!tm) {
+            errors.push(
+              `${slc}: Invalid statement inside bilin_tensor ${name}: "${stmt.slice(0, 48)}". Expected term([...], [...], [...]);`,
+            );
+            markSyntax();
+            continue;
+          }
+          rank += 1;
+          if (rank > BILIN_TENSOR_MAX_TERMS) {
+            errors.push(`${slc}: bilin_tensor term count (${rank}) exceeds max ${BILIN_TENSOR_MAX_TERMS}.`);
+            markLimit();
+            break;
+          }
+          const parts = splitTopLevelBracketArgs(tm[1]!.trim());
+          if (!parts || parts.length !== 3) {
+            errors.push(`${slc}: bilin_tensor term() requires exactly 3 sparse lists (u, v, w).`);
+            markSyntax();
+            continue;
+          }
+          const u = parseSparseTensorList(parts[0]!, nA ?? 0, 'u', slc, errors, markSyntax, markLimit);
+          const v = parseSparseTensorList(parts[1]!, nB ?? 0, 'v', slc, errors, markSyntax, markLimit);
+          const w = parseSparseTensorList(parts[2]!, nC ?? 0, 'w', slc, errors, markSyntax, markLimit);
+          if (u && v && w) {
+            uvAdds += Math.max(0, u.length - 1) + Math.max(0, v.length - 1);
+            for (const [cIdx] of w) {
+              faninC.set(cIdx, (faninC.get(cIdx) ?? 0) + 1);
+            }
+            astNodes += u.length + v.length + w.length;
+          }
+        }
+        if (rank < 1) {
+          errors.push(`${lc}: bilin_tensor ${name} requires at least 1 term (1..${BILIN_TENSOR_MAX_TERMS}).`);
+          markSyntax();
+        }
+        let wAdds = 0;
+        for (const f of faninC.values()) {
+          wAdds += Math.max(0, f - 1);
+        }
+        const addOps = uvAdds + wAdds;
+        astNodes += 1 + rank;
+        algSummary.bilinTensor = {
+          name,
+          nA: nA ?? 0,
+          nB: nB ?? 0,
+          nC: nC ?? 0,
+          denom: denom ?? 0,
+          rank,
+          addOps,
+          cost: rank,
+        };
+      }
+      pos = bClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    if (/^poly_approx\b/.test(rest)) {
+      const pm = /^poly_approx\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*scale\s*:\s*([0-9]+)\s*\)\s*\{/.exec(rest);
+      if (!pm) {
+        errors.push(`${lc}: Invalid poly_approx header. Expected "poly_approx <name>(scale: <S>) { ... }".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const pOpen = openIdx + 1 + pos + pm[0].length - 1;
+      const pClose = findMatchingBrace(cleaned, pOpen);
+      if (pClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in poly_approx ${pm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.polyApprox) {
+        errors.push(`${lc}: Duplicate poly_approx declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = pm[1]!;
+      const scale = parseCanonNatToken(pm[2]!);
+      if (scale === null || scale < 1 || scale > POLY_APPROX_MAX_SCALE) {
+        errors.push(`${lc}: poly_approx scale (${pm[2]}) must be in 1..${POLY_APPROX_MAX_SCALE}.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(
+        cleaned.slice(pOpen + 1, pClose),
+        pOpen + 1,
+        cleaned,
+        baseLine,
+        `poly_approx ${name}`,
+        errors,
+      );
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        let stepCount = 0;
+        let maxDegree = 0;
+        let allStepsOdd = true;
+        let matmulsGeneral = 0;
+        let matmulsOdd = 0;
+        for (const { stmt, lc: slc } of stmts) {
+          const sm = /^step\s*\(([^)]*)\)$/.exec(stmt);
+          if (!sm) {
+            errors.push(
+              `${slc}: Invalid statement inside poly_approx ${name}: "${stmt.slice(0, 48)}". Expected step(c0, c1, ...);`,
+            );
+            markSyntax();
+            continue;
+          }
+          stepCount += 1;
+          if (stepCount > POLY_APPROX_MAX_STEPS) {
+            errors.push(`${slc}: poly_approx step count (${stepCount}) exceeds max ${POLY_APPROX_MAX_STEPS}.`);
+            markLimit();
+            break;
+          }
+          const rawArgs = sm[1]!.trim();
+          const tokList = rawArgs === '' ? [] : rawArgs.split(',').map((a) => a.trim());
+          if (tokList.length < 1 || tokList.length > POLY_APPROX_MAX_COEFFS) {
+            errors.push(
+              `${slc}: poly_approx step must have 1..${POLY_APPROX_MAX_COEFFS} coefficients (degree <= ${POLY_APPROX_MAX_COEFFS - 1}; got ${tokList.length}).`,
+            );
+            markLimit();
+            continue;
+          }
+          const coeffs: bigint[] = [];
+          let bad = false;
+          for (const tok of tokList) {
+            const c = parseCanonSignedBigIntToken(tok);
+            if (c === null) {
+              errors.push(`${slc}: poly_approx coefficient "${tok.slice(0, 24)}" must be a canonical signed integer.`);
+              markSyntax();
+              bad = true;
+              break;
+            }
+            if (c > POLY_APPROX_MAX_COEFF_ABS || c < -POLY_APPROX_MAX_COEFF_ABS) {
+              errors.push(`${slc}: poly_approx coefficient ${c.toString()} exceeds max abs 10^12.`);
+              markLimit();
+              bad = true;
+              break;
+            }
+            coeffs.push(c);
+          }
+          if (bad) continue;
+          if (coeffs[coeffs.length - 1] === 0n) {
+            errors.push(`${slc}: poly_approx step trailing coefficient must be non-zero.`);
+            markSyntax();
+          }
+          const deg = coeffs.length - 1;
+          if (deg > maxDegree) maxDegree = deg;
+          const isOddStep = deg % 2 === 1 && coeffs.every((c, idx) => (idx % 2 === 0 ? c === 0n : true));
+          if (!isOddStep) allStepsOdd = false;
+          matmulsGeneral += deg <= 1 ? 0 : deg - 1;
+          matmulsOdd += isOddStep ? (deg <= 1 ? 0 : (deg + 1) / 2) : deg <= 1 ? 0 : deg - 1;
+          astNodes += 1 + coeffs.length;
+        }
+        if (stepCount < 1) {
+          errors.push(`${lc}: poly_approx ${name} requires at least 1 step (1..${POLY_APPROX_MAX_STEPS}).`);
+          markSyntax();
+        }
+        astNodes += 1;
+        algSummary.polyApprox = {
+          name,
+          scale: scale ?? 0,
+          stepCount,
+          maxDegree,
+          allStepsOdd,
+          matmulsGeneral,
+          matmulsOdd,
+        };
+      }
+      pos = pClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    if (/^quant_linear\b/.test(rest)) {
+      const qm =
+        /^quant_linear\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*inputs\s*:\s*([0-9]+)\s*,\s*outputs\s*:\s*([0-9]+)\s*\)\s*\{/.exec(
+          rest,
+        );
+      if (!qm) {
+        errors.push(
+          `${lc}: Invalid quant_linear header. Expected "quant_linear <name>(inputs: <N>, outputs: <M>) { ... }".`,
+        );
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const qOpen = openIdx + 1 + pos + qm[0].length - 1;
+      const qClose = findMatchingBrace(cleaned, qOpen);
+      if (qClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in quant_linear ${qm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.quantLinear) {
+        errors.push(`${lc}: Duplicate quant_linear declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = qm[1]!;
+      const nInputs = parseCanonNatToken(qm[2]!);
+      const nOutputs = parseCanonNatToken(qm[3]!);
+      if (nInputs === null || nInputs < 1 || nInputs > QUANT_LINEAR_MAX_DIM) {
+        errors.push(`${lc}: quant_linear inputs (${qm[2]}) must be in 1..${QUANT_LINEAR_MAX_DIM}.`);
+        markLimit();
+      }
+      if (nOutputs === null || nOutputs < 1 || nOutputs > QUANT_LINEAR_MAX_DIM) {
+        errors.push(`${lc}: quant_linear outputs (${qm[3]}) must be in 1..${QUANT_LINEAR_MAX_DIM}.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(
+        cleaned.slice(qOpen + 1, qClose),
+        qOpen + 1,
+        cleaned,
+        baseLine,
+        `quant_linear ${name}`,
+        errors,
+      );
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        const safeIn = nInputs ?? 0;
+        const safeOut = nOutputs ?? 0;
+        let opCount = 0;
+        let sawOut = false;
+        const opDepths: number[] = [];
+        const assignedOuts = new Set<number>();
+        let maxDepth = 0;
+        for (const { stmt, lc: slc } of stmts) {
+          const gateM = /^t(0|[1-9][0-9]*)\s*=\s*([a-z]+)\s*\(([^)]*)\)$/.exec(stmt);
+          if (gateM) {
+            if (sawOut) {
+              errors.push(`${slc}: quant_linear gate "${stmt.slice(0, 40)}" must appear before all out[...] assignments.`);
+              markSyntax();
+            }
+            const idx = Number(gateM[1]);
+            if (idx !== opCount) {
+              errors.push(`${slc}: quant_linear temp index t${idx} must be strictly sequential (expected t${opCount}).`);
+              markSyntax();
+            }
+            const op = gateM[2]!;
+            const rawArgs = gateM[3]!.trim();
+            const args = rawArgs === '' ? [] : rawArgs.split(',').map((a) => a.trim());
+            let gateDepth = 0;
+            if (op === 'add' || op === 'sub') {
+              if (args.length !== 2) {
+                errors.push(`${slc}: quant_linear op "${op}" requires exactly 2 operands (got ${args.length}).`);
+                markSyntax();
+              } else {
+                for (const arg of args) {
+                  const rv = isValidCircuitRef(arg, safeIn, opCount);
+                  if (!rv.ok) {
+                    errors.push(`${slc}: quant_linear t${idx} (${op}) ${rv.reason}.`);
+                    markSyntax();
+                  } else {
+                    const d = circuitRefDepth(arg, safeIn, opDepths);
+                    if (d !== null && d + 1 > gateDepth) gateDepth = d + 1;
+                  }
+                }
+              }
+            } else if (op === 'neg') {
+              if (args.length !== 1) {
+                errors.push(`${slc}: quant_linear op "neg" requires exactly 1 operand (got ${args.length}).`);
+                markSyntax();
+              } else {
+                const rv = isValidCircuitRef(args[0]!, safeIn, opCount);
+                if (!rv.ok) {
+                  errors.push(`${slc}: quant_linear t${idx} (neg) ${rv.reason}.`);
+                  markSyntax();
+                } else {
+                  const d = circuitRefDepth(args[0]!, safeIn, opDepths);
+                  if (d !== null) gateDepth = d + 1;
+                }
+              }
+            } else if (op === 'shl') {
+              if (args.length !== 2) {
+                errors.push(`${slc}: quant_linear op "shl" requires shl(<ref>, <shift>) (got ${args.length} args).`);
+                markSyntax();
+              } else {
+                const rv = isValidCircuitRef(args[0]!, safeIn, opCount);
+                if (!rv.ok) {
+                  errors.push(`${slc}: quant_linear t${idx} (shl) ${rv.reason}.`);
+                  markSyntax();
+                } else {
+                  const d = circuitRefDepth(args[0]!, safeIn, opDepths);
+                  if (d !== null) gateDepth = d + 1;
+                }
+                const k = parseCanonNatToken(args[1]!);
+                if (k === null) {
+                  errors.push(`${slc}: quant_linear t${idx} shl shift "${args[1]}" must be a non-negative integer.`);
+                  markSyntax();
+                } else if (k > QUANT_LINEAR_MAX_SHIFT) {
+                  errors.push(`${slc}: quant_linear t${idx} shl shift ${k} exceeds max ${QUANT_LINEAR_MAX_SHIFT}.`);
+                  markLimit();
+                }
+              }
+            } else {
+              errors.push(`${slc}: quant_linear unsupported op "${op}" (allowed: add, sub, neg, shl).`);
+              markSyntax();
+            }
+            opDepths.push(gateDepth);
+            if (gateDepth > maxDepth) maxDepth = gateDepth;
+            opCount += 1;
+            if (opCount > QUANT_LINEAR_MAX_OPS) {
+              errors.push(`${slc}: quant_linear op count (${opCount}) exceeds max ${QUANT_LINEAR_MAX_OPS}.`);
+              markLimit();
+              break;
+            }
+            continue;
+          }
+          const outM = /^out\[\s*(0|[1-9][0-9]*)\s*\]\s*=\s*([A-Za-z0-9_]+)$/.exec(stmt);
+          if (outM) {
+            sawOut = true;
+            const outIdx = Number(outM[1]);
+            const ref = outM[2]!;
+            if (!Number.isSafeInteger(outIdx) || outIdx < 0 || outIdx >= safeOut) {
+              errors.push(
+                `${slc}: quant_linear output out[${outIdx}] out of bounds (expected 0..${Math.max(0, safeOut - 1)}).`,
+              );
+              markSyntax();
+            } else if (assignedOuts.has(outIdx)) {
+              errors.push(`${slc}: quant_linear duplicate output assignment out[${outIdx}].`);
+              markSyntax();
+            } else {
+              assignedOuts.add(outIdx);
+            }
+            const rv = isValidCircuitRef(ref, safeIn, opCount);
+            if (!rv.ok) {
+              errors.push(`${slc}: quant_linear out[${outIdx}] ${rv.reason}.`);
+              markSyntax();
+            }
+            continue;
+          }
+          errors.push(`${slc}: Invalid statement inside quant_linear ${name}: "${stmt.slice(0, 48)}".`);
+          markSyntax();
+        }
+        if (nOutputs !== null && nOutputs >= 1 && nOutputs <= QUANT_LINEAR_MAX_DIM) {
+          const missing: number[] = [];
+          for (let j = 0; j < nOutputs; j++) {
+            if (!assignedOuts.has(j)) missing.push(j);
+          }
+          if (missing.length > 0) {
+            errors.push(
+              `${lc}: quant_linear ${name} missing output assignment(s): ${missing.map((j) => `out[${j}]`).join(', ')}.`,
+            );
+            markSyntax();
+          }
+        }
+        astNodes += 1 + opCount + assignedOuts.size;
+        algSummary.quantLinear = {
+          name,
+          inputs: safeIn,
+          outputs: safeOut,
+          opCount,
+          depth: maxDepth,
+          cost: opCount,
+        };
+      }
+      pos = qClose + 1 - (openIdx + 1);
+      continue;
+    }
+
     errors.push(`${lc}: Unexpected declaration inside alg module: "${rest.slice(0, 48)}".`);
     return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
   }
@@ -2267,7 +2839,14 @@ export function validateSbean(
   if (header?.kind === 'alg') {
     const algRes = validateSbeanAlg(bodyText, bodyBaseLine, header, errors);
     rejectionCategory = algRes.rejectionCategory;
-    if (algRes.algSummary.bitdag || algRes.algSummary.tropdag || algRes.algSummary.memsched) {
+    if (
+      algRes.algSummary.bitdag ||
+      algRes.algSummary.tropdag ||
+      algRes.algSummary.memsched ||
+      algRes.algSummary.bilinTensor ||
+      algRes.algSummary.polyApprox ||
+      algRes.algSummary.quantLinear
+    ) {
       algSummary = algRes.algSummary;
     }
   } else if (header?.kind === 'bound') {
