@@ -178,10 +178,29 @@ const featuredCards = featuredOpenRaces.map((race) => {
   const refCost =
     typeof race.reference_total_cost === 'number' ? race.reference_total_cost : null;
   const baseCost = typeof race.baseline_cost === 'number' ? race.baseline_cost : null;
+  const raceVerifiedEntries = verifiedEntries.filter((e) => e.race_id === race.id);
   const bestEntry =
-    verifiedEntries
-      .filter((e) => e.race_id === race.id && (!e.case_id || e.all_cases_present === true) && e.work_cost !== null)
+    raceVerifiedEntries
+      .filter((e) => (!e.case_id || e.all_cases_present === true) && e.work_cost !== null)
       .sort((a, b) => (a.work_cost ?? Infinity) - (b.work_cost ?? Infinity))[0] ?? null;
+  const entryById = new Map(raceVerifiedEntries.map((e) => [e.id, e]));
+  const caseRecords = Object.entries(race.case_incumbents ?? {})
+    .filter(([, inc]) => inc?.source === 'competitive_record')
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([caseId, inc]) => {
+      const entry = inc.entry_id ? (entryById.get(inc.entry_id) ?? null) : null;
+      return {
+        caseId,
+        cost: inc.cost,
+        entryId: inc.entry_id ?? null,
+        attribution: entry ? formatAttribution(entry) : null,
+      };
+    });
+  const derivedAggregateCost =
+    typeof race.aggregate_incumbent_cost === 'number' &&
+    Number.isFinite(race.aggregate_incumbent_cost)
+      ? race.aggregate_incumbent_cost
+      : null;
   const hasRefSavings = refCost !== null && baseCost !== null && refCost < baseCost;
   const refSavedPct = hasRefSavings ? pct(baseCost!, refCost!, 1) : null;
   const logHref =
@@ -196,6 +215,8 @@ const featuredCards = featuredOpenRaces.map((race) => {
     hasRefSavings,
     refSavedPct,
     bestEntry,
+    caseRecords,
+    derivedAggregateCost,
     logHref,
     logExternal: logHref.startsWith('https://'),
   };
@@ -574,7 +595,7 @@ const topContributors = snapshot.contributors
       </div>
 
       <div id="featured-grid" class="featured-grid">
-        {featuredCards.map(({ race, isClassical, ss, elig, baseCost, refCost, hasRefSavings, refSavedPct, bestEntry, logHref, logExternal }) => (
+        {featuredCards.map(({ race, isClassical, ss, elig, baseCost, refCost, hasRefSavings, refSavedPct, bestEntry, caseRecords, derivedAggregateCost, logHref, logExternal }) => (
           <article
             class="feat-card"
             data-bot-eligible={String(elig.botEligible)}
@@ -601,6 +622,41 @@ const topContributors = snapshot.contributors
             <p class="feat-best tabular">
               {bestEntry && bestEntry.work_cost !== null ? (
                 <>Best verified: <strong>{fmtNum(bestEntry.work_cost)}</strong></>
+              ) : caseRecords.length > 0 ? (
+                <>
+                  Best verified:{' '}
+                  {derivedAggregateCost !== null ? (
+                    <>
+                      <strong>{fmtNum(derivedAggregateCost)}</strong> agg (
+                      {caseRecords.map((rec, idx) => (
+                        <>
+                          {idx > 0 ? ', ' : ''}
+                          {rec.entryId ? (
+                            <a href={`/entries/${encodeURIComponent(rec.entryId)}/`}>
+                              {rec.caseId}: {fmtNum(rec.cost)}
+                            </a>
+                          ) : (
+                            <span>{rec.caseId}: {fmtNum(rec.cost)}</span>
+                          )}
+                        </>
+                      ))}
+                      )
+                    </>
+                  ) : (
+                    caseRecords.map((rec, idx) => (
+                      <>
+                        {idx > 0 ? ', ' : ''}
+                        {rec.entryId ? (
+                          <a href={`/entries/${encodeURIComponent(rec.entryId)}/`}>
+                            {rec.caseId}: {fmtNum(rec.cost)}
+                          </a>
+                        ) : (
+                          <span>{rec.caseId}: {fmtNum(rec.cost)}</span>
+                        )}
+                      </>
+                    ))
+                  )}
+                </>
               ) : (
                 <>Community best: No submission yet</>
               )}

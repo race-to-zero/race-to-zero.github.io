@@ -66,6 +66,34 @@ const standingsRows = sortedOpenRaces.map((openRace: ApprovedRace) => {
   const bestFullEntry =
     fullRaceEntries.sort((a, b) => (a.work_cost ?? Infinity) - (b.work_cost ?? Infinity))[0] ?? null;
 
+  const entryById = new Map(raceEntries.map((e) => [e.id, e]));
+  const caseRecords = Object.entries(openRace.case_incumbents ?? {})
+    .filter(([, inc]) => inc?.source === 'competitive_record')
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([caseId, inc]) => {
+      const entry = inc.entry_id ? (entryById.get(inc.entry_id) ?? null) : null;
+      const savingsPct =
+        typeof inc.savings_pct === 'number' && Number.isFinite(inc.savings_pct)
+          ? inc.savings_pct
+          : inc.baseline_cost > 0
+            ? computeProgressPct(inc.cost, inc.baseline_cost)
+            : null;
+      return {
+        caseId,
+        cost: inc.cost,
+        baselineCost: inc.baseline_cost,
+        savingsPct,
+        entryId: inc.entry_id ?? null,
+        attribution: entry ? formatAttribution(entry) : null,
+      };
+    });
+
+  const derivedAggregateCost =
+    typeof openRace.aggregate_incumbent_cost === 'number' &&
+    Number.isFinite(openRace.aggregate_incumbent_cost)
+      ? openRace.aggregate_incumbent_cost
+      : null;
+
   const baseCost = typeof openRace.baseline_cost === 'number' ? openRace.baseline_cost : null;
   const refCost =
     typeof openRace.reference_total_cost === 'number' ? openRace.reference_total_cost : null;
@@ -129,6 +157,15 @@ const standingsRows = sortedOpenRaces.map((openRace: ApprovedRace) => {
     bestPct:
       bestFullEntry && bestFullEntry.work_cost !== null && baseCost !== null && baseCost > 0
         ? computeProgressPct(bestFullEntry.work_cost, baseCost)
+        : null,
+    caseRecords,
+    derivedAggregateCost,
+    derivedAggPct:
+      derivedAggregateCost !== null &&
+      baseCost !== null &&
+      baseCost > 0 &&
+      derivedAggregateCost < baseCost
+        ? computeProgressPct(derivedAggregateCost, baseCost)
         : null,
     hasProvedLowerBound,
     lowerBound: openRace.lower_bound ?? null,
@@ -260,6 +297,48 @@ const formattedTime = snapshot.generated_at
                           {formatAttribution(row.bestFullEntry)}
                           {row.bestPct !== null ? ` · −${row.bestPct.toFixed(1)}%` : ''}
                         </div>
+                      </>
+                    ) : row.caseRecords.length > 0 ? (
+                      <>
+                        {row.derivedAggregateCost !== null && (() => {
+                          const primaryEntryId =
+                            row.caseRecords.find((r) => r.entryId)?.entryId ?? null;
+                          return (
+                            <>
+                              {primaryEntryId ? (
+                                <a href={`/entries/${encodeURIComponent(primaryEntryId)}/`}>
+                                  <strong>{fmtNum(row.derivedAggregateCost)}</strong>
+                                </a>
+                              ) : (
+                                <strong>{fmtNum(row.derivedAggregateCost)}</strong>
+                              )}
+                              <div class="lb-row-title">
+                                Derived agg{row.derivedAggPct !== null ? ` · −${row.derivedAggPct.toFixed(1)}%` : ''}
+                              </div>
+                            </>
+                          );
+                        })()}
+                        {row.caseRecords.map((rec) => (
+                          <div class="lb-row-title">
+                            {rec.entryId ? (
+                              <a href={`/entries/${encodeURIComponent(rec.entryId)}/`}>
+                                {row.derivedAggregateCost === null ? (
+                                  <strong>{rec.caseId}: {fmtNum(rec.cost)}</strong>
+                                ) : (
+                                  `${rec.caseId}: ${fmtNum(rec.cost)}`
+                                )}
+                              </a>
+                            ) : row.derivedAggregateCost === null ? (
+                              <strong>{rec.caseId}: {fmtNum(rec.cost)}</strong>
+                            ) : (
+                              <span>{rec.caseId}: {fmtNum(rec.cost)}</span>
+                            )}
+                            {rec.savingsPct !== null
+                              ? ` (−${rec.savingsPct.toFixed(1)}% vs ${fmtNum(rec.baselineCost)})`
+                              : ` (vs ${fmtNum(rec.baselineCost)})`}
+                            {rec.attribution ? ` · ${rec.attribution}` : ''}
+                          </div>
+                        ))}
                       </>
                     ) : (
                       <span class="lb-muted">No submission yet</span>
