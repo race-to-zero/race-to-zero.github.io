@@ -41,10 +41,22 @@ function correctionBadgeClass(status: string): string {
   }
   return 'badge-review';
 }
+const latestAcceptedEntry = [...snapshot.entries]
+  .reverse()
+  .find((e) => e.decision === 'accepted_record' && e.status === 'verified' && snapshot.open_races.some((r) => r.id === e.race_id));
+const firstCommunityRace = snapshot.open_races.find((r) =>
+  Object.values(r.case_incumbents ?? {}).some((inc) => inc?.source === 'competitive_record'),
+);
 const selectedRace =
   (initialRaceId
     ? snapshot.open_races.find((r) => r.id === initialRaceId)
-    : undefined) ?? snapshot.open_races[0] ?? null;
+    : undefined) ??
+  (latestAcceptedEntry
+    ? snapshot.open_races.find((r) => r.id === latestAcceptedEntry.race_id)
+    : undefined) ??
+  firstCommunityRace ??
+  snapshot.open_races[0] ??
+  null;
 
 const chartData =
   hasData && selectedRace ? buildDualChartSeries(snapshot, selectedRace.id) : null;

@@ -766,7 +766,7 @@ export async function fetchLiveAgentsAndBoard(
 
   const [prsRes, issuesRes, commentsRes, runsRes, discSnapRes, issuesSnapRes, quarantine] =
     await Promise.all([
-      safeFetchJson(`${FLAGSHIP_GITHUB_API}/pulls?state=open&per_page=30`, fetchImpl, timeoutMs),
+      safeFetchJson(`${FLAGSHIP_GITHUB_API}/pulls?state=open&per_page=100`, fetchImpl, timeoutMs),
       safeFetchJson(
         `${FLAGSHIP_GITHUB_API}/issues?state=open&sort=updated&direction=desc&per_page=50`,
         fetchImpl,

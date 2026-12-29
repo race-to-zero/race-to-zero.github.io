@@ -221,6 +221,21 @@ const raceCards = openRaces.map((race) => {
     typeof race.reference_total_cost === 'number' ? race.reference_total_cost : null;
   const refBeatsBase = baseCost !== null && refCost !== null && refCost < baseCost;
   const refPct = refBeatsBase ? computeProgressPct(refCost!, baseCost!) : null;
+  const commRecordCases = Object.values(race.case_incumbents ?? {}).filter(
+    (inc) => inc?.source === 'competitive_record',
+  ).length;
+  const aggInc =
+    typeof race.aggregate_incumbent_cost === 'number' &&
+    Number.isFinite(race.aggregate_incumbent_cost)
+      ? race.aggregate_incumbent_cost
+      : null;
+  const aggPct =
+    typeof race.aggregate_savings_pct === 'number' &&
+    Number.isFinite(race.aggregate_savings_pct)
+      ? race.aggregate_savings_pct
+      : baseCost !== null && aggInc !== null && baseCost > 0
+        ? computeProgressPct(aggInc, baseCost)
+        : null;
   const searchBlob = `${race.id} ${race.title} ${race.family} ${domain} ${race.summary} ${race.work_unit ?? ''} ${sourceKind} ${ss.label} ${headroomLabel} ${contractScopeLabel} ${scopeNote} ${race.cases.map((c) => c.case_id).join(' ')}`.toLowerCase();
   return {
     race,
@@ -239,9 +254,17 @@ const raceCards = openRaces.map((race) => {
     refCost,
     refBeatsBase,
     refPct,
+    commRecordCases,
+    aggInc,
+    aggPct,
     searchBlob,
   };
 });
+
+const totalCommunityRecords = (snapshot.entries ?? []).filter(
+  (e) => e.decision === 'accepted_record' && e.status === 'verified',
+).length;
+const racesImprovedByCommunity = raceCards.filter((c) => c.commRecordCases > 0).length;
 
 const collections = [...new Set(openRaces.map((r) => r.family))].sort((a, b) => a.localeCompare(b));
 const domains = [...new Set(raceCards.map((c) => c.domain))].sort((a, b) => a.localeCompare(b));
@@ -333,7 +356,10 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Competitions</div>
       <h1>Open races</h1>
       <p class="page-lead">
-        {totalOpenCount} open race{totalOpenCount === 1 ? '' : 's'} ({openCasesCount} open cases · {assignableCasesCount} assignable for search) verified in Lean 4.14.0.
+        {totalOpenCount} open race{totalOpenCount === 1 ? '' : 's'} ({openCasesCount} open cases · {assignableCasesCount} assignable for search) verified in Lean 4.14.0
+        {totalCommunityRecords > 0 && (
+          <> · <a href="/results/"><strong>{totalCommunityRecords} verified community record{totalCommunityRecords === 1 ? '' : 's'} across {racesImprovedByCommunity} race{racesImprovedByCommunity === 1 ? '' : 's'}</strong></a></>
+        )}.
         {solvedCount > 0 && (
           <> <a href="/archive/">{solvedCount} formally solved race{solvedCount === 1 ? '' : 's'} archived →</a></>
         )}
@@ -544,7 +570,7 @@ const generatedDisplay = snapshot.generated_at
     </section>
 
     <div id="catalogue-list" class="race-grid">
-      {raceCards.map(({ race, isClassical, sourceKind, domain, ss, raceHeadroom, headroomLabel, contractScope, contractScopeLabel, scopeNote, elig, promptText, baseCost, refCost, refBeatsBase, refPct, searchBlob }) => {
+      {raceCards.map(({ race, isClassical, sourceKind, domain, ss, raceHeadroom, headroomLabel, contractScope, contractScopeLabel, scopeNote, elig, promptText, baseCost, refCost, refBeatsBase, refPct, commRecordCases, aggInc, aggPct, searchBlob }) => {
         const canJoin = elig.botEligible && !snapshot.intake_paused;
         const hasSearchSpaceNote =
           ss.status === 'verifier_limited' ||
@@ -614,6 +640,18 @@ const generatedDisplay = snapshot.generated_at
                   {refCost !== null
                     ? `${fmtNum(refCost)}${refBeatsBase && refPct !== null ? ` (−${refPct.toFixed(1)}%)` : ''}`
                     : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>Community record</dt>
+                <dd>
+                  {commRecordCases > 0 && aggInc !== null ? (
+                    <span class="badge badge-open" style="font-size: 11.5px; padding: 2px 7px;">
+                      {fmtNum(aggInc)}{aggPct !== null ? ` (−${aggPct.toFixed(1)}%)` : ''} · {commRecordCases}/{race.cases.length}
+                    </span>
+                  ) : (
+                    <span style="color: var(--muted);">No record yet</span>
+                  )}
                 </dd>
               </div>
               <div>

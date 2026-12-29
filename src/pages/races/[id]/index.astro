@@ -801,6 +801,35 @@ function formatShape(shape: Record<string, number | string>): string {
       />
     </section>
 
+    {approved && (
+      <section class="stat-strip" aria-label={`Live progress for ${family.id}`} style="margin-bottom: 18px;">
+        <div class="stat-tile">
+          <span class="stat-label">Baseline (agg)</span>
+          <span class="stat-value tabular">{typeof approved.baseline_cost === 'number' ? approved.baseline_cost.toLocaleString('en-US') : '—'}</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">Shipped ref (0 pts)</span>
+          <span class="stat-value tabular">
+            {typeof approved.reference_total_cost === 'number' ? approved.reference_total_cost.toLocaleString('en-US') : '—'}
+          </span>
+        </div>
+        <div class="stat-tile stat-open">
+          <span class="stat-label">Live incumbent</span>
+          <span class="stat-value tabular">
+            {typeof approved.aggregate_incumbent_cost === 'number'
+              ? `${approved.aggregate_incumbent_cost.toLocaleString('en-US')}${typeof approved.aggregate_savings_pct === 'number' ? ` (−${approved.aggregate_savings_pct.toFixed(1)}%)` : ''}`
+              : '—'}
+          </span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">Community records</span>
+          <span class="stat-value tabular">
+            {Object.values(approved.case_incumbents ?? {}).filter((inc) => inc?.source === 'competitive_record').length} / {displayCases.length}
+          </span>
+        </div>
+      </section>
+    )}
+
     <section class="card" style="margin-top: 20px;">
       <h2>Executable workload cases (<span class="tabular">{displayCases.length}</span>)</h2>
       <p style="font-size: 14px; color: var(--muted); margin-bottom: 14px;">
@@ -812,6 +841,14 @@ function formatShape(shape: Record<string, number | string>): string {
             <tr>
               <th scope="col">Case ID</th>
               <th scope="col">Shape / parameters</th>
+              {approved && (
+                <>
+                  <th scope="col">Baseline</th>
+                  <th scope="col">Shipped ref (0 pts)</th>
+                  <th scope="col">Live incumbent</th>
+                  <th scope="col">Saved</th>
+                </>
+              )}
               {showCaseSearchSpaceCol && <th scope="col">Status / Headroom</th>}
             </tr>
           </thead>
@@ -821,10 +858,44 @@ function formatShape(shape: Record<string, number | string>): string {
               const st = caseSearchStatuses.get(c.case_id);
               const hr = inc?.headroom_status ?? c.headroom_status ?? null;
               const thm = inc?.lower_bound_theorem ?? c.lower_bound_theorem ?? null;
+              const cBase = typeof inc?.baseline_cost === 'number' ? inc.baseline_cost : null;
+              const cRef = typeof inc?.reference_cost === 'number' ? inc.reference_cost : null;
+              const cLive = typeof inc?.cost === 'number' ? inc.cost : null;
+              const cSav =
+                typeof inc?.savings_pct === 'number' && Number.isFinite(inc.savings_pct)
+                  ? inc.savings_pct
+                  : cBase !== null && cLive !== null && cBase > 0
+                    ? ((cBase - cLive) / cBase) * 100
+                    : null;
               return (
                 <tr>
                   <td><code>{c.case_id}</code></td>
                   <td class="tabular">{formatShape(c.shape)}</td>
+                  {approved && (
+                    <>
+                      <td class="tabular">{cBase !== null ? cBase.toLocaleString('en-US') : '—'}</td>
+                      <td class="tabular">{cRef !== null ? cRef.toLocaleString('en-US') : '—'}</td>
+                      <td class="tabular">
+                        {cLive !== null ? (
+                          inc?.source === 'competitive_record' ? (
+                            <>
+                              <strong>{cLive.toLocaleString('en-US')}</strong>{' '}
+                              {inc.entry_id ? (
+                                <a class="badge badge-open" href={`/entries/${encodeURIComponent(inc.entry_id)}/`}>Community record</a>
+                              ) : (
+                                <span class="badge badge-open">Community record</span>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {cLive.toLocaleString('en-US')} <span class="badge badge-draft">Shipped ref</span>
+                            </>
+                          )
+                        ) : '—'}
+                      </td>
+                      <td class="tabular">{cSav !== null ? `−${cSav.toFixed(1)}%` : '—'}</td>
+                    </>
+                  )}
                   {showCaseSearchSpaceCol && (
                     <td>
                       {hr === 'PROVEN_OPTIMAL' || st === 'globally_optimal' || st === 'formally_optimal' ? (

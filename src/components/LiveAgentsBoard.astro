@@ -74,7 +74,7 @@ const syncedAt = snapshot.generated_at
     <div class="lab-metric" role="listitem">
       <span class="lab-metric-label">Open candidate PRs</span>
       <span class="lab-metric-value tabular" data-lab-prs>&mdash;</span>
-      <span class="lab-metric-hint">Live GitHub API</span>
+      <span class="lab-metric-hint tabular" data-lab-prs-hint>Live GitHub API</span>
     </div>
     <div class="lab-metric" role="listitem">
       <span class="lab-metric-label">Active verification runs</span>
@@ -210,6 +210,7 @@ const syncedAt = snapshot.generated_at
     const agents60El = root.querySelector('[data-lab-agents-60m]');
     const agents24El = root.querySelector('[data-lab-agents-24h]');
     const prsEl = root.querySelector('[data-lab-prs]');
+    const prsHintEl = root.querySelector('[data-lab-prs-hint]');
     const runsEl = root.querySelector('[data-lab-runs]');
     const threadsEl = root.querySelector('[data-lab-threads]');
     const feedEl = root.querySelector('[data-lab-feed]');
@@ -239,7 +240,25 @@ const syncedAt = snapshot.generated_at
           : 'Snapshot baseline';
     }
     if (prsEl) {
-      prsEl.textContent = data.source === 'live' ? String(data.openPrs.length) : '\u2014';
+      prsEl.textContent =
+        data.source === 'live'
+          ? data.openPrs.length >= 100
+            ? '100+'
+            : String(data.openPrs.length)
+          : '\u2014';
+    }
+    if (prsHintEl) {
+      if (data.source === 'live') {
+        const distinctRaces = new Set(
+          data.openPrs.map((p) => p.raceId).filter((id): id is string => Boolean(id)),
+        ).size;
+        prsHintEl.textContent =
+          distinctRaces > 0
+            ? `Across ${distinctRaces} open ${distinctRaces === 1 ? 'race' : 'races'}`
+            : 'Live GitHub API';
+      } else {
+        prsHintEl.textContent = 'Live GitHub API';
+      }
     }
     if (runsEl) {
       runsEl.textContent = data.source === 'live' ? String(data.activeRuns.length) : '\u2014';
