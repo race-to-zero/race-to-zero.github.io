@@ -631,7 +631,7 @@ describe('fetchLiveAgentsAndBoard', () => {
       const url = String(input);
       if (url === AUTOMOD_QUARANTINE_RAW_URL) {
         return corruptQuarantine
-          ? jsonResponse({ bad: true })
+          ? jsonResponse({ schema_version: 'evil-v99' })
           : jsonResponse({ schema_version: 'rtz-automod-quarantine-v1', entries: [] });
       }
       if (url === LIVE_ACTIVITY_SNAPSHOT_RAW_URL) {
