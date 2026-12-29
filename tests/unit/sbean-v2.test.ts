@@ -112,4 +112,286 @@ describe('Safe Bean v2 (#@sbean version=2) client validator', () => {
     expect(res.rejectionCategory).toBe('lower_bound_verifier_disabled');
     expect(res.errors.join(' ')).toMatch(/disabled_pending_reviewed_verifier/);
   });
+
+  it('validates bitdag (total & nonlinear cost) and rejects invalid ops, order, refs, outs, and bounds', () => {
+    const mk = (body: string, race = 'B01', c = 'B01-1') =>
+      [
+        '#@sbean version=2',
+        '#@kind alg',
+        `#@race ${race}`,
+        '#@spec_version 1',
+        `#@case ${c}`,
+        '#@parent baseline',
+        'alg m2_bit {',
+        body,
+        '}',
+      ].join('\n');
+
+    const totalRes = validateSbean(
+      mk([
+        '  bitdag main(inputs: 3, outputs: 2, cost_mode: total) {',
+        '    t0 = const(1);',
+        '    t1 = and(x0, x1);',
+        '    t2 = xor(t1, x2);',
+        '    t3 = not(t2);',
+        '    t4 = or(x0, t0);',
+        '    out[0] = t3;',
+        '    out[1] = t4;',
+        '  }',
+      ].join('\n')),
+    );
+    expect(totalRes.ok).toBe(true);
+    expect(totalRes.algSummary?.bitdag).toEqual({
+      inputs: 3,
+      outputs: 2,
+      costMode: 'total',
+      opCount: 5,
+      nonlinearOpCount: 2,
+      cost: 5,
+    });
+
+    const nlRes = validateSbean(
+      mk([
+        '  bitdag main(inputs: 2, outputs: 1, cost_mode: nonlinear) {',
+        '    t0 = xor(x0, x1);',
+        '    t1 = and(x0, x1);',
+        '    t2 = not(t0);',
+        '    out[0] = t1;',
+        '  }',
+      ].join('\n')),
+    );
+    expect(nlRes.ok).toBe(true);
+    expect(nlRes.algSummary?.bitdag?.cost).toBe(1);
+
+    // 0-op wire-through is allowed
+    const wireRes = validateSbean(
+      mk('  bitdag main(inputs: 2, outputs: 2, cost_mode: total) { out[0] = x1; out[1] = x0; }'),
+    );
+    expect(wireRes.ok).toBe(true);
+    expect(wireRes.algSummary?.bitdag?.cost).toBe(0);
+
+    // Unknown op
+    expect(
+      validateSbean(
+        mk('  bitdag main(inputs: 2, outputs: 1, cost_mode: total) { t0 = nand(x0, x1); out[0] = t0; }'),
+      ).errors.join(' '),
+    ).toMatch(/unsupported op "nand"/);
+
+    // Out-of-order temp index
+    expect(
+      validateSbean(
+        mk('  bitdag main(inputs: 2, outputs: 1, cost_mode: total) { t1 = and(x0, x1); out[0] = t1; }'),
+      ).errors.join(' '),
+    ).toMatch(/strictly sequential/);
+
+    // Forward / self ref
+    expect(
+      validateSbean(
+        mk('  bitdag main(inputs: 2, outputs: 1, cost_mode: total) { t0 = not(t0); out[0] = t0; }'),
+      ).errors.join(' '),
+    ).toMatch(/forward\/undefined temp/);
+
+    // Invalid const(2)
+    expect(
+      validateSbean(
+        mk('  bitdag main(inputs: 2, outputs: 1, cost_mode: total) { t0 = const(2); out[0] = t0; }'),
+      ).errors.join(' '),
+    ).toMatch(/0 or 1/);
+
+    // Duplicate & missing outputs
+    const dupOut = validateSbean(
+      mk('  bitdag main(inputs: 2, outputs: 2, cost_mode: total) { out[0] = x0; out[0] = x1; }'),
+    );
+    expect(dupOut.ok).toBe(false);
+    expect(dupOut.errors.join(' ')).toMatch(/duplicate output/);
+    expect(dupOut.errors.join(' ')).toMatch(/missing output.*out\[1\]/);
+
+    // Bounds: inputs > 8, outputs > 16, ops > 256
+    const badIn = validateSbean(
+      mk('  bitdag main(inputs: 9, outputs: 1, cost_mode: total) { out[0] = x0; }'),
+    );
+    expect(badIn.ok).toBe(false);
+    expect(badIn.rejectionCategory).toBe('resource_limit_exceeded');
+
+    const badOut = validateSbean(
+      mk('  bitdag main(inputs: 1, outputs: 17, cost_mode: total) { out[0] = x0; }'),
+    );
+    expect(badOut.ok).toBe(false);
+    expect(badOut.rejectionCategory).toBe('resource_limit_exceeded');
+
+    const tooManyOps = [
+      '  bitdag main(inputs: 2, outputs: 1, cost_mode: total) {',
+      ...Array.from({ length: 257 }, (_, i) => `    t${i} = ${i === 0 ? 'not(x0)' : `not(t${i - 1})`};`),
+      '    out[0] = t256;',
+      '  }',
+    ].join('\n');
+    const badOps = validateSbean(mk(tooManyOps));
+    expect(badOps.ok).toBe(false);
+    expect(badOps.errors.join(' ')).toMatch(/exceeds max 256/);
+  });
+
+  it('validates tropdag (min_plus & max_plus) and rejects mismatched semiring ops, bad consts, and bad refs', () => {
+    const mk = (body: string) =>
+      [
+        '#@sbean version=2',
+        '#@kind alg',
+        '#@race T01',
+        '#@spec_version 1',
+        '#@case T01-1',
+        '#@parent baseline',
+        'alg m2_trop {',
+        body,
+        '}',
+      ].join('\n');
+
+    const minRes = validateSbean(
+      mk([
+        '  tropdag main(inputs: 3, outputs: 1, semiring: min_plus) {',
+        '    t0 = add(x0, -10000);',
+        '    t1 = add(x1, 10000);',
+        '    t2 = min(t0, t1);',
+        '    t3 = min(t2, x2);',
+        '    out[0] = t3;',
+        '  }',
+      ].join('\n')),
+    );
+    expect(minRes.ok).toBe(true);
+    expect(minRes.algSummary?.tropdag).toEqual({
+      inputs: 3,
+      outputs: 1,
+      semiring: 'min_plus',
+      opCount: 4,
+      cost: 4,
+    });
+
+    const maxRes = validateSbean(
+      mk([
+        '  tropdag main(inputs: 2, outputs: 1, semiring: max_plus) {',
+        '    t0 = add(x0, 5);',
+        '    t1 = max(t0, x1);',
+        '    out[0] = t1;',
+        '  }',
+      ].join('\n')),
+    );
+    expect(maxRes.ok).toBe(true);
+    expect(maxRes.algSummary?.tropdag?.semiring).toBe('max_plus');
+
+    // Wrong semiring op
+    expect(
+      validateSbean(
+        mk('  tropdag main(inputs: 2, outputs: 1, semiring: min_plus) { t0 = max(x0, x1); out[0] = t0; }'),
+      ).errors.join(' '),
+    ).toMatch(/disallowed in semiring "min_plus"/);
+
+    expect(
+      validateSbean(
+        mk('  tropdag main(inputs: 2, outputs: 1, semiring: max_plus) { t0 = min(x0, x1); out[0] = t0; }'),
+      ).errors.join(' '),
+    ).toMatch(/disallowed in semiring "max_plus"/);
+
+    // Out-of-bounds signed int constant
+    const badConst = validateSbean(
+      mk('  tropdag main(inputs: 1, outputs: 1, semiring: min_plus) { t0 = add(x0, 10001); out[0] = t0; }'),
+    );
+    expect(badConst.ok).toBe(false);
+    expect(badConst.rejectionCategory).toBe('resource_limit_exceeded');
+
+    // add(x0, x1) disallowed
+    expect(
+      validateSbean(
+        mk('  tropdag main(inputs: 2, outputs: 1, semiring: min_plus) { t0 = add(x0, x1); out[0] = t0; }'),
+      ).errors.join(' '),
+    ).toMatch(/signed integer/);
+
+    // Out-of-bounds inputs (17)
+    expect(
+      validateSbean(
+        mk('  tropdag main(inputs: 17, outputs: 1, semiring: min_plus) { out[0] = x0; }'),
+      ).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+
+    // Gate after out rejected
+    expect(
+      validateSbean(
+        mk('  tropdag main(inputs: 2, outputs: 1, semiring: min_plus) { out[0] = x0; t0 = add(x1, 1); }'),
+      ).errors.join(' '),
+    ).toMatch(/before all out/);
+  });
+
+  it('validates memsched and rejects bad capacity, empty/oversized instrs, OOB ids, and disallowed recompute', () => {
+    const mk = (body: string) =>
+      [
+        '#@sbean version=2',
+        '#@kind alg',
+        '#@race M04',
+        '#@spec_version 1',
+        '#@case M04-1',
+        '#@parent baseline',
+        'alg m2_mem {',
+        body,
+        '}',
+      ].join('\n');
+
+    const okRes = validateSbean(
+      mk([
+        '  memsched main(capacity: 4, allow_recompute: true) {',
+        '    load(0);',
+        '    compute(1);',
+        '    evict(0);',
+        '    compute(1);',
+        '    store(255);',
+        '  }',
+      ].join('\n')),
+    );
+    expect(okRes.ok).toBe(true);
+    expect(okRes.algSummary?.memsched).toEqual({
+      capacity: 4,
+      allowRecompute: true,
+      instrCount: 5,
+    });
+
+    // Disallowed recompute
+    const dupCompute = validateSbean(
+      mk([
+        '  memsched main(capacity: 4, allow_recompute: false) {',
+        '    compute(1);',
+        '    evict(1);',
+        '    compute(1);',
+        '  }',
+      ].join('\n')),
+    );
+    expect(dupCompute.ok).toBe(false);
+    expect(dupCompute.errors.join(' ')).toMatch(/duplicate compute\(1\)/);
+
+    // Empty body rejected
+    expect(
+      validateSbean(mk('  memsched main(capacity: 4, allow_recompute: false) { }')).errors.join(' '),
+    ).toMatch(/at least 1 instruction/);
+
+    // Capacity bounds
+    expect(
+      validateSbean(mk('  memsched main(capacity: 0, allow_recompute: false) { load(0); }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+    expect(
+      validateSbean(mk('  memsched main(capacity: 65, allow_recompute: false) { load(0); }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+
+    // ID bounds
+    expect(
+      validateSbean(mk('  memsched main(capacity: 4, allow_recompute: false) { load(256); }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+
+    // Unknown op
+    expect(
+      validateSbean(mk('  memsched main(capacity: 4, allow_recompute: false) { prefetch(0); }')).errors.join(' '),
+    ).toMatch(/Invalid statement inside memsched/);
+
+    // > 512 instrs rejected
+    const tooMany = [
+      '  memsched main(capacity: 8, allow_recompute: true) {',
+      ...Array.from({ length: 513 }, () => '    load(0);'),
+      '  }',
+    ].join('\n');
+    expect(validateSbean(mk(tooMany)).errors.join(' ')).toMatch(/exceeds max 512/);
+  });
 });

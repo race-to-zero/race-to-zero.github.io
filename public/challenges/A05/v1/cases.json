@@ -1,0 +1,400 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "A05",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "MemorySchedule",
+  "lean_module": "RaceToZero.Families.MemorySchedule",
+  "lean_theorem": "RaceToZero.Families.MemorySchedule.checkMemSchedule_sound",
+  "alg_block": "memsched",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Discrete fast-memory KV-page & scratch scheduling abstraction for paged-KV decode DAGs (capacity 4..6, no recomputation).",
+  "scope_disclaimer": "Discrete fast-memory / rematerialisation schedule contract only; does not verify floating-point kernel arithmetic or backward gradients.",
+  "cases": [
+    {
+      "case_id": "A05-1",
+      "baseline_cost": 79,
+      "reference_cost": 18,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 8,
+        "capacity": 4,
+        "allow_recompute": false,
+        "max_instrs": 64,
+        "load_cost": 5,
+        "store_cost": 4,
+        "recompute_cost": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [
+              0
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [
+              1,
+              0
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              2,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              2,
+              1
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              4,
+              2
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              5,
+              6
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 8,
+        "capacity": 4,
+        "load_cost": 5,
+        "store_cost": 4,
+        "recompute_cost": 2,
+        "allow_recompute": "false"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (18 -> 14) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "A05-2",
+      "baseline_cost": 126,
+      "reference_cost": 18,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 11,
+        "capacity": 5,
+        "allow_recompute": false,
+        "max_instrs": 78,
+        "load_cost": 5,
+        "store_cost": 4,
+        "recompute_cost": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [
+              0
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [
+              1,
+              0
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              2,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              2,
+              1
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              4,
+              2
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              5,
+              6
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              5,
+              0
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              7,
+              5
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              8,
+              9,
+              0
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 11,
+        "capacity": 5,
+        "load_cost": 5,
+        "store_cost": 4,
+        "recompute_cost": 2,
+        "allow_recompute": "false"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (18 -> 14) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "A05-3",
+      "baseline_cost": 168,
+      "reference_cost": 23,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_nodes": 14,
+        "capacity": 5,
+        "allow_recompute": false,
+        "max_instrs": 99,
+        "load_cost": 5,
+        "store_cost": 4,
+        "recompute_cost": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [
+              0
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [
+              1,
+              0
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [
+              2,
+              3
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [
+              2,
+              1
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              4,
+              2
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              5,
+              6
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              5,
+              0
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              7,
+              5
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              8,
+              9
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              8,
+              1
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              10,
+              8
+            ],
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              11,
+              12,
+              0
+            ],
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 14,
+        "capacity": 5,
+        "load_cost": 5,
+        "store_cost": 4,
+        "recompute_cost": 2,
+        "allow_recompute": "false"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (23 -> 19) verified locally (Belady farthest-next-use pebbling + selective rematerialisation schedule.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "A05-1",
+    "A05-2",
+    "A05-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

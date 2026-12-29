@@ -1,0 +1,89 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "S05",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "ComparatorNetwork",
+  "lean_module": "RaceToZero.Families.ComparatorNetwork",
+  "lean_theorem": "RaceToZero.Families.ComparatorNetwork.checkStableSortNet_sound",
+  "alg_block": "network",
+  "alg_submode": "stable_sort",
+  "contract_classification": "complete_problem",
+  "executable_scope_note": "Exact stable expert-dispatch routing comparator networks over all 2^N 0-1 inputs for widths N = 6, 8, 10 with Lean-verified (key, origIdx) stability.",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "S05-1",
+      "baseline_cost": 15,
+      "reference_cost": 13,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 6,
+        "max_comparators": 48
+      },
+      "shape": {
+        "width": 6,
+        "max_comparators": 48
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (13 -> 12) verified locally (Known optimal 12-comparator stable sorting network on 6 wires.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "S05-2",
+      "baseline_cost": 28,
+      "reference_cost": 21,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 8,
+        "max_comparators": 60
+      },
+      "shape": {
+        "width": 8,
+        "max_comparators": 60
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (21 -> 19) verified locally (Known optimal 19-comparator stable sorting network on 8 wires.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "S05-3",
+      "baseline_cost": 45,
+      "reference_cost": 33,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 10,
+        "max_comparators": 77
+      },
+      "shape": {
+        "width": 10,
+        "max_comparators": 77
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (33 -> 29) verified locally (Known optimal 29-comparator stable sorting network on 10 wires.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "S05-1",
+    "S05-2",
+    "S05-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

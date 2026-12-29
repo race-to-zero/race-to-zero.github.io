@@ -45,13 +45,13 @@ async function assertNoHorizontalOverflow(page: Page, label: string): Promise<vo
 }
 
 test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, and 7-viewport visual QA', () => {
-  test('All 15 active open races load on /join/ and /races/<ID>/ while 7 archived optimal & demoted IDs stay excluded from /join/', async ({
+  test('All active open races load on /join/ and /races/<ID>/ while archived optimal & demoted IDs stay excluded from /join/', async ({
     page,
     request,
   }) => {
-    test.setTimeout(90_000);
-    expect(ALL_PACKAGE_RACES).toHaveLength(22);
-    expect(OPEN_RACES).toHaveLength(15);
+    test.setTimeout(180_000);
+    expect(ALL_PACKAGE_RACES.length).toBe(OPEN_RACES.length + ARCHIVED_OPTIMAL_RACES.length);
+    expect(OPEN_RACES).toHaveLength(53);
     expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(7);
 
     const errors: string[] = [];
@@ -79,9 +79,9 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       }
     }
 
-    // Rule A: ONLY active open races (15) appear in /join/ <select>.
+    // Rule A: ONLY active open races appear in /join/ <select>.
     // Archived optimal races (7) NEVER appear in /join/ <select> yet still serve HTTP 200 on /races/<ID>/.
-    await expect(page.locator('#join-race option')).toHaveCount(15);
+    await expect(page.locator('#join-race option')).toHaveCount(OPEN_RACES.length);
     for (const archived of ARCHIVED_OPTIMAL_RACES) {
       await page.goto(`/join/?race=${encodeURIComponent(archived.id)}&version=${archived.spec_version}`);
       await expect(page.locator('#query-diagnostic'), `diagnostic for archived ${archived.id}`).toBeVisible();

@@ -424,7 +424,26 @@ html[data-theme='dark'] .data-table td {
 
 html[data-theme='dark'] .spark-svg text,
 html[data-theme='dark'] .results-svg-wrap text {
-  fill: #b4c0dc;
+  fill: #cbd5f0;
+}
+
+html[data-theme='dark'] .spark-caption,
+html[data-theme='dark'] .workflow-step p {
+  color: #cbd5f0;
+}
+
+html[data-theme='dark'] .workflow-step strong {
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] .workflow-step code {
+  background: #0f172e;
+  color: #dce5ff;
+}
+
+html[data-theme='dark'] .step-num {
+  background: #1f3066;
+  color: #b7c9ff;
 }
 
 html[data-theme='dark'] .spark-svg line,

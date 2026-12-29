@@ -1,0 +1,89 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "S06",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "ComparatorNetwork",
+  "lean_module": "RaceToZero.Families.ComparatorNetwork",
+  "lean_theorem": "RaceToZero.Families.ComparatorNetwork.checkStableSortNet_sound",
+  "alg_block": "network",
+  "alg_submode": "stable_sort",
+  "contract_classification": "complete_problem",
+  "executable_scope_note": "Exact stable stream-compaction / predicate-partition comparator networks over all 2^N 0-1 inputs for widths N = 7, 9, 11 with Lean-verified (key, origIdx) stability.",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "S06-1",
+      "baseline_cost": 21,
+      "reference_cost": 17,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 7,
+        "max_comparators": 53
+      },
+      "shape": {
+        "width": 7,
+        "max_comparators": 53
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (17 -> 16) verified locally (Known optimal 16-comparator stable sorting network on 7 wires.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "S06-2",
+      "baseline_cost": 36,
+      "reference_cost": 28,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 9,
+        "max_comparators": 68
+      },
+      "shape": {
+        "width": 9,
+        "max_comparators": 68
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (28 -> 25) verified locally (Known optimal 25-comparator stable sorting network on 9 wires.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "S06-3",
+      "baseline_cost": 55,
+      "reference_cost": 41,
+      "search_space_status": "open",
+      "spec_data": {
+        "width": 11,
+        "max_comparators": 87
+      },
+      "shape": {
+        "width": 11,
+        "max_comparators": 87
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (41 -> 37) verified locally (Optimal half-sorts composed with odd-even merge(6,5) (37 comparators).).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "S06-1",
+    "S06-2",
+    "S06-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

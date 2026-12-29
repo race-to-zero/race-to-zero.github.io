@@ -1,0 +1,12 @@
+#@sbean version=2
+#@kind alg
+#@race S05
+#@spec_version 1
+#@case S05-1
+#@parent none
+alg main {
+  network topk_net(width: 6, top_k: 6) {
+    cmp(0, 1); cmp(1, 2); cmp(2, 3); cmp(3, 4); cmp(4, 5); cmp(0, 1); cmp(1, 2); cmp(2, 3);
+    cmp(3, 4); cmp(0, 1); cmp(1, 2); cmp(2, 3); cmp(0, 1); cmp(1, 2); cmp(0, 1);
+  }
+}

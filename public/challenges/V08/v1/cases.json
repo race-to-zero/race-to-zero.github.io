@@ -1,0 +1,131 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "V08",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "ExactTilingSchedule",
+  "lean_module": "RaceToZero.Families.ExactTilingSchedule",
+  "lean_theorem": "RaceToZero.Families.ExactTilingSchedule.checkGroupedPacking_sound",
+  "alg_block": "groups",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Discrete grouped tile-height packing schedule for expert output recombination (4, 6, 8 groups; allowed_heights = [2, 4, 8, 16, 32]); does not verify FP32 GEMM.",
+  "scope_disclaimer": "Exact discrete work-slot/tile-schedule contract only; does not prove floating-point kernel numerical equivalence.",
+  "cases": [
+    {
+      "case_id": "V08-1",
+      "baseline_cost": 128,
+      "reference_cost": 88,
+      "search_space_status": "open",
+      "spec_data": {
+        "allowed_heights": [
+          2,
+          4,
+          8,
+          16,
+          32
+        ],
+        "expected_counts": [
+          19,
+          13,
+          27,
+          9
+        ]
+      },
+      "shape": {
+        "num_groups": 4,
+        "total_items": 68,
+        "allowed_heights": "2,4,8,16,32"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (88 -> 72) verified locally (Fine-grained grouped packing at minimum allowed tile_height=2.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "V08-2",
+      "baseline_cost": 160,
+      "reference_cost": 96,
+      "search_space_status": "open",
+      "spec_data": {
+        "allowed_heights": [
+          2,
+          4,
+          8,
+          16,
+          32
+        ],
+        "expected_counts": [
+          11,
+          0,
+          23,
+          15,
+          29,
+          7
+        ]
+      },
+      "shape": {
+        "num_groups": 6,
+        "total_items": 85,
+        "allowed_heights": "2,4,8,16,32"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (96 -> 90) verified locally (Fine-grained grouped packing at minimum allowed tile_height=2.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "V08-3",
+      "baseline_cost": 224,
+      "reference_cost": 128,
+      "search_space_status": "open",
+      "spec_data": {
+        "allowed_heights": [
+          2,
+          4,
+          8,
+          16,
+          32
+        ],
+        "expected_counts": [
+          5,
+          18,
+          0,
+          13,
+          25,
+          9,
+          17,
+          3
+        ]
+      },
+      "shape": {
+        "num_groups": 8,
+        "total_items": 90,
+        "allowed_heights": "2,4,8,16,32"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (128 -> 96) verified locally (Fine-grained grouped packing at minimum allowed tile_height=2.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "V08-1",
+    "V08-2",
+    "V08-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

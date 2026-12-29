@@ -1,0 +1,11 @@
+#@sbean version=2
+#@kind alg
+#@race A03
+#@spec_version 1
+#@case A03-2
+#@parent baseline
+alg main {
+  tiles cover(rows: 12, cols: 12) {
+    tile(0, 6, 0, 6); tile(6, 12, 0, 2); tile(6, 12, 4, 12);
+  }
+}

@@ -12,7 +12,7 @@
 
 | Case | Executable Shape | Baseline (`Compare-exchanges`) | Shipped Reference (`0` pts) | Lower Bound | Headroom Status | Bot Eligible |
 |---|---|---:|---:|---:|---|---|
-| `O02-1` | `width=16, top_k=3, max_comparators=256` | `42` | `35` | `Unproved` | `HEADROOM_DEMONSTRATED` | `yes` |
+| `O02-1` | `width=16, top_k=3, max_comparators=256` | `42` | `35` | `Unproved` | `HEADROOM_UNKNOWN` | `yes` |
 | `O02-2` | `width=32, top_k=5, max_comparators=1024` | `145` | `102` | `Unproved` | `VERIFIER_LIMITED` | `no` |
 | `O02-3` | `width=64, top_k=8, max_comparators=4096` | `476` | `292` | `Unproved` | `POTENTIALLY_VERIFIER_LIMITED` | `yes` |
 | **Total** | | **`663`** | **`429`** | **`Unproved`** | **`POTENTIALLY_VERIFIER_LIMITED`** | **`yes`** |

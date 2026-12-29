@@ -1,0 +1,259 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "R05",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "TropicalCircuit",
+  "lean_module": "RaceToZero.Families.TropicalCircuit",
+  "lean_theorem": "RaceToZero.Families.TropicalCircuit.checkMaxPlusDAG_sound",
+  "alg_block": "tropdag",
+  "alg_submode": "max_plus",
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact integer max-plus log-space selective state-space scan operator (4x4, 6x6, 8x8 lower-triangular shifted recurrence matrices; cost = tropical DAG ops).",
+  "scope_disclaimer": null,
+  "cases": [
+    {
+      "case_id": "R05-1",
+      "baseline_cost": 18,
+      "reference_cost": 15,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 4,
+        "max_ops": 64,
+        "max_const_abs": 10000,
+        "semiring": "max_plus",
+        "target_matrix": [
+          [
+            2,
+            1,
+            null,
+            null
+          ],
+          [
+            -2,
+            0,
+            null,
+            null
+          ],
+          [
+            -4,
+            -2,
+            0,
+            null
+          ],
+          [
+            -6,
+            -4,
+            -2,
+            0
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 4,
+        "max_ops": 64,
+        "semiring": "max_plus",
+        "num_outputs": 4
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 15 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "R05-2",
+      "baseline_cost": 38,
+      "reference_cost": 33,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 6,
+        "max_ops": 64,
+        "max_const_abs": 10000,
+        "semiring": "max_plus",
+        "target_matrix": [
+          [
+            2,
+            1,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            -2,
+            0,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            -4,
+            -2,
+            0,
+            null,
+            null,
+            null
+          ],
+          [
+            -6,
+            -4,
+            -2,
+            0,
+            null,
+            null
+          ],
+          [
+            -8,
+            -6,
+            -4,
+            -2,
+            0,
+            null
+          ],
+          [
+            -10,
+            -8,
+            -6,
+            -4,
+            -2,
+            0
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 6,
+        "max_ops": 64,
+        "semiring": "max_plus",
+        "num_outputs": 6
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 33 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "R05-3",
+      "baseline_cost": 66,
+      "reference_cost": 59,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 8,
+        "max_ops": 82,
+        "max_const_abs": 10000,
+        "semiring": "max_plus",
+        "target_matrix": [
+          [
+            2,
+            1,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            -2,
+            0,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            -4,
+            -2,
+            0,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            -6,
+            -4,
+            -2,
+            0,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            -8,
+            -6,
+            -4,
+            -2,
+            0,
+            null,
+            null,
+            null
+          ],
+          [
+            -10,
+            -8,
+            -6,
+            -4,
+            -2,
+            0,
+            null,
+            null
+          ],
+          [
+            -12,
+            -10,
+            -8,
+            -6,
+            -4,
+            -2,
+            0,
+            null
+          ],
+          [
+            -14,
+            -12,
+            -10,
+            -8,
+            -6,
+            -4,
+            -2,
+            0
+          ]
+        ]
+      },
+      "shape": {
+        "num_inputs": 8,
+        "max_ops": 82,
+        "semiring": "max_plus",
+        "num_outputs": 8
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 59 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "R05-1",
+    "R05-2",
+    "R05-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

@@ -1,0 +1,515 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "V03",
+  "version": "v1",
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "ArithmeticCircuit",
+  "lean_module": "RaceToZero.Families.ArithmeticCircuit",
+  "lean_theorem": "RaceToZero.Families.ArithmeticCircuit.checkArithDAG_sound",
+  "alg_block": "dag",
+  "alg_submode": "arith",
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact integer ArithDAG factorisation-machine bilinear interaction subproblem (cost = scalar multiplications); does not verify FP32 backward.",
+  "scope_disclaimer": "Discrete integer arithmetic subproblem verified in pure core Lean 4.14.0; does not verify floating-point forward/backward training kernels.",
+  "cases": [
+    {
+      "case_id": "V03-1",
+      "baseline_cost": 12,
+      "reference_cost": 8,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 8,
+        "max_ops": 128,
+        "max_muls": 32,
+        "max_add_subs": 96,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                1
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                2
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                2
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                3
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                4,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                6,
+                7
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 8,
+        "max_ops": 128,
+        "max_muls": 32,
+        "max_add_subs": 96,
+        "cost_metric": "muls",
+        "num_outputs": 2
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (8 -> 6) verified locally (Full 3-mul block-cross factoring across all latent interaction blocks.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "V03-2",
+      "baseline_cost": 18,
+      "reference_cost": 13,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 12,
+        "max_ops": 128,
+        "max_muls": 32,
+        "max_add_subs": 96,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                1
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                2
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                2
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                3
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                4,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                6,
+                7
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                8,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                8,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                8,
+                11
+              ],
+              1
+            ],
+            [
+              [
+                9,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                9,
+                11
+              ],
+              1
+            ],
+            [
+              [
+                10,
+                11
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 12,
+        "max_ops": 128,
+        "max_muls": 32,
+        "max_add_subs": 96,
+        "cost_metric": "muls",
+        "num_outputs": 3
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (13 -> 9) verified locally (Full 3-mul block-cross factoring across all latent interaction blocks.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "V03-3",
+      "baseline_cost": 24,
+      "reference_cost": 18,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_inputs": 16,
+        "max_ops": 128,
+        "max_muls": 32,
+        "max_add_subs": 96,
+        "max_coeff_abs": 16,
+        "target_polys": [
+          [
+            [
+              [
+                0,
+                1
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                2
+              ],
+              1
+            ],
+            [
+              [
+                0,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                2
+              ],
+              1
+            ],
+            [
+              [
+                1,
+                3
+              ],
+              1
+            ],
+            [
+              [
+                2,
+                3
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                4,
+                5
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                4,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                6
+              ],
+              1
+            ],
+            [
+              [
+                5,
+                7
+              ],
+              1
+            ],
+            [
+              [
+                6,
+                7
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                8,
+                9
+              ],
+              1
+            ],
+            [
+              [
+                8,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                8,
+                11
+              ],
+              1
+            ],
+            [
+              [
+                9,
+                10
+              ],
+              1
+            ],
+            [
+              [
+                9,
+                11
+              ],
+              1
+            ],
+            [
+              [
+                10,
+                11
+              ],
+              1
+            ]
+          ],
+          [
+            [
+              [
+                12,
+                13
+              ],
+              1
+            ],
+            [
+              [
+                12,
+                14
+              ],
+              1
+            ],
+            [
+              [
+                12,
+                15
+              ],
+              1
+            ],
+            [
+              [
+                13,
+                14
+              ],
+              1
+            ],
+            [
+              [
+                13,
+                15
+              ],
+              1
+            ],
+            [
+              [
+                14,
+                15
+              ],
+              1
+            ]
+          ]
+        ],
+        "cost_metric": "muls"
+      },
+      "shape": {
+        "num_inputs": 16,
+        "max_ops": 128,
+        "max_muls": 32,
+        "max_add_subs": 96,
+        "cost_metric": "muls",
+        "num_outputs": 4
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_DEMONSTRATED",
+      "headroom_note": "Strict improvement over shipped reference (18 -> 12) verified locally (Full 3-mul block-cross factoring across all latent interaction blocks.).",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_DEMONSTRATED",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "V03-1",
+    "V03-2",
+    "V03-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

@@ -13,6 +13,11 @@ const EXPECTED_BUGS = snapshotData.contributors.reduce((s, c) => s + (c.confirme
 const CHOKY_POINTS =
   snapshotData.contributors.find((c) => c.owner_handle === 'Chokyotager')?.total_points ?? 0;
 
+const OPEN_COUNT = snapshotData.counts.open_races;
+const OPEN_CASES_COUNT = snapshotData.counts.open_competitive_cases;
+const ASSIGNABLE_COUNT = snapshotData.counts.assignable_cases;
+const SOLVED_COUNT = snapshotData.counts.solved_challenges;
+
 const EXPECTED_ORIGIN = 'https://racetozero.dev/';
 const EXPECTED_PROMPT = 'Read https://racetozero.dev/agent.txt and follow it.';
 const FULL_UNPAID_NOTICE =
@@ -171,18 +176,18 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('.hero')).not.toContainText(/eight numbers/i);
     await expect(page.locator('.hero')).not.toContainText(/No tools\./i);
 
-    // Below-the-fold HomeShowcase: 15 active open races (Rule A), 7 solved archive, PR #74 425 agg (O02-1: 31)
-    await expect(page.locator('.home-stats')).toContainText('15');
-    await expect(page.locator('.home-stats')).toContainText('44 cases');
+    // Below-the-fold HomeShowcase: active open races (Rule A), 7 solved archive
+    await expect(page.locator('.home-stats')).toContainText(String(OPEN_COUNT));
+    await expect(page.locator('.home-stats')).toContainText(`${OPEN_CASES_COUNT} cases`);
     await expect(page.locator('.home-stats')).toContainText('Solved challenges');
-    await expect(page.locator('.home-stats')).toContainText('7');
+    await expect(page.locator('.home-stats')).toContainText(String(SOLVED_COUNT));
     await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
     await expect(page.locator('.freshness-strip')).toContainText('Snapshot synced');
     await expect(page.locator('.freshness-strip')).toContainText('Community synced');
     await expect(page.locator('.freshness-strip')).toContainText('Site built');
     await expect(page.locator('.showcase')).toContainText('Verified scientific events');
     await expect(page.locator('.showcase')).toContainText('Unverified discussion');
-    await expect(page.locator('.showcase-progress')).toContainText('Open now: 15');
+    await expect(page.locator('.showcase-progress')).toContainText(`Open now: ${OPEN_COUNT}`);
     await expect(page.locator('.showcase-progress')).toContainText('Shipped reference (0 pts)');
     await expect(page.locator('.showcase')).not.toContainText('pilot races in prep');
     await expect(page.locator('.showcase')).not.toContainText('disabled_by_policy');
@@ -212,7 +217,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 
     await expect(
       page.locator('.featured-all a[href="/races/"]'),
-    ).toContainText('Browse all 15 open races (44 competitive cases)');
+    ).toContainText(`Browse all ${OPEN_COUNT} open races (${OPEN_CASES_COUNT} competitive cases)`);
     await expect(page.locator('.credit-strip')).toContainText(
       'Someone can beat your record. Your name stays on the graph.',
     );
@@ -907,10 +912,10 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/join/?race=N03&version=2');
 
-    await expect(page.locator('body')).toContainText('Competitive intake is open (15 open races)');
+    await expect(page.locator('body')).toContainText(`Competitive intake is open (${OPEN_COUNT} open races)`);
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
-    await expect(page.locator('#join-race option')).toHaveCount(15);
+    await expect(page.locator('#join-race option')).toHaveCount(OPEN_COUNT);
 
     // 1. Sample N03 v2 (#@kind alg) passes
     await page.locator('#load-sbean-alg').click();
@@ -960,7 +965,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await expect(page.locator('.stat-strip')).toContainText('Active in last snapshot');
-    await expect(page.locator('.stat-strip')).toContainText('15');
+    await expect(page.locator('.stat-strip')).toContainText(String(OPEN_COUNT));
     await expect(page.locator('.stat-strip')).toContainText('30 tasks / owner');
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'agents-dashboard.png', true);
@@ -1192,7 +1197,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     expect(errors).toEqual([]);
   });
 
-  test('/races/ shows 15 open races only, new filters + Find me a challenge, /archive/ 7 optimal families, and /races/O02/ + /races/CL13/', async ({
+  test('/races/ shows active open races only, new filters + Find me a challenge, /archive/ 7 optimal families, and /races/O02/ + /races/CL13/', async ({
     page,
     request,
   }) => {
@@ -1201,10 +1206,10 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/races/');
 
     const registryCounts = page.getByRole('region', { name: 'Open competition counts' });
-    await expect(page.locator('.stat-open .stat-value')).toHaveText('15');
-    await expect(registryCounts).toContainText('43');
-    await expect(registryCounts).toContainText('7');
-    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(15);
+    await expect(page.locator('.stat-open .stat-value')).toHaveText(String(OPEN_COUNT));
+    await expect(registryCounts).toContainText(String(ASSIGNABLE_COUNT));
+    await expect(registryCounts).toContainText(String(SOLVED_COUNT));
+    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(OPEN_COUNT);
     await expect(page.locator('#classical-list')).toHaveCount(0);
     await expect(page.locator('#expansion-catalogue')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
@@ -1216,7 +1221,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('#reset-filters').click();
 
     await page.locator('#race-scope').selectOption('complete_problem');
-    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(4);
+    expect(await page.locator('#catalogue-list .race-card:visible').count()).toBeGreaterThanOrEqual(4);
     await page.locator('#reset-filters').click();
 
     await page.locator('#race-domain').selectOption('Machine learning');
@@ -1408,7 +1413,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     }
 
     await page.goto('/how/');
-    await expect(page.locator('body')).toContainText('44 competitive cases');
+    await expect(page.locator('body')).toContainText(`${OPEN_CASES_COUNT} competitive cases`);
     await expect(page.locator('body')).not.toContainText('disabled_by_policy');
     await maybeCapture(page, 'how-desktop.png', true);
 

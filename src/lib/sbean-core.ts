@@ -72,6 +72,35 @@ export interface SbeanValidateOptions {
   requiresBackward?: boolean;
 }
 
+export interface BitDagSummary {
+  inputs: number;
+  outputs: number;
+  costMode: 'total' | 'nonlinear';
+  opCount: number;
+  nonlinearOpCount: number;
+  cost: number;
+}
+
+export interface TropDagSummary {
+  inputs: number;
+  outputs: number;
+  semiring: 'min_plus' | 'max_plus';
+  opCount: number;
+  cost: number;
+}
+
+export interface MemSchedSummary {
+  capacity: number;
+  allowRecompute: boolean;
+  instrCount: number;
+}
+
+export interface SbeanAlgSummary {
+  bitdag?: BitDagSummary;
+  tropdag?: TropDagSummary;
+  memsched?: MemSchedSummary;
+}
+
 export interface SbeanValidationResult {
   ok: boolean;
   syntaxOk: boolean;
@@ -89,6 +118,7 @@ export interface SbeanValidationResult {
   resources: SbeanResourceReport;
   caseId?: string | null;
   rejectionCategory?: SbeanRejectionCategory;
+  algSummary?: SbeanAlgSummary;
 }
 
 export interface ContractLite {
@@ -223,6 +253,79 @@ const MAX_TILES_COUNT = 4_096;
 const MAX_GROUPS_COUNT = 1_024;
 const MAX_CODEC_LENGTH = 4_096;
 const MAX_BITPACK_WORD = (1n << 64n) - 1n;
+const BITDAG_MAX_INPUTS = 8;
+const BITDAG_MAX_OUTPUTS = 16;
+const BITDAG_MAX_OPS = 256;
+const TROPDAG_MAX_INPUTS = 16;
+const TROPDAG_MAX_OUTPUTS = 16;
+const TROPDAG_MAX_OPS = 256;
+const TROPDAG_MAX_CONST_ABS = 10_000;
+const MEMSCHED_MAX_CAPACITY = 64;
+const MEMSCHED_MAX_INSTRS = 512;
+const MEMSCHED_MAX_ID = 255;
+
+function parseCanonNatToken(tok: string): number | null {
+  if (!/^(?:0|[1-9][0-9]*)$/.test(tok)) return null;
+  const val = Number(tok);
+  return Number.isSafeInteger(val) ? val : null;
+}
+
+function isValidCircuitRef(
+  ref: string,
+  nInputs: number,
+  definedOps: number,
+): { ok: true } | { ok: false; reason: string } {
+  const xm = /^x(0|[1-9][0-9]*)$/.exec(ref);
+  if (xm) {
+    const idx = Number(xm[1]);
+    if (!Number.isSafeInteger(idx) || idx < 0 || idx >= nInputs) {
+      return { ok: false, reason: `input "${ref}" out of bounds (expected x0..x${Math.max(0, nInputs - 1)})` };
+    }
+    return { ok: true };
+  }
+  const tm = /^t(0|[1-9][0-9]*)$/.exec(ref);
+  if (tm) {
+    const idx = Number(tm[1]);
+    if (!Number.isSafeInteger(idx) || idx < 0 || idx >= definedOps) {
+      return {
+        ok: false,
+        reason:
+          definedOps === 0
+            ? `forward/undefined temp "${ref}" (no earlier gates defined)`
+            : `forward/undefined temp "${ref}" (expected earlier t0..t${definedOps - 1})`,
+      };
+    }
+    return { ok: true };
+  }
+  return { ok: false, reason: `invalid operand "${ref}" (expected x<i> or earlier t<k>)` };
+}
+
+function scanSemicolonStmts(
+  body: string,
+  baseOffset: number,
+  fullText: string,
+  baseLine: number,
+  label: string,
+  errors: string[],
+): Array<{ stmt: string; lc: string }> | null {
+  const out: Array<{ stmt: string; lc: string }> = [];
+  let pos = 0;
+  while (pos < body.length) {
+    while (pos < body.length && /\s/.test(body[pos]!)) pos += 1;
+    if (pos >= body.length) break;
+    const semi = body.indexOf(';', pos);
+    const lc = lineColAt(fullText, baseOffset + pos, baseLine);
+    if (semi < 0) {
+      const rem = body.slice(pos).trim();
+      errors.push(`${lc}: ${label} missing terminating ";" after "${rem.slice(0, 48)}".`);
+      return null;
+    }
+    const stmt = body.slice(pos, semi).trim();
+    if (stmt.length > 0) out.push({ stmt, lc });
+    pos = semi + 1;
+  }
+  return out;
+}
 
 const WITNESS_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
   shortest_path: new Set(['path', 'pot']),
@@ -637,19 +740,31 @@ function validateSbeanAlg(
   baseLine: number,
   header: SbeanHeader,
   errors: string[],
-): { astNodes: number; wireCount: number; rejectionCategory: SbeanRejectionCategory } {
+): {
+  astNodes: number;
+  wireCount: number;
+  rejectionCategory: SbeanRejectionCategory;
+  algSummary: SbeanAlgSummary;
+} {
   let astNodes = 1;
   let wireCount = 0;
   let rejectionCategory: SbeanRejectionCategory = null;
+  const algSummary: SbeanAlgSummary = {};
+  const markLimit = () => {
+    if (rejectionCategory === null) rejectionCategory = 'resource_limit_exceeded';
+  };
+  const markSyntax = () => {
+    rejectionCategory = 'invalid_syntax';
+  };
   const cleaned = stripLineCommentsPreservePos(rawBody);
   const firstNonWs = cleaned.search(/\S/);
   if (firstNonWs < 0) {
     errors.push(`${baseLine}:1: Empty #@kind alg body. Expected "alg <name> { ... }".`);
-    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
   }
   if (cleaned[firstNonWs] === '{' || cleaned[firstNonWs] === '[') {
     errors.push(`${lineColAt(cleaned, firstNonWs, baseLine)}: Raw JSON is not allowed inside .sbean. Use declarative "alg <name> { ... }" syntax.`);
-    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
   }
   if (hasForbiddenDotDot(cleaned, false)) {
     errors.push(`${baseLine}:1: Blocked path traversal sequence ("..") inside #@kind alg.`);
@@ -663,13 +778,13 @@ function validateSbeanAlg(
   const modMatch = /^\s*alg\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{/.exec(cleaned);
   if (!modMatch) {
     errors.push(`${lineColAt(cleaned, firstNonWs, baseLine)}: Expected "alg <name> { ... }" module declaration.`);
-    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
   }
   const openIdx = modMatch[0].length - 1;
   const closeIdx = findMatchingBrace(cleaned, openIdx);
   if (closeIdx < 0) {
     errors.push(`${lineColAt(cleaned, openIdx, baseLine)}: Unclosed "{" in alg module "${modMatch[1]}".`);
-    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
   }
   const trailing = cleaned.slice(closeIdx + 1).trim();
   if (trailing.length > 0) {
@@ -726,7 +841,7 @@ function validateSbeanAlg(
       const sClose = findMatchingBrace(cleaned, sOpen);
       if (sClose < 0) {
         errors.push(`${lc}: Unclosed "{" in schedule "${sname}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       const sBody = cleaned.slice(sOpen + 1, sClose);
       const visitM = /\bvisit\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/.exec(sBody);
@@ -762,7 +877,7 @@ function validateSbeanAlg(
       const nClose = findMatchingBrace(cleaned, nOpen);
       if (nClose < 0) {
         errors.push(`${lc}: Unclosed "{" in network "${nname}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       if (networks.has(nname)) errors.push(`${lc}: Duplicate network "${nname}".`);
       if (width < 2 || topK < 1 || topK > width) {
@@ -794,7 +909,7 @@ function validateSbeanAlg(
       const dClose = findMatchingBrace(cleaned, dOpen);
       if (dClose < 0) {
         errors.push(`${lc}: Unclosed "{" in dag "${dname}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       const dBody = cleaned.slice(dOpen + 1, dClose);
       const defined = new Set<string>();
@@ -873,7 +988,7 @@ function validateSbeanAlg(
       const cClose = findMatchingBrace(cleaned, cOpen);
       if (cClose < 0) {
         errors.push(`${lc}: Unclosed "{" in cert "${cname}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       const cInner = cleaned.slice(cOpen + 1, cClose);
       const nodeWidths = new Map<string, number>();
@@ -893,7 +1008,7 @@ function validateSbeanAlg(
           const lClose = findMatchingBrace(cleaned, lOpen);
           if (lClose < 0) {
             errors.push(`${clc}: Unclosed "{" in leaf "${lid}".`);
-            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
           }
           if (nodeWidths.has(lid)) errors.push(`${clc}: Duplicate cert node "${lid}".`);
           if (lw < 1 || lw > 8) errors.push(`${clc}: cert leaf "${lid}" width ${lw} exceeds maximum of 8.`);
@@ -925,7 +1040,7 @@ function validateSbeanAlg(
           const mClose = findMatchingBrace(cleaned, mOpen);
           if (mClose < 0) {
             errors.push(`${clc}: Unclosed "{" in merge "${mid}".`);
-            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
           }
           if (nodeWidths.has(mid)) errors.push(`${clc}: Duplicate cert node "${mid}".`);
           if (!nodeWidths.has(lRef) || !nodeWidths.has(rRef)) {
@@ -954,7 +1069,7 @@ function validateSbeanAlg(
           const mClose = findMatchingBrace(cleaned, mOpen);
           if (mClose < 0) {
             errors.push(`${clc}: Unclosed "{" in partition_merge "${mid}".`);
-            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
           }
           if (nodeWidths.has(mid)) errors.push(`${clc}: Duplicate cert node "${mid}".`);
           if (!nodeWidths.has(lRef) || !nodeWidths.has(rRef)) {
@@ -992,7 +1107,7 @@ function validateSbeanAlg(
         }
 
         errors.push(`${clc}: Unexpected statement inside cert "${cname}": "${crest.slice(0, 48)}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       if (!sawRoot) errors.push(`${lc}: cert "${cname}" missing "root <node>;".`);
       pos = cClose + 1 - (openIdx + 1);
@@ -1008,7 +1123,7 @@ function validateSbeanAlg(
       const tClose = findMatchingBrace(cleaned, tOpen);
       if (tClose < 0) {
         errors.push(`${lc}: Unclosed "{" in tiles "${tname}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       let tileCount = 0;
       for (const rawStmt of cleaned.slice(tOpen + 1, tClose).split(';')) {
@@ -1042,7 +1157,7 @@ function validateSbeanAlg(
       const gClose = findMatchingBrace(cleaned, gOpen);
       if (gClose < 0) {
         errors.push(`${lc}: Unclosed "{" in groups "${gname}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       if (numGroups > MAX_GROUPS_COUNT) {
         errors.push(`${lc}: groups "${gname}" num_groups ${numGroups} exceeds max ${MAX_GROUPS_COUNT}.`);
@@ -1081,7 +1196,7 @@ function validateSbeanAlg(
       const cClose = findMatchingBrace(cleaned, cOpen);
       if (cClose < 0) {
         errors.push(`${lc}: Unclosed "{" in codec "${cname}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       const headerArgs = new Map<string, string>();
       for (const part of codecM[2]!.split(',')) {
@@ -1167,7 +1282,7 @@ function validateSbeanAlg(
       const wClose = findMatchingBrace(cleaned, wOpen);
       if (wClose < 0) {
         errors.push(`${lc}: Unclosed "{" in witness "${witM[1]}".`);
-        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
       }
       const wr = validateWitnessBlock(witM[2]!, cleaned.slice(wOpen + 1, wClose), lc, errors);
       astNodes += wr.astNodes;
@@ -1175,8 +1290,412 @@ function validateSbeanAlg(
       continue;
     }
 
+    if (/^bitdag\b/.test(rest)) {
+      const bm =
+        /^bitdag\s+main\s*\(\s*inputs\s*:\s*([0-9]+)\s*,\s*outputs\s*:\s*([0-9]+)\s*,\s*cost_mode\s*:\s*(total|nonlinear)\s*\)\s*\{/.exec(
+          rest,
+        );
+      if (!bm) {
+        errors.push(
+          `${lc}: Invalid bitdag header. Expected "bitdag main(inputs: <N>, outputs: <M>, cost_mode: <total|nonlinear>) { ... }".`,
+        );
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const bOpen = openIdx + 1 + pos + bm[0].length - 1;
+      const bClose = findMatchingBrace(cleaned, bOpen);
+      if (bClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in bitdag main.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.bitdag) {
+        errors.push(`${lc}: Duplicate bitdag main declaration inside alg module.`);
+        markSyntax();
+      }
+      const nInputs = parseCanonNatToken(bm[1]!);
+      const nOutputs = parseCanonNatToken(bm[2]!);
+      const costMode = bm[3] as 'total' | 'nonlinear';
+      if (nInputs === null || nInputs < 1 || nInputs > BITDAG_MAX_INPUTS) {
+        errors.push(`${lc}: bitdag inputs (${bm[1]}) must be in 1..${BITDAG_MAX_INPUTS}.`);
+        markLimit();
+      }
+      if (nOutputs === null || nOutputs < 1 || nOutputs > BITDAG_MAX_OUTPUTS) {
+        errors.push(`${lc}: bitdag outputs (${bm[2]}) must be in 1..${BITDAG_MAX_OUTPUTS}.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(
+        cleaned.slice(bOpen + 1, bClose),
+        bOpen + 1,
+        cleaned,
+        baseLine,
+        'bitdag main',
+        errors,
+      );
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        const safeIn = nInputs ?? 0;
+        const safeOut = nOutputs ?? 0;
+        let opCount = 0;
+        let nonlinearOpCount = 0;
+        let sawOut = false;
+        const assignedOuts = new Set<number>();
+        for (const { stmt, lc: slc } of stmts) {
+          const gateM = /^t(0|[1-9][0-9]*)\s*=\s*([a-z]+)\s*\(([^)]*)\)$/.exec(stmt);
+          if (gateM) {
+            if (sawOut) {
+              errors.push(`${slc}: bitdag gate "${stmt.slice(0, 40)}" must appear before all out[...] assignments.`);
+              markSyntax();
+            }
+            const idx = Number(gateM[1]);
+            if (idx !== opCount) {
+              errors.push(`${slc}: bitdag temp index t${idx} must be strictly sequential (expected t${opCount}).`);
+              markSyntax();
+            }
+            const op = gateM[2]!;
+            const rawArgs = gateM[3]!.trim();
+            const args = rawArgs === '' ? [] : rawArgs.split(',').map((a) => a.trim());
+            if (op === 'and' || op === 'or' || op === 'xor') {
+              if (args.length !== 2) {
+                errors.push(`${slc}: bitdag op "${op}" requires exactly 2 operands (got ${args.length}).`);
+                markSyntax();
+              } else {
+                for (const arg of args) {
+                  const rv = isValidCircuitRef(arg, safeIn, opCount);
+                  if (!rv.ok) {
+                    errors.push(`${slc}: bitdag t${idx} (${op}) ${rv.reason}.`);
+                    markSyntax();
+                  }
+                }
+              }
+              if (op === 'and' || op === 'or') nonlinearOpCount += 1;
+            } else if (op === 'not') {
+              if (args.length !== 1) {
+                errors.push(`${slc}: bitdag op "not" requires exactly 1 operand (got ${args.length}).`);
+                markSyntax();
+              } else {
+                const rv = isValidCircuitRef(args[0]!, safeIn, opCount);
+                if (!rv.ok) {
+                  errors.push(`${slc}: bitdag t${idx} (not) ${rv.reason}.`);
+                  markSyntax();
+                }
+              }
+            } else if (op === 'const') {
+              if (args.length !== 1 || (args[0] !== '0' && args[0] !== '1')) {
+                errors.push(`${slc}: bitdag op "const" requires exactly 0 or 1 (got "${rawArgs}").`);
+                markSyntax();
+              }
+            } else {
+              errors.push(`${slc}: bitdag unsupported op "${op}" (allowed: and, or, xor, not, const).`);
+              markSyntax();
+            }
+            opCount += 1;
+            if (opCount > BITDAG_MAX_OPS) {
+              errors.push(`${slc}: bitdag op count (${opCount}) exceeds max ${BITDAG_MAX_OPS}.`);
+              markLimit();
+              break;
+            }
+            continue;
+          }
+          const outM = /^out\[\s*(0|[1-9][0-9]*)\s*\]\s*=\s*([A-Za-z0-9_]+)$/.exec(stmt);
+          if (outM) {
+            sawOut = true;
+            const outIdx = Number(outM[1]);
+            const ref = outM[2]!;
+            if (!Number.isSafeInteger(outIdx) || outIdx < 0 || outIdx >= safeOut) {
+              errors.push(`${slc}: bitdag output out[${outIdx}] out of bounds (expected 0..${Math.max(0, safeOut - 1)}).`);
+              markSyntax();
+            } else if (assignedOuts.has(outIdx)) {
+              errors.push(`${slc}: bitdag duplicate output assignment out[${outIdx}].`);
+              markSyntax();
+            } else {
+              assignedOuts.add(outIdx);
+            }
+            const rv = isValidCircuitRef(ref, safeIn, opCount);
+            if (!rv.ok) {
+              errors.push(`${slc}: bitdag out[${outIdx}] ${rv.reason}.`);
+              markSyntax();
+            }
+            continue;
+          }
+          errors.push(`${slc}: Invalid statement inside bitdag main: "${stmt.slice(0, 48)}".`);
+          markSyntax();
+        }
+        if (nOutputs !== null && nOutputs >= 1 && nOutputs <= BITDAG_MAX_OUTPUTS) {
+          const missing: number[] = [];
+          for (let j = 0; j < nOutputs; j++) {
+            if (!assignedOuts.has(j)) missing.push(j);
+          }
+          if (missing.length > 0) {
+            errors.push(`${lc}: bitdag main missing output assignment(s): ${missing.map((j) => `out[${j}]`).join(', ')}.`);
+            markSyntax();
+          }
+        }
+        astNodes += 1 + opCount + assignedOuts.size;
+        algSummary.bitdag = {
+          inputs: safeIn,
+          outputs: safeOut,
+          costMode,
+          opCount,
+          nonlinearOpCount,
+          cost: costMode === 'total' ? opCount : nonlinearOpCount,
+        };
+      }
+      pos = bClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    if (/^tropdag\b/.test(rest)) {
+      const tm =
+        /^tropdag\s+main\s*\(\s*inputs\s*:\s*([0-9]+)\s*,\s*outputs\s*:\s*([0-9]+)\s*,\s*semiring\s*:\s*(min_plus|max_plus)\s*\)\s*\{/.exec(
+          rest,
+        );
+      if (!tm) {
+        errors.push(
+          `${lc}: Invalid tropdag header. Expected "tropdag main(inputs: <N>, outputs: <M>, semiring: <min_plus|max_plus>) { ... }".`,
+        );
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const tOpen = openIdx + 1 + pos + tm[0].length - 1;
+      const tClose = findMatchingBrace(cleaned, tOpen);
+      if (tClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in tropdag main.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.tropdag) {
+        errors.push(`${lc}: Duplicate tropdag main declaration inside alg module.`);
+        markSyntax();
+      }
+      const nInputs = parseCanonNatToken(tm[1]!);
+      const nOutputs = parseCanonNatToken(tm[2]!);
+      const semiring = tm[3] as 'min_plus' | 'max_plus';
+      if (nInputs === null || nInputs < 1 || nInputs > TROPDAG_MAX_INPUTS) {
+        errors.push(`${lc}: tropdag inputs (${tm[1]}) must be in 1..${TROPDAG_MAX_INPUTS}.`);
+        markLimit();
+      }
+      if (nOutputs === null || nOutputs < 1 || nOutputs > TROPDAG_MAX_OUTPUTS) {
+        errors.push(`${lc}: tropdag outputs (${tm[2]}) must be in 1..${TROPDAG_MAX_OUTPUTS}.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(
+        cleaned.slice(tOpen + 1, tClose),
+        tOpen + 1,
+        cleaned,
+        baseLine,
+        'tropdag main',
+        errors,
+      );
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        const safeIn = nInputs ?? 0;
+        const safeOut = nOutputs ?? 0;
+        let opCount = 0;
+        let sawOut = false;
+        const assignedOuts = new Set<number>();
+        for (const { stmt, lc: slc } of stmts) {
+          const gateM = /^t(0|[1-9][0-9]*)\s*=\s*([a-z]+)\s*\(([^)]*)\)$/.exec(stmt);
+          if (gateM) {
+            if (sawOut) {
+              errors.push(`${slc}: tropdag gate "${stmt.slice(0, 40)}" must appear before all out[...] assignments.`);
+              markSyntax();
+            }
+            const idx = Number(gateM[1]);
+            if (idx !== opCount) {
+              errors.push(`${slc}: tropdag temp index t${idx} must be strictly sequential (expected t${opCount}).`);
+              markSyntax();
+            }
+            const op = gateM[2]!;
+            const rawArgs = gateM[3]!.trim();
+            const args = rawArgs === '' ? [] : rawArgs.split(',').map((a) => a.trim());
+            if (op === 'add') {
+              if (args.length !== 2) {
+                errors.push(`${slc}: tropdag op "add" requires add(<ref>, <signed_int>) (got ${args.length} args).`);
+                markSyntax();
+              } else {
+                const rv = isValidCircuitRef(args[0]!, safeIn, opCount);
+                if (!rv.ok) {
+                  errors.push(`${slc}: tropdag t${idx} (add) ${rv.reason}.`);
+                  markSyntax();
+                }
+                const c = parseSintToken(args[1]!);
+                if (c === null) {
+                  errors.push(`${slc}: tropdag t${idx} add constant "${args[1]}" must be a signed integer.`);
+                  markSyntax();
+                } else if (c < -TROPDAG_MAX_CONST_ABS || c > TROPDAG_MAX_CONST_ABS) {
+                  errors.push(
+                    `${slc}: tropdag t${idx} add constant ${c} out of bounds (-${TROPDAG_MAX_CONST_ABS}..${TROPDAG_MAX_CONST_ABS}).`,
+                  );
+                  markLimit();
+                }
+              }
+            } else if (op === 'min' || op === 'max') {
+              if (op === 'min' && semiring !== 'min_plus') {
+                errors.push(`${slc}: tropdag op "min" is disallowed in semiring "max_plus".`);
+                markSyntax();
+              } else if (op === 'max' && semiring !== 'max_plus') {
+                errors.push(`${slc}: tropdag op "max" is disallowed in semiring "min_plus".`);
+                markSyntax();
+              }
+              if (args.length !== 2) {
+                errors.push(`${slc}: tropdag op "${op}" requires exactly 2 operands (got ${args.length}).`);
+                markSyntax();
+              } else {
+                for (const arg of args) {
+                  const rv = isValidCircuitRef(arg, safeIn, opCount);
+                  if (!rv.ok) {
+                    errors.push(`${slc}: tropdag t${idx} (${op}) ${rv.reason}.`);
+                    markSyntax();
+                  }
+                }
+              }
+            } else {
+              errors.push(`${slc}: tropdag unsupported op "${op}" (allowed: add, ${semiring === 'min_plus' ? 'min' : 'max'}).`);
+              markSyntax();
+            }
+            opCount += 1;
+            if (opCount > TROPDAG_MAX_OPS) {
+              errors.push(`${slc}: tropdag op count (${opCount}) exceeds max ${TROPDAG_MAX_OPS}.`);
+              markLimit();
+              break;
+            }
+            continue;
+          }
+          const outM = /^out\[\s*(0|[1-9][0-9]*)\s*\]\s*=\s*([A-Za-z0-9_]+)$/.exec(stmt);
+          if (outM) {
+            sawOut = true;
+            const outIdx = Number(outM[1]);
+            const ref = outM[2]!;
+            if (!Number.isSafeInteger(outIdx) || outIdx < 0 || outIdx >= safeOut) {
+              errors.push(`${slc}: tropdag output out[${outIdx}] out of bounds (expected 0..${Math.max(0, safeOut - 1)}).`);
+              markSyntax();
+            } else if (assignedOuts.has(outIdx)) {
+              errors.push(`${slc}: tropdag duplicate output assignment out[${outIdx}].`);
+              markSyntax();
+            } else {
+              assignedOuts.add(outIdx);
+            }
+            const rv = isValidCircuitRef(ref, safeIn, opCount);
+            if (!rv.ok) {
+              errors.push(`${slc}: tropdag out[${outIdx}] ${rv.reason}.`);
+              markSyntax();
+            }
+            continue;
+          }
+          errors.push(`${slc}: Invalid statement inside tropdag main: "${stmt.slice(0, 48)}".`);
+          markSyntax();
+        }
+        if (nOutputs !== null && nOutputs >= 1 && nOutputs <= TROPDAG_MAX_OUTPUTS) {
+          const missing: number[] = [];
+          for (let j = 0; j < nOutputs; j++) {
+            if (!assignedOuts.has(j)) missing.push(j);
+          }
+          if (missing.length > 0) {
+            errors.push(`${lc}: tropdag main missing output assignment(s): ${missing.map((j) => `out[${j}]`).join(', ')}.`);
+            markSyntax();
+          }
+        }
+        astNodes += 1 + opCount + assignedOuts.size;
+        algSummary.tropdag = {
+          inputs: safeIn,
+          outputs: safeOut,
+          semiring,
+          opCount,
+          cost: opCount,
+        };
+      }
+      pos = tClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    if (/^memsched\b/.test(rest)) {
+      const mm =
+        /^memsched\s+main\s*\(\s*capacity\s*:\s*([0-9]+)\s*,\s*allow_recompute\s*:\s*(true|false)\s*\)\s*\{/.exec(
+          rest,
+        );
+      if (!mm) {
+        errors.push(
+          `${lc}: Invalid memsched header. Expected "memsched main(capacity: <C>, allow_recompute: <true|false>) { ... }".`,
+        );
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const mOpen = openIdx + 1 + pos + mm[0].length - 1;
+      const mClose = findMatchingBrace(cleaned, mOpen);
+      if (mClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in memsched main.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.memsched) {
+        errors.push(`${lc}: Duplicate memsched main declaration inside alg module.`);
+        markSyntax();
+      }
+      const capacity = parseCanonNatToken(mm[1]!);
+      const allowRecompute = mm[2] === 'true';
+      if (capacity === null || capacity < 1 || capacity > MEMSCHED_MAX_CAPACITY) {
+        errors.push(`${lc}: memsched capacity (${mm[1]}) must be in 1..${MEMSCHED_MAX_CAPACITY}.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(
+        cleaned.slice(mOpen + 1, mClose),
+        mOpen + 1,
+        cleaned,
+        baseLine,
+        'memsched main',
+        errors,
+      );
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        let instrCount = 0;
+        const seenComputes = new Set<number>();
+        for (const { stmt, lc: slc } of stmts) {
+          const im = /^(load|compute|store|evict)\s*\(\s*([^)]*)\s*\)$/.exec(stmt);
+          if (!im) {
+            errors.push(
+              `${slc}: Invalid statement inside memsched main: "${stmt.slice(0, 48)}". Expected load|compute|store|evict(<nat>);`,
+            );
+            markSyntax();
+            continue;
+          }
+          const op = im[1]!;
+          const rawId = im[2]!.trim();
+          const id = parseCanonNatToken(rawId);
+          if (id === null) {
+            errors.push(`${slc}: memsched ${op}(${rawId}) requires a non-negative integer id in 0..${MEMSCHED_MAX_ID}.`);
+            markSyntax();
+          } else if (id > MEMSCHED_MAX_ID) {
+            errors.push(`${slc}: memsched ${op}(${id}) id out of bounds (max ${MEMSCHED_MAX_ID}).`);
+            markLimit();
+          } else if (op === 'compute') {
+            if (!allowRecompute && seenComputes.has(id)) {
+              errors.push(`${slc}: memsched duplicate compute(${id}) disallowed when allow_recompute is false.`);
+              markSyntax();
+            }
+            seenComputes.add(id);
+          }
+          instrCount += 1;
+          if (instrCount > MEMSCHED_MAX_INSTRS) {
+            errors.push(`${slc}: memsched instruction count (${instrCount}) exceeds max ${MEMSCHED_MAX_INSTRS}.`);
+            markLimit();
+            break;
+          }
+        }
+        if (instrCount < 1) {
+          errors.push(`${lc}: memsched main requires at least 1 instruction (1..${MEMSCHED_MAX_INSTRS}).`);
+          markSyntax();
+        }
+        astNodes += 1 + instrCount;
+        algSummary.memsched = {
+          capacity: capacity ?? 0,
+          allowRecompute,
+          instrCount,
+        };
+      }
+      pos = mClose + 1 - (openIdx + 1);
+      continue;
+    }
+
     errors.push(`${lc}: Unexpected declaration inside alg module: "${rest.slice(0, 48)}".`);
-    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
   }
 
   if (astNodes > SBEAN_V2_MAX_AST_NODES) {
@@ -1189,7 +1708,7 @@ function validateSbeanAlg(
   if (header.race === 'O02' && header.specVersion >= 1 && !hasNetwork) {
     errors.push(`${baseLine}:1: O02 v1 #@kind alg requires a network declaration.`);
   }
-  return { astNodes, wireCount, rejectionCategory };
+  return { astNodes, wireCount, rejectionCategory, algSummary };
 }
 
 function validateSbeanBound(
@@ -1743,10 +2262,14 @@ export function validateSbean(
   let hasBwdDag = false;
   let capsuleJson: Record<string, unknown> | null = null;
   let rejectionCategory: SbeanRejectionCategory = null;
+  let algSummary: SbeanAlgSummary | undefined;
 
   if (header?.kind === 'alg') {
     const algRes = validateSbeanAlg(bodyText, bodyBaseLine, header, errors);
     rejectionCategory = algRes.rejectionCategory;
+    if (algRes.algSummary.bitdag || algRes.algSummary.tropdag || algRes.algSummary.memsched) {
+      algSummary = algRes.algSummary;
+    }
   } else if (header?.kind === 'bound') {
     const boundRes = validateSbeanBound(bodyText, bodyBaseLine, errors, warnings);
     rejectionCategory = boundRes.rejectionCategory;
@@ -1960,6 +2483,7 @@ export function validateSbean(
     resources,
     caseId: header?.case ?? null,
     rejectionCategory: errors.length > 0 ? (rejectionCategory ?? 'invalid_syntax') : rejectionCategory,
+    ...(algSummary ? { algSummary } : {}),
   };
 }
 
