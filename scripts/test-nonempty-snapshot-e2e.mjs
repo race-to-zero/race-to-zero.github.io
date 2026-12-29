@@ -177,7 +177,8 @@ try {
   assert(entriesPage.includes('Formal status'), 'entries/ missing Formal status column');
   assert(entriesPage.includes('Perf. evidence'), 'entries/ missing Perf. evidence column');
   assert(entriesPage.includes('T0'), 'entries/ missing T0 performance evidence tier');
-  assert(entriesPage.includes('disabled_by_policy'), 'entries/ missing disabled_by_policy GPU status');
+  assert(entriesPage.includes('Planned for a future release'), 'entries/ missing planned GPU status');
+  assert(!entriesPage.includes('disabled_by_policy'), 'entries/ leaked raw disabled_by_policy');
 
   const ent007Full = path.join(tmpDir, 'dist', 'entries', 'fix-ent-007', 'index.html');
   assert(existsSync(ent007Full), 'Missing entries/fix-ent-007/index.html');
@@ -188,7 +189,8 @@ try {
   assert(ent007Text.includes('Performance evidence'), 'entries/fix-ent-007/ missing Performance evidence');
   assert(ent007Text.includes('T0'), 'entries/fix-ent-007/ missing T0 tier');
   assert(ent007Text.includes('GPU benchmarking'), 'entries/fix-ent-007/ missing GPU benchmarking');
-  assert(ent007Text.includes('disabled_by_policy'), 'entries/fix-ent-007/ missing disabled_by_policy');
+  assert(ent007Text.includes('Planned for a future release'), 'entries/fix-ent-007/ missing planned GPU status');
+  assert(!ent007Text.includes('disabled_by_policy'), 'entries/fix-ent-007/ leaked raw disabled_by_policy');
 
   // 6. Verify REAL production dist/ contains ZERO dev-only fixture identifiers.
   const prodDist = path.join(SITE_ROOT, 'dist');

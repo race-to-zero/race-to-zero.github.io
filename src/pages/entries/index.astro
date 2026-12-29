@@ -116,7 +116,9 @@ const formattedTime = snapshot.generated_at
                     <span class={`badge ${perfClass} tabular`}>{perfTier}</span>
                   </td>
                   <td>
-                    <span class="badge badge-draft">{gpuPolicy}</span>
+                    <span class="badge badge-draft">
+                      {gpuPolicy === 'disabled_by_policy' ? 'Planned for a future release' : gpuPolicy}
+                    </span>
                   </td>
                   <td class="tabular">
                     {entry.work_cost !== null
