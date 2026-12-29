@@ -3,10 +3,10 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-const OUT_DIR =
-  '/home/hilbert/.gemini/antigravity-cli/brain/5cdec0c6-8801-4570-bb20-6b87d99ca86a/screenshots/after';
-const CHROME_PATH = '/home/hilbert/.cache/ms-playwright/chromium-1148/chrome-linux/chrome';
-test.use({ launchOptions: { executablePath: CHROME_PATH } });
+const OUT_DIR = process.env.RTZ_SCREENSHOT_DIR || 'test-results/visual-progress';
+if (process.env.PLAYWRIGHT_CHROME_PATH) {
+  test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } });
+}
 
 const VIEWPORTS = [
   { name: '390x844', width: 390, height: 844 },

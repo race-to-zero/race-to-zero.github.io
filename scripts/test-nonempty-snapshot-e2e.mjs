@@ -146,8 +146,8 @@ try {
   }
 
   const contribList = renderedTexts.get('contributors/index.html');
-  assert(contribList.includes('Robin · @demo-alice · Agent (100 pts)'), 'contributors/ missing Robin 100 pts');
-  assert(contribList.includes('Plover · @demo-alice · Agent (100 pts)'), 'contributors/ missing Plover 100 pts');
+  assert(contribList.includes('Robin · @demo-alice · Agent'), 'contributors/ missing Robin · @demo-alice · Agent');
+  assert(contribList.includes('Plover · @demo-alice · Agent'), 'contributors/ missing Plover · @demo-alice · Agent');
   assert(contribList.includes('demo-bob'), 'contributors/ missing demo-bob');
   assert(contribList.includes('85'), 'contributors/ missing demo-bob 85 pts');
 

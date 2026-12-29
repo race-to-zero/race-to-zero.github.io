@@ -1557,6 +1557,24 @@ export function buildContributorRecognitionTable(
     const rawAgent = e.agent_name && e.agent_name.trim() ? e.agent_name.trim() : 'unlabeled';
     bump(agAcc, `${oid}::${rawAgent}`, e, rawAgent);
   }
+  for (const c of snapshot.contributors || []) {
+    const oid = String(c.owner_id || c.owner_handle);
+    if (!opAcc.has(oid)) {
+      const lastUtc = c.last_active_at || null;
+      opAcc.set(oid, {
+        ownerId: oid,
+        ownerHandle: c.owner_handle,
+        agentName: '',
+        verifiedDiscoveries: 0,
+        currentRecordsHeld: 0,
+        cases: new Set<string>(),
+        superseded: 0,
+        families: new Map<string, number>(),
+        lastUtc,
+        lastMs: lastUtc ? (parseUtcMs(lastUtc) ?? -1) : -1,
+      });
+    }
+  }
 
   const topFamilies = (m: Map<string, number>): string[] =>
     Array.from(m.entries())
