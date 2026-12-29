@@ -27,7 +27,7 @@ const __dirname = path.dirname(__filename);
 const SITE_ROOT = path.resolve(__dirname, '..');
 const DEV_FIXTURE_SNAPSHOT = path.resolve(
   SITE_ROOT,
-  '../open-algorithm-agents/snapshots/dev-fixtures/snapshot.json',
+  '../race-to-zero-engine/snapshots/dev-fixtures/snapshot.json',
 );
 
 if (!existsSync(DEV_FIXTURE_SNAPSHOT)) {

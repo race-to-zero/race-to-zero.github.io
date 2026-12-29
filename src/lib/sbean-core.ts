@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Client-side static validator & resource-bounds analyzer for .sbean (Safe Bean v1).
- * Aligned with open-algorithm-agents/checkers/bean/sbean.py and SBEAN_SPEC.md.
+ * Client-side static validator & resource-bounds analyzer for Safe Bean (.sbean v2 & v1).
+ * Aligned with race-to-zero-engine/checkers/bean/sbean.py and SBEAN_SPEC.md.
  *
- * Dynamically derives race contracts (requires_backward, accepted_kinds, resource_limits)
- * from the authoritative `src/data/snapshot.json` (`families[].contract`) — zero hardcoded
- * training-race lists.
+ * Discover however you want. Submit in Safe Bean. Everyone can verify.
  *
  * Trust boundary: Static client validation improves contributor feedback only.
  * Authoritative acceptance always requires offline server-side `checkers.bean.sbean`
@@ -19,6 +17,10 @@ import { parseJsonStrict, JsonParseError } from './scoring';
 
 export const SBEAN_MAX_BYTES = 32_768;
 export const SBEAN_MAX_LINES = 400;
+export const SBEAN_V2_MAX_BYTES = 65_536;
+export const SBEAN_V2_MAX_LINES = 1_200;
+export const SBEAN_V2_MAX_AST_NODES = 8_192;
+export const SBEAN_V2_MAX_WIRES = 4_096;
 export const SBEAN_MAX_DEPTH = 16;
 export const SBEAN_MAX_STAGES = 16;
 export const DEFAULT_MAX_LOOP_NESTING_DEPTH = 4;
@@ -26,13 +28,22 @@ export const DEFAULT_MAX_LOOP_TRIP_COUNT = 1024;
 export const DEFAULT_MAX_EXPANDED_OPS = 8192;
 export const DEFAULT_SYMBOLIC_DIM_BOUNDS: Readonly<Record<string, number>> = { B: 16 };
 
-export type SbeanKind = 'bean' | 'cbean';
+export type SbeanKind = 'alg' | 'bound' | 'bean' | 'cbean';
+export type SbeanRejectionCategory =
+  | 'invalid_syntax'
+  | 'resource_limit_exceeded'
+  | 'certificate_mismatch'
+  | 'unsupported_proof_strategy'
+  | 'mathematically_incorrect'
+  | 'lower_bound_verifier_disabled'
+  | null;
 
 export interface SbeanHeader {
-  version: 1;
+  version: 1 | 2;
   kind: SbeanKind;
   race: string;
   specVersion: number;
+  case?: string | null;
   parent: string;
 }
 
@@ -76,6 +87,8 @@ export interface SbeanValidationResult {
   hasBwdDag: boolean;
   capsuleJson: Record<string, unknown> | null;
   resources: SbeanResourceReport;
+  caseId?: string | null;
+  rejectionCategory?: SbeanRejectionCategory;
 }
 
 export interface ContractLite {
@@ -190,10 +203,517 @@ const SHARED_BLOCKED_PATTERNS: readonly BlockedPattern[] = [
 ];
 
 const RACE_ID_RE = /^(?:[A-Z][0-9]{2}|demo-spmv|demo-causal|demo-ternary)$/;
+const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SPEC_VERSION_RE = /^[1-9][0-9]*$/;
 const ENTRY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DIRECTIVE_RE = /^#@([a-z_]+)\s+(.*)$/;
 const REQUIRED_DIRECTIVES = ['sbean', 'kind', 'race', 'spec_version', 'parent'] as const;
+const ALLOWED_V2_DIRECTIVES = ['sbean', 'kind', 'race', 'spec_version', 'case', 'parent'] as const;
+const BOUND_STRATEGIES = new Set([
+  'exhaustive_finite',
+  'inequality',
+  'combinatorial',
+  'sat_unsat',
+  'compositional',
+  'lean_theorem',
+]);
+const DAG_OPS = new Set(['neg', 'add', 'sub', 'mul', 'min', 'max', 'xor', 'select']);
+
+function stripLineCommentsPreservePos(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      let inStr = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"' && line[i - 1] !== '\\') inStr = !inStr;
+        if (!inStr && ch === '/' && line[i + 1] === '/') {
+          return line.slice(0, i) + ' '.repeat(line.length - i);
+        }
+      }
+      return line;
+    })
+    .join('\n');
+}
+
+function lineColAt(text: string, offset: number, baseLine = 1): string {
+  const slice = text.slice(0, Math.max(0, offset));
+  const parts = slice.split('\n');
+  const line = baseLine + parts.length - 1;
+  const col = (parts[parts.length - 1]?.length ?? 0) + 1;
+  return `${line}:${col}`;
+}
+
+function findMatchingBrace(text: string, openIdx: number): number {
+  let depth = 0;
+  let inStr = false;
+  for (let i = openIdx; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' && text[i - 1] !== '\\') inStr = !inStr;
+    if (inStr) continue;
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function parseIntList(raw: string): number[] | null {
+  const trimmed = raw.trim();
+  if (trimmed === '') return [];
+  const parts = trimmed.split(',');
+  const out: number[] = [];
+  for (const part of parts) {
+    const tok = part.trim();
+    if (!/^(?:0|[1-9][0-9]*)$/.test(tok)) return null;
+    const val = Number(tok);
+    if (!Number.isSafeInteger(val)) return null;
+    out.push(val);
+  }
+  return out;
+}
+
+function validateCmpBlock(
+  body: string,
+  baseOffset: number,
+  fullText: string,
+  baseLine: number,
+  width: number,
+  maxWires: number,
+  label: string,
+  errors: string[],
+): number {
+  const trimmed = body.trim();
+  if (!trimmed) return 0;
+  const stmts = trimmed.split(';');
+  let count = 0;
+  let cursor = 0;
+  for (const stmt of stmts) {
+    const rel = body.indexOf(stmt, cursor);
+    cursor = rel >= 0 ? rel + stmt.length : cursor;
+    const s = stmt.trim();
+    if (!s) continue;
+    const m = /^cmp\s*\(\s*([0-9]+)\s*,\s*([0-9]+)\s*\)$/.exec(s);
+    const lc = lineColAt(fullText, baseOffset + Math.max(0, rel), baseLine);
+    if (!m) {
+      errors.push(`${lc}: Invalid statement inside ${label}: "${s.slice(0, 48)}". Expected cmp(i, j);`);
+      continue;
+    }
+    const i = Number(m[1]);
+    const j = Number(m[2]);
+    if (!Number.isSafeInteger(i) || !Number.isSafeInteger(j) || i < 0 || j <= i || j >= width) {
+      errors.push(`${lc}: Wire cmp(${i}, ${j}) out of bounds for width ${width} (require 0 <= i < j < ${width}).`);
+    }
+    count += 1;
+    if (count > maxWires) {
+      errors.push(`${lc}: Wire count inside ${label} exceeds limit of ${maxWires}.`);
+      break;
+    }
+  }
+  return count;
+}
+
+function validateSbeanAlg(
+  rawBody: string,
+  baseLine: number,
+  header: SbeanHeader,
+  errors: string[],
+): { astNodes: number; wireCount: number; rejectionCategory: SbeanRejectionCategory } {
+  let astNodes = 1;
+  let wireCount = 0;
+  let rejectionCategory: SbeanRejectionCategory = null;
+  const cleaned = stripLineCommentsPreservePos(rawBody);
+  const firstNonWs = cleaned.search(/\S/);
+  if (firstNonWs < 0) {
+    errors.push(`${baseLine}:1: Empty #@kind alg body. Expected "alg <name> { ... }".`);
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+  }
+  if (cleaned[firstNonWs] === '{' || cleaned[firstNonWs] === '[') {
+    errors.push(`${lineColAt(cleaned, firstNonWs, baseLine)}: Raw JSON is not allowed inside .sbean. Use declarative "alg <name> { ... }" syntax.`);
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+  }
+  if (hasForbiddenDotDot(cleaned, false)) {
+    errors.push(`${baseLine}:1: Blocked path traversal sequence ("..") inside #@kind alg.`);
+    rejectionCategory = 'invalid_syntax';
+  }
+  if (hasForbiddenExtern(cleaned, false)) {
+    errors.push(`${baseLine}:1: Blocked token "extern" inside #@kind alg.`);
+    rejectionCategory = 'invalid_syntax';
+  }
+
+  const modMatch = /^\s*alg\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{/.exec(cleaned);
+  if (!modMatch) {
+    errors.push(`${lineColAt(cleaned, firstNonWs, baseLine)}: Expected "alg <name> { ... }" module declaration.`);
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+  }
+  const openIdx = modMatch[0].length - 1;
+  const closeIdx = findMatchingBrace(cleaned, openIdx);
+  if (closeIdx < 0) {
+    errors.push(`${lineColAt(cleaned, openIdx, baseLine)}: Unclosed "{" in alg module "${modMatch[1]}".`);
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+  }
+  const trailing = cleaned.slice(closeIdx + 1).trim();
+  if (trailing.length > 0) {
+    const trIdx = cleaned.indexOf(trailing, closeIdx + 1);
+    errors.push(`${lineColAt(cleaned, trIdx, baseLine)}: Unexpected trailing tokens after alg module: "${trailing.slice(0, 48)}".`);
+    rejectionCategory = 'invalid_syntax';
+  }
+
+  const modInner = cleaned.slice(openIdx + 1, closeIdx);
+  const perms = new Map<string, number>();
+  const networks = new Map<string, { width: number; topK: number }>();
+  let hasSchedule = false;
+  let hasNetwork = false;
+  let pos = 0;
+
+  while (pos < modInner.length) {
+    while (pos < modInner.length && /\s|;/.test(modInner[pos]!)) pos += 1;
+    if (pos >= modInner.length) break;
+    const lc = lineColAt(cleaned, openIdx + 1 + pos, baseLine);
+    const rest = modInner.slice(pos);
+
+    const permM = /^perm\s+([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*([0-9]+)\s*\]\s*=\s*\[([^\]]*)\]\s*;/.exec(rest);
+    if (permM) {
+      const pname = permM[1]!;
+      const n = Number(permM[2]);
+      const vals = parseIntList(permM[3]!);
+      if (perms.has(pname)) errors.push(`${lc}: Duplicate perm declaration "${pname}".`);
+      if (!Number.isSafeInteger(n) || n < 1 || n > 4096) {
+        errors.push(`${lc}: perm "${pname}" length ${n} must be in 1..4096.`);
+      } else if (!vals || vals.length !== n) {
+        errors.push(`${lc}: perm "${pname}" expected exactly ${n} non-negative integers.`);
+      } else {
+        const seen = new Set<number>();
+        for (const v of vals) {
+          if (v < 0 || v >= n || seen.has(v)) {
+            errors.push(`${lc}: perm "${pname}" must be a bijection of 0..${n - 1} (invalid/duplicate index ${v}).`);
+            break;
+          }
+          seen.add(v);
+        }
+      }
+      perms.set(pname, n);
+      astNodes += 1 + (vals?.length ?? 0);
+      pos += permM[0].length;
+      continue;
+    }
+
+    const schedM = /^schedule\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*rows\s*:\s*([0-9]+)\s*\)\s*\{/.exec(rest);
+    if (schedM) {
+      hasSchedule = true;
+      const sname = schedM[1]!;
+      const rows = Number(schedM[2]);
+      const sOpen = openIdx + 1 + pos + schedM[0].length - 1;
+      const sClose = findMatchingBrace(cleaned, sOpen);
+      if (sClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in schedule "${sname}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      const sBody = cleaned.slice(sOpen + 1, sClose);
+      const visitM = /\bvisit\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/.exec(sBody);
+      const restoreM = /\brestore\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/.exec(sBody);
+      if (!visitM) {
+        errors.push(`${lc}: schedule "${sname}" missing "visit <perm>;".`);
+      } else {
+        const ref = visitM[1]!;
+        if (!perms.has(ref)) errors.push(`${lc}: schedule "${sname}" references undefined perm "${ref}".`);
+        else if (perms.get(ref) !== rows) {
+          errors.push(`${lc}: schedule "${sname}" perm "${ref}" length ${perms.get(ref)} != rows ${rows}.`);
+        }
+      }
+      if (!restoreM) {
+        errors.push(`${lc}: schedule "${sname}" missing "restore identity | <perm>;".`);
+      } else if (header.race === 'N03' && header.specVersion >= 2 && restoreM[1] !== 'identity') {
+        errors.push(`${lc}: N03 v2 schedule "${sname}" requires "restore identity;".`);
+      } else if (restoreM[1] !== 'identity' && !perms.has(restoreM[1]!)) {
+        errors.push(`${lc}: schedule "${sname}" restore references undefined perm "${restoreM[1]}".`);
+      }
+      astNodes += 3;
+      pos = sClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    const netM = /^network\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*width\s*:\s*([0-9]+)\s*,\s*top_k\s*:\s*([0-9]+)\s*\)\s*\{/.exec(rest);
+    if (netM) {
+      hasNetwork = true;
+      const nname = netM[1]!;
+      const width = Number(netM[2]);
+      const topK = Number(netM[3]);
+      const nOpen = openIdx + 1 + pos + netM[0].length - 1;
+      const nClose = findMatchingBrace(cleaned, nOpen);
+      if (nClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in network "${nname}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      if (networks.has(nname)) errors.push(`${lc}: Duplicate network "${nname}".`);
+      if (width < 2 || topK < 1 || topK > width) {
+        errors.push(`${lc}: network "${nname}" requires width >= 2 and 1 <= top_k <= width.`);
+      }
+      const wCount = validateCmpBlock(
+        cleaned.slice(nOpen + 1, nClose),
+        nOpen + 1,
+        cleaned,
+        baseLine,
+        width,
+        SBEAN_V2_MAX_WIRES,
+        `network "${nname}"`,
+        errors,
+      );
+      wireCount += wCount;
+      astNodes += 1 + wCount;
+      networks.set(nname, { width, topK });
+      pos = nClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    const dagM = /^dag\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*inputs\s*:\s*([0-9]+)\s*,\s*outputs\s*:\s*([0-9]+)\s*\)\s*\{/.exec(rest);
+    if (dagM) {
+      const dname = dagM[1]!;
+      const nIn = Number(dagM[2]);
+      const nOut = Number(dagM[3]);
+      const dOpen = openIdx + 1 + pos + dagM[0].length - 1;
+      const dClose = findMatchingBrace(cleaned, dOpen);
+      if (dClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in dag "${dname}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      const dBody = cleaned.slice(dOpen + 1, dClose);
+      const defined = new Set<string>();
+      let sawOut = false;
+      for (const rawStmt of dBody.split(';')) {
+        const s = rawStmt.trim();
+        if (!s) continue;
+        const nm = /^node\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([a-z]+)\s*\(([^)]*)\)$/.exec(s);
+        if (nm) {
+          const nid = nm[1]!;
+          const op = nm[2]!;
+          if (defined.has(nid)) errors.push(`${lc}: dag "${dname}" duplicate node "${nid}".`);
+          if (!DAG_OPS.has(op)) errors.push(`${lc}: dag "${dname}" unsupported op "${op}".`);
+          for (const rawArg of nm[3]!.split(',')) {
+            const arg = rawArg.trim();
+            if (!arg) continue;
+            const inM = /^in\[([0-9]+)\]$/.exec(arg);
+            if (inM) {
+              const idx = Number(inM[1]);
+              if (idx < 0 || idx >= nIn) errors.push(`${lc}: dag "${dname}" input in[${idx}] out of bounds (0..${nIn - 1}).`);
+            } else if (!defined.has(arg)) {
+              errors.push(`${lc}: dag "${dname}" node "${nid}" references undefined or cyclic operand "${arg}".`);
+            }
+          }
+          defined.add(nid);
+          astNodes += 1;
+          continue;
+        }
+        const outM = /^out\s*\[([^\]]*)\]$/.exec(s);
+        if (outM) {
+          sawOut = true;
+          const outs = outM[1]!.split(',').map((t) => t.trim()).filter(Boolean);
+          if (outs.length !== nOut) errors.push(`${lc}: dag "${dname}" out has ${outs.length} items, expected ${nOut}.`);
+          for (const o of outs) {
+            const inM = /^in\[([0-9]+)\]$/.exec(o);
+            if (inM) {
+              if (Number(inM[1]) >= nIn) errors.push(`${lc}: dag "${dname}" out ${o} out of bounds.`);
+            } else if (!defined.has(o)) {
+              errors.push(`${lc}: dag "${dname}" out references undefined node "${o}".`);
+            }
+          }
+          continue;
+        }
+        errors.push(`${lc}: Invalid statement inside dag "${dname}": "${s.slice(0, 48)}".`);
+      }
+      if (!sawOut) errors.push(`${lc}: dag "${dname}" missing "out [...];".`);
+      pos = dClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    const certM = /^cert\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{/.exec(rest);
+    if (certM) {
+      const cname = certM[1]!;
+      const cOpen = openIdx + 1 + pos + certM[0].length - 1;
+      const cClose = findMatchingBrace(cleaned, cOpen);
+      if (cClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in cert "${cname}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      const cInner = cleaned.slice(cOpen + 1, cClose);
+      const nodeWidths = new Map<string, number>();
+      let sawRoot = false;
+      let cp = 0;
+      while (cp < cInner.length) {
+        while (cp < cInner.length && /\s|;/.test(cInner[cp]!)) cp += 1;
+        if (cp >= cInner.length) break;
+        const clc = lineColAt(cleaned, cOpen + 1 + cp, baseLine);
+        const crest = cInner.slice(cp);
+
+        const leafM = /^leaf\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*width\s*:\s*([0-9]+)\s*,\s*top_k\s*:\s*([0-9]+)\s*\)\s*\{/.exec(crest);
+        if (leafM) {
+          const lid = leafM[1]!;
+          const lw = Number(leafM[2]);
+          const lOpen = cOpen + 1 + cp + leafM[0].length - 1;
+          const lClose = findMatchingBrace(cleaned, lOpen);
+          if (lClose < 0) {
+            errors.push(`${clc}: Unclosed "{" in leaf "${lid}".`);
+            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+          }
+          if (nodeWidths.has(lid)) errors.push(`${clc}: Duplicate cert node "${lid}".`);
+          if (lw < 1 || lw > 8) errors.push(`${clc}: cert leaf "${lid}" width ${lw} exceeds maximum of 8.`);
+          const wCnt = validateCmpBlock(cleaned.slice(lOpen + 1, lClose), lOpen + 1, cleaned, baseLine, lw, 64, `leaf "${lid}"`, errors);
+          nodeWidths.set(lid, lw);
+          astNodes += 1 + wCnt;
+          cp = lClose + 1 - (cOpen + 1);
+          continue;
+        }
+
+        const emM = /^extract_max\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*width\s*:\s*([0-9]+)\s*,\s*top_k\s*:\s*([0-9]+)\s*\)\s*;/.exec(crest);
+        if (emM) {
+          const eid = emM[1]!;
+          const ew = Number(emM[2]);
+          if (nodeWidths.has(eid)) errors.push(`${clc}: Duplicate cert node "${eid}".`);
+          nodeWidths.set(eid, ew);
+          astNodes += 1;
+          cp += emM[0].length;
+          continue;
+        }
+
+        const mergeM = /^merge\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*left\s*:\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*right\s*:\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*top_k\s*:\s*([0-9]+)\s*\)\s*\{/.exec(crest);
+        if (mergeM) {
+          const mid = mergeM[1]!;
+          const lRef = mergeM[2]!;
+          const rRef = mergeM[3]!;
+          const k = Number(mergeM[4]);
+          const mOpen = cOpen + 1 + cp + mergeM[0].length - 1;
+          const mClose = findMatchingBrace(cleaned, mOpen);
+          if (mClose < 0) {
+            errors.push(`${clc}: Unclosed "{" in merge "${mid}".`);
+            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+          }
+          if (nodeWidths.has(mid)) errors.push(`${clc}: Duplicate cert node "${mid}".`);
+          if (!nodeWidths.has(lRef) || !nodeWidths.has(rRef)) {
+            errors.push(`${clc}: cert merge "${mid}" references undefined or cyclic child ("${lRef}", "${rRef}"). Cert DAGs must be strictly forward-only.`);
+            rejectionCategory = 'invalid_syntax';
+          }
+          const lw = nodeWidths.get(lRef) ?? 0;
+          const rw = nodeWidths.get(rRef) ?? 0;
+          const mergeWidth = Math.min(lw, k) + Math.min(rw, k);
+          const wCnt = validateCmpBlock(cleaned.slice(mOpen + 1, mClose), mOpen + 1, cleaned, baseLine, Math.max(mergeWidth, 2), 128, `merge "${mid}"`, errors);
+          nodeWidths.set(mid, lw + rw);
+          astNodes += 1 + wCnt;
+          cp = mClose + 1 - (cOpen + 1);
+          continue;
+        }
+
+        const pmergeM = /^partition_merge\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*left\s*:\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*right\s*:\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*left_wires\s*:\s*\[([^\]]*)\]\s*,\s*right_wires\s*:\s*\[([^\]]*)\]\s*,\s*top_k\s*:\s*([0-9]+)\s*\)\s*\{/.exec(crest);
+        if (pmergeM) {
+          const mid = pmergeM[1]!;
+          const lRef = pmergeM[2]!;
+          const rRef = pmergeM[3]!;
+          const lWires = parseIntList(pmergeM[4]!);
+          const rWires = parseIntList(pmergeM[5]!);
+          const k = Number(pmergeM[6]);
+          const mOpen = cOpen + 1 + cp + pmergeM[0].length - 1;
+          const mClose = findMatchingBrace(cleaned, mOpen);
+          if (mClose < 0) {
+            errors.push(`${clc}: Unclosed "{" in partition_merge "${mid}".`);
+            return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+          }
+          if (nodeWidths.has(mid)) errors.push(`${clc}: Duplicate cert node "${mid}".`);
+          if (!nodeWidths.has(lRef) || !nodeWidths.has(rRef)) {
+            errors.push(`${clc}: cert partition_merge "${mid}" references undefined or cyclic child ("${lRef}", "${rRef}"). Cert DAGs must be strictly forward-only.`);
+            rejectionCategory = 'invalid_syntax';
+          }
+          const lw = nodeWidths.get(lRef) ?? 0;
+          const rw = nodeWidths.get(rRef) ?? 0;
+          if (!lWires || !rWires || lWires.length !== lw || rWires.length !== rw) {
+            errors.push(`${clc}: partition_merge "${mid}" left_wires/right_wires lengths must match child widths (${lw}, ${rw}).`);
+          } else {
+            const total = lw + rw;
+            const isStrictAsc = (arr: number[]) => arr.every((v, idx) => idx === 0 || v > arr[idx - 1]!);
+            const union = new Set([...lWires, ...rWires]);
+            if (!isStrictAsc(lWires) || !isStrictAsc(rWires) || union.size !== total || Math.min(...union) !== 0 || Math.max(...union) !== total - 1) {
+              errors.push(`${clc}: partition_merge "${mid}" requires disjoint strictly-increasing index subsets covering 0..${total - 1}.`);
+            }
+          }
+          const mergeWidth = Math.min(lw, k) + Math.min(rw, k);
+          const wCnt = validateCmpBlock(cleaned.slice(mOpen + 1, mClose), mOpen + 1, cleaned, baseLine, Math.max(mergeWidth, 2), 128, `partition_merge "${mid}"`, errors);
+          nodeWidths.set(mid, lw + rw);
+          astNodes += 1 + wCnt;
+          cp = mClose + 1 - (cOpen + 1);
+          continue;
+        }
+
+        const rootM = /^root\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/.exec(crest);
+        if (rootM) {
+          sawRoot = true;
+          if (!nodeWidths.has(rootM[1]!)) {
+            errors.push(`${clc}: cert "${cname}" root "${rootM[1]}" is undefined.`);
+          }
+          cp += rootM[0].length;
+          continue;
+        }
+
+        errors.push(`${clc}: Unexpected statement inside cert "${cname}": "${crest.slice(0, 48)}".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+      }
+      if (!sawRoot) errors.push(`${lc}: cert "${cname}" missing "root <node>;".`);
+      pos = cClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    errors.push(`${lc}: Unexpected declaration inside alg module: "${rest.slice(0, 48)}".`);
+    return { astNodes, wireCount, rejectionCategory: 'invalid_syntax' };
+  }
+
+  if (astNodes > SBEAN_V2_MAX_AST_NODES) {
+    errors.push(`${baseLine}:1: AST node count (${astNodes}) exceeds limit of ${SBEAN_V2_MAX_AST_NODES}.`);
+    rejectionCategory = 'resource_limit_exceeded';
+  }
+  if (header.race === 'N03' && header.specVersion >= 2 && !hasSchedule) {
+    errors.push(`${baseLine}:1: N03 v2 #@kind alg requires a perm and schedule declaration.`);
+  }
+  if (header.race === 'O02' && header.specVersion >= 1 && !hasNetwork) {
+    errors.push(`${baseLine}:1: O02 v1 #@kind alg requires a network declaration.`);
+  }
+  return { astNodes, wireCount, rejectionCategory };
+}
+
+function validateSbeanBound(
+  rawBody: string,
+  baseLine: number,
+  errors: string[],
+  warnings: string[],
+): { rejectionCategory: SbeanRejectionCategory } {
+  const cleaned = stripLineCommentsPreservePos(rawBody);
+  const m = /^\s*bound\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{/.exec(cleaned);
+  if (!m) {
+    errors.push(`${baseLine}:1: Expected "bound <name> { strategy ...; admissible_space \\"...\\"; lower_bound <nat>; }".`);
+    return { rejectionCategory: 'invalid_syntax' };
+  }
+  const openIdx = m[0].length - 1;
+  const closeIdx = findMatchingBrace(cleaned, openIdx);
+  if (closeIdx < 0) {
+    errors.push(`${lineColAt(cleaned, openIdx, baseLine)}: Unclosed "{" in bound "${m[1]}".`);
+    return { rejectionCategory: 'invalid_syntax' };
+  }
+  const inner = cleaned.slice(openIdx + 1, closeIdx);
+  const stratM = /\bstrategy\s+([a-z_]+)\s*;/.exec(inner);
+  const spaceM = /\badmissible_space\s+"([^"]+)"\s*;/.exec(inner);
+  const lbM = /\blower_bound\s+([0-9]+)\s*;/.exec(inner);
+  if (!stratM || !BOUND_STRATEGIES.has(stratM[1]!)) {
+    errors.push(`${baseLine}:1: bound "${m[1]}" requires valid strategy (${[...BOUND_STRATEGIES].join(' | ')}).`);
+  }
+  if (!spaceM) errors.push(`${baseLine}:1: bound "${m[1]}" missing admissible_space "<str>";.`);
+  if (!lbM) errors.push(`${baseLine}:1: bound "${m[1]}" missing non-negative integer lower_bound <nat>;.`);
+  if (errors.length > 0) {
+    return { rejectionCategory: 'invalid_syntax' };
+  }
+  const disabledMsg =
+    'Production lower-bound verifier is disabled_pending_reviewed_verifier (lower_bound_verifier_disabled). No optimality claim is accepted until an independently reviewed verifier is enabled.';
+  warnings.push(disabledMsg);
+  errors.push(disabledMsg);
+  return { rejectionCategory: 'lower_bound_verifier_disabled' };
+}
 
 function hasForbiddenDotDot(text: string, allowBeanRanges: boolean): boolean {
   if (!allowBeanRanges) return text.includes('..');
@@ -557,28 +1077,32 @@ export function validateSbean(
     errors.push('NUL bytes are not allowed in .sbean files.');
   }
   if (byteLength === 0 || rawSource.trim().length === 0) {
-    errors.push('Submission is empty. Paste a .sbean v1 payload starting with "#@sbean version=1".');
-  }
-  if (byteLength > SBEAN_MAX_BYTES) {
-    errors.push(
-      `Payload exceeds byte cap (${byteLength.toLocaleString('en-US')} bytes; limit is ${SBEAN_MAX_BYTES.toLocaleString('en-US')} bytes).`,
-    );
+    errors.push('Submission is empty. Paste a Safe Bean payload starting with "#@sbean version=2" (or legacy "version=1").');
   }
 
   const normalized = rawSource.replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
   const lineCount = lines.length;
-  if (lineCount > SBEAN_MAX_LINES) {
-    errors.push(`Payload exceeds line limit (${lineCount} lines; limit is ${SBEAN_MAX_LINES} lines).`);
+  const isV2Hint = (lines[0] ?? '').trim() === '#@sbean version=2';
+  const maxBytes = isV2Hint ? SBEAN_V2_MAX_BYTES : SBEAN_MAX_BYTES;
+  const maxLines = isV2Hint ? SBEAN_V2_MAX_LINES : SBEAN_MAX_LINES;
+  if (byteLength > maxBytes) {
+    errors.push(
+      `Payload exceeds byte cap (${byteLength.toLocaleString('en-US')} bytes; limit is ${maxBytes.toLocaleString('en-US')} bytes).`,
+    );
+  }
+  if (lineCount > maxLines) {
+    errors.push(`Payload exceeds line limit (${lineCount} lines; limit is ${maxLines} lines).`);
   }
 
-  // Mandatory 5-line header block immediately at top.
+  // Mandatory header block immediately at top (v1: 5 directives; v2: 5 + optional #@case).
   const directives = new Map<string, string>();
+  const directiveOrder: string[] = [];
   let headerEnded = false;
   for (let i = 0; i < lines.length; i++) {
     const trimmed = (lines[i] ?? '').trim();
     if (!headerEnded && i === 0 && trimmed === '') {
-      errors.push('Header must begin on line 1 with "#@sbean version=1" (no leading blank lines).');
+      errors.push('Header must begin on line 1 with "#@sbean version=2" or "#@sbean version=1" (no leading blank lines).');
       headerEnded = true;
       continue;
     }
@@ -594,7 +1118,8 @@ export function validateSbean(
       }
       const key = match[1]!;
       const value = match[2]!.trim();
-      if (!(REQUIRED_DIRECTIVES as readonly string[]).includes(key)) {
+      const allowedList: readonly string[] = isV2Hint ? ALLOWED_V2_DIRECTIVES : REQUIRED_DIRECTIVES;
+      if (!allowedList.includes(key)) {
         errors.push(`Unknown #@ directive "${key}" on line ${i + 1}.`);
         continue;
       }
@@ -603,6 +1128,7 @@ export function validateSbean(
         continue;
       }
       directives.set(key, value);
+      directiveOrder.push(key);
     } else {
       headerEnded = true;
     }
@@ -618,51 +1144,74 @@ export function validateSbean(
   const kindVal = directives.get('kind');
   const raceVal = directives.get('race');
   const specVal = directives.get('spec_version');
+  const caseVal = directives.get('case');
   const parentVal = directives.get('parent');
+  const isV2 = versionVal === 'version=2';
 
-  if (versionVal !== undefined && versionVal !== 'version=1') {
-    errors.push(`Unsupported header "#@sbean ${versionVal}". Expected "#@sbean version=1".`);
+  if (versionVal !== undefined && versionVal !== 'version=1' && versionVal !== 'version=2') {
+    errors.push(`Unsupported header "#@sbean ${versionVal}". Expected "#@sbean version=2" or "#@sbean version=1".`);
   }
-  if (kindVal !== undefined && kindVal !== 'bean' && kindVal !== 'cbean') {
-    errors.push(`Invalid "#@kind ${kindVal}". Use "bean" or "cbean".`);
+  if (isV2) {
+    const expectedOrder = directives.has('case')
+      ? ['sbean', 'kind', 'race', 'spec_version', 'case', 'parent']
+      : ['sbean', 'kind', 'race', 'spec_version', 'parent'];
+    if (directiveOrder.length === expectedOrder.length && directiveOrder.some((k, idx) => k !== expectedOrder[idx])) {
+      errors.push(`Safe Bean v2 header directives must appear in exact order: ${expectedOrder.map((k) => `#@${k}`).join(', ')}.`);
+    }
+    if (kindVal !== undefined && kindVal !== 'alg' && kindVal !== 'bound' && kindVal !== 'bean' && kindVal !== 'cbean') {
+      errors.push(`Invalid v2 "#@kind ${kindVal}". Use "alg", "bound", "bean", or "cbean".`);
+    }
+    if (caseVal !== undefined && !CASE_ID_RE.test(caseVal)) {
+      errors.push(`Invalid "#@case ${caseVal}". Expected a case identifier like N03-1 or O02-1.`);
+    }
+  } else if (kindVal !== undefined && kindVal !== 'bean' && kindVal !== 'cbean') {
+    errors.push(`Invalid "#@kind ${kindVal}". Use "bean" or "cbean" (or "#@sbean version=2" for "alg"/"bound").`);
   }
   if (raceVal !== undefined && !RACE_ID_RE.test(raceVal)) {
     errors.push(
-      `Invalid "#@race ${raceVal}". Expected a family ID (e.g. A01, M02, M03) or demo-spmv/demo-causal/demo-ternary.`,
+      `Invalid "#@race ${raceVal}". Expected a family ID (e.g. A01, M02, M03, N03, O02) or demo-spmv/demo-causal/demo-ternary.`,
     );
   }
   if (specVal !== undefined && !SPEC_VERSION_RE.test(specVal)) {
     errors.push(`Invalid "#@spec_version ${specVal}". Expected a positive integer >= 1.`);
   }
-  if (
+  const parentValid =
     parentVal !== undefined &&
-    parentVal !== 'none' &&
-    (!ENTRY_ID_RE.test(parentVal) || parentVal.includes('..'))
-  ) {
-    errors.push(`Invalid "#@parent ${parentVal}". Use "none" or a valid entry ID without "..".`);
+    (parentVal === 'none' ||
+      (isV2 && parentVal === 'baseline') ||
+      (ENTRY_ID_RE.test(parentVal) && !parentVal.includes('..')));
+  if (parentVal !== undefined && !parentValid) {
+    errors.push(
+      isV2
+        ? `Invalid "#@parent ${parentVal}". Use "none", "baseline", or a valid entry ID without "..".`
+        : `Invalid "#@parent ${parentVal}". Use "none" or a valid entry ID without "..".`,
+    );
   }
 
   let header: SbeanHeader | null = null;
   if (
-    versionVal === 'version=1' &&
-    (kindVal === 'bean' || kindVal === 'cbean') &&
+    (versionVal === 'version=1' || versionVal === 'version=2') &&
+    ((isV2 && (kindVal === 'alg' || kindVal === 'bound' || kindVal === 'bean' || kindVal === 'cbean')) ||
+      (!isV2 && (kindVal === 'bean' || kindVal === 'cbean'))) &&
     raceVal !== undefined &&
     RACE_ID_RE.test(raceVal) &&
     specVal !== undefined &&
     SPEC_VERSION_RE.test(specVal) &&
-    parentVal !== undefined &&
-    (parentVal === 'none' || (ENTRY_ID_RE.test(parentVal) && !parentVal.includes('..')))
+    parentValid &&
+    (caseVal === undefined || CASE_ID_RE.test(caseVal))
   ) {
     header = {
-      version: 1,
-      kind: kindVal,
+      version: isV2 ? 2 : 1,
+      kind: kindVal as SbeanKind,
       race: raceVal,
       specVersion: Number(specVal),
-      parent: parentVal,
+      ...(isV2 ? { case: caseVal ?? null } : {}),
+      parent: parentVal!,
     };
   }
 
   const bodyStart = lines.findIndex((l) => !l.trim().startsWith('#@'));
+  const bodyBaseLine = bodyStart >= 0 ? bodyStart + 1 : lines.length + 1;
   const bodyText = bodyStart >= 0 ? lines.slice(bodyStart).join('\n') : '';
 
   for (const pat of SHARED_BLOCKED_PATTERNS) {
@@ -679,8 +1228,15 @@ export function validateSbean(
   let stageCount = 0;
   let hasBwdDag = false;
   let capsuleJson: Record<string, unknown> | null = null;
+  let rejectionCategory: SbeanRejectionCategory = null;
 
-  if (header?.kind === 'bean') {
+  if (header?.kind === 'alg') {
+    const algRes = validateSbeanAlg(bodyText, bodyBaseLine, header, errors);
+    rejectionCategory = algRes.rejectionCategory;
+  } else if (header?.kind === 'bound') {
+    const boundRes = validateSbeanBound(bodyText, bodyBaseLine, errors, warnings);
+    rejectionCategory = boundRes.rejectionCategory;
+  } else if (header?.kind === 'bean') {
     if (hasForbiddenDotDot(bodyText, true)) {
       errors.push('Blocked path traversal sequence ("..") outside Bean range syntax (e.g. 0..B).');
     }
@@ -848,16 +1404,24 @@ export function validateSbean(
       contractErrors.push(msg);
       errors.push(msg);
     }
-    if (options?.acceptedKinds && !options.acceptedKinds.includes(header.kind)) {
+    if (
+      options?.acceptedKinds &&
+      header.kind !== 'alg' &&
+      header.kind !== 'bound' &&
+      !options.acceptedKinds.includes(header.kind)
+    ) {
       const msg = `Kind "${header.kind}" is not accepted for ${options.expectedRace ?? header.race} (accepted: ${options.acceptedKinds.join(', ')}).`;
       contractErrors.push(msg);
       errors.push(msg);
     }
   }
 
-  const resources = header
-    ? analyzeSbeanResources(header.kind, header.race, bodyText, stageCount, options?.limitsOverride)
-    : emptyResources;
+  const resources =
+    header && (header.kind === 'bean' || header.kind === 'cbean')
+      ? analyzeSbeanResources(header.kind, header.race, bodyText, stageCount, options?.limitsOverride)
+      : header
+        ? { ...emptyResources, ok: true }
+        : emptyResources;
   if (header && !resources.ok) {
     errors.push(...resources.violations);
   }
@@ -880,6 +1444,8 @@ export function validateSbean(
     hasBwdDag,
     capsuleJson,
     resources,
+    caseId: header?.case ?? null,
+    rejectionCategory: errors.length > 0 ? (rejectionCategory ?? 'invalid_syntax') : rejectionCategory,
   };
 }
 
@@ -1015,6 +1581,60 @@ export function buildCbeanSyntaxTemplate(
     'EOF',
   ].join('\n');
 }
+
+/**
+ * Verified Safe Bean v2 `#@kind alg` example for N03 v2 (case N03-1).
+ */
+export const SAMPLE_SBEAN_N03_V2 = [
+  '#@sbean version=2',
+  '#@kind alg',
+  '#@race N03',
+  '#@spec_version 2',
+  '#@case N03-1',
+  '#@parent baseline',
+  'alg n03_case1_example {',
+  '  perm row_order[16] = [13, 1, 5, 9, 6, 10, 2, 14, 7, 3, 11, 15, 0, 12, 4, 8];',
+  '  schedule spmv_sched(rows: 16) {',
+  '    visit row_order;',
+  '    restore identity;',
+  '  }',
+  '}',
+].join('\n');
+
+/**
+ * Verified Safe Bean v2 `#@kind alg` example for O02 v1 (case O02-1).
+ */
+export const SAMPLE_SBEAN_O02_V1 = [
+  '#@sbean version=2',
+  '#@kind alg',
+  '#@race O02',
+  '#@spec_version 1',
+  '#@case O02-1',
+  '#@parent baseline',
+  'alg o02_case1_example {',
+  '  network topk_net(width: 16, top_k: 3) {',
+  '    cmp(0, 1); cmp(2, 3); cmp(0, 2); cmp(1, 3); cmp(1, 2);',
+  '    cmp(4, 5); cmp(6, 7); cmp(4, 6); cmp(5, 7); cmp(5, 6);',
+  '    cmp(0, 4); cmp(2, 6); cmp(2, 4); cmp(1, 5); cmp(1, 2);',
+  '    cmp(8, 9); cmp(10, 11); cmp(8, 10); cmp(9, 11); cmp(9, 10);',
+  '    cmp(12, 13); cmp(14, 15); cmp(12, 14); cmp(13, 15); cmp(13, 14);',
+  '    cmp(8, 12); cmp(10, 14); cmp(10, 12); cmp(9, 13); cmp(9, 10);',
+  '    cmp(0, 8); cmp(2, 10); cmp(2, 8); cmp(1, 9); cmp(1, 2);',
+  '  }',
+  '  cert topk_cert {',
+  '    leaf n0(width: 4, top_k: 3) {',
+  '      cmp(0, 1); cmp(2, 3); cmp(0, 2); cmp(1, 3); cmp(1, 2);',
+  '    };',
+  '    merge n1(left: n0, right: n0, top_k: 3) {',
+  '      cmp(0, 3); cmp(2, 5); cmp(2, 3); cmp(1, 4); cmp(1, 2);',
+  '    };',
+  '    merge n2(left: n1, right: n1, top_k: 3) {',
+  '      cmp(0, 3); cmp(2, 5); cmp(2, 3); cmp(1, 4); cmp(1, 2);',
+  '    };',
+  '    root n2;',
+  '  }',
+  '}',
+].join('\n');
 
 /**
  * Valid canonical `#@kind bean` payload matching checkers/bean/sbean.py.

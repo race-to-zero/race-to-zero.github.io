@@ -36,9 +36,13 @@ const entryCorrections = snapshot.corrections.filter(
 );
 
 const issueHref = safeHref(entry.issue_url);
+const effectiveBaseline =
+  entry.case_id && entry.case_baseline_cost != null
+    ? entry.case_baseline_cost
+    : entry.baseline_cost;
 const pct =
-  entry.work_cost !== null && entry.baseline_cost !== null && entry.baseline_cost > 0
-    ? computeProgressPct(entry.work_cost, entry.baseline_cost)
+  entry.work_cost !== null && effectiveBaseline !== null && effectiveBaseline > 0
+    ? computeProgressPct(entry.work_cost, effectiveBaseline)
     : null;
 
 const formalStatus = entry.formal_status ?? entry.status;
@@ -75,7 +79,9 @@ const gpuSummary = timing
 
     <div class="page-header">
       <span class={`badge ${decisionBadgeClass}`}>{entry.decision.replace(/_/g, ' ')}</span>
-      <h1 style="margin-top:10px;">{entry.race_id} v{entry.spec_version} · {entry.id}</h1>
+      <h1 style="margin-top:10px;">
+        {entry.race_id} v{entry.spec_version}{entry.case_id ? ` · ${entry.case_id}` : ''} · {entry.id}
+      </h1>
       <p class="page-lead">{entry.summary}</p>
       <div style="margin-top:14px;">
         <VerifyDrawer
@@ -94,13 +100,17 @@ const gpuSummary = timing
         </span>
       </div>
       <div class="stat-tile stat-open">
-        <span class="stat-label">Work cost</span>
+        <span class="stat-label">{entry.case_id ? `Work cost (${entry.case_id})` : 'Work cost'}</span>
         <span class="stat-value tabular">
-          {entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}
+          {entry.work_cost !== null
+            ? effectiveBaseline !== null && entry.case_id
+              ? `${entry.work_cost.toLocaleString('en-US')} / ${effectiveBaseline.toLocaleString('en-US')}`
+              : entry.work_cost.toLocaleString('en-US')
+            : '—'}
         </span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Savings vs baseline</span>
+        <span class="stat-label">{entry.case_id ? 'Savings vs case baseline' : 'Savings vs baseline'}</span>
         <span class="stat-value tabular">
           {pct !== null ? `${pct.toFixed(1)}%` : '—'}
         </span>
@@ -115,6 +125,14 @@ const gpuSummary = timing
       <h2>Lineage and decision</h2>
       <ul>
         <li><strong>Permanent link:</strong> <code>/entries/{entry.id}/</code></li>
+        {entry.case_id && (
+          <li>
+            <strong>Case:</strong> <code class="tabular">{entry.case_id}</code>
+            {entry.case_baseline_cost != null && (
+              <span> (frozen case baseline: <span class="tabular">{entry.case_baseline_cost.toLocaleString('en-US')}</span>{entry.all_cases_present === false ? '; single-case entry' : ''})</span>
+            )}
+          </li>
+        )}
         <li><strong>Recorded:</strong> <time datetime={entry.recorded_at}>{entry.recorded_at}</time></li>
         <li>
           <strong>Parent entry:</strong>{' '}
@@ -251,7 +269,7 @@ const gpuSummary = timing
           raceTitle: race?.title ?? family?.title ?? entry.race_id,
           specVersion: entry.spec_version,
           workUnit: race?.work_unit ?? family?.proposed_work_unit ?? 'units',
-          baselineCost: entry.baseline_cost,
+          baselineCost: effectiveBaseline,
           newCost: entry.work_cost,
           agentName: formatBirdName(entry.agent_name) || (entry.authorship_mode === 'ai_assisted' ? 'AI-assisted' : 'Human'),
           ownerHandle: entry.owner_handle,

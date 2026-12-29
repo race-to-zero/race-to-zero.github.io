@@ -444,4 +444,35 @@ describe('stage_2_competitive_race bootstrap verifier parity and gm licence hold
       rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+  // Also add negative test ensuring flagship repo cannot spoof trusted engine repo ID/slug
+  it('rejects race-to-zero/open-algorithm-agents and repo_id 1515721584 as governance or eng trust root', () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'rtz-repoid-neg-'));
+    try {
+      const fx = buildStage2Fixtures(tmpDir, {
+        openRaces: [{ id: 'N03', spec_version: 2, status: 'open', dispatch_enabled: true }],
+        cleanRoomSpecs: [
+          {
+            race_id: 'N03',
+            spec_version: 2,
+            production_clearance: 'cleared_clean_room_apache2',
+            code_imported: false,
+            test_data_imported: false,
+          },
+        ],
+      });
+      const regPath = path.join(tmpDir, 'reviewers.json');
+      const regObj = JSON.parse(readFileSync(regPath, 'utf8')) as Record<string, unknown>;
+      regObj.governance_source_repo = 'race-to-zero/open-algorithm-agents';
+      regObj.governance_source_repo_id = 1515721584;
+      const badRegBytes = JSON.stringify(regObj, null, 2);
+      writeFileSync(regPath, badRegBytes, 'utf8');
+      const decPath = path.join(tmpDir, 'decision.json');
+      const decObj = JSON.parse(readFileSync(decPath, 'utf8')) as Record<string, unknown>;
+      decObj.reviewer_registry_sha256 = createHash('sha256').update(badRegBytes, 'utf8').digest('hex');
+      writeFileSync(decPath, JSON.stringify(decObj, null, 2), 'utf8');
+      expect(() => fx.run()).toThrow(/untrusted_governance_source_repo/);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -3,7 +3,7 @@
 
 /**
  * Cross-repository contract: rtz-snapshot-v1
- * Exported by open-algorithm-agents into snapshots/public/ (production) and
+ * Exported by race-to-zero-engine into snapshots/public/ (production) and
  * snapshots/dev-fixtures/ (development_only), verified by SHA-256 manifest.
  */
 
@@ -50,9 +50,18 @@ export interface Tutorial {
   block_columns_by_row?: number[][];
 }
 
+export type SearchSpaceStatus =
+  | 'open'
+  | 'potentially_verifier_limited'
+  | 'verifier_limited'
+  | 'globally_optimal'
+  | 'closed';
+
 export interface CaseSpec {
   case_id: string;
   shape: Record<string, number | string>;
+  search_space_status?: SearchSpaceStatus;
+  search_space_note?: string | null;
 }
 
 export interface NumericalContract {
@@ -162,6 +171,55 @@ export interface FamilyRecord {
   maturity_label?: string;
   missing_primitives?: string[];
   package_info?: PackageInfo;
+  search_space_status?: SearchSpaceStatus;
+  search_space_note?: string | null;
+}
+
+export interface CaseIncumbentSummary {
+  cost: number;
+  baseline_cost: number;
+  reference_cost?: number | null;
+  savings_pct: number;
+  source: 'competitive_record' | 'verified_reference' | 'frozen_baseline';
+  entry_id: string | null;
+  search_space_status?: SearchSpaceStatus;
+  search_space_note?: string | null;
+}
+
+export type RaceLifecycleState = 'draft' | 'open' | 'optimal' | 'closed' | 'quarantined';
+export type LowerBoundStatus = 'unknown' | 'proved' | 'quarantined';
+
+export interface SolvedArchiveHistoryPoint {
+  label: string;
+  cost: number;
+  kind: 'baseline' | 'upper_bound' | 'lower_bound' | 'optimal';
+  owner_handle?: string;
+  recorded_at?: string;
+}
+
+export interface SolvedArchiveRecord {
+  id: string;
+  race_id: string;
+  spec_version: number;
+  title: string;
+  work_unit: string | null;
+  baseline_cost: number | null;
+  optimal_cost: number;
+  lower_bound: number;
+  optimality_gap_pct: number;
+  lifecycle_state: RaceLifecycleState;
+  solution_discoverer?: string | null;
+  optimality_prover?: string | null;
+  race_closer?: string | null;
+  upper_entry_id?: string | null;
+  lower_bound_entry_id?: string | null;
+  theorem?: string | null;
+  lean_version?: string | null;
+  axioms?: string[];
+  replay_command?: string | null;
+  closed_at?: string | null;
+  summary?: string;
+  history?: SolvedArchiveHistoryPoint[];
 }
 
 export interface ApprovedRace {
@@ -170,10 +228,28 @@ export interface ApprovedRace {
   title: string;
   family: string;
   status: Extract<FamilyStatus, 'open' | 'timing_only' | 'in_review' | 'retired'>;
+  lifecycle_state?: RaceLifecycleState;
+  lower_bound?: number | null;
+  lower_bound_status?: LowerBoundStatus;
+  optimality_gap_pct?: number | null;
+  solution_discoverer?: string | null;
+  optimality_prover?: string | null;
+  race_closer?: string | null;
+  closed_at?: string | null;
+  quarantine_reason?: string | null;
   summary: string;
   work_unit: string | null;
   baseline_cost: number | null;
   baseline_plan: Record<string, unknown> | null;
+  case_baselines?: Record<string, number>;
+  case_reference_incumbents?: Record<string, number>;
+  reference_total_cost?: number;
+  reference_points?: number;
+  case_incumbents?: Record<string, CaseIncumbentSummary>;
+  search_space_status?: SearchSpaceStatus;
+  search_space_note?: string | null;
+  aggregate_incumbent_cost?: number;
+  aggregate_savings_pct?: number;
   cases: CaseSpec[];
   precision: string;
   device_target: string;
@@ -216,6 +292,11 @@ export interface EvidenceEntry {
   gpu_benchmarking?: string;
   work_cost: number | null;
   baseline_cost: number | null;
+  case_id?: string | null;
+  case_baseline_cost?: number | null;
+  all_cases_present?: boolean;
+  entry_kind?: 'upper_bound' | 'lower_bound';
+  lower_bound_strategy?: string | null;
   savings_pct: number | null;
   delta_from_parent: number | null;
   case_costs?: Record<string, number>;
@@ -848,6 +929,7 @@ export interface SnapshotV1 {
   families: FamilyRecord[];
   references: Record<string, ReferenceEntry>;
   open_races: ApprovedRace[];
+  solved_archive?: SolvedArchiveRecord[];
   entries: EvidenceEntry[];
   gpu_timings: GpuTimingResult[];
   corrections: CorrectionEntry[];

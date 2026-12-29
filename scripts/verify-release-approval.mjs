@@ -5,7 +5,7 @@
 /**
  * Fail-closed two-commit (A vs B) release approval, deterministic archive packing,
  * SLSA v1 attestation verification, independent reviewer trust-root, and explicit
- * role-quorum verifier (exact parity with open-algorithm-agents/security/release_gates.py).
+ * role-quorum verifier (exact parity with race-to-zero-engine/security/release_gates.py).
  * Pure Node 22 stdlib (zero external dependencies).
  *
  * Modes:
@@ -47,7 +47,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const TRUSTED_CANDIDATE_WORKFLOW = '.github/workflows/release-candidate.yml';
-export const TRUSTED_ENG_REPO = 'race-to-zero/open-algorithm-agents';
+export const TRUSTED_ENG_REPO = 'race-to-zero/race-to-zero-engine';
+export const TRUSTED_ENG_REPO_ID = 1515109377;
+export const FORBIDDEN_ENG_REPOS = new Set(['race-to-zero/open-algorithm-agents']);
+export const FORBIDDEN_ENG_REPO_IDS = new Set([1515721584]);
 export const SLSA_PROVENANCE_V1_TYPE = 'https://slsa.dev/provenance/v1';
 export const STAGE_0_REQUIRED_TEST_CHECKS = Object.freeze([
   'verify_dist_clean',
@@ -141,6 +144,7 @@ const REGISTRY_REQUIRED_KEYS = [
 ];
 const REGISTRY_ALLOWED_KEYS = new Set([
   ...REGISTRY_REQUIRED_KEYS,
+  'governance_source_repo_id',
   'governance_mode',
   'target_governance_mode',
   'notes',
@@ -192,7 +196,10 @@ const CROSS_REPO_PROV_REQUIRED_KEYS = [
   'contracts_sha256',
   'reviewer_registry_sha256',
 ];
-const CROSS_REPO_PROV_ALLOWED_KEYS = new Set(CROSS_REPO_PROV_REQUIRED_KEYS);
+const CROSS_REPO_PROV_ALLOWED_KEYS = new Set([
+  ...CROSS_REPO_PROV_REQUIRED_KEYS,
+  'eng_repo_id',
+]);
 const ATTESTATION_REQUIRED_KEYS = [
   'subject_name',
   'subject_digest_sha256',
@@ -894,8 +901,22 @@ function validateReviewerRegistryStrict(registryObj, nowMs) {
   if (nowMs >= regExpiresMs) {
     fail(`reviewer_registry_expired: registry expired at ${registryObj.expires_utc}.`);
   }
+  if (
+    typeof registryObj.governance_source_repo === 'string' &&
+    FORBIDDEN_ENG_REPOS.has(registryObj.governance_source_repo)
+  ) {
+    fail(`untrusted_governance_source_repo: "${registryObj.governance_source_repo}" is the public flagship/PR repo, not the trusted engine repo "${TRUSTED_ENG_REPO}".`);
+  }
   if (registryObj.governance_source_repo !== TRUSTED_ENG_REPO) {
     fail(`untrusted_governance_source_repo: expected "${TRUSTED_ENG_REPO}".`);
+  }
+  if (registryObj.governance_source_repo_id !== undefined) {
+    if (FORBIDDEN_ENG_REPO_IDS.has(registryObj.governance_source_repo_id)) {
+      fail(`untrusted_governance_source_repo_id: ${registryObj.governance_source_repo_id} belongs to flagship/PR repo, not engine ${TRUSTED_ENG_REPO_ID}.`);
+    }
+    if (registryObj.governance_source_repo_id !== TRUSTED_ENG_REPO_ID) {
+      fail(`untrusted_governance_source_repo_id: expected ${TRUSTED_ENG_REPO_ID}, got ${JSON.stringify(registryObj.governance_source_repo_id)}.`);
+    }
   }
   if (
     typeof registryObj.governance_commit_sha !== 'string' ||
@@ -1246,7 +1267,7 @@ export function verifyDecision({
     strictExactPolicy = true;
   } else {
     const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-    const defaultPolicy = path.resolve(scriptDir, '..', '..', 'open-algorithm-agents', 'security', 'approval_policy.json');
+    const defaultPolicy = path.resolve(scriptDir, '..', '..', 'race-to-zero-engine', 'security', 'approval_policy.json');
     if (existsSync(defaultPolicy)) {
       approvalPolicyObj = parseJsonStrict(readFileSync(defaultPolicy), 'approval_policy', MAX_DECISION_BYTES, 24);
     }
@@ -1490,7 +1511,7 @@ export function verifyDecision({
     const scriptDir = path.dirname(fileURLToPath(import.meta.url));
     const candidateProv =
       licenceProvenancePath ??
-      path.resolve(scriptDir, '..', '..', 'open-algorithm-agents', 'challenges', 'provenance', 'licence_provenance.json');
+      path.resolve(scriptDir, '..', '..', 'race-to-zero-engine', 'challenges', 'provenance', 'licence_provenance.json');
     checkOpenRacesLicenceClearance(snapshot.open_races, candidateProv);
   } else {
     if (snapshot.intake_paused !== true) {
@@ -1504,7 +1525,7 @@ export function verifyDecision({
         const scriptDir = path.dirname(fileURLToPath(import.meta.url));
         const candidateProv =
           licenceProvenancePath ??
-          path.resolve(scriptDir, '..', '..', 'open-algorithm-agents', 'challenges', 'provenance', 'licence_provenance.json');
+          path.resolve(scriptDir, '..', '..', 'race-to-zero-engine', 'challenges', 'provenance', 'licence_provenance.json');
         checkOpenRacesLicenceClearance(snapshot.open_races, candidateProv);
       }
       fail('snapshot.open_races must be empty under stage_0_static_website.');
@@ -1574,8 +1595,19 @@ export function verifyDecision({
     CROSS_REPO_PROV_ALLOWED_KEYS,
     'artifact_evidence.cross_repo_provenance',
   );
+  if (typeof crp.eng_repo === 'string' && FORBIDDEN_ENG_REPOS.has(crp.eng_repo)) {
+    fail(`cross_repo_provenance_eng_repo_mismatch: "${crp.eng_repo}" is the public flagship/PR repo, not trusted engine "${TRUSTED_ENG_REPO}".`);
+  }
   if (crp.eng_repo !== TRUSTED_ENG_REPO) {
     fail(`cross_repo_provenance_eng_repo_mismatch: expected "${TRUSTED_ENG_REPO}".`);
+  }
+  if (crp.eng_repo_id !== undefined) {
+    if (FORBIDDEN_ENG_REPO_IDS.has(crp.eng_repo_id)) {
+      fail(`cross_repo_provenance_eng_repo_id_mismatch: ${crp.eng_repo_id} belongs to flagship/PR repo, not engine ${TRUSTED_ENG_REPO_ID}.`);
+    }
+    if (crp.eng_repo_id !== TRUSTED_ENG_REPO_ID) {
+      fail(`cross_repo_provenance_eng_repo_id_mismatch: expected ${TRUSTED_ENG_REPO_ID}, got ${JSON.stringify(crp.eng_repo_id)}.`);
+    }
   }
   if (crp.eng_repo_commit_sha !== decision.eng_repo_commit_sha) {
     fail('cross_repo_provenance_eng_sha_mismatch: does not match decision.eng_repo_commit_sha.');

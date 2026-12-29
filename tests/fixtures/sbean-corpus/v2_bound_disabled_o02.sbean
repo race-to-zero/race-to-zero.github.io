@@ -1,0 +1,12 @@
+#@sbean version=2
+#@kind bound
+#@race O02
+#@spec_version 1
+#@case O02-1
+#@parent none
+bound o02_lower_bound_attempt {
+  strategy combinatorial;
+  admissible_space "all_comparator_networks_16_3";
+  lower_bound 30;
+  witness "unreviewed_claim";
+}

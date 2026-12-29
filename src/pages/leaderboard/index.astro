@@ -4,7 +4,7 @@
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import VerifyDrawer from '../../components/VerifyDrawer.astro';
-import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
+import { PARTICIPATION_FULL_NOTICE, VERIFIER_LIMITED_MESSAGE } from '../../config/site';
 import rawSnapshot from '../../data/snapshot.json';
 import type { FamilyRecord, SnapshotV1 } from '../../types/snapshot';
 import {
@@ -56,7 +56,31 @@ const standingsRows = orderedRaceIds.map((id) => {
       e.status !== 'failed_check' &&
       e.work_cost !== null,
   );
-  const bestEntry = raceEntries.sort((a, b) => (a.work_cost ?? Infinity) - (b.work_cost ?? Infinity))[0] ?? null;
+  // Only treat full-race entries as aggregate incumbents; never display single-case cost against aggregate baseline.
+  const fullRaceEntries = raceEntries.filter((e) => !e.case_id || e.all_cases_present === true);
+  const bestFullEntry =
+    fullRaceEntries.sort((a, b) => (a.work_cost ?? Infinity) - (b.work_cost ?? Infinity))[0] ?? null;
+  const hasCaseBreakdown = Boolean(
+    openRace?.case_incumbents && Object.keys(openRace.case_incumbents).length > 0,
+  );
+  const caseBreakdownParts =
+    hasCaseBreakdown && openRace?.case_incumbents
+      ? Object.keys(openRace.case_incumbents)
+          .sort()
+          .map((cid) => {
+            const ci = openRace.case_incumbents![cid]!;
+            const tag = ci.source === 'competitive_record' ? ' (rec)' : '';
+            return `${cid}: ${ci.cost.toLocaleString('en-US')}${tag}`;
+          })
+      : [];
+  const hasAnyCompetitiveCase =
+    hasCaseBreakdown &&
+    openRace?.case_incumbents &&
+    Object.values(openRace.case_incumbents).some((ci) => ci.source === 'competitive_record');
+  const hasAnyRefCase =
+    hasCaseBreakdown &&
+    openRace?.case_incumbents &&
+    Object.values(openRace.case_incumbents).some((ci) => ci.source === 'verified_reference');
 
   const raceTimings = snapshot.gpu_timings.filter((t) => t.race_id === id && t.checks_passed);
   const hasReproduced = raceTimings.some((t) => t.operator_status === 'reproduced');
@@ -99,19 +123,48 @@ const standingsRows = orderedRaceIds.map((id) => {
 
   const incumbent = isTimingOnly
     ? 'No work record'
-    : bestEntry
-      ? `${bestEntry.work_cost?.toLocaleString('en-US')} (${formatAttribution(bestEntry)})`
-      : 'Baseline (unbeaten)';
+    : openRace?.aggregate_incumbent_cost !== undefined && openRace.baseline_cost !== null
+      ? (() => {
+          const agg = openRace.aggregate_incumbent_cost;
+          const base = openRace.baseline_cost;
+          const pctVal =
+            openRace.aggregate_savings_pct !== undefined
+              ? openRace.aggregate_savings_pct
+              : computeProgressPct(agg, base);
+          const label = hasAnyCompetitiveCase
+            ? `${agg.toLocaleString('en-US')} / ${base.toLocaleString('en-US')} (−${pctVal.toFixed(1)}%)`
+            : hasAnyRefCase
+              ? `${agg.toLocaleString('en-US')} / ${base.toLocaleString('en-US')} (−${pctVal.toFixed(1)}% ref floor)`
+              : `Baseline ${base.toLocaleString('en-US')} (unbeaten)`;
+          return label;
+        })()
+      : bestFullEntry
+        ? `${bestFullEntry.work_cost?.toLocaleString('en-US')} (${formatAttribution(bestFullEntry)})`
+        : 'Baseline (unbeaten)';
+
+  const searchSpaceStatuses: (string | undefined)[] = [
+    openRace?.search_space_status,
+    family?.search_space_status,
+    ...(family?.cases ?? []).map((c) => c.search_space_status),
+    ...Object.values(openRace?.case_incumbents ?? {}).map((ci) => ci.search_space_status),
+  ];
+  const searchSpaceFlag = searchSpaceStatuses.includes('verifier_limited')
+    ? 'verifier_limited'
+    : searchSpaceStatuses.includes('potentially_verifier_limited')
+      ? 'potentially_verifier_limited'
+      : null;
 
   return {
     id,
     title: openRace?.title ?? family?.title ?? id,
     metric,
     incumbent,
+    caseBreakdown: caseBreakdownParts.join(' · '),
     gpuStatus,
     raceState,
     stateBadgeClass,
     isTimingOnly,
+    searchSpaceFlag,
   };
 });
 
@@ -170,7 +223,10 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
             Launch targets (A01, M01 timing-only, M02) and next candidates (M03, N03, A03, O02).
           </p>
         </div>
-        <a class="btn-secondary" href="/races/">Browse all {snapshot.counts.draft_families} families</a>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <a class="btn-secondary" href="/archive/">Solved archive</a>
+          <a class="btn-secondary" href="/races/">Browse all {snapshot.counts.draft_families} families</a>
+        </div>
       </div>
       <div class="table-wrap">
         <table class="data-table">
@@ -191,7 +247,12 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
                   <div class="lb-row-title">{row.title}</div>
                 </td>
                 <td>{row.metric}</td>
-                <td class="tabular">{row.incumbent}</td>
+                <td class="tabular">
+                  {row.incumbent}
+                  {row.caseBreakdown && (
+                    <div class="lb-row-title tabular">{row.caseBreakdown}</div>
+                  )}
+                </td>
                 {!gpuDisabledByPolicy && (
                   <td>
                     <span class={`badge ${row.gpuStatus === 'Reproduced' ? 'badge-open' : row.gpuStatus === 'Provisional' ? 'badge-review' : row.gpuStatus === 'Failed check' ? 'badge-retired' : 'badge-draft'}`}>
@@ -200,7 +261,22 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
                   </td>
                 )}
                 <td>
-                  <span class={`badge ${row.stateBadgeClass}`}>{row.raceState}</span>
+                  <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                    <span class={`badge ${row.stateBadgeClass}`}>{row.raceState}</span>
+                    {row.searchSpaceFlag === 'verifier_limited' && (
+                      <span class="badge badge-timing" title={VERIFIER_LIMITED_MESSAGE}>
+                        Verifier-limited
+                      </span>
+                    )}
+                    {row.searchSpaceFlag === 'potentially_verifier_limited' && (
+                      <span class="badge badge-review" title={VERIFIER_LIMITED_MESSAGE}>
+                        Potentially verifier-limited
+                      </span>
+                    )}
+                  </div>
+                  {row.searchSpaceFlag && (
+                    <div class="lb-row-title" style="max-width:340px;">{VERIFIER_LIMITED_MESSAGE}</div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -247,7 +323,9 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
         <div class="lb-empty">
           <h3>No verified competitive points awarded yet</h3>
           <p>
-            No races are open in this snapshot ({snapshot.counts.open_races} open races).
+            {snapshot.counts.open_races > 0
+              ? `${snapshot.counts.open_races} competitive race${snapshot.counts.open_races === 1 ? ' is' : 's are'} open; awaiting the first verified record-beating entry.`
+              : `No races are open in this snapshot (${snapshot.counts.open_races} open races).`}{' '}
             Only verified competitive contributions with signed receipts appear here.
           </p>
           <p class="tabular lb-meta">

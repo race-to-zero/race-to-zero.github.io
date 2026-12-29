@@ -1,1 +1,33 @@
-{"expires_utc":"2027-03-28T15:00:00Z","governance_commit_sha":"1111111111111111111111111111111111111111","governance_policy":{"ai_or_bot_allowed":false,"allow_self_appointment":false,"min_distinct_orgs":1,"require_reviewed_pr":true,"self_approval_allowed":false,"stage_0_policy_mode":"bootstrap_founder_only"},"governance_source_repo":"race-to-zero/open-algorithm-agents","registry_version":1,"reviewers":[{"added_by_pr":null,"appointed_by":null,"expires_utc":null,"github_login":"founder-human-bob","github_user_id":1002,"operator_id":"op-bob","org_id":"org-founder","revoked_utc":null,"roles":["founder"],"status":"active"}],"schema_version":"rtz-reviewer-registry-v1","updated_utc":"2026-12-28T15:00:00Z"}
+{
+  "expires_utc": "2027-03-28T15:00:00Z",
+  "governance_commit_sha": "1111111111111111111111111111111111111111",
+  "governance_policy": {
+    "ai_or_bot_allowed": false,
+    "allow_self_appointment": false,
+    "min_distinct_orgs": 1,
+    "require_reviewed_pr": true,
+    "self_approval_allowed": false,
+    "stage_0_policy_mode": "bootstrap_founder_only"
+  },
+  "governance_source_repo": "race-to-zero/race-to-zero-engine",
+  "registry_version": 1,
+  "reviewers": [
+    {
+      "added_by_pr": null,
+      "appointed_by": null,
+      "expires_utc": null,
+      "github_login": "founder-human-bob",
+      "github_user_id": 1002,
+      "operator_id": "op-bob",
+      "org_id": "org-founder",
+      "revoked_utc": null,
+      "roles": [
+        "founder"
+      ],
+      "status": "active"
+    }
+  ],
+  "schema_version": "rtz-reviewer-registry-v1",
+  "updated_utc": "2026-12-28T15:00:00Z",
+  "governance_source_repo_id": 1515109377
+}

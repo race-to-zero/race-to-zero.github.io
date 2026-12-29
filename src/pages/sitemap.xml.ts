@@ -27,6 +27,7 @@ const STATIC_PATHS = [
   'verify/',
   'results/',
   'leaderboard/',
+  'archive/',
   'entries/',
   'log/',
   'contributors/',

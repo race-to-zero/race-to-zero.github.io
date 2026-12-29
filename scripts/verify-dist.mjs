@@ -262,8 +262,8 @@ if (!existsSync(agentTxtPath)) {
   if (!agentTxt.startsWith('SPECIFY THE MATHEMATICS.')) {
     fail('dist/agent.txt must open with the Bitter Lesson motto');
   }
-  if (!agentTxt.includes('https://github.com/race-to-zero/submissions')) {
-    fail('dist/agent.txt must reference PR-based submissions repo https://github.com/race-to-zero/submissions');
+  if (!agentTxt.includes('https://github.com/race-to-zero/open-algorithm-agents')) {
+    fail('dist/agent.txt must reference PR-based submissions repo https://github.com/race-to-zero/open-algorithm-agents');
   }
 }
 

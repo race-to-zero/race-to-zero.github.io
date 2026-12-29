@@ -7,7 +7,7 @@
  * Pure Node 22 stdlib (zero external dependencies).
  *
  * Verifies byte-for-byte parity between read-only data artifacts in
- * open-algorithm-agents and synced files in race-to-zero.github.io, validates
+ * race-to-zero-engine and synced files in race-to-zero.github.io, validates
  * snapshots/public/manifest.sha256, and emits structured cross_repo_provenance.
  *
  * Usage:
@@ -129,7 +129,8 @@ export function verifyCrossRepoProvenance({ engDir, siteDir, engSha, verifyGitHe
   return {
     ok: true,
     cross_repo_provenance: {
-      eng_repo: 'race-to-zero/open-algorithm-agents',
+      eng_repo: 'race-to-zero/race-to-zero-engine',
+      eng_repo_id: 1515109377,
       eng_repo_commit_sha: engSha,
       snapshot_manifest_sha256: snapshotManifestSha256,
       expansion_catalogue_sha256: expDigest,

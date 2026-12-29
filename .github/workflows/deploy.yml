@@ -7,7 +7,7 @@
 #   - Verifier code runs strictly from trusted default branch (`main`). NEVER checks out PR B!
 #   - Reads decision.json & test-evidence.json as read-only raw JSON from GitHub REST API at PR HEAD B.
 #   - Rejects any PR B touching security/reviewers.json or reviewer-registry.json.
-#   - Fetches canonical security/reviewers.json independently from open-algorithm-agents at eng_repo_commit_sha.
+#   - Fetches canonical security/reviewers.json independently from race-to-zero-engine (id 1515109377) at eng_repo_commit_sha.
 #   - Cryptographically verifies Sigstore/SLSA v1 attestations for all 4 candidate subjects via `gh attestation verify`.
 #   - Verifies exact two-commit separation (candidate A !== approval PR HEAD B) and explicit role quorum.
 #   - Extracts pre-built verified artifact.tar WITHOUT rebuilding, attests final github-pages archive,
@@ -196,18 +196,49 @@ jobs:
             fs.writeFileSync(".release-evidence/verified-attestations.json", JSON.stringify(items, null, 2));
           '
 
-      - name: Checkout independent reviewer trust root from open-algorithm-agents at candidate eng SHA (read-only data)
+      - name: Verify immutable repository identities before trust-root checkout
+        env:
+          SITE_REPO_ID: ${{ github.repository_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$SITE_REPO_ID" != "1515121923" ]; then
+            echo "ERROR: unexpected website repository_id: $SITE_REPO_ID (expected 1515121923)."
+            exit 1
+          fi
+          node -e '
+            (async () => {
+              const res = await fetch("https://api.github.com/repos/race-to-zero/race-to-zero-engine", {
+                headers: {
+                  Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                  Accept: "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "User-Agent": "race-to-zero-repo-id-guard",
+                },
+              });
+              if (!res.ok) {
+                console.error(`ERROR: failed to verify race-to-zero-engine repo identity: HTTP ${res.status}`);
+                process.exit(1);
+              }
+              const meta = await res.json();
+              if (meta.id !== 1515109377 || meta.full_name !== "race-to-zero/race-to-zero-engine") {
+                console.error(`ERROR: untrusted engine repo identity: id=${meta.id} full_name=${meta.full_name}`);
+                process.exit(1);
+              }
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Checkout independent reviewer trust root from race-to-zero-engine at candidate eng SHA (read-only data)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          repository: race-to-zero/open-algorithm-agents
+          repository: race-to-zero/race-to-zero-engine
           ref: ${{ steps.cand_meta.outputs.eng_repo_commit_sha }}
           path: .trusted-eng-gov
           persist-credentials: false
 
-      - name: Checkout live current governance registry from open-algorithm-agents main (read-only data)
+      - name: Checkout live current governance registry from race-to-zero-engine main (read-only data)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          repository: race-to-zero/open-algorithm-agents
+          repository: race-to-zero/race-to-zero-engine
           ref: main
           path: .current-eng-gov
           persist-credentials: false

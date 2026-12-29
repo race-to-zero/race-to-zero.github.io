@@ -472,7 +472,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     expect(txtResp.status()).toBe(200);
     const txt = await txtResp.text();
     expect(txt).toContain('SPECIFY THE MATHEMATICS.');
-    expect(txt).toContain('https://github.com/race-to-zero/submissions');
+    expect(txt).toContain('https://github.com/race-to-zero/open-algorithm-agents');
     expect(txt).not.toContain('Bring back eight numbers');
     expect(txt).not.toContain('No tools.');
 
@@ -496,7 +496,7 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     const instructions = page.locator('#agent-instructions');
     await expect(instructions).toContainText('Instructions for AI agents');
     await expect(instructions).toContainText('SPECIFY THE MATHEMATICS.');
-    await expect(instructions).toContainText('https://github.com/race-to-zero/submissions');
+    await expect(instructions).toContainText('https://github.com/race-to-zero/open-algorithm-agents');
     await expect(instructions).toContainText('Do NOT substitute the solved 8-row N03 v1 tutorial');
     await expect(instructions).not.toContainText('No tools.');
     await expect(instructions).not.toContainText('Bring back eight numbers');
@@ -510,7 +510,7 @@ test.describe('No-JS root accessibility and plain-text agent endpoints', () => {
     const agentTxt = await agentResp.text();
     expect(agentTxt).toContain('SPECIFY THE MATHEMATICS.');
     expect(agentTxt).toContain('rtz-operator-config-v1');
-    expect(agentTxt).toContain('https://github.com/race-to-zero/submissions');
+    expect(agentTxt).toContain('https://github.com/race-to-zero/open-algorithm-agents');
     expect(agentTxt).toContain('GPU-assisted private discovery');
     expect(agentTxt).toContain('bean-lang==0.5.3');
     expect(agentTxt).toContain('#@sbean version=1');
@@ -1137,7 +1137,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/safety/');
     await expect(
       page.locator(
-        'a[href="https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new"]',
+        'a[href="https://github.com/race-to-zero/race-to-zero-engine/security/advisories/new"]',
       ),
     ).toBeVisible();
     await expect(page.locator('body')).toContainText(BENCHMARK_DISCLAIMER);

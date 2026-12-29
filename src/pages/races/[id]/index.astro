@@ -6,7 +6,7 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import VerificationDimensions from '../../../components/VerificationDimensions.astro';
 import PerformanceEvidenceCard from '../../../components/PerformanceEvidenceCard.astro';
 import ProblemPromptBar from '../../../components/ProblemPromptBar.astro';
-import { PARTICIPATION_SHORT_NOTICE } from '../../../config/site';
+import { PARTICIPATION_SHORT_NOTICE, VERIFIER_LIMITED_MESSAGE } from '../../../config/site';
 import { formatAttribution } from '../../../lib/attribution';
 import type {
   ApprovedRace,
@@ -93,6 +93,22 @@ function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: str
 }
 
 const meta = statusMeta(status);
+const caseSearchStatuses = new Map<string, string>();
+for (const c of family.cases) {
+  const st = approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status;
+  if (st) caseSearchStatuses.set(c.case_id, st);
+}
+const allSearchStatuses = [
+  approved?.search_space_status,
+  family.search_space_status,
+  ...caseSearchStatuses.values(),
+].filter(Boolean) as string[];
+const familySearchSpaceFlag = allSearchStatuses.includes('verifier_limited')
+  ? 'verifier_limited'
+  : allSearchStatuses.includes('potentially_verifier_limited')
+    ? 'potentially_verifier_limited'
+    : null;
+const showCaseSearchSpaceCol = caseSearchStatuses.size > 0;
 const maturityCls =
   maturityLevel >= 3 ? 'badge badge-open' : maturityLevel >= 1 ? 'badge badge-review' : 'badge badge-draft';
 
@@ -208,10 +224,25 @@ function formatShape(shape: Record<string, number | string>): string {
         <span class="badge badge-draft">{family.domain}</span>
         <span class="badge badge-draft">{family.family}</span>
         <span class="badge badge-draft tabular">v{specVersion}</span>
+        {familySearchSpaceFlag === 'verifier_limited' && (
+          <span class="badge badge-timing" title={VERIFIER_LIMITED_MESSAGE}>Verifier-limited</span>
+        )}
+        {familySearchSpaceFlag === 'potentially_verifier_limited' && (
+          <span class="badge badge-review" title={VERIFIER_LIMITED_MESSAGE}>Potentially verifier-limited</span>
+        )}
       </div>
       <h1>{family.title}</h1>
       <p class="page-lead">{family.task}</p>
     </div>
+
+    {familySearchSpaceFlag && (
+      <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #eab308; background: #fffdf5;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>{familySearchSpaceFlag === 'verifier_limited' ? 'Verifier-limited' : 'Potentially verifier-limited'}</strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">{VERIFIER_LIMITED_MESSAGE}</div>
+        </div>
+      </div>
+    )}
 
     <ProblemPromptBar raceId={family.id} specVersion={specVersion} />
 
@@ -220,7 +251,7 @@ function formatShape(shape: Record<string, number | string>): string {
         <div style="min-width: 0; overflow-wrap: anywhere;">
           <strong>Open for PR submissions · <code>bootstrap_founder_governed</code></strong>
           <div style="font-size: 13.5px; margin-top: 2px;">
-            Submit verified discoveries via pull request to <a href="https://github.com/race-to-zero/submissions" target="_blank" rel="noopener noreferrer">race-to-zero/submissions</a> under <code>submissions/{family.id}/v{specVersion}/&lt;SUBMISSION_ID&gt;/</code>. Verified with Lean 4.14.0 replay and post-quantum <code>hybrid-ed25519-ml-dsa-65</code> receipts. Stages 3–4 (official GPU benchmarking &amp; autonomous optimiser promotion) remain disabled.
+            Submit verified discoveries via pull request to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a> under <code>submissions/{family.id}/v{specVersion}/&lt;SUBMISSION_ID&gt;/</code>. Verified with Lean 4.14.0 replay and post-quantum <code>hybrid-ed25519-ml-dsa-65</code> receipts. Stages 3–4 (official GPU benchmarking &amp; autonomous optimiser promotion) remain disabled.
           </div>
         </div>
       </div>
@@ -229,7 +260,7 @@ function formatShape(shape: Record<string, number | string>): string {
         <div style="min-width: 0; overflow-wrap: anywhere;">
           <strong>Intake paused · <code>bootstrap_founder_governed</code></strong>
           <div style="font-size: 13.5px; margin-top: 2px;">
-            This family is not open for competitive submissions yet. Explore and validate locally; when opened, submissions go via pull request to <a href="https://github.com/race-to-zero/submissions" target="_blank" rel="noopener noreferrer">race-to-zero/submissions</a>.
+            This family is not open for competitive submissions yet. Explore and validate locally; when opened, submissions go via pull request to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a>.
           </div>
         </div>
       </div>
@@ -393,7 +424,7 @@ function formatShape(shape: Record<string, number | string>): string {
           </div>
         </div>
         <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 14px;">
-          Reviewed static downloads served strictly from <code>/challenges/{family.id}/{pkgVersion}/</code>. Zero fake placeholders: only packages verified against <code>open-algorithm-agents</code> appear here.
+          Reviewed static downloads served strictly from <code>/challenges/{family.id}/{pkgVersion}/</code>. Zero fake placeholders: only packages verified against <code>race-to-zero-engine</code> appear here.
         </p>
 
         {pkg.reference_sbean_text && (
@@ -438,15 +469,38 @@ function formatShape(shape: Record<string, number | string>): string {
             <tr>
               <th scope="col">Case ID</th>
               <th scope="col">Shape / parameters</th>
+              {showCaseSearchSpaceCol && <th scope="col">Search space</th>}
             </tr>
           </thead>
           <tbody>
-            {family.cases.map((c) => (
-              <tr>
-                <td><code>{c.case_id}</code></td>
-                <td class="tabular">{formatShape(c.shape)}</td>
-              </tr>
-            ))}
+            {family.cases.map((c) => {
+              const st = caseSearchStatuses.get(c.case_id);
+              return (
+                <tr>
+                  <td><code>{c.case_id}</code></td>
+                  <td class="tabular">{formatShape(c.shape)}</td>
+                  {showCaseSearchSpaceCol && (
+                    <td>
+                      {st === 'verifier_limited' ? (
+                        <span class="badge badge-timing" title={VERIFIER_LIMITED_MESSAGE}>
+                          Verifier-limited<span class="sr-only">. {VERIFIER_LIMITED_MESSAGE}</span>
+                        </span>
+                      ) : st === 'potentially_verifier_limited' ? (
+                        <span class="badge badge-review" title={VERIFIER_LIMITED_MESSAGE}>
+                          Potentially verifier-limited<span class="sr-only">. {VERIFIER_LIMITED_MESSAGE}</span>
+                        </span>
+                      ) : st === 'globally_optimal' ? (
+                        <span class="badge badge-open">Globally optimal</span>
+                      ) : st === 'closed' ? (
+                        <span class="badge badge-retired">Closed</span>
+                      ) : (
+                        <span class="badge badge-draft">{st ?? 'Open'}</span>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

@@ -8,6 +8,7 @@ import {
   SOURCE_REPO_URL,
   SUBMISSIONS_ISSUES_URL,
   SUBMISSIONS_REPO_URL,
+  VERIFIER_LIMITED_MESSAGE,
   toPureAscii,
 } from '../../../config/site';
 import type { FamilyRecord, SnapshotV1 } from '../../../types/snapshot';
@@ -44,11 +45,7 @@ export const GET: APIRoute = ({ props }) => {
   const isTimingOnly = contract?.cost_metric?.timing_only ?? family.proposed_work_unit === null;
   const hasGmLicenceHold = Array.isArray(family.reference_ids) && family.reference_ids.includes('gm');
   const hasServedSbean = Boolean(pkg?.reference_sbean_path);
-  const candidatePlaceholder = acceptedKinds.includes('json_plan')
-    ? acceptedKinds.includes('bean') || acceptedKinds.includes('cbean')
-      ? 'candidate.sbean|plan.json'
-      : 'plan.json'
-    : 'candidate.sbean';
+  const candidatePlaceholder = 'candidate.sbean';
   const statusLabel = approved
     ? approved.status
     : contract?.activation_status ?? family.status ?? (isTimingOnly ? 'timing_only' : 'draft');
@@ -63,9 +60,17 @@ export const GET: APIRoute = ({ props }) => {
           'Two independent reviewer sign-offs required before opening competitive intake',
         ];
 
-  const caseLines = family.cases.map(
-    (c) => `- ${c.case_id}: ${formatShape(c.shape)}`
-  );
+  const caseLines = family.cases.map((c) => {
+    const st = approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status;
+    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}`;
+  });
+  const allStatuses = [
+    approved?.search_space_status,
+    family.search_space_status,
+    ...family.cases.map((c) => approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status),
+  ];
+  const hasVerifierLimited =
+    allStatuses.includes('verifier_limited') || allStatuses.includes('potentially_verifier_limited');
 
   const defaultKind = requiresBackward
     ? acceptedKinds.includes('cbean')
@@ -77,6 +82,7 @@ export const GET: APIRoute = ({ props }) => {
 
   const lines = [
     `# Race to Zero · Family Brief · ${family.id}`,
+    'Discover however you want. Submit in Safe Bean. Everyone can verify.',
     '',
     `Title: ${family.title}`,
     `Collection: ${family.family}`,
@@ -87,6 +93,11 @@ export const GET: APIRoute = ({ props }) => {
     `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} — ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
     'GPU-assisted private discovery: allowed ONLY with explicit local operator permission (non-competitive development evidence).',
     ...(isTimingOnly ? [`Official GPU benchmarking: disabled_by_policy — ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`] : []),
+    ...(hasVerifierLimited
+      ? [
+          `Search space warning: ${allStatuses.includes('verifier_limited') ? 'verifier_limited' : 'potentially_verifier_limited'} -- ${VERIFIER_LIMITED_MESSAGE}`,
+        ]
+      : []),
     `Licence status: ${hasGmLicenceHold ? 'HOLD — excluded_pending_legal_review (cites gpu-mode/reference-kernels "gm")' : 'No gm reciprocity hold recorded (see THIRD_PARTY_NOTICES.md)'}`,
     `Spec version: ${specVersion}`,
     `Accepted kinds: ${acceptedKinds.join(', ')}`,
@@ -151,15 +162,15 @@ export const GET: APIRoute = ({ props }) => {
     ...(family.id === 'N03'
       ? [
           approved
-            ? `NOTE: The 8-row N03 v1 tutorial above is a solved, unranked worked example. Competitive N03 v${specVersion} (64x64, 256x256, 1024x1024) is OPEN under open-algorithm-agents/challenges/N03/v${specVersion}/.`
-            : 'NOTE: The 8-row N03 v1 tutorial above is a solved, unranked worked example. Competitive N03 v2 (64x64, 256x256, 1024x1024) lives under open-algorithm-agents/challenges/N03/v2/ pending founder activation.',
+            ? `NOTE: The 8-row N03 v1 tutorial above is a solved, unranked worked example. Competitive N03 v${specVersion} (64x64, 256x256, 1024x1024) is OPEN under race-to-zero-engine/challenges/N03/v${specVersion}/.`
+            : 'NOTE: The 8-row N03 v1 tutorial above is a solved, unranked worked example. Competitive N03 v2 (64x64, 256x256, 1024x1024) lives under race-to-zero-engine/challenges/N03/v2/ pending founder activation.',
         ]
       : []),
     ...(family.id === 'O02'
       ? [
           approved
-            ? `NOTE: Competitive O02 v${specVersion} top-k comparator network specs are OPEN under open-algorithm-agents/challenges/O02/v${specVersion}/ with stable tie-breaking and sound verification.`
-            : 'NOTE: Competitive O02 v1 top-k comparator network specs require stable tie-breaking and sound verification (see open-algorithm-agents/challenges/O02/v1/ pending founder activation).',
+            ? `NOTE: Competitive O02 v${specVersion} top-k comparator network specs are OPEN under race-to-zero-engine/challenges/O02/v${specVersion}/ with stable tie-breaking and sound verification.`
+            : 'NOTE: Competitive O02 v1 top-k comparator network specs require stable tie-breaking and sound verification (see race-to-zero-engine/challenges/O02/v1/ pending founder activation).',
         ]
       : []),
     ...(isTimingOnly
@@ -188,17 +199,28 @@ export const GET: APIRoute = ({ props }) => {
     `1. Validate locally at ${SITE_ORIGIN}join/?race=${encodeURIComponent(family.id)}&version=${specVersion}`,
     '2. Install Bean locally (optional, only with explicit local operator permission):',
     '       pip install bean-lang==0.5.3',
-    '3. Draft using this .sbean header template:',
+    '3. Draft using this Safe Bean (.sbean) header template:',
     '',
-    '       #@sbean version=1',
-    `       #@kind ${defaultKind}`,
-    `       #@race ${family.id}`,
-    `       #@spec_version ${specVersion}`,
-    '       #@parent none',
+    ...(family.id === 'N03' || family.id === 'O02'
+      ? [
+          '       #@sbean version=2',
+          '       #@kind alg',
+          `       #@race ${family.id}`,
+          `       #@spec_version ${specVersion}`,
+          `       #@case ${family.id}-1`,
+          '       #@parent baseline',
+        ]
+      : [
+          '       #@sbean version=1',
+          `       #@kind ${defaultKind}`,
+          `       #@race ${family.id}`,
+          `       #@spec_version ${specVersion}`,
+          '       #@parent none',
+        ]),
     '',
-    '4. Check locally (in open-algorithm-agents):',
-    '       python3 -m checkers.bean.sbean check <file.sbean>',
-    '       rtz verify-sbean <file.sbean>',
+    '4. Check locally (in race-to-zero-engine):',
+    '       python3 -m checkers.bean.sbean check <candidate.sbean>',
+    '       python3 -m checkers.replay --input <candidate.sbean>',
     approved
       ? '5. No silent uploads or unapproved PRs. With explicit local operator allow_pr_submit: true, submit via Pull Request to:'
       : '5. No silent uploads or unapproved PRs. When intake opens (and only with explicit local operator allow_pr_submit: true), submit via Pull Request to:',
@@ -226,7 +248,7 @@ export const GET: APIRoute = ({ props }) => {
           `MANDATORY: ${family.id} requires backward differentiation (derived from challenges/contracts/races.json) — #@kind cbean MUST include a non-empty bwd_dag.`,
         ]
       : []),
-    'Raw .bean, .cbean, .gbean, .lean, .cu files and binaries are rejected.',
+    'Raw .bean, .cbean, .gbean, .lean, .cu files, plan.json, and binaries are rejected.',
     'Compilation is NOT proof. Only a formally proved strict reduction in the',
     'frozen work metric earns a record after independent Lean 4 replay.',
     '',

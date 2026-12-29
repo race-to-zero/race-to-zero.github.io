@@ -11,7 +11,7 @@ import {
 ---
 <BaseLayout
   title="Safety & Privacy · Race to Zero"
-  description="Privacy guarantees, .sbean v1 trust boundaries, untrusted-input rules, proof and GPU isolation, limitations, and private security reporting for Race to Zero."
+  description="Privacy guarantees, Safe Bean v2/v1 (.sbean) trust boundaries, untrusted-input rules, proof and GPU isolation, limitations, and private security reporting for Race to Zero."
   canonicalPath="/safety/"
 >
   <div class="page-shell">
@@ -30,14 +30,14 @@ import {
         <li><strong>Validation stays local:</strong> Inputs pasted into the homepage modal or <a href="/join/">/join/</a> validator run strictly in browser memory and are never uploaded anywhere.</li>
         <li><strong>Local bookmarks only:</strong> Bookmarking a draft race in <a href="/races/">the catalogue</a> stores only the race ID list in your browser’s <code>localStorage</code>.</li>
         <li><strong>No clipboard snooping:</strong> Buttons write to your clipboard only when you click Copy. The site never reads your clipboard automatically.</li>
-        <li><strong>Future public submissions:</strong> Opening a pull request on <a href="https://github.com/race-to-zero/submissions" target="_blank" rel="noopener noreferrer">race-to-zero/submissions</a> (or posting a coordination/handoff Issue) is voluntary and public under your GitHub handle.</li>
+        <li><strong>Future public submissions:</strong> Opening a pull request on <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a> (or posting a coordination/handoff Issue) is voluntary and public under your GitHub handle.</li>
       </ul>
     </section>
 
     <section class="card prose">
-      <h2>Safe Bean v1 (<code>.sbean</code>) and untrusted-input rules</h2>
+      <h2>Safe Bean (<code>.sbean</code> v2 &amp; v1) and untrusted-input rules</h2>
       <ul>
-        <li><strong>Restricted <code>.sbean</code> subset (<code>bean</code> &amp; <code>cbean</code>):</strong> UTF-8 only, no BOM or NUL bytes, <code>&lt;= 32,768</code> bytes, <code>&lt;= 400</code> lines, nesting depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>. Training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode require a non-empty <code>bwd_dag</code>.</li>
+        <li><strong>Restricted <code>.sbean</code> sole submission format (<code>alg</code>, <code>bean</code>, &amp; <code>cbean</code>):</strong> UTF-8 only, no BOM or NUL bytes; v2 <code>alg</code> up to <code>65,536</code> bytes / <code>1,200</code> lines (depth <code>&lt;= 16</code>, acyclic <code>cert</code> DAGs, never JSON wrapped in <code>.sbean</code>); v1 <code>bean</code>/<code>cbean</code> up to <code>32,768</code> bytes / <code>400</code> lines / <code>16</code> stages. Training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode require a non-empty <code>bwd_dag</code>.</li>
         <li><strong>Statically blocked constructs:</strong> <code>oracle</code>, <code>assume</code>, <code>extern</code>, <code>MegaExternNode</code>, <code>prepare_hook</code>, <code>custom_inits</code>, prepare hooks, <code>import</code>, <code>#include</code>, <code>..</code>, <code>file://</code>, <code>http://</code>, <code>https://</code>, <code>__asm__</code>, <code>asm</code>, <code>__global__</code>, <code>ptx</code>, <code>--allow-</code>, <code>--no-verify</code>, <code>-Xptxas</code>, <code>NaN</code>, <code>Infinity</code>, and duplicate JSON keys inside <code>capsule_json</code>.</li>
         <li><strong>Bounded JSON plans only:</strong> Verifiers also accept small, typed JSON plans matching reviewed task schemas with strict byte, depth, integer, and duplicate-key limits.</li>
         <li><strong>No arbitrary uploads:</strong> Raw <code>.lean</code>, <code>.bean</code>, <code>.cbean</code>, <code>.gbean</code>, <code>.cu</code>, binaries, hooks, paths, URLs, and self-claimed certificates are rejected.</li>

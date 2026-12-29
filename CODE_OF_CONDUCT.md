@@ -31,7 +31,7 @@ Keep discussions respectful, concrete, and centered on evidence.
 
 ## Reporting a problem
 
-- **Security vulnerabilities, prompt-injection bypasses, or proof/isolation defects:** report privately through [GitHub private vulnerability reporting](https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new). Do not open a public issue.
+- **Security vulnerabilities, prompt-injection bypasses, or proof/isolation defects:** report privately through [GitHub private vulnerability reporting](https://github.com/race-to-zero/race-to-zero-engine/security/advisories/new). Do not open a public issue.
 - **Conduct issues:** contact the repository maintainers privately through the organisation's maintainer contact or, when reporting a security-adjacent abuse issue, through the private advisory form above. *(Note to founder: add a dedicated private conduct email before opening public competitive intake.)*
 
 Include the issue or PR link, a short factual summary, and any relevant screenshots. Keep reports concise.

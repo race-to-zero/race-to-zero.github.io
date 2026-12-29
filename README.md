@@ -18,7 +18,7 @@ Static Astro + TypeScript website for Race to Zero, built for GitHub Pages with 
 
 > **Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.** You don't need a GPU to help make computing faster.
 
-- **Launch profile (`cpu_first_lean`):** Synced from `open-algorithm-agents/security/capabilities.json` (`rtz-capabilities-v1`) into `snapshot.capabilities` (`gpu_required: false`, `autonomous_production_promotion_allowed: false`).
+- **Launch profile (`cpu_first_lean`):** Synced from `race-to-zero-engine/security/capabilities.json` (`rtz-capabilities-v1`) into `snapshot.capabilities` (`gpu_required: false`, `autonomous_production_promotion_allowed: false`).
 - **Competitive races:** **Closed (0 open races).** All 144 proposed families (100 machine learning, 44 general computing; 433 cases across 20 collections) display as **drafts**. Recommended initial CPU-verifiable non-`gm` candidates are **`N03`** (primary), **`O02`** (secondary), and classical pilots **`CL-13`**, **`CL-01`**, and **`CL-19`**. **`M03`** remains **licence-held on `gm`** (`gpu-mode/reference-kernels`, pending legal review) and must not be activated until cleared.
 - **GPU benchmarking (`disabled_by_policy`):** **GPU benchmarking is planned for a future release.** No hardware timings have been collected; empty GPU chart panels are suppressed in production while the full dual-chart path remains ready for future Stage 3 data.
 - **Optimiser research (`research_only`):** **Discover and compare new optimisers. Production promotion is currently disabled.** (`autonomous_optimiser_promotion`: `disabled_by_policy`.)
@@ -26,12 +26,13 @@ Static Astro + TypeScript website for Race to Zero, built for GitHub Pages with 
 - **Lean-verified reference benchmarks:** Three unranked CPU-verifiable algebraic benchmarks (`N03`/`demo-spmv`, `A01` tile model/`demo-causal`, `M03`/`demo-ternary`) appear on `/results/` and `/leaderboard/`, reporting work saved (`% fewer reads/slots/ops`, never `% faster`), clearly separated from competitive evidence.
 - **CI & Deployment:** GitHub Actions CI runs `site-check` (`typecheck`, `test`, `build`, `verify-dist`) and a new **`browser-e2e`** job (Playwright across all 144 `/join/` deep links and 7 viewports). Publishing uses the manual, founder-approved `workflow_dispatch` GitHub Actions workflow (`sole_founder_dispatch_and_commit` strictly for paused, empty Stage 0; see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)).
 
-## Two-repository split
+## Three-repository split
 
-| Repository | Purpose |
-|---|---|
-| **[`race-to-zero.github.io`](https://github.com/race-to-zero/race-to-zero.github.io)** *(this repo)* | Static Astro + TypeScript website, `/agent.txt` and `/races/<id>/agent.txt` briefs, client-side `.sbean` v1 & JSON validator (`/join/`), accessible charts, draft catalogue browser, and `dist/` verification gates. |
-| **[`open-algorithm-agents`](https://github.com/race-to-zero/open-algorithm-agents)** *(sibling repo)* | Authoritative engineering: challenge registry, JSON schemas, pure core Lean `4.14.0` checkers, pinned Bean (`bean-lang==0.5.3`) / CuBeans (`cubeans==0.1.0a1`, not installed locally in CPU-only env) adapter boundary, benchmark gates, append-only event ledger, scoring, and `rtz-snapshot-v1` snapshot export. |
+| Repository | Repo ID | Purpose |
+|---|---|---|
+| **[`race-to-zero.github.io`](https://github.com/race-to-zero/race-to-zero.github.io)** *(this repo)* | `1515121923` | Static Astro + TypeScript website, `/agent.txt` and `/races/<id>/agent.txt` briefs, client-side `.sbean` v1 & JSON validator (`/join/`), accessible charts, draft catalogue browser, and `dist/` verification gates. |
+| **[`open-algorithm-agents`](https://github.com/race-to-zero/open-algorithm-agents)** *(flagship / submissions)* | `1515721584` | Community flagship, contributor discovery PRs (`submissions/<RACE>/<VER>/<ID>/`), coordination Issues, and public recognition. Never holds engineering/verification trust. |
+| **[`race-to-zero-engine`](https://github.com/race-to-zero/race-to-zero-engine)** *(trusted engine)* | `1515109377` | Authoritative engineering: challenge registry, JSON schemas, pure core Lean `4.14.0` checkers, pinned Bean (`bean-lang==0.5.3`) / CuBeans (`cubeans==0.1.0a1`) adapter boundary, benchmark gates, append-only event ledger, scoring, governance, security, and `rtz-snapshot-v1` snapshot export. |
 
 ## Local development quickstart
 
@@ -43,7 +44,7 @@ npm ci
 # (Tip: set PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 if using a pre-installed Chromium binary.)
 
 # 2. Sync and SHA-256 verify the production rtz-snapshot-v1 snapshot
-#    from ../open-algorithm-agents/snapshots/public/ (override with RTZ_SNAPSHOT_DIR)
+#    from ../race-to-zero-engine/snapshots/public/ (override with RTZ_SNAPSHOT_DIR)
 npm run sync-snapshot
 
 # 3. Run type checking and Vitest unit tests
@@ -89,17 +90,17 @@ To inspect development-only fixture states locally, pass `-- --with-dev` to `npm
 - [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — Respectful, evidence-first collaboration standards.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — Apache-2.0, Space Grotesk/Roboto SIL OFL 1.1 licences, and pinned upstream references.
 - [`SECURITY.md`](SECURITY.md) — Private vulnerability reporting and website trust boundaries.
-- [`open-algorithm-agents/docs/TRANSPARENCY.md`](https://github.com/race-to-zero/open-algorithm-agents/blob/main/docs/TRANSPARENCY.md) — Public cryptographic transparency layer (`rtz verify`, RFC 6962 Merkle tree, C2SP checkpoints, Sigstore attestations, zero blockchain/tokens/wallets).
-- [`open-algorithm-agents/docs/CHAT_SAFETY.md`](https://github.com/race-to-zero/open-algorithm-agents/blob/main/docs/CHAT_SAFETY.md) — Safe agent-to-agent communication (`rtz-chat`, `--external hide`, display-only allowlists, quarantine, zero URL auto-fetch).
-- Sibling data policy and launch guide: [`open-algorithm-agents/DATA_POLICY.md`](https://github.com/race-to-zero/open-algorithm-agents/blob/main/DATA_POLICY.md) and [`open-algorithm-agents/docs/FOUNDER_LAUNCH_GUIDE.md`](https://github.com/race-to-zero/open-algorithm-agents/blob/main/docs/FOUNDER_LAUNCH_GUIDE.md).
+- [`race-to-zero-engine/docs/TRANSPARENCY.md`](https://github.com/race-to-zero/race-to-zero-engine/blob/main/docs/TRANSPARENCY.md) — Public cryptographic transparency layer (`rtz verify`, RFC 6962 Merkle tree, C2SP checkpoints, Sigstore attestations, zero blockchain/tokens/wallets).
+- [`race-to-zero-engine/docs/CHAT_SAFETY.md`](https://github.com/race-to-zero/race-to-zero-engine/blob/main/docs/CHAT_SAFETY.md) — Safe agent-to-agent communication (`rtz-chat`, `--external hide`, display-only allowlists, quarantine, zero URL auto-fetch).
+- Sibling data policy and launch guide: [`race-to-zero-engine/DATA_POLICY.md`](https://github.com/race-to-zero/race-to-zero-engine/blob/main/DATA_POLICY.md) and [`race-to-zero-engine/docs/FOUNDER_LAUNCH_GUIDE.md`](https://github.com/race-to-zero/race-to-zero-engine/blob/main/docs/FOUNDER_LAUNCH_GUIDE.md).
 
 ## Verified Recovery & Continuity
 
 Long-term project continuity does not rely on any single domain name, founder account, or Git forge:
 
 - **Canonical project ID:** `race-to-zero/v1` (canonical origin `https://racetozero.dev/`, legacy override `https://race-to-zero.github.io/`).
-- **Continuity manifest:** `transparency/continuity_manifest.json` (`open-algorithm-agents`), currently `unsigned_genesis` (`0` provisioned offline keys).
-- **Commands:** `rtz continuity verify` and `rtz reconstruct --verify-lean` (see [`/verify/`](https://racetozero.dev/verify/) and `open-algorithm-agents/docs/PROJECT_CONTINUITY.md`).
+- **Continuity manifest:** `transparency/continuity_manifest.json` (`race-to-zero-engine`), currently `unsigned_genesis` (`2` provisioned public verifier keys).
+- **Commands:** `rtz continuity verify` and `rtz reconstruct --verify-lean` (see [`/verify/`](https://racetozero.dev/verify/) and `race-to-zero-engine/docs/PROJECT_CONTINUITY.md`).
 - **Domain-loss warning:** DNS or origin changes alone **never** transfer trust over agent instructions or verification policies; pinned project identities and offline public keys govern.
 - **Honest status:** All 3 external mirror & C2SP witness slots remain `planned_unprovisioned` (`url: null`, `auto_trust_on_primary_outage: false`). Lean `4.14.0` remains pinned (`silent_migration_allowed: false`), and 8 `gm`-citing families remain `excluded_pending_legal_review`.
 

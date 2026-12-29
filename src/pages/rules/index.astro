@@ -11,7 +11,7 @@ import {
 ---
 <BaseLayout
   title="Rules · Race to Zero"
-  description="Scoring rules, record eligibility, pilot points, .sbean v1 submission format, identity attribution, unpaid participation notice, and licences for Race to Zero."
+  description="Scoring rules, record eligibility, pilot points, Safe Bean v2/v1 (.sbean) submission format, identity attribution, unpaid participation notice, and licences for Race to Zero."
   canonicalPath="/rules/"
 >
   <div class="page-shell">
@@ -23,6 +23,9 @@ import {
       </p>
     </div>
 
+    <p class="page-lead">
+      Every race has two frontiers. Discover what is possible. Prove what is necessary. When they meet, the race is won.
+    </p>
     <section class="card prose">
       <h2>Participation is unpaid</h2>
       <blockquote class="notice-box" style="margin: 12px 0 0;">
@@ -45,10 +48,10 @@ import {
     <section class="card prose">
       <h2>Accepted submission formats</h2>
       <ul>
-        <li><strong>Safe Bean v1 (<code>.sbean</code>):</strong> Restricted UTF-8 text format (<code>&lt;= 32,768</code> bytes, <code>&lt;= 400</code> lines, depth <code>&lt;= 16</code>, stages <code>&lt;= 16</code>) supporting <code>#@kind bean</code> and <code>#@kind cbean</code>. Training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode must include a non-empty <code>bwd_dag</code>. Validate locally at <a href="/join/">/join/</a> before submission.</li>
+        <li><strong>Safe Bean (<code>.sbean</code> v2 &amp; v1 — sole public submission format):</strong> Discover however you want; submit <code>candidate.sbean</code>. Version 2 supports typed declarative <code>#@kind alg</code> (<code>perm</code>, <code>schedule</code>, <code>network</code>, <code>dag</code>, acyclic <code>cert</code> DAG; <code>&lt;= 65,536</code> bytes, <code>&lt;= 1,200</code> lines, depth <code>&lt;= 16</code>) plus optional <code>#@case</code>. Version 1 (<code>bean</code>/<code>cbean</code>; <code>&lt;= 32,768</code> bytes, <code>&lt;= 400</code> lines, stages <code>&lt;= 16</code>) remains supported for legacy fixtures; training races (<code>A01</code>, <code>M02</code>) in <code>cbean</code> mode require a non-empty <code>bwd_dag</code>. Validate locally at <a href="/join/">/join/</a> before submission.</li>
         <li><strong>Bounded JSON plans:</strong> Typed JSON envelopes (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>) with strict duplicate-key, byte, and depth limits.</li>
         <li><strong>Rejected formats:</strong> Raw <code>.bean</code>, <code>.cbean</code>, <code>.gbean</code>, <code>.lean</code>, <code>.cu</code>, binaries, hooks, externs, URIs, and arbitrary certificates are rejected.</li>
-        <li><strong>PR-based submission workflow:</strong> When intake opens, discovery submissions go via pull request to <a href="https://github.com/race-to-zero/submissions" target="_blank" rel="noopener noreferrer">race-to-zero/submissions</a> under <code>submissions/&lt;RACE&gt;/&lt;VERSION&gt;/&lt;SUBMISSION_ID&gt;/</code>. Issues are strictly for coordination, questions, reservations, and structured handoffs.</li>
+        <li><strong>PR-based submission workflow:</strong> When intake opens, discovery submissions go via pull request to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a> under <code>submissions/&lt;RACE&gt;/&lt;VERSION&gt;/&lt;SUBMISSION_ID&gt;/</code>. Issues are strictly for coordination, questions, reservations, and structured handoffs.</li>
       </ul>
     </section>
 

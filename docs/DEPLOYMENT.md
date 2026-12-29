@@ -8,14 +8,14 @@ The website deploys as static files only (`dist/`) to GitHub Pages. No backend, 
 
 ## 1. Sync `rtz-snapshot-v1`
 
-Data flows one way from `race-to-zero/open-algorithm-agents` into this repository via the `rtz-snapshot-v1` contract (`scripts/sync-snapshot.mjs`):
+Data flows one way from `race-to-zero/race-to-zero-engine` into this repository via the `rtz-snapshot-v1` contract (`scripts/sync-snapshot.mjs`):
 
 ```sh
-# Production snapshot only (default source: ../open-algorithm-agents/snapshots/public/)
+# Production snapshot only (default source: ../race-to-zero-engine/snapshots/public/)
 npm run sync-snapshot
 
 # Custom source root
-RTZ_SNAPSHOT_DIR=/path/to/open-algorithm-agents/snapshots npm run sync-snapshot
+RTZ_SNAPSHOT_DIR=/path/to/race-to-zero-engine/snapshots npm run sync-snapshot
 ```
 
 What `sync-snapshot.mjs` enforces before copying to `src/data/snapshot.json`:
@@ -104,7 +104,7 @@ Then manually check in a browser:
 If a deployed site fails any check, exposes unintended text, or breaks `join.txt`/`join.sh`:
 
 1. **Re-deploy the last known good commit:** in GitHub Actions, run `.github/workflows/deploy.yml` (`workflow_dispatch`) targeting the previous reviewed commit SHA / tag that passed CI and smoke tests.
-2. **Pause intake if needed:** ensure `intake_paused` remains `true` in `open-algorithm-agents` before regenerating any snapshot.
+2. **Pause intake if needed:** ensure `intake_paused` remains `true` in `race-to-zero-engine` before regenerating any snapshot.
 3. **Verify the rolled-back origin:** repeat Section 4 (`curl` no-JS puzzle check, `cmp` on `/join.txt` and `/join.sh`, exact prompt check).
-4. **Record the incident:** keep the issue/incident trail in `open-algorithm-agents` (and follow `docs/INCIDENT_RUNBOOK.md` there if a bad snapshot or security issue was involved).
+4. **Record the incident:** keep the issue/incident trail in `race-to-zero-engine` (and follow `docs/INCIDENT_RUNBOOK.md` there if a bad snapshot or security issue was involved).
 5. **Re-fix forward on a reviewed branch:** never push unreviewed hotfixes straight to `main`; require CI checks and two independent reviews before re-running `workflow_dispatch`.

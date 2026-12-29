@@ -7973,11 +7973,9 @@
       "title": "Sparse matrix times vector",
       "phase": "backlog",
       "accepted_kinds": [
-        "json_plan",
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "N03-1 tutorial accepts bounded JSON row permutations (RaceToZero.N03); competitive checker must generalize block sizes and reordering writes.",
+      "accepted_kinds_rationale": "Open competitive N03 v2 accepts native Safe Bean v2 (#@kind alg: perm + schedule with restore identity;), independently verified in pure core Lean 4.14.0 (RaceToZero.N03Competitive). Unranked tutorial demo-spmv (N03 v1) remains local.",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -8417,11 +8415,9 @@
       "title": "Top-k network",
       "phase": "backlog",
       "accepted_kinds": [
-        "json_plan",
-        "bean",
-        "cbean"
+        "alg"
       ],
-      "accepted_kinds_rationale": "Pure combinational comparator-network family verified via bounded JSON wire list + compositional TopKCert DAG in RaceToZero.O02TopK.",
+      "accepted_kinds_rationale": "Open competitive O02 v1 accepts native Safe Bean v2 (#@kind alg: network + compositional cert), independently verified in pure core Lean 4.14.0 (RaceToZero.O02TopK).",
       "requires_backward": false,
       "backward_rationale": "Forward/non-gradient family per problems.json and checkers/bean/sbean.py:TRAINING_RACES_REQUIRING_BWD.",
       "required_inputs": [
@@ -8438,10 +8434,10 @@
         "notes": "Clean-room Apache-2.0 contract: descending key order with ascending original index tie-break; every wire satisfies 0 <= i < j < N."
       },
       "resource_limits": {
-        "max_sbean_bytes": 32768,
-        "max_sbean_lines": 400,
+        "max_sbean_bytes": 65536,
+        "max_sbean_lines": 1200,
         "max_nesting_depth": 16,
-        "max_ast_nodes": 2048,
+        "max_ast_nodes": 8192,
         "max_capsule_stages": 16,
         "max_expanded_ops": 1000000,
         "max_tensor_elements": 67108864,

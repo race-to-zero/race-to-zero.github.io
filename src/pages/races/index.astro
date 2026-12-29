@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { SITE_ORIGIN } from '../../config/site';
+import { SITE_ORIGIN, VERIFIER_LIMITED_MESSAGE } from '../../config/site';
 import {
   beanExpressibilityLabel,
   buildClassicalSearchText,
@@ -93,6 +93,19 @@ function statusMeta(status: FamilyStatus): { label: string; symbol: string; cls:
   }
 }
 
+function resolveSearchSpaceFlag(fam: FamilyRecord): 'verifier_limited' | 'potentially_verifier_limited' | null {
+  const approved = openRaceById.get(fam.id);
+  const statuses: (string | undefined)[] = [
+    approved?.search_space_status,
+    fam.search_space_status,
+    ...fam.cases.map((c) => c.search_space_status),
+    ...Object.values(approved?.case_incumbents ?? {}).map((ci) => ci.search_space_status),
+  ];
+  if (statuses.includes('verifier_limited')) return 'verifier_limited';
+  if (statuses.includes('potentially_verifier_limited')) return 'potentially_verifier_limited';
+  return null;
+}
+
 function maturityBadge(level: number, label?: string): { text: string; cls: string } {
   const name =
     label ??
@@ -156,7 +169,7 @@ const generatedDisplay = snapshot.generated_at
                 <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
               </>
             ))}{' '}
-            · PR submissions to <code>race-to-zero/submissions</code> (<code>hybrid-ed25519-ml-dsa-65</code> receipts) · Snapshot: <span class="tabular">{generatedDisplay}</span>.
+            · PR submissions to <code>race-to-zero/open-algorithm-agents</code> (<code>hybrid-ed25519-ml-dsa-65</code> receipts) · Snapshot: <span class="tabular">{generatedDisplay}</span>.
           </div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
@@ -336,6 +349,7 @@ const generatedDisplay = snapshot.generated_at
         const requiresBwd = Boolean(fam.contract?.requires_backward);
         const alias = getFamilyAlias(snapshot, fam.id);
         const searchBlob = buildFamilySearchText(snapshot, fam, expansion);
+        const searchSpaceFlag = resolveSearchSpaceFlag(fam);
         return (
           <article
             class="race-card"
@@ -353,6 +367,16 @@ const generatedDisplay = snapshot.generated_at
                 {alias?.scope_label === 'partial' && (
                   <span class="badge badge-timing">Partial scope</span>
                 )}
+                {searchSpaceFlag === 'verifier_limited' && (
+                  <span class="badge badge-timing" title={VERIFIER_LIMITED_MESSAGE}>
+                    Verifier-limited<span class="sr-only">. {VERIFIER_LIMITED_MESSAGE}</span>
+                  </span>
+                )}
+                {searchSpaceFlag === 'potentially_verifier_limited' && (
+                  <span class="badge badge-review" title={VERIFIER_LIMITED_MESSAGE}>
+                    Potentially verifier-limited<span class="sr-only">. {VERIFIER_LIMITED_MESSAGE}</span>
+                  </span>
+                )}
               </div>
               <span class={meta.cls}>
                 <span aria-hidden="true">{meta.symbol}</span> {meta.label}
@@ -364,6 +388,13 @@ const generatedDisplay = snapshot.generated_at
             </h2>
 
             <p class="race-summary">{fam.task}</p>
+
+            {searchSpaceFlag && (
+              <p class="partial-note" role="note">
+                <strong>{searchSpaceFlag === 'verifier_limited' ? 'Verifier-limited:' : 'Potentially verifier-limited:'}</strong>{' '}
+                {VERIFIER_LIMITED_MESSAGE}
+              </p>
+            )}
 
             {alias && alias.display_aliases.length > 0 && (
               <div class="alias-block">

@@ -225,7 +225,7 @@ const generatedDisplay = snapshot.generated_at
 ---
 <BaseLayout
   title="Join & Validate · Race to Zero"
-  description="Choose DISCOVER, VERIFY, or BENCHMARK mode and validate a Safe Bean v1 (.sbean) kernel or bounded JSON plan locally on your device."
+  description="Choose DISCOVER, VERIFY, or BENCHMARK mode and validate a Safe Bean v2 or v1 (.sbean) submission locally on your device."
   canonicalPath="/join/"
 >
   <div class="page-shell">
@@ -233,7 +233,7 @@ const generatedDisplay = snapshot.generated_at
       <div class="page-eyebrow">Local validator &amp; modes</div>
       <h1>Join &amp; validate</h1>
       <p class="page-lead">
-        {publicSummary} Validate a Safe Bean v1 (<code>.sbean</code>) kernel or bounded JSON plan locally on your device.
+        {publicSummary} Discover however you want. Submit in Safe Bean. Validate a Safe Bean v2 / v1 (<code>.sbean</code>) submission locally on your device.
       </p>
     </div>
 
@@ -255,7 +255,7 @@ const generatedDisplay = snapshot.generated_at
                 <a href={`/races/${encodeURIComponent(r.id)}/`}><code>{r.id} v{r.spec_version}</code></a>
               </>
             ))}{' '}
-            · Submit validated discoveries via pull request to <code>race-to-zero/submissions</code> (verified with Lean 4.14.0 and <code>hybrid-ed25519-ml-dsa-65</code> receipts). Snapshot: <span class="tabular">{generatedDisplay}</span>.
+            · Submit validated discoveries via pull request to <code>race-to-zero/open-algorithm-agents</code> (verified with Lean 4.14.0 and <code>hybrid-ed25519-ml-dsa-65</code> receipts). Snapshot: <span class="tabular">{generatedDisplay}</span>.
           </div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
@@ -427,7 +427,7 @@ rtz status · rtz stop</pre>
           aria-selected="true"
           aria-controls="panel-sbean"
         >
-          .sbean validator (bean / cbean)
+          Safe Bean v2 / v1 (.sbean)
         </button>
         <button
           type="button"
@@ -437,27 +437,28 @@ rtz status · rtz stop</pre>
           aria-selected="false"
           aria-controls="panel-json"
         >
-          Bounded JSON plan
+          Legacy JSON preview (not accepted in PRs)
         </button>
       </div>
 
-      <!-- Panel 1: .sbean v1 validator -->
+      <!-- Panel 1: Safe Bean (.sbean v2 / v1) validator -->
       <div id="panel-sbean" role="tabpanel" aria-labelledby="tab-sbean">
         <p style="font-size: 13.5px; color: var(--muted); margin: 12px 0 10px; overflow-wrap: anywhere;">
-          Static v1 checks: UTF-8, &le;<code>32,768</code> B, &le;<code>400</code> lines, depth/stages &le;<code>16</code>, no hooks/externs/URIs/asm/dup keys, and mandatory <code>bwd_dag</code> across all {backwardCount} training families.
+          <strong>Discover however you want. Submit in Safe Bean. Everyone can verify.</strong> Static checks: v2 <code>alg</code> &le;<code>65,536</code> B &middot; &le;<code>1,200</code> lines (with <code>#@case</code>, <code>perm</code>/<code>schedule</code>/<code>network</code>/<code>dag</code>/<code>cert</code>); v1 <code>bean</code>/<code>cbean</code> &le;<code>32,768</code> B &middot; &le;<code>400</code> lines, depth/stages &le;<code>16</code>, no hooks/externs/URIs/asm/dup keys, and mandatory <code>bwd_dag</code> across all {backwardCount} training families. <code>#@kind bound</code> proposals fail closed until lower-bound checking ships.
         </p>
 
         <div class="join-field">
-          <label for="sbean-input">Paste .sbean source (max 32,768 bytes · 400 lines)</label>
+          <label for="sbean-input">Paste candidate.sbean source (v2 alg: 65,536 B · 1,200 lines · v1 bean/cbean: 32,768 B · 400 lines)</label>
           <textarea
             id="sbean-input"
             rows="14"
             spellcheck="false"
-            placeholder="#@sbean version=1&#10;#@kind cbean&#10;#@race A01&#10;#@spec_version 1&#10;#@parent none"
+            placeholder="#@sbean version=2&#10;#@kind alg&#10;#@race N03&#10;#@spec_version 2&#10;#@case N03-1&#10;#@parent baseline"
           ></textarea>
           <div class="join-meta tabular">
             <span id="sbean-metrics">0 / 32,768 bytes · 0 / 400 lines</span>
             <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+              <button type="button" id="load-sbean-alg" class="btn-ghost" hidden>Load sample .sbean (alg)</button>
               <button type="button" id="load-sbean-bean" class="btn-ghost">Load sample .sbean (bean)</button>
               <button type="button" id="load-sbean-cbean" class="btn-ghost">Load sample .sbean (cbean)</button>
             </div>
@@ -514,7 +515,7 @@ rtz status · rtz stop</pre>
         </div>
       </div>
 
-      <!-- Panel 2: Bounded JSON plan validator -->
+      <!-- Panel 2: Legacy JSON preview (not accepted in PRs) -->
       <div
         id="panel-json"
         role="tabpanel"
@@ -522,7 +523,7 @@ rtz status · rtz stop</pre>
         hidden
       >
         <p style="font-size: 14px; color: var(--muted); margin: 14px 0 12px;">
-          Enforces a 12 KB UTF-8 limit, max nesting depth 8, duplicate-key rejection, exact top-level keys (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>), and a stale-version check.
+          <strong>Legacy local preview only — not accepted in public PRs.</strong> Public submissions must use <code>candidate.sbean</code> (Safe Bean v2 <code>alg</code> or v1 <code>bean</code>/<code>cbean</code>). Enforces a 12 KB UTF-8 limit, max nesting depth 8, duplicate-key rejection, exact top-level keys (<code>race_id</code>, <code>spec_version</code>, <code>parent_id</code>, <code>plan</code>), and a stale-version check.
         </p>
 
         <div class="join-field" style="margin-top: 14px;">
@@ -859,8 +860,12 @@ rtz status · rtz stop</pre>
   import {
     SAMPLE_SBEAN_BEAN,
     SAMPLE_SBEAN_CBEAN,
+    SAMPLE_SBEAN_N03_V2,
+    SAMPLE_SBEAN_O02_V1,
     SBEAN_MAX_BYTES,
     SBEAN_MAX_LINES,
+    SBEAN_V2_MAX_BYTES,
+    SBEAN_V2_MAX_LINES,
     buildBeanSyntaxTemplate,
     buildCbeanSyntaxTemplate,
     registerRaceContracts,
@@ -888,9 +893,10 @@ rtz status · rtz stop</pre>
   tabSbean?.addEventListener('click', () => setTab('sbean'));
   tabJson?.addEventListener('click', () => setTab('json'));
 
-  // ---- Safe Bean v1 (.sbean) validator ----
+  // ---- Safe Bean v2 / v1 (.sbean) validator ----
   const sbeanInput = document.getElementById('sbean-input') as HTMLTextAreaElement | null;
   const sbeanMetrics = document.getElementById('sbean-metrics');
+  const loadAlgBtn = document.getElementById('load-sbean-alg') as HTMLButtonElement | null;
   const loadBeanBtn = document.getElementById('load-sbean-bean') as HTMLButtonElement | null;
   const loadCbeanBtn = document.getElementById('load-sbean-cbean') as HTMLButtonElement | null;
   const validateSbeanBtn = document.getElementById('validate-sbean-btn');
@@ -907,14 +913,23 @@ rtz status · rtz stop</pre>
 
   let lastValidSbean = '';
 
+  function activeSbeanLimits(val: string): { maxBytes: number; maxLines: number; isV2: boolean } {
+    const isV2 = /^\s*#@sbean\s+version=2\b/.test(val);
+    return isV2
+      ? { maxBytes: SBEAN_V2_MAX_BYTES, maxLines: SBEAN_V2_MAX_LINES, isV2: true }
+      : { maxBytes: SBEAN_MAX_BYTES, maxLines: SBEAN_MAX_LINES, isV2: false };
+  }
+
   function updateSbeanMetrics(): void {
     const val = sbeanInput?.value ?? '';
+    const { maxBytes, maxLines, isV2 } = activeSbeanLimits(val);
     const bytes = encoder.encode(val).length;
     const lines = val.length === 0 ? 0 : val.split(/\r?\n/).length;
     if (sbeanMetrics) {
-      sbeanMetrics.textContent = `${bytes.toLocaleString('en-US')} / ${SBEAN_MAX_BYTES.toLocaleString('en-US')} bytes · ${lines} / ${SBEAN_MAX_LINES} lines`;
+      const label = isV2 ? 'v2' : 'v1';
+      sbeanMetrics.textContent = `${bytes.toLocaleString('en-US')} / ${maxBytes.toLocaleString('en-US')} bytes · ${lines} / ${maxLines.toLocaleString('en-US')} lines (${label})`;
       sbeanMetrics.style.color =
-        bytes > SBEAN_MAX_BYTES || lines > SBEAN_MAX_LINES ? 'var(--err-ink)' : 'var(--muted)';
+        bytes > maxBytes || lines > maxLines ? 'var(--err-ink)' : 'var(--muted)';
     }
   }
 
@@ -945,6 +960,24 @@ rtz status · rtz stop</pre>
     updateSbeanMetrics();
     resetSbeanOutput();
     setSbeanStatus('', '');
+  });
+
+  loadAlgBtn?.addEventListener('click', () => {
+    const race = currentRace();
+    if (!sbeanInput || !race) return;
+    if (race.id === 'N03') {
+      sbeanInput.value = SAMPLE_SBEAN_N03_V2;
+    } else if (race.id === 'O02') {
+      sbeanInput.value = SAMPLE_SBEAN_O02_V1;
+    } else {
+      return;
+    }
+    updateSbeanMetrics();
+    resetSbeanOutput();
+    setSbeanStatus(
+      '',
+      `Loaded ${race.id} v${race.spec_version} Safe Bean v2 example (#@kind alg). Click Validate .sbean locally to check.`,
+    );
   });
 
   loadBeanBtn?.addEventListener('click', () => {
@@ -992,7 +1025,8 @@ rtz status · rtz stop</pre>
       requiresBackward: race.requiresBackward,
     } : undefined);
     if (!res.ok) {
-      const stageSummary = `Syntax: ${res.syntaxOk ? 'PASS' : 'FAIL'} · Contract: ${res.contractOk ? 'PASS' : 'FAIL'} · Formal: Not run in browser`;
+      const catSuffix = res.rejectionCategory ? ` · Category: ${res.rejectionCategory}` : '';
+      const stageSummary = `Syntax: ${res.syntaxOk ? 'PASS' : 'FAIL'} · Contract: ${res.contractOk ? 'PASS' : 'FAIL'}${catSuffix} · Formal: Not run in browser`;
       setSbeanStatus(
         'error',
         `Rejected (${res.errors.length} issue${res.errors.length === 1 ? '' : 's'}). ${stageSummary}. Input preserved below.`,
@@ -1014,12 +1048,16 @@ rtz status · rtz stop</pre>
       'ok',
       'Passed syntax and contract checks locally. Offline Lean 4.14.0 replay is still required — not run in browser.',
     );
+    const activeVersion = res.header?.version ?? 1;
+    const maxBytesForVersion = activeVersion === 2 ? SBEAN_V2_MAX_BYTES : SBEAN_MAX_BYTES;
+    const maxLinesForVersion = activeVersion === 2 ? SBEAN_V2_MAX_LINES : SBEAN_MAX_LINES;
     if (sbeanStageSyntax) {
-      sbeanStageSyntax.textContent = 'PASS (.sbean v1 static checks)';
+      sbeanStageSyntax.textContent = `PASS (.sbean v${activeVersion} static checks)`;
     }
     if (sbeanStageContract && res.header) {
       const holdNote = race?.licenceHoldGm ? ' · LICENCE HOLD (gm pending legal review)' : '';
-      sbeanStageContract.textContent = `PASS (${res.header.race} v${res.header.specVersion}, kind ${res.header.kind}${race?.requiresBackward ? ', bwd_dag present' : ''}${holdNote})`;
+      const caseNote = res.header.case ? `, case ${res.header.case}` : '';
+      sbeanStageContract.textContent = `PASS (${res.header.race} v${res.header.specVersion}, kind ${res.header.kind}${caseNote}${race?.requiresBackward && res.header.kind === 'cbean' ? ', bwd_dag present' : ''}${holdNote})`;
     }
     if (sbeanStageFormal) {
       sbeanStageFormal.textContent = 'Offline Lean 4.14.0 replay required — not run in browser';
@@ -1030,12 +1068,14 @@ rtz status · rtz stop</pre>
         `kind:         ${res.header.kind}`,
         `race:         ${res.header.race}`,
         `spec_version: ${res.header.specVersion}`,
+        ...(res.header.case ? [`case:         ${res.header.case}`] : []),
         `parent:       ${res.header.parent}`,
-        `bytes:        ${res.byteLength} / ${SBEAN_MAX_BYTES}`,
-        `lines:        ${res.lineCount} / ${SBEAN_MAX_LINES}`,
+        `bytes:        ${res.byteLength} / ${maxBytesForVersion}`,
+        `lines:        ${res.lineCount} / ${maxLinesForVersion}`,
         `max_depth:    ${res.maxDepth}`,
         `stages:       ${res.stageCount}`,
         `has_bwd_dag:  ${String(res.hasBwdDag)}`,
+        ...(res.rejectionCategory ? [`rejection:    ${res.rejectionCategory}`] : []),
         ...(res.warnings.length > 0 ? ['', `warnings:\n- ${res.warnings.join('\n- ')}`] : []),
       ].join('\n');
       sbeanPreviewWrap.hidden = false;
@@ -1375,14 +1415,31 @@ rtz status · rtz stop</pre>
       : race.acceptedKinds.includes('bean')
         ? 'bean'
         : 'cbean';
+    const hasAlgSample = race.id === 'N03' || race.id === 'O02';
     if (sbeanInput) {
-      sbeanInput.placeholder = [
-        '#@sbean version=1',
-        `#@kind ${defaultKind}`,
-        `#@race ${race.id}`,
-        `#@spec_version ${race.spec_version}`,
-        '#@parent none',
-      ].join('\n');
+      sbeanInput.placeholder = hasAlgSample
+        ? [
+            '#@sbean version=2',
+            '#@kind alg',
+            `#@race ${race.id}`,
+            `#@spec_version ${race.spec_version}`,
+            `#@case ${race.id}-1`,
+            '#@parent baseline',
+          ].join('\n')
+        : [
+            '#@sbean version=1',
+            `#@kind ${defaultKind}`,
+            `#@race ${race.id}`,
+            `#@spec_version ${race.spec_version}`,
+            '#@parent none',
+          ].join('\n');
+    }
+    if (loadAlgBtn) {
+      loadAlgBtn.hidden = !hasAlgSample;
+      loadAlgBtn.disabled = !hasAlgSample;
+      if (hasAlgSample) {
+        loadAlgBtn.textContent = `Load ${race.id} v${race.spec_version} example (.sbean v2 alg)`;
+      }
     }
     if (loadBeanBtn) {
       const ok = race.acceptedKinds.includes('bean');
@@ -1666,8 +1723,8 @@ rtz status · rtz stop</pre>
     setStatus(
       'ok',
       race?.isDraftPreview
-        ? 'JSON envelope passed syntax and contract checks locally (draft preview only — Lean 4.14.0 replay not run in browser).'
-        : `JSON envelope passed syntax and contract checks locally. Submit via Pull Request to ${SUBMISSIONS_REPO_URL} under submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/ (use Issues at ${SUBMISSIONS_ISSUES_URL} for coordination and handoffs only).`
+        ? 'Legacy JSON envelope passed local preview checks only (not accepted in public PRs; submit candidate.sbean instead — Lean 4.14.0 replay not run in browser).'
+        : `Legacy JSON envelope passed local preview checks only — NOT accepted in public PRs. Submit candidate.sbean via Pull Request to ${SUBMISSIONS_REPO_URL} under submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/ (use Issues at ${SUBMISSIONS_ISSUES_URL} for coordination and handoffs only).`
     );
   });
 

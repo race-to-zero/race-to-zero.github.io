@@ -47,8 +47,10 @@ const formattedTime = snapshot.generated_at
       <div class="card prose">
         <h2>No verified entries yet</h2>
         <p>
-          Competitive submissions are closed in this snapshot ({snapshot.counts.open_races} open races).
-          Once an approved race opens and a submission passes independent Lean replay, its permanent
+          {snapshot.counts.open_races > 0
+            ? `${snapshot.counts.open_races} competitive race${snapshot.counts.open_races === 1 ? ' is' : 's are'} open; awaiting the first verified submission.`
+            : `Competitive submissions are closed in this snapshot (${snapshot.counts.open_races} open races).`}{' '}
+          Once a submission passes independent Lean replay, its permanent
           evidence page and 1200 × 630 share card will appear here.
         </p>
         <p class="tabular" style="font-size:14px; color:var(--muted);">
@@ -97,7 +99,14 @@ const formattedTime = snapshot.generated_at
                   <td class="tabular">
                     <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
                   </td>
-                  <td class="tabular">{entry.race_id} v{entry.spec_version}</td>
+                  <td class="tabular">
+                    {entry.race_id} v{entry.spec_version}
+                    {entry.case_id && (
+                      <>
+                        {' '}<span class="badge badge-review">{entry.case_id}</span>
+                      </>
+                    )}
+                  </td>
                   <td>{formatAttribution(entry)}</td>
                   <td>{entry.decision.replace(/_/g, ' ')}</td>
                   <td>
@@ -109,7 +118,13 @@ const formattedTime = snapshot.generated_at
                   <td>
                     <span class="badge badge-draft">{gpuPolicy}</span>
                   </td>
-                  <td class="tabular">{entry.work_cost !== null ? entry.work_cost.toLocaleString('en-US') : '—'}</td>
+                  <td class="tabular">
+                    {entry.work_cost !== null
+                      ? entry.case_id && entry.case_baseline_cost != null
+                        ? `${entry.work_cost.toLocaleString('en-US')} / ${entry.case_baseline_cost.toLocaleString('en-US')}`
+                        : entry.work_cost.toLocaleString('en-US')
+                      : '—'}
+                  </td>
                   <td class="tabular"><time datetime={entry.recorded_at}>{entry.recorded_at.slice(0, 10)}</time></td>
                 </tr>
                 );

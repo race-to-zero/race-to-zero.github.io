@@ -2,7 +2,7 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { GITHUB_ORG_URL } from '../config/site';
+import { FLAGSHIP_REPO_URL } from '../config/site';
 
 export interface Props {
   isHome?: boolean;
@@ -90,7 +90,7 @@ const isHow = isActive('/how/');
       <a href="/how/" aria-current={isHow ? 'page' : undefined}>How it works</a>
       <a
         class="nav-github"
-        href={GITHUB_ORG_URL}
+        href={FLAGSHIP_REPO_URL}
         target="_blank"
         rel="noopener noreferrer"
       >

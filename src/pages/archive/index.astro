@@ -1,0 +1,867 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import rawSnapshot from '../../data/snapshot.json';
+import type {
+  ApprovedRace,
+  SnapshotV1,
+  SolvedArchiveHistoryPoint,
+  SolvedArchiveRecord,
+} from '../../types/snapshot';
+import { ENGINE_REPO_URL, PARTICIPATION_SHORT_NOTICE } from '../../config/site';
+
+interface ExtendedArchiveRecord extends SolvedArchiveRecord {
+  lower_bound_strategy?: string | null;
+  admissible_space?: string | null;
+  closed_cases?: string[];
+  total_cases?: number | null;
+  successor_race_id?: string | null;
+  reopened_reason?: string | null;
+  integrity_note?: string | null;
+  is_fixture?: boolean;
+}
+
+const snapshot = rawSnapshot as unknown as SnapshotV1 & {
+  solved_archive?: ExtendedArchiveRecord[];
+};
+
+const isNonProduction = snapshot.fixture_mode !== 'production';
+const solvedArchive: ExtendedArchiveRecord[] = Array.isArray(snapshot.solved_archive)
+  ? snapshot.solved_archive
+  : [];
+const openRaces: ApprovedRace[] = snapshot.open_races ?? [];
+
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
+
+function computeGapPct(
+  upper: number | null | undefined,
+  lower: number | null | undefined,
+): number | null {
+  if (typeof upper !== 'number' || !Number.isFinite(upper)) return null;
+  if (typeof lower !== 'number' || !Number.isFinite(lower)) return null;
+  if (upper === 0 && lower === 0) return 0;
+  if (upper === 0) return null;
+  return ((upper - lower) / upper) * 100;
+}
+
+function fmtNum(val: number | null | undefined): string {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+  return val.toLocaleString('en-US');
+}
+
+function fmtGap(gap: number | null): string {
+  if (gap === null || !Number.isFinite(gap)) return 'Lower bound unknown';
+  const rounded = Math.abs(gap) < 1e-9 ? 0 : gap;
+  return `${rounded.toFixed(1)}%`;
+}
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  return iso.slice(0, 10);
+}
+
+function lifecycleMeta(state: string | undefined): {
+  symbol: string;
+  label: string;
+  badgeClass: string;
+} {
+  const s = (state ?? 'optimal').toLowerCase();
+  if (s === 'quarantined') {
+    return { symbol: '⚠', label: 'QUARANTINED', badgeClass: 'badge-retired' };
+  }
+  if (s === 'closed') {
+    return { symbol: '✓', label: 'CLOSED', badgeClass: 'badge-open' };
+  }
+  if (s === 'optimal') {
+    return { symbol: '✓', label: 'OPTIMAL', badgeClass: 'badge-optimal' };
+  }
+  if (s === 'open') {
+    return { symbol: '○', label: 'OPEN', badgeClass: 'badge-review' };
+  }
+  return { symbol: '·', label: s.toUpperCase(), badgeClass: 'badge-draft' };
+}
+
+function historyKindLabel(kind: SolvedArchiveHistoryPoint['kind']): string {
+  if (kind === 'baseline') return 'Baseline';
+  if (kind === 'upper_bound') return 'Upper bound';
+  if (kind === 'lower_bound') return 'Lower bound';
+  return 'Optimal met';
+}
+
+const PROOF_STRATEGIES = [
+  'exhaustive_finite',
+  'inequality',
+  'combinatorial',
+  'sat_unsat',
+  'compositional',
+  'lean_theorem',
+];
+---
+
+<BaseLayout
+  title="Archive of Solved Races · Race to Zero"
+  description="Public archive of Race to Zero challenges where verified upper and lower bounds meet to prove global optimality."
+  canonicalPath="/archive/"
+>
+  <div class="page-shell">
+    <div class="page-header">
+      <span class="page-eyebrow">Provable optimality archive</span>
+      <h1>Archive of Solved Races</h1>
+      <p class="page-lead">
+        Races recorded here have met both frontiers: a formally verified solution
+        (upper bound) and a formally verified impossibility proof over the full
+        admissible space (lower bound).
+      </p>
+    </div>
+
+    <blockquote
+      class="principle-quote"
+      cite={`${ENGINE_REPO_URL}/blob/main/docs/OPTIMALITY_AND_CLOSURE.md`}
+    >
+      <p>
+        “Every race has two frontiers. Discover what is possible. Prove what is
+        necessary. When they meet, the race is won.”
+      </p>
+    </blockquote>
+
+    {isNonProduction && (
+      <div class="archive-nonprod-banner" role="alert">
+        <strong>Synthetic non-production preview:</strong> This build uses non-production snapshot
+        data. Solved-race entries shown here are test fixtures, not live competitive records.
+      </div>
+    )}
+
+    <section class="archive-stats" aria-label="Archive summary">
+      <div class="archive-stat-card">
+        <span class="archive-stat-label">Solved / closed races</span>
+        <strong class="archive-stat-value tabular">{solvedArchive.length}</strong>
+      </div>
+      <div class="archive-stat-card">
+        <span class="archive-stat-label">Open races awaiting optimality</span>
+        <strong class="archive-stat-value tabular">{openRaces.length}</strong>
+      </div>
+      <div class="archive-stat-card">
+        <span class="archive-stat-label">Snapshot generated</span>
+        <strong class="archive-stat-date tabular">
+          <time datetime={snapshot.generated_at}>{formattedTime}</time>
+        </strong>
+      </div>
+    </section>
+
+    {solvedArchive.length === 0 ? (
+      <section class="card prose archive-empty" aria-labelledby="archive-empty-heading">
+        <div class="archive-empty-head">
+          <h2 id="archive-empty-heading">No races proved optimal yet</h2>
+          <span class="badge badge-draft">0 archived</span>
+        </div>
+        <p>
+          Open competitive races have frozen baselines and reference floors, but no
+          global lower-bound proof over the full admissible space has been verified
+          and closed in this snapshot. Production reports{' '}
+          <strong>Lower bound unknown</strong> rather than inventing a percentage.
+        </p>
+        <p>
+          When a race reaches <code>upper == lower</code> (gap <code>0.0%</code>)
+          with independently replayed Lean proofs for both frontiers, its permanent
+          certificate, discovery timeline, separate contributor recognitions, and
+          replay command will appear here.
+        </p>
+        <div class="archive-actions">
+          <a class="btn-primary" href="/results/">View dual-frontier results</a>
+          <a class="btn-secondary" href="/races/">
+            Browse {snapshot.counts.open_races > 0 ? 'open & draft' : 'draft'} races
+          </a>
+          <a class="btn-secondary" href="/rules/">Read optimality &amp; closure rules</a>
+        </div>
+      </section>
+    ) : (
+      <section class="archive-list" aria-label="Solved and closed races">
+        {solvedArchive.map((item) => {
+          const upper = item.optimal_cost;
+          const lower = item.lower_bound;
+          const gap =
+            typeof item.optimality_gap_pct === 'number' && Number.isFinite(item.optimality_gap_pct)
+              ? item.optimality_gap_pct
+              : computeGapPct(upper, lower);
+          const isContradiction =
+            typeof upper === 'number' && typeof lower === 'number' && lower > upper;
+          const isOptimal =
+            !isContradiction &&
+            typeof upper === 'number' &&
+            typeof lower === 'number' &&
+            upper === lower;
+          const meta = lifecycleMeta(isContradiction ? 'quarantined' : item.lifecycle_state);
+          const history = Array.isArray(item.history) ? item.history : [];
+          const axioms = Array.isArray(item.axioms) ? item.axioms : [];
+          const caseNote =
+            Array.isArray(item.closed_cases) && item.closed_cases.length > 0
+              ? `${item.closed_cases.length}${item.total_cases ? ` / ${item.total_cases}` : ''} cases closed`
+              : 'Race-wide closure';
+
+          return (
+            <article
+              class={`card archive-card${isOptimal ? ' is-optimal' : ''}${isContradiction ? ' is-quarantined' : ''}`}
+              id={`race-${item.race_id}-v${item.spec_version}`}
+            >
+              <div class="archive-card-head">
+                <div>
+                  <div class="archive-badges">
+                    <span class="archive-race-id tabular">
+                      {item.race_id} v{item.spec_version}
+                    </span>
+                    {isOptimal && (
+                      <span class="badge badge-optimal" aria-label="Globally optimal">
+                        <span aria-hidden="true">✓</span> OPTIMAL
+                      </span>
+                    )}
+                    {meta.label !== 'OPTIMAL' && (
+                      <span class={`badge ${meta.badgeClass}`}>
+                        <span aria-hidden="true">{meta.symbol}</span> {meta.label}
+                      </span>
+                    )}
+                    {item.is_fixture && <span class="badge badge-retired">Fixture</span>}
+                  </div>
+                  <h2>{item.title}</h2>
+                  {item.summary && <p class="archive-summary">{item.summary}</p>}
+                </div>
+                <div class="archive-closure-meta tabular">
+                  <span>{caseNote}</span>
+                  {item.closed_at && (
+                    <span>
+                      Closed <time datetime={item.closed_at}>{formatDate(item.closed_at)}</time>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {(isContradiction || item.reopened_reason || item.integrity_note) && (
+                <div class="archive-alert" role="alert">
+                  <strong>
+                    {isContradiction
+                      ? 'Integrity hold (lower bound exceeds upper bound):'
+                      : 'Integrity / reopening notice:'}
+                  </strong>{' '}
+                  {item.reopened_reason ??
+                    item.integrity_note ??
+                    `Proved lower bound (${fmtNum(lower)}) contradicts verified upper bound (${fmtNum(upper)}). Dependent awards are frozen and closure is blocked pending review.`}
+                </div>
+              )}
+
+              <dl class="archive-frontier-grid tabular">
+                <div>
+                  <dt>Starting baseline</dt>
+                  <dd>{fmtNum(item.baseline_cost)}</dd>
+                </div>
+                <div class="frontier-upper">
+                  <dt>Upper bound (discovered)</dt>
+                  <dd>{fmtNum(upper)}</dd>
+                </div>
+                <div class="frontier-lower">
+                  <dt>Lower bound (proved)</dt>
+                  <dd>{fmtNum(lower)}</dd>
+                </div>
+                <div class={isOptimal ? 'frontier-gap-zero' : ''}>
+                  <dt>Optimality gap</dt>
+                  <dd>{fmtGap(gap)}</dd>
+                </div>
+                <div>
+                  <dt>Work unit</dt>
+                  <dd>{item.work_unit ?? '—'}</dd>
+                </div>
+              </dl>
+
+              <p class="archive-formula">
+                Formula: <code>Gap = (upper − lower) / upper × 100%</code>
+                {upper === 0 && lower === 0 && ' (zero-cost exact match resolves to 0.0%)'}
+              </p>
+
+              <section class="archive-section" aria-label={`Recognition for ${item.race_id}`}>
+                <h3>Separate role recognition</h3>
+                <p class="archive-sub">
+                  Discovery, lower-bound proof, and closure are credited independently regardless of
+                  arrival order. Humans and agents earn identical points.
+                </p>
+                <div class="archive-roles-grid">
+                  <div class="archive-role-box">
+                    <span class="archive-role-label">Solution discoverer</span>
+                    <strong>{item.solution_discoverer ?? 'Unassigned'}</strong>
+                    {item.upper_entry_id && (
+                      <a href={`/entries/${encodeURIComponent(item.upper_entry_id)}/`}>
+                        Entry {item.upper_entry_id}
+                      </a>
+                    )}
+                  </div>
+                  <div class="archive-role-box">
+                    <span class="archive-role-label">Optimality prover</span>
+                    <strong>{item.optimality_prover ?? 'Unassigned'}</strong>
+                    {item.lower_bound_entry_id && (
+                      <a href={`/entries/${encodeURIComponent(item.lower_bound_entry_id)}/`}>
+                        Entry {item.lower_bound_entry_id}
+                      </a>
+                    )}
+                  </div>
+                  <div class="archive-role-box">
+                    <span class="archive-role-label">Race closer</span>
+                    <strong>{item.race_closer ?? 'Unassigned'}</strong>
+                    {item.closed_at && (
+                      <span class="archive-role-date tabular">
+                        <time datetime={item.closed_at}>{formatDate(item.closed_at)}</time>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <section
+                class="archive-section"
+                aria-label={`Certificates and Lean replay for ${item.race_id}`}
+              >
+                <h3>Certificates &amp; independent replay</h3>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <tbody>
+                      <tr>
+                        <th>Lower-bound strategy</th>
+                        <td>
+                          {item.lower_bound_strategy ? (
+                            <code>{item.lower_bound_strategy}</code>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th>Admissible space</th>
+                        <td>{item.admissible_space ?? 'Full frozen admissible space'}</td>
+                      </tr>
+                      <tr>
+                        <th>Lean theorem</th>
+                        <td>{item.theorem ? <code>{item.theorem}</code> : '—'}</td>
+                      </tr>
+                      <tr>
+                        <th>Lean toolchain</th>
+                        <td class="tabular">{item.lean_version ?? '—'}</td>
+                      </tr>
+                      <tr>
+                        <th>Verified axioms</th>
+                        <td>
+                          {axioms.length > 0
+                            ? axioms.map((a, i) => (
+                                <>
+                                  {i > 0 && ', '}
+                                  <code>{a}</code>
+                                </>
+                              ))
+                            : 'Standard Lean kernel axioms only (see certificate)'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {item.replay_command && (
+                  <div class="archive-replay">
+                    <span class="archive-role-label">Independent Lean replay command</span>
+                    <pre tabindex="0"><code>{item.replay_command}</code></pre>
+                  </div>
+                )}
+              </section>
+
+              {history.length > 0 && (
+                <section
+                  class="archive-section"
+                  aria-label={`Discovery history for ${item.race_id}`}
+                >
+                  <h3>Discovery &amp; lower-bound history</h3>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Step</th>
+                          <th>Label</th>
+                          <th>Cost / Bound</th>
+                          <th>Contributor</th>
+                          <th>Date</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {history.map((h) => (
+                          <tr>
+                            <td>
+                              <span
+                                class={`badge ${
+                                  h.kind === 'optimal'
+                                    ? 'badge-optimal'
+                                    : h.kind === 'lower_bound'
+                                      ? 'badge-retired'
+                                      : h.kind === 'upper_bound'
+                                        ? 'badge-review'
+                                        : 'badge-draft'
+                                }`}
+                              >
+                                {historyKindLabel(h.kind)}
+                              </span>
+                            </td>
+                            <td><strong>{h.label}</strong></td>
+                            <td class="tabular">{fmtNum(h.cost)}</td>
+                            <td>{h.owner_handle ? `@${h.owner_handle.replace(/^@+/, '')}` : '—'}</td>
+                            <td class="tabular">
+                              {h.recorded_at ? (
+                                <time datetime={h.recorded_at}>{formatDate(h.recorded_at)}</time>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              <div class="archive-card-footer">
+                <div class="archive-actions">
+                  <a class="btn-secondary" href={`/results/?race=${encodeURIComponent(item.race_id)}`}>
+                    View convergence chart
+                  </a>
+                  <a class="btn-secondary" href={`/races/${encodeURIComponent(item.race_id)}/`}>
+                    Race specification
+                  </a>
+                  {item.successor_race_id && (
+                    <a
+                      class="btn-primary"
+                      href={`/races/${encodeURIComponent(item.successor_race_id)}/`}
+                    >
+                      Successor: {item.successor_race_id}
+                    </a>
+                  )}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    )}
+
+    {openRaces.length > 0 && (
+      <section class="card archive-open-section" aria-labelledby="archive-open-heading">
+        <h2 id="archive-open-heading">Currently open races (not yet archived)</h2>
+        <p class="archive-sub">
+          Open races remain active until an independently verified lower bound matches the best
+          verified upper bound over the full admissible space.
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Race</th>
+                <th>Lifecycle</th>
+                <th>Upper bound</th>
+                <th>Lower bound</th>
+                <th>Optimality gap</th>
+                <th>Links</th>
+              </tr>
+            </thead>
+            <tbody>
+              {openRaces.map((r) => {
+                const upper = r.aggregate_incumbent_cost ?? r.baseline_cost;
+                const lower = typeof r.lower_bound === 'number' ? r.lower_bound : null;
+                const gap =
+                  typeof r.optimality_gap_pct === 'number' && Number.isFinite(r.optimality_gap_pct)
+                    ? r.optimality_gap_pct
+                    : computeGapPct(upper, lower);
+                const state = lifecycleMeta(r.lifecycle_state ?? 'open');
+                return (
+                  <tr>
+                    <td class="tabular">
+                      <strong>{r.id} v{r.spec_version}</strong>
+                      <div class="archive-race-sub">{r.title}</div>
+                    </td>
+                    <td>
+                      <span class={`badge ${state.badgeClass}`}>
+                        <span aria-hidden="true">{state.symbol}</span> {state.label}
+                      </span>
+                    </td>
+                    <td class="tabular">
+                      {fmtNum(upper)}{' '}
+                      {r.work_unit ? <span class="archive-unit">{r.work_unit}</span> : null}
+                    </td>
+                    <td class="tabular">
+                      {lower === null ? 'Lower bound unknown' : fmtNum(lower)}
+                    </td>
+                    <td class="tabular">{fmtGap(gap)}</td>
+                    <td>
+                      <a href={`/races/${encodeURIComponent(r.id)}/`}>Contract</a>
+                      {' · '}
+                      <a href="/results/">Results</a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )}
+
+    <section class="card archive-method-note" aria-labelledby="archive-method-heading">
+      <h2 id="archive-method-heading">How optimality is verified</h2>
+      <p>
+        Accepted lower-bound proof strategies include{' '}
+        {PROOF_STRATEGIES.map((s, i) => (
+          <>
+            {i > 0 && ', '}
+            <code>{s}</code>
+          </>
+        ))}. Every lower bound must hold over the full admissible space of the frozen race version —
+        bounds for restricted families or unchecked heuristics never close a race. If a newly
+        discovered lower bound exceeds a verified upper bound (<code>lower &gt; upper</code>), the
+        race enters <code>quarantined</code> integrity hold automatically until resolved.
+      </p>
+      <p class="archive-notice">{PARTICIPATION_SHORT_NOTICE}</p>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .principle-quote {
+    margin: 0 0 20px;
+    padding: 16px 20px;
+    border-left: 4px solid var(--blue);
+    border-radius: 0 12px 12px 0;
+    background: var(--white);
+    border-top: 1px solid var(--card-border);
+    border-right: 1px solid var(--card-border);
+    border-bottom: 1px solid var(--card-border);
+    color: var(--ink);
+  }
+
+  .principle-quote p {
+    font-family: var(--display);
+    font-size: clamp(18px, 2.2vw, 22px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.3;
+  }
+
+  .archive-nonprod-banner {
+    margin-bottom: 18px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 2px solid var(--red);
+    background: var(--err-bg);
+    color: var(--err-ink);
+    font-size: 14px;
+  }
+
+  .archive-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+
+  .archive-stat-card {
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .archive-stat-label {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .archive-stat-value {
+    font-family: var(--display);
+    font-size: 28px;
+    line-height: 1.05;
+    color: var(--ink);
+  }
+
+  .archive-stat-date {
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .archive-empty-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .archive-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .archive-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+
+  .archive-card {
+    border-top: 4px solid var(--blue);
+  }
+
+  .archive-card.is-optimal {
+    border-top-color: #145c2c;
+    animation: optimal-settle 0.45s ease-out 1;
+  }
+
+  .archive-card.is-quarantined {
+    border-top-color: var(--red);
+  }
+
+  @keyframes optimal-settle {
+    from {
+      opacity: 0.72;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .archive-card.is-optimal {
+      animation: none;
+    }
+  }
+
+  .archive-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .archive-card-head h2 {
+    margin: 6px 0 4px;
+    font-size: 24px;
+  }
+
+  .archive-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .archive-race-id {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .badge-optimal {
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+    border: 1px solid var(--ok-border);
+  }
+
+  .archive-summary,
+  .archive-sub {
+    color: var(--muted);
+    font-size: 14px;
+    margin: 0;
+  }
+
+  .archive-closure-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .archive-alert {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--err-border);
+    background: var(--err-bg);
+    color: var(--err-ink);
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+
+  .archive-frontier-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0 0 8px;
+  }
+
+  .archive-frontier-grid > div {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+  }
+
+  .archive-frontier-grid dt {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .archive-frontier-grid dd {
+    margin: 0;
+    font-family: var(--display);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .archive-frontier-grid .frontier-upper dd {
+    color: var(--blue);
+  }
+
+  .archive-frontier-grid .frontier-lower dd {
+    color: var(--red);
+  }
+
+  .archive-frontier-grid .frontier-gap-zero dd {
+    color: var(--ok-ink);
+  }
+
+  .archive-formula {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  .archive-section {
+    padding-top: 16px;
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .archive-section h3 {
+    font-size: 18px;
+    margin-bottom: 6px;
+  }
+
+  .archive-roles-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+  }
+
+  .archive-role-box {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 14px;
+  }
+
+  .archive-role-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .archive-role-date {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .archive-replay {
+    margin-top: 12px;
+  }
+
+  .archive-replay pre {
+    margin: 6px 0 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #101630;
+    color: #f6f8ff;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .archive-card-footer {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .archive-open-section,
+  .archive-method-note {
+    margin-top: 18px;
+  }
+
+  .archive-open-section h2,
+  .archive-method-note h2 {
+    font-size: 20px;
+    margin-bottom: 8px;
+  }
+
+  .archive-race-sub {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .archive-unit {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .archive-notice {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  @media (max-width: 900px) {
+    .archive-frontier-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .archive-roles-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .archive-stats {
+      grid-template-columns: 1fr;
+    }
+
+    .archive-closure-meta {
+      align-items: flex-start;
+    }
+  }
+</style>

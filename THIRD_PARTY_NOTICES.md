@@ -20,7 +20,7 @@ Both font families are redistributed under the SIL Open Font License, Version 1.
 
 ## Pinned upstream references (engineering sibling repository)
 
-This website does not bundle, install, or run Bean or CuBeans. The sibling repository (`race-to-zero/open-algorithm-agents`) tracks these exact pinned upstream references in `checkers/bean/upstream_pins.json`:
+This website does not bundle, install, or run Bean or CuBeans. The sibling repository (`race-to-zero/race-to-zero-engine`) tracks these exact pinned upstream references in `checkers/bean/upstream_pins.json`:
 
 | Project | Repository / PyPI | Pinned Version / Commit | Licence | Role |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Website build and test dependencies are declared in [`package.json`](package.jso
 Before any **competitive release**, maintainers must audit every dependency at its exact pinned version—including:
 
 - Every direct and transitive npm package in `package-lock.json`.
-- Any Python, Lean, benchmark, or dataset dependency used in `race-to-zero/open-algorithm-agents`.
+- Any Python, Lean, benchmark, or dataset dependency used in `race-to-zero/race-to-zero-engine`.
 - Any upstream `Bean` or `CuBeans` licence text and revision hash if installed in an isolated builder.
 
-Record the exact version, commit hash, licence identifier, attribution text, and modification notice before activation. See `challenges/BENCHMARK_INVENTORY.md` in `race-to-zero/open-algorithm-agents` for the upstream benchmark source inventory—in particular, `gpu-mode/reference-kernels` uses the **June 9 Researcher Reciprocity License** (Open RAIL adaptation), which requires founder and legal review before any reuse.
+Record the exact version, commit hash, licence identifier, attribution text, and modification notice before activation. See `challenges/BENCHMARK_INVENTORY.md` in `race-to-zero/race-to-zero-engine` for the upstream benchmark source inventory—in particular, `gpu-mode/reference-kernels` uses the **June 9 Researcher Reciprocity License** (Open RAIL adaptation), which requires founder and legal review before any reuse.

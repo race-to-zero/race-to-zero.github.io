@@ -14,7 +14,7 @@
  *   node scripts/sync-snapshot.mjs --with-dev
  *
  * Environment:
- *   RTZ_SNAPSHOT_DIR  Path to snapshots root (default: ../open-algorithm-agents/snapshots)
+ *   RTZ_SNAPSHOT_DIR  Path to snapshots root (default: ../race-to-zero-engine/snapshots)
  */
 
 import { createHash } from 'node:crypto';
@@ -47,7 +47,7 @@ for (const arg of args) {
 
 const snapshotRoot = process.env.RTZ_SNAPSHOT_DIR
   ? path.resolve(process.env.RTZ_SNAPSHOT_DIR)
-  : path.resolve(SITE_ROOT, '../open-algorithm-agents/snapshots');
+  : path.resolve(SITE_ROOT, '../race-to-zero-engine/snapshots');
 
 const engRepoRoot = path.resolve(snapshotRoot, '..');
 const dataDir = path.join(SITE_ROOT, 'src', 'data');
@@ -109,7 +109,7 @@ function syncOne({ label, subDir, destFileName, expectedFixtureMode }) {
 
   if (!existsSync(srcJson)) {
     throw new Error(
-      `Missing ${label} snapshot at ${srcJson}. Export snapshots in open-algorithm-agents or set RTZ_SNAPSHOT_DIR.`
+      `Missing ${label} snapshot at ${srcJson}. Export snapshots in race-to-zero-engine or set RTZ_SNAPSHOT_DIR.`
     );
   }
   if (!existsSync(srcManifest)) {

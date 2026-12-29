@@ -1,1 +1,27 @@
-{"artifact_evidence_sha256":"2578df8c0ff8551f8d17ecbc3d7496e99879fc5bcb83c9bbf467bb78f58be2f8","artifact_tar_sha256":"6eaa1d29c1161560ffa5400b20db4e46b16a96a53b2b156e0ab94469e84568a8","authorized_human_reviewers":[{"github_login":"founder-human-bob","github_user_id":1002,"org_id":"org-founder"}],"candidate_run_id":777001,"created_utc":"2026-12-28T15:00:00Z","detached":true,"dist_manifest_sha256":"424c3ef4a33daa6f98650899c33dfa8ab797b6dc75da80c712e631305a677b0d","eng_repo_commit_sha":"1111111111111111111111111111111111111111","expires_utc":"2026-12-28T17:00:00Z","intake_status":"paused","policy_mode":"bootstrap_founder_only","release_pr_number":42,"release_pr_repo":"race-to-zero/race-to-zero.github.io","reviewer_registry_sha256":"3797558da390b7146c60d0f0728824fe4569333a59e8ddba93c388e93b3b814c","schema_version":"rtz-release-decision-v1","site_repo_commit_sha":"2222222222222222222222222222222222222222","snapshot_sha256":"f548fb8d925bc5823bf205609efe4301a6a846d93e50573253defea4054345fe","stage":"stage_0_static_website","test_evidence_sha256":"a91bbef6f11f157945d2c5a9d5ac6bbfeb29c11b00e056a5abc7b1de90e1fdce"}
+{
+  "artifact_evidence_sha256": "20766c4b18160014f3fd4f7ed78cbbb9a877c5fa9fb4659f351098d3d0b51ae0",
+  "artifact_tar_sha256": "6eaa1d29c1161560ffa5400b20db4e46b16a96a53b2b156e0ab94469e84568a8",
+  "authorized_human_reviewers": [
+    {
+      "github_login": "founder-human-bob",
+      "github_user_id": 1002,
+      "org_id": "org-founder"
+    }
+  ],
+  "candidate_run_id": 777001,
+  "created_utc": "2026-12-28T15:00:00Z",
+  "detached": true,
+  "dist_manifest_sha256": "424c3ef4a33daa6f98650899c33dfa8ab797b6dc75da80c712e631305a677b0d",
+  "eng_repo_commit_sha": "1111111111111111111111111111111111111111",
+  "expires_utc": "2026-12-28T17:00:00Z",
+  "intake_status": "paused",
+  "policy_mode": "bootstrap_founder_only",
+  "release_pr_number": 42,
+  "release_pr_repo": "race-to-zero/race-to-zero.github.io",
+  "reviewer_registry_sha256": "c8a3cf374ebb073bc56c69d28f5e50be7c0c0e3636908cd97b91d9787a5fc2c1",
+  "schema_version": "rtz-release-decision-v1",
+  "site_repo_commit_sha": "2222222222222222222222222222222222222222",
+  "snapshot_sha256": "f548fb8d925bc5823bf205609efe4301a6a846d93e50573253defea4054345fe",
+  "stage": "stage_0_static_website",
+  "test_evidence_sha256": "a91bbef6f11f157945d2c5a9d5ac6bbfeb29c11b00e056a5abc7b1de90e1fdce"
+}

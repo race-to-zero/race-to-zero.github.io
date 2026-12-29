@@ -8,6 +8,7 @@ const GM_HOLD_IDS = new Set(['L05', 'L06', 'M01', 'M02', 'M03', 'M04', 'M05', 'M
 const ALL_FAMILY_IDS: string[] = (snapshotRaw as { families: { id: string }[] }).families.map(
   (f) => f.id,
 );
+const ALG_ONLY_IDS = new Set(['N03', 'O02']);
 const JSON_PLAN_IDS = new Set(
   (
     snapshotRaw as {
@@ -45,8 +46,9 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
   test('All 144 /join/?race=<ID>&version=1 deep links select the exact requested ID (never A01 fallback) and show licence hold for gm families', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     expect(ALL_FAMILY_IDS).toHaveLength(144);
-    expect([...JSON_PLAN_IDS].sort()).toEqual(['A01', 'M03', 'N03', 'O02']);
+    expect([...JSON_PLAN_IDS].sort()).toEqual(['A01', 'M03']);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
@@ -64,17 +66,26 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
         await expect(page.locator('#sfc-licence-hold'), `gm licence hold hidden for ${id}`).toBeHidden();
       }
       // Verify button enable/disable states match contract accepted_kinds with zero M03/A01 leakage
+      const algBtn = page.locator('#load-sbean-alg');
       const beanBtn = page.locator('#load-sbean-bean');
       const cbeanBtn = page.locator('#load-sbean-cbean');
-      await expect(beanBtn, `bean enabled for ${id}`).toBeEnabled();
-      await expect(cbeanBtn, `cbean enabled for ${id}`).toBeEnabled();
-      if (id !== 'M03') {
-        await expect(beanBtn, `no M03 label leak for ${id}`).not.toContainText('M03');
-        await expect(beanBtn, `exact ${id} label on bean btn`).toContainText(id);
-      }
-      if (id !== 'A01') {
-        await expect(cbeanBtn, `no A01 label leak for ${id}`).not.toContainText('A01');
-        await expect(cbeanBtn, `exact ${id} label on cbean btn`).toContainText(id);
+      if (ALG_ONLY_IDS.has(id)) {
+        await expect(algBtn, `alg enabled for ${id}`).toBeVisible();
+        await expect(algBtn, `alg enabled for ${id}`).toBeEnabled();
+        await expect(beanBtn, `bean disabled for alg-only ${id}`).toBeDisabled();
+        await expect(cbeanBtn, `cbean disabled for alg-only ${id}`).toBeDisabled();
+      } else {
+        await expect(algBtn, `alg hidden for ${id}`).toBeHidden();
+        await expect(beanBtn, `bean enabled for ${id}`).toBeEnabled();
+        await expect(cbeanBtn, `cbean enabled for ${id}`).toBeEnabled();
+        if (id !== 'M03') {
+          await expect(beanBtn, `no M03 label leak for ${id}`).not.toContainText('M03');
+          await expect(beanBtn, `exact ${id} label on bean btn`).toContainText(id);
+        }
+        if (id !== 'A01') {
+          await expect(cbeanBtn, `no A01 label leak for ${id}`).not.toContainText('A01');
+          await expect(cbeanBtn, `exact ${id} label on cbean btn`).toContainText(id);
+        }
       }
       const jsonBtn = page.locator('#load-sample-btn');
       if (JSON_PLAN_IDS.has(id)) {
@@ -149,27 +160,33 @@ test.describe('All-144 family /join/ flows, agent.txt completeness, and 7-viewpo
     await expect(page.locator('#sbean-errors')).toContainText('does not match selected target "N03"');
     await expect(page.locator('#copy-sbean-btn')).toBeDisabled();
 
-    // N03 genuine template/validate
-    await page.locator('#load-sbean-bean').click();
-    const n03BeanVal = await page.locator('#sbean-input').inputValue();
-    expect(n03BeanVal).toContain('#@race N03');
-    expect(n03BeanVal).not.toContain('#@race M03');
-    expect(n03BeanVal).not.toContain('#@race A01');
+    // N03 genuine Safe Bean v2 (#@kind alg) template/validate; json_plan disabled for alg-only N03
+    await page.locator('#load-sbean-alg').click();
+    const n03AlgVal = await page.locator('#sbean-input').inputValue();
+    expect(n03AlgVal).toContain('#@sbean version=2');
+    expect(n03AlgVal).toContain('#@kind alg');
+    expect(n03AlgVal).toContain('#@race N03');
+    expect(n03AlgVal).not.toContain('#@race M03');
+    expect(n03AlgVal).not.toContain('#@race A01');
     await page.locator('#validate-sbean-btn').click();
     await expect(page.locator('#sbean-preview-wrap')).toBeVisible();
-    await expect(page.locator('#sbean-stage-contract')).toContainText('PASS (N03 v2');
+    await expect(page.locator('#sbean-stage-syntax')).toContainText('PASS (.sbean v2');
+    await expect(page.locator('#sbean-stage-contract')).toContainText('PASS (N03 v2, kind alg, case N03-1)');
     await expect(page.locator('#copy-sbean-btn')).toBeEnabled();
 
-    // Switch to JSON tab -> insert/validate -> switch race -> JSON Copy DISABLED & preview hidden
     await page.locator('#tab-json').click();
+    await expect(page.locator('#load-sample-btn')).toBeDisabled();
+
+    // Switch to M03 (accepts legacy json_plan preview) -> insert/validate/copy
+    await page.locator('#join-race').selectOption('M03');
     await expect(page.locator('#load-sample-btn')).toBeEnabled();
     await page.locator('#load-sample-btn').click();
-    const n03JsonVal = await page.locator('#join-json').inputValue();
-    expect(n03JsonVal).toContain('"race_id": "N03"');
+    const m03JsonVal = await page.locator('#join-json').inputValue();
+    expect(m03JsonVal).toContain('"race_id": "M03"');
     await page.locator('#validate-btn').click();
     await expect(page.locator('#payload-preview-wrap')).toBeVisible();
     await expect(page.locator('#json-stage-syntax')).toContainText('PASS');
-    await expect(page.locator('#json-stage-contract')).toContainText('PASS (N03 v2');
+    await expect(page.locator('#json-stage-contract')).toContainText('PASS (M03 v1');
     await expect(page.locator('#json-stage-formal')).toContainText('Offline Lean 4.14.0 replay required');
     await expect(page.locator('#copy-plan-btn')).toBeEnabled();
 

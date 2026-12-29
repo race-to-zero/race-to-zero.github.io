@@ -122,12 +122,6 @@ const xScale = chartData
   ? buildLinearScale(chartData.minTimeMs, chartData.maxTimeMs, svgLeft, svgRight)
   : (v: number) => v;
 
-const workYMax = Math.max(
-  10,
-  ...(chartData?.workPoints.map((p) => p.progressPct) ?? [0]),
-);
-const workYScale = buildLinearScale(0, Math.ceil(workYMax / 5) * 5 || 10, workH - 36, 20);
-
 const gpuValues = (chartData?.gpuPoints ?? [])
   .flatMap((p) => [p.value, p.ciLow, p.ciHigh])
   .filter((v): v is number => v !== null && Number.isFinite(v));
@@ -573,41 +567,114 @@ function decisionLabel(d: string): string {
       <div class="card chart-panel" id="work-chart-card" hidden={!(chartData?.showWorkChart ?? false)}>
         <div class="line chart-head">
           <div>
-            <h3>Proved work saved</h3>
-            <p class="chart-sub">
-              Fixed baseline: <strong class="tabular">{selectedRace?.baseline_cost?.toLocaleString('en-US') ?? '—'} {selectedRace?.work_unit ?? ''}</strong>.
-              Only accepted strict reductions advance the cobalt staircase.
+            <h3>
+              Proved work frontiers{' '}
+              <span
+                id="work-lifecycle-badge"
+                class={`badge ${
+                  chartData?.isOptimal
+                    ? 'badge-optimal'
+                    : chartData?.lifecycleState === 'quarantined'
+                      ? 'badge-retired'
+                      : 'badge-review'
+                }`}
+              >
+                {chartData?.isOptimal
+                  ? 'OPTIMAL'
+                  : chartData?.lifecycleState === 'quarantined'
+                    ? 'Quarantined'
+                    : chartData?.lowerBoundStatus === 'unknown'
+                      ? 'Lower bound unknown'
+                      : chartData?.optimalityGapPct != null
+                        ? `Gap ${chartData.optimalityGapPct.toFixed(1)}%`
+                        : 'Open'}
+              </span>
+            </h3>
+            <p class="chart-sub" id="work-chart-sub">
+              {chartData?.isOptimal && chartData.upperFrontierCost !== null
+                ? `Frontiers met at ${chartData.upperFrontierCost.toLocaleString('en-US')} (Gap: 0.0%) — race solved.`
+                : chartData?.lifecycleState === 'quarantined'
+                  ? 'Integrity hold: proven lower bound exceeds upper bound — dependent awards frozen.'
+                  : selectedRace?.aggregate_incumbent_cost !== undefined && selectedRace.baseline_cost !== null
+                    ? `Aggregate incumbent: ${selectedRace.aggregate_incumbent_cost.toLocaleString('en-US')} / ${selectedRace.baseline_cost.toLocaleString('en-US')} (${(selectedRace.aggregate_savings_pct ?? computeProgressPct(selectedRace.aggregate_incumbent_cost, selectedRace.baseline_cost)).toFixed(1)}% saved vs frozen aggregate baseline). ${chartData?.lowerBoundCost != null && chartData.optimalityGapPct != null ? `Lower bound: ${chartData.lowerBoundCost.toLocaleString('en-US')} · Gap: ${chartData.optimalityGapPct.toFixed(1)}%.` : 'Lower bound unknown.'}`
+                    : `Upper bound baseline: ${selectedRace?.baseline_cost?.toLocaleString('en-US') ?? '—'} ${selectedRace?.work_unit ?? ''}. ${chartData?.lowerBoundCost != null && chartData.optimalityGapPct != null ? `Lower bound: ${chartData.lowerBoundCost.toLocaleString('en-US')} · Gap: ${chartData.optimalityGapPct.toFixed(1)}%.` : 'Lower bound unknown.'}`}
             </p>
           </div>
           <span class="badge badge-review">Proved · {selectedRace?.work_unit ?? 'units'}</span>
         </div>
 
-        <div class="results-svg-wrap" tabindex="0" id="work-chart-focus" aria-label="Proved work saved staircase chart. Use Left and Right arrow keys to inspect entries.">
-          <svg id="work-chart-svg" viewBox={`0 0 ${svgW} ${workH}`} role="img" aria-label="Proved work saved staircase">
-            <line x1={svgLeft} y1={workH - 36} x2={svgRight} y2={workH - 36} stroke="#C8D3ED" />
-            <text x={svgLeft - 10} y={workH - 32} text-anchor="end" fill="#525E79" font-size="12">0%</text>
-            <text x={svgLeft - 10} y={24} text-anchor="end" fill="#525E79" font-size="12">{Math.ceil(workYMax / 5) * 5 || 10}%</text>
-            {chartData && chartData.workPoints.length > 0 && (
-              <path
-                fill="none"
-                stroke="#304BFF"
-                stroke-width="3"
-                d={`M${svgLeft} ${workYScale(0)}${chartData.workPoints
-                  .map((pt) => `H${xScale(pt.timestampMs).toFixed(1)}V${workYScale(pt.progressPct).toFixed(1)}`)
-                  .join('')}H${svgRight}`}
-              />
-            )}
-            {chartData?.workPoints.map((pt) => (
-              <circle
-                cx={xScale(pt.timestampMs)}
-                cy={workYScale(pt.progressPct)}
-                r="6"
-                fill="#304BFF"
-                stroke="#FFFFFF"
-                stroke-width="2"
-              />
-            ))}
+        <div class="results-svg-wrap" tabindex="0" id="work-chart-focus" aria-label="Proved work two-frontier staircase chart. Use Left and Right arrow keys to inspect entries.">
+          <svg id="work-chart-svg" viewBox={`0 0 ${svgW} ${workH}`} role="img" aria-label="Proved work upper and lower bound frontiers">
+            {(() => {
+              const allCosts = [
+                ...(selectedRace?.baseline_cost != null ? [selectedRace.baseline_cost] : []),
+                ...(chartData?.workPoints.map((p) => p.cost) ?? []),
+                ...(chartData?.lowerPoints.map((p) => p.cost) ?? []),
+                ...(chartData?.upperFrontierCost != null ? [chartData.upperFrontierCost] : []),
+                ...(chartData?.lowerBoundCost != null ? [chartData.lowerBoundCost] : []),
+              ].filter((v) => Number.isFinite(v));
+              const cMax = allCosts.length > 0 ? Math.max(...allCosts) : 100;
+              const cMin = Math.min(0, ...(allCosts.length > 0 ? allCosts : [0]));
+              const costScale = buildLinearScale(cMin, cMax === cMin ? cMin + 1 : cMax, workH - 36, 20);
+              const ubPts = chartData?.workPoints ?? [];
+              const lbPts = chartData?.lowerPoints ?? [];
+              const ubEnd = chartData?.upperFrontierCost ?? selectedRace?.baseline_cost ?? null;
+              const lbEnd = chartData?.lowerBoundCost ?? null;
+              const ubPath = ubPts.length > 0
+                ? `M${svgLeft} ${costScale(selectedRace?.baseline_cost ?? ubPts[0]!.baselineCost)}${ubPts.map((pt) => `H${xScale(pt.timestampMs).toFixed(1)}V${costScale(pt.cost).toFixed(1)}`).join('')}H${svgRight}`
+                : ubEnd != null
+                  ? `M${svgLeft} ${costScale(ubEnd)}H${svgRight}`
+                  : '';
+              const lbPath = lbPts.length > 0
+                ? `M${svgLeft} ${costScale(cMin)}${lbPts.map((pt) => `H${xScale(pt.timestampMs).toFixed(1)}V${costScale(pt.cost).toFixed(1)}`).join('')}H${svgRight}`
+                : lbEnd != null
+                  ? `M${svgLeft} ${costScale(lbEnd)}H${svgRight}`
+                  : '';
+              const showShade = ubEnd != null && lbEnd != null && lbEnd <= ubEnd;
+              return (
+                <>
+                  <line x1={svgLeft} y1={workH - 36} x2={svgRight} y2={workH - 36} stroke="#C8D3ED" />
+                  <text x={svgLeft - 10} y={workH - 32} text-anchor="end" fill="#525E79" font-size="12">{cMin.toLocaleString('en-US')}</text>
+                  <text x={svgLeft - 10} y={24} text-anchor="end" fill="#525E79" font-size="12">{cMax.toLocaleString('en-US')}</text>
+                  {showShade && (
+                    <rect
+                      x={svgLeft}
+                      y={costScale(ubEnd!)}
+                      width={svgRight - svgLeft}
+                      height={Math.max(0, costScale(lbEnd!) - costScale(ubEnd!))}
+                      fill="#304BFF"
+                      opacity="0.06"
+                    />
+                  )}
+                  {ubPath && <path fill="none" stroke="#304BFF" stroke-width="3" d={ubPath} />}
+                  {lbPath && <path fill="none" stroke="#CF2936" stroke-width="3" stroke-dasharray={lbPts.length === 0 ? '6 4' : undefined} d={lbPath} />}
+                  {ubPts.map((pt) => (
+                    <circle cx={xScale(pt.timestampMs)} cy={costScale(pt.cost)} r="6" fill="#304BFF" stroke="#FFFFFF" stroke-width="2" />
+                  ))}
+                  {lbPts.map((pt) => (
+                    <circle cx={xScale(pt.timestampMs)} cy={costScale(pt.cost)} r="6" fill="#CF2936" stroke="#FFFFFF" stroke-width="2" />
+                  ))}
+                  {chartData?.isOptimal && ubEnd != null && (
+                    <text x={(svgLeft + svgRight) / 2} y={Math.max(30, costScale(ubEnd) - 10)} text-anchor="middle" fill="#15803D" font-size="13" font-weight="700">
+                      OPTIMAL ({ubEnd.toLocaleString('en-US')} = {ubEnd.toLocaleString('en-US')})
+                    </text>
+                  )}
+                </>
+              );
+            })()}
           </svg>
+        </div>
+
+        <div class="legend-row">
+          <span><i class="leg-solid-blue" aria-hidden="true"></i> Upper bound (best proved solution)</span>
+          <span><i class="leg-solid" aria-hidden="true"></i> Lower bound (proved necessity)</span>
+          <span class="leg-note" id="work-gap-summary">
+            {chartData?.isOptimal
+              ? 'Gap: 0.0% — frontiers met.'
+              : chartData?.lowerBoundCost != null && chartData.optimalityGapPct != null
+                ? `Gap = (upper − lower) / upper × 100% = ${chartData.optimalityGapPct.toFixed(1)}%`
+                : 'Lower bound unknown — gap percentage withheld.'}
+          </span>
         </div>
       </div>
 
@@ -947,7 +1014,10 @@ function decisionLabel(d: string): string {
 
       if (entry) {
         const summary = document.createElement('p');
-        summary.textContent = `${entry.decision.replace(/_/g, ' ')} · ${entry.summary}`;
+        const caseNote = entry.case_id && entry.case_baseline_cost != null
+          ? ` [${entry.case_id}: ${entry.work_cost ?? '—'} / ${entry.case_baseline_cost}]`
+          : '';
+        summary.textContent = `${entry.decision.replace(/_/g, ' ')}${caseNote} · ${entry.summary}`;
         inspectorBody.append(summary);
         if (entry.change_note) {
           const note = document.createElement('p');
@@ -985,6 +1055,59 @@ function decisionLabel(d: string): string {
       const series = getSeries();
       currentTimings = series.gpuPoints.map((p) => p.timing);
       if (workCard) workCard.hidden = !series.showWorkChart;
+      const activeWorkSub = document.getElementById('work-chart-sub');
+      const activeBadge = document.getElementById('work-lifecycle-badge');
+      const activeGap = document.getElementById('work-gap-summary');
+      if (activeBadge) {
+        activeBadge.className = `badge ${
+          series.isOptimal
+            ? 'badge-optimal'
+            : series.lifecycleState === 'quarantined'
+              ? 'badge-retired'
+              : 'badge-review'
+        }`;
+        activeBadge.textContent = series.isOptimal
+          ? 'OPTIMAL'
+          : series.lifecycleState === 'quarantined'
+            ? 'Quarantined'
+            : series.lowerBoundStatus === 'unknown'
+              ? 'Lower bound unknown'
+              : series.optimalityGapPct !== null
+                ? `Gap ${series.optimalityGapPct.toFixed(1)}%`
+                : 'Open';
+      }
+      if (activeGap) {
+        activeGap.textContent = series.isOptimal
+          ? 'Gap: 0.0% — frontiers met.'
+          : series.lowerBoundCost !== null && series.optimalityGapPct !== null
+            ? `Gap = (upper − lower) / upper × 100% = ${series.optimalityGapPct.toFixed(1)}%`
+            : 'Lower bound unknown — gap percentage withheld.';
+      }
+      if (activeWorkSub && series.race) {
+        if (series.isOptimal && series.upperFrontierCost !== null) {
+          activeWorkSub.textContent = `Frontiers met at ${series.upperFrontierCost.toLocaleString('en-US')} (Gap: 0.0%) — race solved.`;
+        } else if (series.lifecycleState === 'quarantined') {
+          activeWorkSub.textContent = 'Integrity hold: proven lower bound exceeds upper bound — dependent awards frozen.';
+        } else if (series.race.aggregate_incumbent_cost !== undefined && series.race.baseline_cost !== null) {
+          const agg = series.race.aggregate_incumbent_cost;
+          const base = series.race.baseline_cost;
+          const pct =
+            series.race.aggregate_savings_pct !== undefined
+              ? series.race.aggregate_savings_pct
+              : ((base - agg) * 100) / base;
+          const lbTxt =
+            series.lowerBoundCost !== null && series.optimalityGapPct !== null
+              ? `Lower bound: ${series.lowerBoundCost.toLocaleString('en-US')} · Gap: ${series.optimalityGapPct.toFixed(1)}%.`
+              : 'Lower bound unknown.';
+          activeWorkSub.textContent = `Aggregate incumbent: ${agg.toLocaleString('en-US')} / ${base.toLocaleString('en-US')} (${pct.toFixed(1)}% saved vs frozen aggregate baseline). ${lbTxt}`;
+        } else {
+          const lbTxt =
+            series.lowerBoundCost !== null && series.optimalityGapPct !== null
+              ? `Lower bound: ${series.lowerBoundCost.toLocaleString('en-US')} · Gap: ${series.optimalityGapPct.toFixed(1)}%.`
+              : 'Lower bound unknown.';
+          activeWorkSub.textContent = `Upper bound baseline: ${series.race.baseline_cost?.toLocaleString('en-US') ?? '—'} ${series.race.work_unit ?? ''}. ${lbTxt}`;
+        }
+      }
 
       if (cursorIdx >= series.timelineIds.length) {
         cursorIdx = series.timelineIds.length - 1;
@@ -1003,19 +1126,49 @@ function decisionLabel(d: string): string {
 
       if (workSvg && series.showWorkChart) {
         const H = 220;
-        const maxPct = Math.ceil(Math.max(10, ...series.workPoints.map((p) => p.progressPct)) / 5) * 5 || 10;
-        const yScale = buildLinearScale(0, maxPct, H - 36, 20);
+        const allCosts = [
+          ...(series.race?.baseline_cost != null ? [series.race.baseline_cost] : []),
+          ...series.workPoints.map((p) => p.cost),
+          ...series.lowerPoints.map((p) => p.cost),
+          ...(series.upperFrontierCost !== null ? [series.upperFrontierCost] : []),
+          ...(series.lowerBoundCost !== null ? [series.lowerBoundCost] : []),
+        ].filter((v) => Number.isFinite(v));
+        const cMax = allCosts.length > 0 ? Math.max(...allCosts) : 100;
+        const cMin = Math.min(0, ...(allCosts.length > 0 ? allCosts : [0]));
+        const yScale = buildLinearScale(cMin, cMax === cMin ? cMin + 1 : cMax, H - 36, 20);
         workSvg.replaceChildren();
         workSvg.append(makeSvg('line', { x1: L, y1: H - 36, x2: R, y2: H - 36, stroke: '#C8D3ED' }));
-        workSvg.append(makeSvg('text', { x: L - 10, y: H - 32, 'text-anchor': 'end', fill: '#525E79', 'font-size': 12 }, '0%'));
-        workSvg.append(makeSvg('text', { x: L - 10, y: 24, 'text-anchor': 'end', fill: '#525E79', 'font-size': 12 }, `${maxPct}%`));
+        workSvg.append(makeSvg('text', { x: L - 10, y: H - 32, 'text-anchor': 'end', fill: '#525E79', 'font-size': 12 }, cMin.toLocaleString('en-US')));
+        workSvg.append(makeSvg('text', { x: L - 10, y: 24, 'text-anchor': 'end', fill: '#525E79', 'font-size': 12 }, cMax.toLocaleString('en-US')));
 
         const visibleWork = cursorIdx >= 0
           ? series.workPoints.filter((p) => selectedPointMs === null || p.timestampMs <= selectedPointMs)
           : series.workPoints;
+        const visibleLower = cursorIdx >= 0
+          ? series.lowerPoints.filter((p) => selectedPointMs === null || p.timestampMs <= selectedPointMs)
+          : series.lowerPoints;
+        if (series.upperFrontierCost !== null && series.lowerBoundCost !== null && series.lowerBoundCost <= series.upperFrontierCost) {
+          workSvg.append(makeSvg('rect', {
+            x: L,
+            y: yScale(series.upperFrontierCost),
+            width: R - L,
+            height: Math.max(0, yScale(series.lowerBoundCost) - yScale(series.upperFrontierCost)),
+            fill: '#304BFF',
+            opacity: 0.06,
+          }));
+        }
         if (visibleWork.length > 0) {
-          const d = `M${L} ${yScale(0)}${visibleWork.map((pt) => `H${xScale(pt.timestampMs).toFixed(1)}V${yScale(pt.progressPct).toFixed(1)}`).join('')}H${R}`;
+          const base = series.race?.baseline_cost ?? visibleWork[0]!.baselineCost;
+          const d = `M${L} ${yScale(base)}${visibleWork.map((pt) => `H${xScale(pt.timestampMs).toFixed(1)}V${yScale(pt.cost).toFixed(1)}`).join('')}H${R}`;
           workSvg.append(makeSvg('path', { d, fill: 'none', stroke: '#304BFF', 'stroke-width': 3 }));
+        } else if (series.upperFrontierCost !== null) {
+          workSvg.append(makeSvg('path', { d: `M${L} ${yScale(series.upperFrontierCost)}H${R}`, fill: 'none', stroke: '#304BFF', 'stroke-width': 3 }));
+        }
+        if (visibleLower.length > 0) {
+          const d = `M${L} ${yScale(cMin)}${visibleLower.map((pt) => `H${xScale(pt.timestampMs).toFixed(1)}V${yScale(pt.cost).toFixed(1)}`).join('')}H${R}`;
+          workSvg.append(makeSvg('path', { d, fill: 'none', stroke: '#CF2936', 'stroke-width': 3 }));
+        } else if (series.lowerBoundCost !== null) {
+          workSvg.append(makeSvg('path', { d: `M${L} ${yScale(series.lowerBoundCost)}H${R}`, fill: 'none', stroke: '#CF2936', 'stroke-width': 3, 'stroke-dasharray': '6 4' }));
         }
         if (selectedPointMs !== null) {
           const cx = xScale(selectedPointMs);
@@ -1024,9 +1177,25 @@ function decisionLabel(d: string): string {
         for (const pt of visibleWork) {
           const c = makeSvg('circle', {
             cx: xScale(pt.timestampMs),
-            cy: yScale(pt.progressPct),
+            cy: yScale(pt.cost),
             r: pt.entry.id === selectedId ? 8 : 6,
             fill: '#304BFF',
+            stroke: '#FFFFFF',
+            'stroke-width': 2,
+          });
+          c.style.cursor = 'pointer';
+          c.addEventListener('click', () => {
+            cursorIdx = series.timelineIds.indexOf(pt.entry.id);
+            render();
+          });
+          workSvg.append(c);
+        }
+        for (const pt of visibleLower) {
+          const c = makeSvg('circle', {
+            cx: xScale(pt.timestampMs),
+            cy: yScale(pt.cost),
+            r: pt.entry.id === selectedId ? 8 : 6,
+            fill: '#CF2936',
             stroke: '#FFFFFF',
             'stroke-width': 2,
           });
@@ -1567,6 +1736,37 @@ function decisionLabel(d: string): string {
   .results-root :global(.correction-links) {
     margin-top: 6px;
     font-size: 14px;
+  }
+
+  .leg-solid-blue {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 999px;
+    background: #304bff;
+    margin-right: 4px;
+    vertical-align: -1px;
+  }
+
+  .badge-optimal {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #15803d;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    animation: rtz-optimal-settle 1.2s ease-out 1;
+  }
+
+  @keyframes rtz-optimal-settle {
+    0% { box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.45); }
+    70% { box-shadow: 0 0 0 8px rgba(21, 128, 61, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(21, 128, 61, 0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .badge-optimal {
+      animation: none;
+    }
   }
 
   @media (max-width: 720px) {

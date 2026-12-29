@@ -1,1 +1,32 @@
-{"artifact_evidence_sha256":"9d7641840fbc4369e7d9f8831eb8c1949753a6d3a125b9cab67cffe9b9895a13","artifact_tar_sha256":"5cfac21a2a00e42084b6e1faf0c3a1652a33e68424f58b433f0210e8f7e3c602","authorized_human_reviewers":[{"github_login":"sec-human-alice","github_user_id":1001,"org_id":"org-security"},{"github_login":"founder-human-bob","github_user_id":1002,"org_id":"org-founder"}],"candidate_run_id":777001,"created_utc":"2026-12-28T15:00:00Z","detached":true,"dist_manifest_sha256":"b792475535b9a8c54a172d18c7f20031089b1f097bd77bbfc6fd06ab5400df1c","eng_repo_commit_sha":"1111111111111111111111111111111111111111","expires_utc":"2026-12-28T17:00:00Z","intake_status":"paused","policy_mode":"bootstrap_founder_plus_security","release_pr_number":42,"release_pr_repo":"race-to-zero/race-to-zero.github.io","reviewer_registry_sha256":"6adfd8e152806c0cebed9fe62288819b407cdf3ddf57fb8e69311a01d79304d1","schema_version":"rtz-release-decision-v1","site_repo_commit_sha":"2222222222222222222222222222222222222222","snapshot_sha256":"a3f1c1b5441c63289e94614d49e018466dd3fb906ce419679938b5ece29b9ed3","stage":"stage_0_static_website","test_evidence_sha256":"bc5967f7c324ea71200ed62ea3b0166d6858f9c55c3dea4fff689945e7c36d0e"}
+{
+  "artifact_evidence_sha256": "992623558300a46e3133de2884004367d94afd6323f9d934d2ce2ec78335b188",
+  "artifact_tar_sha256": "5cfac21a2a00e42084b6e1faf0c3a1652a33e68424f58b433f0210e8f7e3c602",
+  "authorized_human_reviewers": [
+    {
+      "github_login": "sec-human-alice",
+      "github_user_id": 1001,
+      "org_id": "org-security"
+    },
+    {
+      "github_login": "founder-human-bob",
+      "github_user_id": 1002,
+      "org_id": "org-founder"
+    }
+  ],
+  "candidate_run_id": 777001,
+  "created_utc": "2026-12-28T15:00:00Z",
+  "detached": true,
+  "dist_manifest_sha256": "b792475535b9a8c54a172d18c7f20031089b1f097bd77bbfc6fd06ab5400df1c",
+  "eng_repo_commit_sha": "1111111111111111111111111111111111111111",
+  "expires_utc": "2026-12-28T17:00:00Z",
+  "intake_status": "paused",
+  "policy_mode": "bootstrap_founder_plus_security",
+  "release_pr_number": 42,
+  "release_pr_repo": "race-to-zero/race-to-zero.github.io",
+  "reviewer_registry_sha256": "73a25e9aa3ac3b01c324a4201f7c078e0d845c9e6430833a13e65d692093a528",
+  "schema_version": "rtz-release-decision-v1",
+  "site_repo_commit_sha": "2222222222222222222222222222222222222222",
+  "snapshot_sha256": "a3f1c1b5441c63289e94614d49e018466dd3fb906ce419679938b5ece29b9ed3",
+  "stage": "stage_0_static_website",
+  "test_evidence_sha256": "bc5967f7c324ea71200ed62ea3b0166d6858f9c55c3dea4fff689945e7c36d0e"
+}

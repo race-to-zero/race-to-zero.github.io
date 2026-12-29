@@ -35,15 +35,15 @@ const headEvent = t.head_event_sha256 ?? null;
 const checkpointFormat = t.checkpoint_format ?? 'c2sp-tlog-checkpoint-v1';
 const checkpointUrl = safeHref(
   t.checkpoint_url ??
-    'https://github.com/race-to-zero/open-algorithm-agents/blob/main/transparency/checkpoints/latest.checkpoint',
+    'https://github.com/race-to-zero/race-to-zero-engine/blob/main/transparency/checkpoints/latest.checkpoint',
 );
 const keyringUrl = safeHref(
   t.keyring_url ??
-    'https://github.com/race-to-zero/open-algorithm-agents/blob/main/transparency/keyring.json',
+    'https://github.com/race-to-zero/race-to-zero-engine/blob/main/transparency/keyring.json',
 );
 const attestationCmd =
   t.attestation_verify_cmd ??
-  'gh attestation verify snapshot.json --repo race-to-zero/open-algorithm-agents';
+  'gh attestation verify snapshot.json --repo race-to-zero/race-to-zero-engine';
 const reconstructCmd = t.reconstruct_cmd ?? 'rtz reconstruct --verify-lean';
 const benchmarkDisclaimer =
   t.benchmark_disclaimer ??

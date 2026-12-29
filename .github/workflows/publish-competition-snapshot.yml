@@ -1,0 +1,385 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Automated data-lane Pages publisher for verified competition snapshots.
+# Strictly separate from release-candidate.yml and deploy.yml (which remain
+# untouched for reviewed code/governance/policy releases).
+#
+# Security guarantees:
+#   - Triggered ONLY via workflow_dispatch with explicit eng_data_commit_sha + snapshot_sha256.
+#   - Refuses any eng_data_commit_sha not descended from race-to-zero-engine/main or
+#     modifying ANY file outside events/, snapshots/, or transparency/continuity_manifest.json.
+#   - Copies ONLY snapshots/public/{snapshot,expansion-catalogue}.json into src/data/.
+#   - Fails closed if dev-fixtures.json exists, licence clearance fails, or any code file changes.
+#   - Packs deterministic artifact.tar, Sigstore-attests artifact.tar + snapshot.json,
+#     and verifies .pages-artifact/artifact.tar SHA-256 immediately before deploy-pages.
+
+name: Publish Competition Snapshot (Data Lane)
+
+on:
+  workflow_dispatch:
+    inputs:
+      eng_data_commit_sha:
+        description: "Exact 40-char lowercase hex data commit SHA on race-to-zero/race-to-zero-engine main."
+        required: true
+        type: string
+      snapshot_sha256:
+        description: "Exact 64-char lowercase hex SHA-256 of snapshots/public/snapshot.json at eng_data_commit_sha."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Validate data-only commit and build static snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      dist_manifest_sha256: ${{ steps.pack.outputs.dist_manifest_sha256 }}
+      snapshot_sha256: ${{ steps.verify_data.outputs.snapshot_sha256 }}
+    steps:
+      - name: Validate dispatch inputs and immutable repository identities (fail-closed)
+        env:
+          ENG_DATA_COMMIT_SHA: ${{ inputs.eng_data_commit_sha }}
+          SNAPSHOT_SHA256: ${{ inputs.snapshot_sha256 }}
+          SITE_REPO_ID: ${{ github.repository_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! printf '%s' "$ENG_DATA_COMMIT_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "ERROR: eng_data_commit_sha must be a 40-char lowercase hex commit SHA."
+            exit 1
+          fi
+          if ! printf '%s' "$SNAPSHOT_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "ERROR: snapshot_sha256 must be a 64-char lowercase hex SHA-256."
+            exit 1
+          fi
+          if [ "$SITE_REPO_ID" != "1515121923" ]; then
+            echo "ERROR: unexpected website repository_id: $SITE_REPO_ID (expected 1515121923)."
+            exit 1
+          fi
+          node -e '
+            (async () => {
+              const res = await fetch("https://api.github.com/repos/race-to-zero/race-to-zero-engine", {
+                headers: {
+                  Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                  Accept: "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "User-Agent": "race-to-zero-repo-id-guard",
+                },
+              });
+              if (!res.ok) {
+                console.error(`ERROR: failed to verify race-to-zero-engine repo identity: HTTP ${res.status}`);
+                process.exit(1);
+              }
+              const meta = await res.json();
+              if (meta.id !== 1515109377 || meta.full_name !== "race-to-zero/race-to-zero-engine") {
+                console.error(`ERROR: untrusted engine repo identity: id=${meta.id} full_name=${meta.full_name}`);
+                process.exit(1);
+              }
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Checkout trusted race-to-zero.github.io main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Checkout race-to-zero-engine at eng_data_commit_sha (read-only data)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/race-to-zero-engine
+          ref: ${{ inputs.eng_data_commit_sha }}
+          path: .eng-data
+          persist-credentials: false
+
+      - name: Checkout race-to-zero-engine main history for data-only diff verification
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/race-to-zero-engine
+          ref: main
+          fetch-depth: 0
+          path: .eng-main
+          persist-credentials: false
+
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Enforce data-only commit boundary, manifest hash, and licence clearance
+        id: verify_data
+        env:
+          ENG_DATA_COMMIT_SHA: ${{ inputs.eng_data_commit_sha }}
+          SNAPSHOT_SHA256: ${{ inputs.snapshot_sha256 }}
+        run: |
+          set -euo pipefail
+          DATA_SHA="$ENG_DATA_COMMIT_SHA"
+          # Fetch competition-data (and exact target SHA if needed) into .eng-main before checking ancestry.
+          git -C .eng-main fetch --no-tags origin refs/heads/competition-data:refs/remotes/origin/competition-data || true
+          if ! git -C .eng-main cat-file -e "${DATA_SHA}^{commit}" 2>/dev/null; then
+            git -C .eng-main fetch --no-tags origin "$DATA_SHA"
+          fi
+
+          # Allowed topology: DATA_SHA is a descendant of main (normal competition-data branch)
+          # OR an ancestor of main (already merged). Reject unrelated/divergent histories.
+          if git -C .eng-main merge-base --is-ancestor HEAD "$DATA_SHA"; then
+            DIFF_RANGE="HEAD..$DATA_SHA"
+            DIFF_PATHS="$(git -C .eng-main diff --name-only HEAD "$DATA_SHA")"
+          elif git -C .eng-main merge-base --is-ancestor "$DATA_SHA" HEAD; then
+            DIFF_RANGE="$DATA_SHA..HEAD"
+            DIFF_PATHS="$(git -C .eng-main diff --name-only "$DATA_SHA" HEAD)"
+          else
+            echo "ERROR: eng_data_commit_sha ($DATA_SHA) is neither descended from nor an ancestor of race-to-zero-engine main."
+            exit 1
+          fi
+
+          ALLOW_RE='^(events/|snapshots/|transparency/continuity_manifest\.json$)'
+          check_paths() {
+            local label="$1"
+            local paths="$2"
+            if [ -z "$paths" ]; then
+              return 0
+            fi
+            while IFS= read -r p; do
+              [ -z "$p" ] && continue
+              if ! printf '%s\n' "$p" | grep -Eq "$ALLOW_RE"; then
+                echo "ERROR: $label touched non-data path: $p (use release-candidate.yml + deploy.yml instead)."
+                exit 1
+              fi
+            done <<< "$paths"
+          }
+
+          # 1. Diff between main HEAD and eng_data_commit_sha must touch data paths only.
+          check_paths "diff($DIFF_RANGE)" "$DIFF_PATHS"
+
+          # 2. The data commit itself must touch data paths only.
+          COMMIT_PATHS="$(git -C .eng-main diff-tree --no-commit-id --name-only -r "$DATA_SHA")"
+          check_paths "commit($DATA_SHA)" "$COMMIT_PATHS"
+
+          # 3. Verify snapshots/public/manifest.sha256 and actual snapshot.json SHA-256.
+          SNAP_SRC=".eng-data/snapshots/public/snapshot.json"
+          EXP_SRC=".eng-data/snapshots/public/expansion-catalogue.json"
+          MAN_SRC=".eng-data/snapshots/public/manifest.sha256"
+          if [ ! -f "$SNAP_SRC" ] || [ ! -f "$EXP_SRC" ] || [ ! -f "$MAN_SRC" ]; then
+            echo "ERROR: missing required snapshot or manifest file under .eng-data/snapshots/public/."
+            exit 1
+          fi
+          ACTUAL_SHA="$(sha256sum "$SNAP_SRC" | awk '{print $1}')"
+          if [ "$ACTUAL_SHA" != "$SNAPSHOT_SHA256" ]; then
+            echo "ERROR: snapshot.json SHA-256 mismatch ($ACTUAL_SHA != $SNAPSHOT_SHA256)."
+            exit 1
+          fi
+          MAN_SHA="$(grep -E '[[:space:]]snapshot\.json$' "$MAN_SRC" | awk '{print $1}' | head -n 1)"
+          if [ "$MAN_SHA" != "$SNAPSHOT_SHA256" ]; then
+            echo "ERROR: manifest.sha256 entry for snapshot.json mismatch ($MAN_SHA != $SNAPSHOT_SHA256)."
+            exit 1
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (data.schema_version !== "rtz-snapshot-v1" || data.fixture_mode !== "production") {
+              console.error("ERROR: refusing non-production snapshot.");
+              process.exit(1);
+            }
+            if (!Array.isArray(data.open_races)) {
+              console.error("ERROR: snapshot.open_races must be an array.");
+              process.exit(1);
+            }
+          ' "$SNAP_SRC"
+          if [ -e "src/data/dev-fixtures.json" ]; then
+            echo "ERROR: src/data/dev-fixtures.json must not exist."
+            exit 1
+          fi
+          OPEN_COUNT="$(node -e 'const fs=require("node:fs");const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.stdout.write(String(d.open_races.length));' "$SNAP_SRC")"
+          if [ "$OPEN_COUNT" -gt 0 ]; then
+            node scripts/verify-release-approval.mjs \
+              --check-open-races-licence \
+              --snapshot "$SNAP_SRC" \
+              --licence-provenance ".eng-main/challenges/provenance/licence_provenance.json"
+          fi
+
+          # 4. Copy ONLY the two public data JSON files into src/data/.
+          cp "$SNAP_SRC" src/data/snapshot.json
+          cp "$EXP_SRC" src/data/expansion-catalogue.json
+          CHANGED="$(git diff --name-only)"
+          while IFS= read -r p; do
+            [ -z "$p" ] && continue
+            case "$p" in
+              src/data/snapshot.json|src/data/expansion-catalogue.json) ;;
+              *)
+                echo "ERROR: unexpected tracked modification: $p"
+                exit 1
+                ;;
+            esac
+          done <<< "$CHANGED"
+          printf 'snapshot_sha256=%s\n' "$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Install frozen dependencies
+        run: npm ci
+
+      - name: Run typecheck, unit tests, build, and verify-dist gate
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Build dist-manifest.json and prepare attestable snapshot.json
+        id: pack
+        run: |
+          set -euo pipefail
+          rm -rf .eng-data .eng-main
+          mkdir -p .data-lane
+          cp src/data/snapshot.json .data-lane/snapshot.json
+          MAN_OUT="$(node scripts/verify-release-approval.mjs --build-manifest dist --out .data-lane/dist-manifest.json)"
+          MAN_SHA="$(node -e 'const o=JSON.parse(process.argv[1]); if(!o.ok||!/^[0-9a-f]{64}$/.test(o.dist_manifest_sha256)) process.exit(1); process.stdout.write(o.dist_manifest_sha256);' "$MAN_OUT")"
+          printf 'dist_manifest_sha256=%s\n' "$MAN_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: dist
+
+      - name: Upload dist-manifest.json and snapshot.json bundle for attest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: data-lane-manifest-bundle
+          path: |
+            .data-lane/dist-manifest.json
+            .data-lane/snapshot.json
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
+
+  attest:
+    name: Verify final github-pages artifact.tar 1-to-1 and record attestation (Sigstore)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      final_pages_tar_sha256: ${{ steps.verify_tar.outputs.final_pages_tar_sha256 }}
+    steps:
+      - name: Checkout trusted race-to-zero.github.io main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Download data-lane manifest bundle
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: data-lane-manifest-bundle
+          path: .data-lane-bundle
+
+      - name: Download github-pages artifact
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: github-pages
+          path: .pages-artifact
+
+      - name: Verify final .pages-artifact/artifact.tar 1-to-1 against dist-manifest.json
+        id: verify_tar
+        env:
+          EXPECTED_MANIFEST_SHA: ${{ needs.build.outputs.dist_manifest_sha256 }}
+          EXPECTED_SNAPSHOT_SHA: ${{ needs.build.outputs.snapshot_sha256 }}
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+            const manPath = ".data-lane-bundle/dist-manifest.json";
+            const snapPath = ".data-lane-bundle/snapshot.json";
+            const manSha = sha256File(manPath);
+            const snapSha = sha256File(snapPath);
+            if (manSha !== process.env.EXPECTED_MANIFEST_SHA) {
+              console.error("ERROR: dist-manifest.json SHA-256 drifted between build and attest.");
+              process.exit(1);
+            }
+            if (snapSha !== process.env.EXPECTED_SNAPSHOT_SHA) {
+              console.error("ERROR: snapshot.json SHA-256 drifted between build and attest.");
+              process.exit(1);
+            }
+            const out = execFileSync(
+              "node",
+              ["scripts/verify-release-approval.mjs", "--verify-pages-tar", ".pages-artifact/artifact.tar", "--manifest", manPath],
+              { encoding: "utf8" },
+            );
+            const parsed = JSON.parse(out);
+            if (!parsed.ok || !/^[0-9a-f]{64}$/.test(parsed.pages_tar_sha256)) {
+              console.error("ERROR: invalid verify-pages-tar output for .pages-artifact/artifact.tar.");
+              process.exit(1);
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `final_pages_tar_sha256=${parsed.pages_tar_sha256}\n`);
+          '
+
+      - name: Attest exact deployable github-pages artifact.tar (Sigstore)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: .pages-artifact/artifact.tar
+
+      - name: Attest dist-manifest.json (Sigstore)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: .data-lane-bundle/dist-manifest.json
+
+      - name: Attest snapshot.json (Sigstore)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: .data-lane-bundle/snapshot.json
+
+  deploy:
+    name: Verify final Pages archive hash and deploy
+    needs:
+      - build
+      - attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Download final github-pages artifact for hash check
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: github-pages
+          path: .pages-artifact
+
+      - name: Verify final .pages-artifact/artifact.tar SHA-256 matches attested hash before deploy
+        env:
+          EXPECTED_FINAL_PAGES_TAR_SHA: ${{ needs.attest.outputs.final_pages_tar_sha256 }}
+        run: |
+          if ! printf '%s' "$EXPECTED_FINAL_PAGES_TAR_SHA" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "ERROR: missing or invalid expected final_pages_tar_sha256."
+            exit 1
+          fi
+          ACTUAL_SHA="$(sha256sum .pages-artifact/artifact.tar | awk '{print $1}')"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_FINAL_PAGES_TAR_SHA" ]; then
+            echo "ERROR: .pages-artifact/artifact.tar SHA-256 mismatch before deploy ($ACTUAL_SHA != $EXPECTED_FINAL_PAGES_TAR_SHA)."
+            exit 1
+          fi
+
+      - name: Deploy verified Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

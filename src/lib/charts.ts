@@ -5,6 +5,8 @@ import type {
   ApprovedRace,
   EvidenceEntry,
   GpuTimingResult,
+  LowerBoundStatus,
+  RaceLifecycleState,
   SnapshotV1,
 } from '../types/snapshot';
 import { escapeCsvCell } from './escape';
@@ -12,6 +14,29 @@ import type { N03Milestone } from './n03Solver';
 import { computeProgressPct } from './scoring';
 
 export { computeProgressPct };
+
+/**
+ * Exact optimality gap: Gap = (upper - lower) / upper * 100%.
+ * Handles zero-cost optimum (upper === 0 && lower === 0 -> 0) and missing bounds (-> null).
+ * Never fabricates percentages when either frontier is unknown or invalid.
+ */
+export function computeOptimalityGapPct(
+  upper: number | null | undefined,
+  lower: number | null | undefined,
+): number | null {
+  if (
+    typeof upper !== 'number' ||
+    !Number.isFinite(upper) ||
+    typeof lower !== 'number' ||
+    !Number.isFinite(lower)
+  ) {
+    return null;
+  }
+  if (upper === 0 && lower === 0) return 0;
+  if (upper <= 0) return null;
+  if (lower > upper) return null;
+  return Math.max(0, ((upper - lower) * 100) / upper);
+}
 
 export interface ScaleFn {
   (value: number): number;
@@ -272,6 +297,13 @@ export interface DualChartData {
   race: ApprovedRace | null;
   showWorkChart: boolean;
   workPoints: WorkSeriesPoint[];
+  lowerPoints: WorkSeriesPoint[];
+  upperFrontierCost: number | null;
+  lowerBoundCost: number | null;
+  lowerBoundStatus: LowerBoundStatus;
+  optimalityGapPct: number | null;
+  lifecycleState: RaceLifecycleState;
+  isOptimal: boolean;
   gpuPoints: GpuSeriesPoint[];
   gpuSegments: GpuSeriesPoint[][];
   minTimeMs: number;
@@ -309,11 +341,34 @@ export function buildDualChartSeries(
     .sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at));
 
   const workPoints: WorkSeriesPoint[] = [];
+  const lowerPoints: WorkSeriesPoint[] = [];
+  let upperFrontierCost: number | null =
+    race?.aggregate_incumbent_cost ?? race?.baseline_cost ?? null;
+  let lowerBoundCost: number | null =
+    typeof race?.lower_bound === 'number' && Number.isFinite(race.lower_bound)
+      ? race.lower_bound
+      : null;
+
   if (showWorkChart && race && race.baseline_cost !== null && race.baseline_cost > 0) {
+    const caseBaselines = race.case_baselines && Object.keys(race.case_baselines).length > 0
+      ? race.case_baselines
+      : null;
+    const caseRefs = race.case_reference_incumbents ?? {};
+    const aggBaseline = caseBaselines
+      ? Object.values(caseBaselines).reduce((acc, v) => acc + v, 0)
+      : race.baseline_cost;
+    const bestByCase = new Map<string, number>();
+    if (caseBaselines) {
+      for (const [cid, cbase] of Object.entries(caseBaselines)) {
+        const refCost = caseRefs[cid];
+        bestByCase.set(cid, typeof refCost === 'number' && refCost > 0 ? Math.min(cbase, refCost) : cbase);
+      }
+      upperFrontierCost = Array.from(bestByCase.values()).reduce((acc, v) => acc + v, 0);
+    }
     let incumbent = race.baseline_cost;
+    let bestLower = -Infinity;
     for (const entry of raceEntries) {
       if (
-        entry.decision !== 'accepted_record' ||
         entry.status === 'withdrawn' ||
         entry.status === 'suspended' ||
         entry.status === 'rejected' ||
@@ -322,8 +377,60 @@ export function buildDualChartSeries(
       ) {
         continue;
       }
+      if (entry.entry_kind === 'lower_bound') {
+        if (entry.work_cost > bestLower) {
+          bestLower = entry.work_cost;
+          lowerBoundCost = entry.work_cost;
+          const lbBase = entry.case_baseline_cost ?? race.baseline_cost;
+          lowerPoints.push({
+            entry,
+            timestampMs: Date.parse(entry.recorded_at),
+            cost: entry.work_cost,
+            baselineCost: lbBase,
+            progressPct: computeProgressPct(entry.work_cost, lbBase),
+            isRecordStep: true,
+          });
+        }
+        continue;
+      }
+      if (entry.decision !== 'accepted_record') {
+        continue;
+      }
+      if (entry.case_id && entry.all_cases_present === false) {
+        // Never compare a single-case cost against aggregate race.baseline_cost!
+        if (caseBaselines && entry.case_id in caseBaselines) {
+          const prevCaseBest = bestByCase.get(entry.case_id) ?? caseBaselines[entry.case_id]!;
+          if (entry.work_cost < prevCaseBest) {
+            bestByCase.set(entry.case_id, entry.work_cost);
+            const aggCost = Array.from(bestByCase.values()).reduce((acc, v) => acc + v, 0);
+            upperFrontierCost = aggCost;
+            workPoints.push({
+              entry,
+              timestampMs: Date.parse(entry.recorded_at),
+              cost: aggCost,
+              baselineCost: aggBaseline,
+              progressPct: computeProgressPct(aggCost, aggBaseline),
+              isRecordStep: true,
+            });
+          }
+        } else if (entry.case_baseline_cost != null && entry.case_baseline_cost > 0) {
+          workPoints.push({
+            entry,
+            timestampMs: Date.parse(entry.recorded_at),
+            cost: entry.work_cost,
+            baselineCost: entry.case_baseline_cost,
+            progressPct:
+              entry.savings_pct !== null
+                ? entry.savings_pct
+                : computeProgressPct(entry.work_cost, entry.case_baseline_cost),
+            isRecordStep: true,
+          });
+        }
+        continue;
+      }
       if (entry.work_cost < incumbent) {
         incumbent = entry.work_cost;
+        upperFrontierCost = entry.work_cost;
         workPoints.push({
           entry,
           timestampMs: Date.parse(entry.recorded_at),
@@ -402,6 +509,7 @@ export function buildDualChartSeries(
 
   const timestamps = [
     ...workPoints.map((p) => p.timestampMs),
+    ...lowerPoints.map((p) => p.timestampMs),
     ...gpuPoints.map((p) => p.timestampMs),
   ].filter((n) => Number.isFinite(n));
 
@@ -410,14 +518,44 @@ export function buildDualChartSeries(
 
   const timelineItems = [
     ...workPoints.map((p) => ({ id: p.entry.id, t: p.timestampMs })),
+    ...lowerPoints.map((p) => ({ id: p.entry.id, t: p.timestampMs })),
     ...gpuPoints.map((p) => ({ id: p.entry?.id ?? p.timing.entry_id, t: p.timestampMs })),
   ].sort((a, b) => a.t - b.t);
   const timelineIds = Array.from(new Set(timelineItems.map((i) => i.id)));
+
+  const isContradiction =
+    upperFrontierCost !== null && lowerBoundCost !== null && lowerBoundCost > upperFrontierCost;
+  const lifecycleState: RaceLifecycleState = isContradiction
+    ? 'quarantined'
+    : race?.lifecycle_state ??
+      (race?.status === 'open' ? 'open' : 'draft');
+  const lowerBoundStatus: LowerBoundStatus = isContradiction
+    ? 'quarantined'
+    : race?.lower_bound_status ??
+      (lowerBoundCost !== null ? 'proved' : 'unknown');
+  const optimalityGapPct = isContradiction
+    ? null
+    : race?.optimality_gap_pct !== undefined && race.optimality_gap_pct !== null
+      ? race.optimality_gap_pct
+      : computeOptimalityGapPct(upperFrontierCost, lowerBoundCost);
+  const isOptimal =
+    !isContradiction &&
+    lifecycleState !== 'quarantined' &&
+    upperFrontierCost !== null &&
+    lowerBoundCost !== null &&
+    upperFrontierCost === lowerBoundCost;
 
   return {
     race,
     showWorkChart,
     workPoints,
+    lowerPoints,
+    upperFrontierCost,
+    lowerBoundCost,
+    lowerBoundStatus,
+    optimalityGapPct,
+    lifecycleState,
+    isOptimal,
     gpuPoints,
     gpuSegments,
     minTimeMs,

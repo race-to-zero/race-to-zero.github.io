@@ -123,7 +123,7 @@ describe('src/lib/attribution', () => {
 
   it('reconciles real dev-fixtures snapshot.json agent_breakdown[].total_points with zero undefined', () => {
     // @ts-expect-error -- process global type absent without @types/node
-    const devSnapPath = path.resolve(process.cwd(), '..', 'open-algorithm-agents', 'snapshots', 'dev-fixtures', 'snapshot.json');
+    const devSnapPath = path.resolve(process.cwd(), '..', 'race-to-zero-engine', 'snapshots', 'dev-fixtures', 'snapshot.json');
     if (!existsSync(devSnapPath)) return;
 
     const devSnap = JSON.parse(readFileSync(devSnapPath, 'utf8')) as SnapshotV1;
