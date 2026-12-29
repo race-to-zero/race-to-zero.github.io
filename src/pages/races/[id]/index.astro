@@ -314,6 +314,10 @@ const eligibilityInput = isProvenOptimal
 const assignableCaseIds = isProvenOptimal ? [] : getAssignableCaseIds(eligibilityInput);
 const excludedCases = getExcludedCases(eligibilityInput);
 const isBotEligibleRace = !isProvenOptimal && assignableCaseIds.length > 0 && canJoin;
+const scopedSearchSpaceMessage =
+  assignableCaseIds.length === 0
+    ? VERIFIER_LIMITED_MESSAGE
+    : `Case(s) ${searchSpaceSummary.limitedCases.join(', ')} have reached the current verifier's limit and are excluded from search. Open case(s) (${assignableCaseIds.join(', ')}) remain open for algorithmic discovery.`;
 const maturityCls =
   maturityLevel >= 3 ? 'badge badge-open' : maturityLevel >= 1 ? 'badge badge-review' : 'badge badge-draft';
 
@@ -453,7 +457,7 @@ function formatShape(shape: Record<string, number | string>): string {
           <span class={headroomBadgeClass(rawHeadroom)}>{headroomLabel}</span>
         )}
         {familySearchSpaceFlag && (
-          <span class={searchSpaceBadgeClass(familySearchSpaceFlag)} title={VERIFIER_LIMITED_MESSAGE}>
+          <span class={searchSpaceBadgeClass(familySearchSpaceFlag)} title={scopedSearchSpaceMessage}>
             {formatSearchSpaceLabel(familySearchSpaceFlag)}
           </span>
         )}
@@ -499,7 +503,7 @@ function formatShape(shape: Record<string, number | string>): string {
       <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #eab308; background: #fffdf5;">
         <div style="min-width: 0; overflow-wrap: anywhere;">
           <strong>{searchSpaceSummary.detail}</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">{VERIFIER_LIMITED_MESSAGE}</div>
+          <div style="font-size: 13.5px; margin-top: 2px;">{scopedSearchSpaceMessage}</div>
         </div>
       </div>
     )}

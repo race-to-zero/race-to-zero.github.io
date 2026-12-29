@@ -7,7 +7,7 @@ import ResultsCharts from '../../components/ResultsCharts.astro';
 import VerifyDrawer from '../../components/VerifyDrawer.astro';
 import PerformanceEvidenceCard from '../../components/PerformanceEvidenceCard.astro';
 import { VERIFIER_LIMITED_MESSAGE } from '../../config/site';
-import { buildSearchSpaceSummary } from '../../lib/searchSpaceStatus';
+import { buildSearchSpaceSummary, getAssignableCaseIds } from '../../lib/searchSpaceStatus';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
 
@@ -34,9 +34,11 @@ const verifierLimitedRaces = snapshot.open_races
       id: r.id,
       spec_version: r.spec_version,
       detail: sss.detail,
+      hasOpenCases: getAssignableCaseIds(r).length > 0,
     };
   })
-  .filter((x): x is { id: string; spec_version: number; detail: string } => x !== null);
+  .filter((x): x is { id: string; spec_version: number; detail: string; hasOpenCases: boolean } => x !== null);
+const allListedExhausted = verifierLimitedRaces.every((r) => !r.hasOpenCases);
 ---
 
 <BaseLayout
@@ -71,7 +73,11 @@ const verifierLimitedRaces = snapshot.open_races
               </>
             ))}
           </strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">{VERIFIER_LIMITED_MESSAGE}</div>
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            {allListedExhausted
+              ? VERIFIER_LIMITED_MESSAGE
+              : "Listed verifier-limited cases have reached the current verifier's limit and are excluded from search; other open cases in those races remain open for algorithmic discovery."}
+          </div>
         </div>
       </div>
     )}

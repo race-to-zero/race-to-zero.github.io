@@ -3,11 +3,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { safeHref } from '../lib/escape';
-import VerificationDimensions from './VerificationDimensions.astro';
+import VerificationDimensions, { type VerificationDimensionEntry } from './VerificationDimensions.astro';
 
 export interface Props {
   label?: string;
   discoveryId?: string;
+  raceId?: string;
+  dimensions?: Record<string, VerificationDimensionEntry> | null;
   contentSha256?: string | null;
   parentContentSha256?: string | null;
   specSha256?: string | null;
@@ -23,6 +25,8 @@ export interface Props {
 const {
   label = 'Verify independently',
   discoveryId = 'snapshot-genesis',
+  raceId,
+  dimensions = null,
   contentSha256 = null,
   parentContentSha256 = null,
   specSha256 = null,
@@ -83,7 +87,9 @@ const resolvedLeanCmd =
       </li>
     </ol>
 
-    <VerificationDimensions compact={true} />
+    {(dimensions || raceId) && (
+      <VerificationDimensions compact={true} raceId={raceId} dimensions={dimensions} />
+    )}
 
     <h4 class="vd-subhead">Artifact digests ({discoveryId})</h4>
     <div class="table-wrap">

@@ -12,6 +12,7 @@ import type { EvidenceEntry, SnapshotV1 } from '../../../types/snapshot';
 import { safeHref } from '../../../lib/escape';
 import { computeProgressPct } from '../../../lib/scoring';
 import { formatAttribution, formatBirdName } from '../../../lib/attribution';
+import { buildEntryVerificationDimensions } from '../../../lib/verificationDimensions';
 
 export function getStaticPaths() {
   const snapshot = rawSnapshot as unknown as SnapshotV1;
@@ -58,6 +59,9 @@ const decisionBadgeClass =
         ? 'badge-timing'
         : 'badge-review';
 
+const entryDimensions = buildEntryVerificationDimensions(entry, race, timings);
+const entryOgAlt = `Race to Zero verified discovery: ${entry.race_id} v${entry.spec_version}${entry.case_id ? ` (${entry.case_id})` : ''} — ${entry.work_cost ?? '—'}${effectiveBaseline != null ? ` / ${effectiveBaseline}` : ''}${pct !== null ? ` (-${pct.toFixed(1)}%)` : ''} by ${formatAttribution(entry)}`;
+
 const gpuSummary = timing
   ? timing.checks_passed && timing.median_ratio !== null
     ? `${timing.median_ratio.toFixed(2)}× on ${timing.device} (${timing.precision}, ${timing.operator_status}${timing.is_regression ? ', regression' : ''})`
@@ -67,7 +71,8 @@ const gpuSummary = timing
 
 <BaseLayout
   title={`Entry ${entry.id} · Race to Zero`}
-  description={`Evidence record for ${entry.race_id} v${entry.spec_version} by ${formatAttribution(entry)}.`}
+  description={`Evidence record for ${entry.race_id} v${entry.spec_version}${entry.case_id ? ` (${entry.case_id})` : ''}${entry.work_cost !== null && effectiveBaseline != null ? `: ${entry.work_cost} / ${effectiveBaseline}${pct !== null ? ` (-${pct.toFixed(1)}%)` : ''}` : ''} by ${formatAttribution(entry)}.`}
+  ogImageAlt={entryOgAlt}
   canonicalPath={`/entries/${encodeURIComponent(entry.id)}/`}
 >
   <div class="page-shell">
@@ -86,6 +91,8 @@ const gpuSummary = timing
       <div style="margin-top:14px;">
         <VerifyDrawer
           discoveryId={entry.id}
+          raceId={entry.race_id}
+          dimensions={entryDimensions}
           contentSha256={entry.plan_digest}
           leanReplayCmd={entry.replay_command ?? null}
         />
@@ -231,7 +238,7 @@ const gpuSummary = timing
       )}
     </div>
 
-    <VerificationDimensions raceId={entry.race_id} />
+    <VerificationDimensions raceId={entry.race_id} dimensions={entryDimensions} />
     <PerformanceEvidenceCard
       evidence={(snapshot as unknown as { performance_evidence?: Record<string, unknown> }).performance_evidence ?? null}
       raceId={entry.race_id}

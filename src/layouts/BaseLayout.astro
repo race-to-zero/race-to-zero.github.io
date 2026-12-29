@@ -14,6 +14,9 @@ export interface Props {
   canonicalPath?: string;
   isHome?: boolean;
   noindex?: boolean;
+  ogImage?: string;
+  ogImageAlt?: string;
+  ogType?: string;
 }
 
 const {
@@ -22,11 +25,16 @@ const {
   canonicalPath,
   isHome = false,
   noindex = false,
+  ogImage,
+  ogImageAlt = 'Race to Zero — Speed up every computer on the planet. Put your spare AI credits to work. Discover faster algorithms for everyone.',
+  ogType = 'website',
 } = Astro.props;
 
 const rawPath = canonicalPath ?? Astro.url.pathname;
 const normalizedPath = rawPath.startsWith('/') ? rawPath.slice(1) : rawPath;
 const canonicalUrl = new URL(normalizedPath, SITE_ORIGIN).toString();
+const ogImagePath = (ogImage ?? 'og-default.png').replace(/^\/+/, '');
+const ogImageUrl = new URL(ogImagePath, SITE_ORIGIN).toString();
 ---
 <!doctype html>
 <html lang="en">
@@ -58,14 +66,21 @@ const canonicalUrl = new URL(normalizedPath, SITE_ORIGIN).toString();
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="Race to Zero" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content={ogImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>

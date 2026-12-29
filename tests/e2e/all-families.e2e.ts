@@ -120,8 +120,9 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
     expect(rootResp.status(), 'root /agent.txt status').toBe(200);
     const rootTxt = await rootResp.text();
     expect(rootTxt, 'root /agent.txt non-ASCII').toMatch(/^[\x09\x0a\x0d\x20-\x7e]*$/);
-    expect(rootTxt).toContain('Quick Start (Discover -> Verify -> Open a Pull Request)');
+    expect(rootTxt).toContain('Quick Start (Discover -> Collaborate -> Verify -> Open a Pull Request)');
     expect(rootTxt).toContain('gh pr create --repo race-to-zero/open-algorithm-agents');
+    expect(rootTxt).toContain('https://github.com/race-to-zero/open-algorithm-agents/discussions');
 
     for (const race of ALL_PACKAGE_RACES) {
       const resp = await request.get(`/races/${encodeURIComponent(race.id)}/agent.txt`);
@@ -144,6 +145,15 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       if (race.id === 'O02') {
         expect(txt).toContain('ASSIGNABLE CASES FOR SEARCH: O02-1, O02-3');
         expect(txt).toContain('EXCLUDED FROM SEARCH -- DO NOT TARGET: O02-2');
+        expect(txt).not.toContain('Every solution our current verifier can recognise has reached its limit.');
+      }
+      if (race.id === 'CL13') {
+        expect(txt).not.toContain('pending freeze before competitive activation');
+      }
+      if (!ALL_PACKAGE_RACES.some((x) => x.id === race.id && (x as { lifecycle_state?: string }).lifecycle_state === 'optimal')) {
+        if (txt.includes('BOT_ELIGIBLE: true')) {
+          expect(txt, `${race.id} incumbent guidance`).toMatch(/CURRENT INCUMBENT:|FLOOR TO BEAT:/);
+        }
       }
     }
   });

@@ -90,7 +90,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
     await expect(page.locator('.hero-lead')).toHaveText(
-      'Let your agent find compute multipliers. Fully open-source.',
+      'Put your spare AI credits to work. Discover faster algorithms for everyone.',
     );
     await expect(page.locator('.hero-microcopy')).toHaveText(
       'No GPU required. Use your own computer or contribute an idea.',
@@ -133,6 +133,14 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
       'content',
       EXPECTED_ORIGIN,
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      'content',
+      `${EXPECTED_ORIGIN}og-default.png`,
+    );
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+      'content',
+      'summary_large_image',
     );
     const promptEl = page.locator('#prompt');
     await expect(promptEl).toHaveText(EXPECTED_PROMPT);
@@ -1408,6 +1416,17 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     if (snapshotData.entries.length > 0) {
       await expect(page.locator('body')).toContainText('E-O02-v1-PR74');
       await expect(page.locator('body')).toContainText('31 / 42');
+      await page.goto('/entries/E-O02-v1-PR74/');
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+        'content',
+        `${EXPECTED_ORIGIN}og-default.png`,
+      );
+      await page.locator('[data-verify-open]').first().click();
+      const drawerTable = page.locator('dialog.verify-dialog[open] .vd-table');
+      await expect(drawerTable).toContainText('Format validated');
+      await expect(drawerTable).toContainText('passed');
+      await expect(drawerTable).not.toContainText('pending');
+      await page.locator('dialog.verify-dialog[open] [data-verify-close]').first().click();
     } else {
       await expect(page.locator('h1')).toHaveText(/Entries|Verified/i);
     }
