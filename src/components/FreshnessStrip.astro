@@ -1,0 +1,141 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import type { SnapshotV1 } from '../types/snapshot';
+
+export interface Props {
+  snapshot: SnapshotV1;
+  compact?: boolean;
+}
+
+const { snapshot, compact = false } = Astro.props;
+
+const formatUtc = (iso?: string | null): string | null => {
+  if (!iso || typeof iso !== 'string') return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+};
+
+// Never fabricate a scientific record timestamp when the ledger is empty.
+const verifiedRecordTs = (() => {
+  if (snapshot.last_scientific_record_utc) return snapshot.last_scientific_record_utc;
+  const verified = (snapshot.entries ?? [])
+    .filter((e) => e.decision === 'accepted_record' && e.status === 'verified' && e.recorded_at)
+    .map((e) => e.recorded_at)
+    .sort();
+  return verified.length > 0 ? verified[verified.length - 1] : null;
+})();
+
+const snapshotTs = snapshot.last_synced_utc ?? snapshot.generated_at ?? null;
+const communityTs =
+  snapshot.community?.last_synced_utc ??
+  snapshot.community?.research_issues?.last_synced_utc ??
+  null;
+const siteBuiltIso = new Date().toISOString();
+
+const items = [
+  {
+    label: 'Last scientific record',
+    iso: verifiedRecordTs,
+    display: formatUtc(verifiedRecordTs) ?? 'No verified records yet',
+    muted: !verifiedRecordTs,
+  },
+  {
+    label: 'Snapshot synced',
+    iso: snapshotTs,
+    display: formatUtc(snapshotTs) ?? 'Not yet synced',
+    muted: !snapshotTs,
+  },
+  {
+    label: 'Community synced',
+    iso: communityTs,
+    display: formatUtc(communityTs) ?? 'Not yet synced',
+    muted: !communityTs,
+  },
+  {
+    label: 'Site built',
+    iso: siteBuiltIso,
+    display: formatUtc(siteBuiltIso) ?? 'Unknown',
+    muted: false,
+  },
+];
+---
+
+<dl
+  class={compact ? 'freshness-strip freshness-strip--compact' : 'freshness-strip'}
+  aria-label="Data freshness timestamps"
+>
+  {items.map((item) => (
+    <div class="freshness-item">
+      <dt>{item.label}</dt>
+      <dd class={item.muted ? 'tabular freshness-muted' : 'tabular'}>
+        {item.iso ? (
+          <time datetime={item.iso}>{item.display}</time>
+        ) : (
+          <span>{item.display}</span>
+        )}
+      </dd>
+    </div>
+  ))}
+</dl>
+
+<style>
+  .freshness-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 16px;
+    margin: 0;
+    padding: 12px 16px;
+    background: var(--white);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+  }
+
+  .freshness-strip--compact {
+    padding: 10px 14px;
+    margin-bottom: 16px;
+  }
+
+  .freshness-item {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .freshness-item dt {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  .freshness-item dd {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .freshness-muted {
+    color: var(--muted) !important;
+    font-weight: 500 !important;
+  }
+
+  @media (max-width: 820px) {
+    .freshness-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 420px) {
+    .freshness-strip {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+  }
+</style>

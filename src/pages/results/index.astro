@@ -7,30 +7,36 @@ import ResultsCharts from '../../components/ResultsCharts.astro';
 import VerifyDrawer from '../../components/VerifyDrawer.astro';
 import PerformanceEvidenceCard from '../../components/PerformanceEvidenceCard.astro';
 import { VERIFIER_LIMITED_MESSAGE } from '../../config/site';
+import { buildSearchSpaceSummary } from '../../lib/searchSpaceStatus';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 const verifierLimitedRaces = snapshot.open_races
   .map((r) => {
-    const statuses: (string | undefined)[] = [
-      r.search_space_status,
-      ...r.cases.map((c) => c.search_space_status),
-      ...Object.values(r.case_incumbents ?? {}).map((ci) => ci.search_space_status),
-    ];
-    const flag = statuses.includes('verifier_limited')
-      ? 'verifier_limited'
-      : statuses.includes('potentially_verifier_limited')
-        ? 'potentially_verifier_limited'
-        : null;
-    if (!flag) return null;
-    const caseIds = Object.entries(r.case_incumbents ?? {})
-      .filter(([, ci]) => ci.search_space_status === 'verifier_limited' || ci.search_space_status === 'potentially_verifier_limited')
-      .map(([cid]) => cid)
-      .sort();
-    return { id: r.id, spec_version: r.spec_version, flag, caseIds };
+    const perCase = r.cases.map((c) => ({
+      caseId: c.case_id,
+      status:
+        r.case_incumbents?.[c.case_id]?.search_space_status ??
+        c.search_space_status ??
+        r.search_space_status ??
+        'open',
+    }));
+    const sss = buildSearchSpaceSummary(perCase);
+    if (
+      sss.status !== 'partially_verifier_limited' &&
+      sss.status !== 'verifier_limited' &&
+      sss.status !== 'potentially_verifier_limited'
+    ) {
+      return null;
+    }
+    return {
+      id: r.id,
+      spec_version: r.spec_version,
+      detail: sss.detail,
+    };
   })
-  .filter((x): x is { id: string; spec_version: number; flag: 'verifier_limited' | 'potentially_verifier_limited'; caseIds: string[] } => x !== null);
+  .filter((x): x is { id: string; spec_version: number; detail: string } => x !== null);
 ---
 
 <BaseLayout
@@ -60,9 +66,8 @@ const verifierLimitedRaces = snapshot.open_races
               <>
                 {i > 0 && ' · '}
                 <a href={`/races/${encodeURIComponent(r.id)}/`}>{r.id} v{r.spec_version}</a>
-                {r.caseIds.length > 0 && ` (${r.caseIds.join(', ')})`}
                 {': '}
-                {r.flag === 'verifier_limited' ? 'Verifier-limited' : 'Potentially verifier-limited'}
+                {r.detail}
               </>
             ))}
           </strong>

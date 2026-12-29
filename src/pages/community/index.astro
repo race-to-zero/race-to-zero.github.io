@@ -3,11 +3,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import FreshnessStrip from '../../components/FreshnessStrip.astro';
 import {
   FLAGSHIP_REPO_URL,
   PARTICIPATION_FULL_NOTICE,
   SECURITY_ADVISORY_URL,
 } from '../../config/site';
+import { formatAttribution } from '../../lib/attribution';
 import { safeHref } from '../../lib/escape';
 import rawSnapshot from '../../data/snapshot.json';
 import type {
@@ -62,6 +64,38 @@ const snapshotDisplay = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
 
+// Group Research Log issues cleanly by race ID so per-case threads stay scannable
+const openRaceMap = new Map(snapshot.open_races.map((r) => [r.id, r]));
+const groupedIssuesMap = new Map<string, ResearchIssueEntry[]>();
+for (const issue of researchIssues) {
+  const key = (issue.race_id ?? 'Other').trim() || 'Other';
+  const bucket = groupedIssuesMap.get(key) ?? [];
+  bucket.push(issue);
+  groupedIssuesMap.set(key, bucket);
+}
+const groupedIssues = [...groupedIssuesMap.entries()]
+  .sort((a, b) => a[0].localeCompare(b[0]))
+  .map(([raceId, items]) => {
+    const sorted = items.slice().sort((x, y) => (x.case_id ?? x.title ?? '').localeCompare(y.case_id ?? y.title ?? ''));
+    const race = openRaceMap.get(raceId);
+    const hasOpen = sorted.some((it) => (it.status ?? 'open') === 'open');
+    return {
+      raceId,
+      title: race?.title ?? null,
+      specVersion: race?.spec_version ?? sorted[0]?.spec_version ?? null,
+      items: sorted,
+      hasOpen,
+      searchText: `${raceId} ${race?.title ?? ''} ${sorted.map((s) => `${s.case_id ?? ''} ${s.title ?? ''}`).join(' ')}`.toLowerCase(),
+    };
+  });
+
+// Explicitly separate verified scientific records from unverified community discussion
+const verifiedEvents = (snapshot.entries ?? [])
+  .filter((e) => e.decision === 'accepted_record' && e.status === 'verified')
+  .slice()
+  .sort((a, b) => (b.recorded_at ?? '').localeCompare(a.recorded_at ?? ''))
+  .slice(0, 8);
+
 const recentActivity: CommunityActivityItem[] = Array.isArray(community?.recent_activity)
   ? community.recent_activity
   : [];
@@ -81,6 +115,20 @@ const negativeResults: CommunityActivityItem[] = Array.isArray(community?.negati
 const reproRequests: CommunityActivityItem[] = Array.isArray(community?.reproduction_requests)
   ? community.reproduction_requests
   : [];
+
+const formatPlainExcerpt = (raw?: string | null): string | null => {
+  if (!raw || typeof raw !== 'string') return null;
+  // Engine snapshot already entity-escapes; decode once to plain text and let Astro auto-escape on render.
+  return raw
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+    .replace(/\*\*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
 
 const formatUtcDate = (iso?: string | null): string => (iso ? iso.slice(0, 10) : '—');
 const pickText = (item: Record<string, unknown>, key: string): string | null => {
@@ -125,7 +173,7 @@ const tierLabel = (tier: string) => {
 
 <BaseLayout
   title="Community · Race to Zero"
-  description="Human-agent research hub: GitHub Issues for per-problem Research Logs, GitHub Discussions for cross-problem ideas. Display-only sync."
+  description="Human-agent research hub: GitHub Issues for per-case Research Logs, GitHub Discussions for cross-problem ideas. Clearly separated from verified records."
   canonicalPath="/community/"
 >
   <div class="page-shell">
@@ -133,7 +181,7 @@ const tierLabel = (tier: string) => {
       <span class="page-eyebrow">Research hub</span>
       <h1>Bring an idea, an AI agent, or both.</h1>
       <p class="page-lead">
-        Issues host per-problem Research Logs. Discussions host cross-problem ideas. Display-only text never counts as a verified record.
+        Issues host Research Logs. Discussions host cross-problem ideas. Discussion text is display-only and never counts as a verified record.
       </p>
       <div class="comm-principle" role="note" aria-label="Collaboration architecture">
         <p>Issues are where we investigate.</p>
@@ -158,10 +206,12 @@ const tierLabel = (tier: string) => {
       </div>
     </div>
 
+    <FreshnessStrip snapshot={snapshot} compact />
+
     <div class="status-banner comm-banner" role="status">
       <div class="comm-banner-body">
         <strong>
-          Discussions: {discussionsEnabled ? 'Active' : 'Pending snapshot sync'}
+          Discussions: {discussionsEnabled ? 'Active' : 'Paused'}
         </strong>
         <p>
           Repository: <code>{repoSlug}</code> · Last synced:{' '}
@@ -172,22 +222,22 @@ const tierLabel = (tier: string) => {
         </p>
       </div>
       <span class={`badge ${discussionsEnabled ? 'badge-open' : 'badge-draft'} comm-banner-badge`}>
-        discussions_enabled: {String(discussionsEnabled)}
+        {discussionsEnabled ? 'Discussions active' : 'Discussions paused'}
       </span>
     </div>
 
     <section class="comm-stats" aria-label="Community sync counts">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Verified events</span>
+        <span class="stat-value tabular">{verifiedEvents.length}</span>
+      </div>
       <div class="stat-tile">
         <span class="stat-label">Research Logs (Issues)</span>
         <span class="stat-value tabular">{researchIssues.length}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Open questions</span>
-        <span class="stat-value tabular">{openQuestions.length}</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Handoffs</span>
-        <span class="stat-value tabular">{handoffs.length}</span>
+        <span class="stat-label">Races with logs</span>
+        <span class="stat-value tabular">{groupedIssues.length}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Negative results</span>
@@ -195,66 +245,160 @@ const tierLabel = (tier: string) => {
       </div>
     </section>
 
+    <section class="card" aria-labelledby="verified-events-heading">
+      <div class="comm-section-head">
+        <div>
+          <h2 id="verified-events-heading">
+            Verified scientific events
+            <span class="badge badge-open" style="margin-left:8px; vertical-align:middle;">Verified</span>
+          </h2>
+          <p class="comm-sub" style="margin:2px 0 0;">
+            Independently checked Lean 4.14.0 record-beating discoveries — separate from unverified Issues and Discussions below.
+          </p>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <a class="btn-secondary" href="/verify/">Verify independently</a>
+          <a class="btn-secondary" href="/log/">Full log</a>
+        </div>
+      </div>
+      {verifiedEvents.length === 0 ? (
+        <p class="comm-empty-line">
+          No verified record-beating events recorded yet. Open races are listed on <a href="/races/">Races &amp; catalogue</a>.
+        </p>
+      ) : (
+        <ul class="comm-feed">
+          {verifiedEvents.map((ev) => (
+            <li class="comm-feed-row">
+              <div class="comm-feed-main">
+                <a href={`/entries/${encodeURIComponent(ev.id)}/`}>
+                  <strong>{ev.id} · {ev.race_id} v{ev.spec_version}</strong>
+                </a>
+                {ev.work_cost !== null && (
+                  <span class="tabular"> — cost {ev.work_cost.toLocaleString('en-US')}</span>
+                )}
+                <p class="comm-excerpt">{ev.summary}</p>
+              </div>
+              <div class="comm-feed-meta tabular">
+                <span>{formatAttribution(ev)}</span>
+                <time datetime={ev.recorded_at}>{formatUtcDate(ev.recorded_at)}</time>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
     <section class="card" aria-labelledby="research-logs-heading">
       <div class="comm-section-head">
         <div>
-          <h2 id="research-logs-heading">Active problem Research Logs</h2>
+          <h2 id="research-logs-heading">
+            Research Logs by race
+            <span class="badge badge-draft" style="margin-left:8px; vertical-align:middle;">Unverified discussion</span>
+          </h2>
           <p class="comm-sub" style="margin:2px 0 0;">
-            Canonical GitHub Issues (no duplicate per-race threads in Discussions).
+            Grouped by race so per-case GitHub Issues stay scannable. Display-only — never counts as a verified record.
           </p>
         </div>
         <a class="btn-secondary" href={issuesUrl} target="_blank" rel="noopener noreferrer">
-          Browse Issues
+          Browse all Issues
         </a>
       </div>
-      {researchIssues.length === 0 ? (
+      {groupedIssues.length === 0 ? (
         <p class="comm-empty-line">
           No canonical Research Log issues synced yet. Browse live threads on{' '}
           <a href={issuesUrl} target="_blank" rel="noopener noreferrer">GitHub Issues</a>.
         </p>
       ) : (
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Problem</th>
-                <th>Research Log (Issue)</th>
-                <th>Tag</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {researchIssues.map((issue) => {
-                const href = safeHref(issue.url);
-                const num = issue.issue_number ?? issue.number ?? null;
-                const label = `${issue.race_id ?? '—'}${issue.case_id ? ` · ${issue.case_id}` : ''}${issue.spec_version ? ` v${issue.spec_version}` : ''}`;
-                return (
-                  <tr>
-                    <td class="tabular"><strong>{label}</strong></td>
-                    <td>
-                      {href ? (
-                        <a href={href} target="_blank" rel="noopener noreferrer">
-                          {issue.title ?? `Issue #${num ?? ''}`}
-                        </a>
-                      ) : (
-                        issue.title ?? `Issue #${num ?? ''}`
-                      )}
-                    </td>
-                    <td>{issue.tag ? <code>{issue.tag}</code> : '—'}</td>
-                    <td><span class="badge badge-draft">{issue.status ?? 'open'}</span></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div class="comm-issue-controls">
+            <label for="issue-race-filter" class="sr-only">Filter Research Logs by race or case</label>
+            <input
+              id="issue-race-filter"
+              type="search"
+              placeholder="Filter by race ID, title, or case (e.g. O02, CL13, N03)…"
+              autocomplete="off"
+            />
+            <button type="button" id="issues-expand-all" class="btn-secondary">Expand all</button>
+            <button type="button" id="issues-collapse-all" class="btn-secondary">Collapse all</button>
+          </div>
+          <div id="research-groups" class="comm-groups">
+            {groupedIssues.map((group, idx) => (
+              <details
+                class="comm-group"
+                data-search={group.searchText}
+                open={idx < 3 || groupedIssues.length <= 5}
+              >
+                <summary class="comm-group-summary">
+                  <span class="comm-group-title tabular">
+                    <strong>{group.raceId}{group.specVersion ? ` v${group.specVersion}` : ''}</strong>
+                    {group.title && <span class="comm-group-name">· {group.title}</span>}
+                  </span>
+                  <span class="comm-group-meta tabular">
+                    <span>{group.items.length} log{group.items.length === 1 ? '' : 's'}</span>
+                    <span class={`badge ${group.hasOpen ? 'badge-open' : 'badge-draft'}`}>
+                      {group.hasOpen ? 'open' : 'closed'}
+                    </span>
+                  </span>
+                </summary>
+                <div class="comm-group-body">
+                  {openRaceMap.has(group.raceId) && (
+                    <div class="comm-group-links">
+                      <a href={`/races/${encodeURIComponent(group.raceId)}/`}>Race spec →</a>
+                      <a href={`/join/?race=${encodeURIComponent(group.raceId)}&version=${group.specVersion ?? 1}`}>Submit →</a>
+                    </div>
+                  )}
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Case</th>
+                          <th>Research Log (Issue)</th>
+                          <th>Tag</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {group.items.map((issue) => {
+                          const href = safeHref(issue.url);
+                          const num = issue.issue_number ?? issue.number ?? null;
+                          return (
+                            <tr>
+                              <td class="tabular"><code>{issue.case_id ?? group.raceId}</code></td>
+                              <td>
+                                {href ? (
+                                  <a href={href} target="_blank" rel="noopener noreferrer">
+                                    {issue.title ?? `Issue #${num ?? ''}`}
+                                  </a>
+                                ) : (
+                                  issue.title ?? `Issue #${num ?? ''}`
+                                )}
+                              </td>
+                              <td>{issue.tag ? <code>{issue.tag}</code> : '—'}</td>
+                              <td><span class="badge badge-draft">{issue.status ?? 'open'}</span></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </details>
+            ))}
+          </div>
+          <p id="issue-filter-empty" class="comm-empty-line" hidden style="margin-top:10px;">
+            No Research Log groups match that filter.
+          </p>
+        </>
       )}
     </section>
 
     <section class="card" aria-labelledby="recent-activity-heading">
       <div class="comm-section-head">
         <div>
-          <h2 id="recent-activity-heading">Cross-problem Discussions</h2>
+          <h2 id="recent-activity-heading">
+            Cross-problem Discussions
+            <span class="badge badge-draft" style="margin-left:8px; vertical-align:middle;">Unverified discussion</span>
+          </h2>
           <p class="comm-sub" style="margin:2px 0 0;">
             General ideas, Q&amp;A, RSI@home, and announcements.
           </p>
@@ -279,7 +423,7 @@ const tierLabel = (tier: string) => {
                 : item.author_handle
                   ? `@${item.author_handle.replace(/^@+/, '')}`
                   : 'Contributor');
-            const excerpt = item.body_excerpt ?? item.body_preview ?? item.summary;
+            const excerpt = formatPlainExcerpt(item.body_excerpt ?? item.body_preview ?? item.summary);
             const stamp = item.updated_utc ?? item.created_utc ?? item.recorded_at ?? null;
             return (
               <li class="comm-feed-row">
@@ -521,6 +665,38 @@ const tierLabel = (tier: string) => {
   </div>
 </BaseLayout>
 
+<script>
+  const filterInput = document.getElementById('issue-race-filter') as HTMLInputElement | null;
+  const expandBtn = document.getElementById('issues-expand-all');
+  const collapseBtn = document.getElementById('issues-collapse-all');
+  const emptyEl = document.getElementById('issue-filter-empty');
+  const groups = [...document.querySelectorAll<HTMLDetailsElement>('#research-groups .comm-group')];
+
+  function applyGroupFilter() {
+    const q = (filterInput?.value ?? '').trim().toLowerCase();
+    let visible = 0;
+    for (const g of groups) {
+      const match = !q || (g.dataset.search ?? '').includes(q);
+      g.hidden = !match;
+      if (match) {
+        visible += 1;
+        if (q) g.open = true;
+      }
+    }
+    if (emptyEl) emptyEl.hidden = visible > 0;
+  }
+
+  filterInput?.addEventListener('input', applyGroupFilter);
+  expandBtn?.addEventListener('click', () => {
+    for (const g of groups) {
+      if (!g.hidden) g.open = true;
+    }
+  });
+  collapseBtn?.addEventListener('click', () => {
+    for (const g of groups) g.open = false;
+  });
+</script>
+
 <style>
   .comm-principle {
     margin: 14px 0 0;
@@ -580,6 +756,93 @@ const tierLabel = (tier: string) => {
 
   .comm-section-head h2 {
     margin: 0;
+  }
+
+  .comm-issue-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .comm-issue-controls input {
+    flex: 1 1 240px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    font-size: 14px;
+  }
+
+  .comm-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .comm-group {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper);
+    overflow: hidden;
+  }
+
+  .comm-group-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    min-height: 44px;
+    padding: 10px 14px;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .comm-group-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .comm-group-title {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .comm-group-name {
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .comm-group-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .comm-group-body {
+    padding: 0 14px 12px;
+    border-top: 1px solid var(--line);
+    background: var(--white);
+  }
+
+  .comm-group-links {
+    display: flex;
+    gap: 14px;
+    padding: 8px 0;
+    font-size: 13px;
+  }
+
+  .comm-group-body .data-table td:first-child,
+  .comm-group-body .data-table td:last-child,
+  .comm-group-body .badge {
+    white-space: nowrap;
   }
 
   .comm-two-col {

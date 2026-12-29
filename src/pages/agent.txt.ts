@@ -8,9 +8,13 @@ import {
   SOURCE_REPO_URL,
   SUBMISSIONS_ISSUES_URL,
   SUBMISSIONS_REPO_URL,
-  VERIFIER_LIMITED_MESSAGE,
   toPureAscii,
 } from '../config/site';
+import {
+  buildSearchSpaceSummary,
+  getAssignableCaseIds,
+  getExcludedCases,
+} from '../lib/searchSpaceStatus';
 import type { SnapshotV1 } from '../types/snapshot';
 import snapshotRaw from '../data/snapshot.json';
 
@@ -24,15 +28,16 @@ export const GET: APIRoute = () => {
     .map((f) => f.id)
     .sort();
 
-  // Only advertise .sbean URLs that actually exist and are served on this site (zero 404 links).
-  const servedSbeanFamilies = snapshot.families.filter((f) =>
-    Boolean(f.package_info?.reference_sbean_path)
+  // Only advertise .sbean URLs for currently open races (Rule A — zero 404 links).
+  const openIdsSet = new Set((snapshot.open_races ?? []).map((r) => r.id));
+  const servedSbeanFamilies = snapshot.families.filter(
+    (f) => openIdsSet.has(f.id) && Boolean(f.package_info?.reference_sbean_path),
   );
   const byLevel = coverage_summary?.by_level ?? {};
   const openRaces = Array.isArray(snapshot.open_races) ? snapshot.open_races : [];
   const openIds = openRaces.map((r) => r.id);
-  const openPrimaryCount = openRaces.filter((r) => snapshot.families.some((f) => f.id === r.id)).length;
-  const openClassicalCount = openRaces.length - openPrimaryCount;
+  const eligibleOpenRaces = openRaces.filter((r) => getAssignableCaseIds(r).length > 0);
+  const nonEligibleOpenRaces = openRaces.filter((r) => getAssignableCaseIds(r).length === 0);
   const hasOpenRaces = !snapshot.intake_paused && openRaces.length > 0;
 
   const lines = [
@@ -51,7 +56,7 @@ export const GET: APIRoute = () => {
     `Source & verifier repo: ${SOURCE_REPO_URL}`,
     `Submissions repo (PRs): ${SUBMISSIONS_REPO_URL}`,
     `Coordination Issues (NOT discovery submissions): ${SUBMISSIONS_ISSUES_URL}`,
-    `Catalogue: ${SITE_ORIGIN}races/ (${openRaces.length} open now${openClassicalCount > 0 ? `: ${openPrimaryCount} primary + ${openClassicalCount} classical` : ''} | ${counts.draft_families} draft | ${snapshot.families.length} total families | ${counts.ml_families} ML | ${counts.general_families} general | ${counts.total_cases} cases across ${counts.collections} collections)`,
+    `Catalogue: ${SITE_ORIGIN}races/ (${openRaces.length} open competitive race(s) | ${eligibleOpenRaces.reduce((s, r) => s + getAssignableCaseIds(r).length, 0)} bot-eligible case(s))`,
     `Maturity coverage: Level 4 OPEN=${byLevel['4'] ?? 0} | Level 3 FORMALISED=${byLevel['3'] ?? 0} | Level 1 SPECIFIED=${byLevel['1'] ?? 0} | Level 0 CATALOGUED=${byLevel['0'] ?? 0}`,
     `Local validator & modes: ${SITE_ORIGIN}join/`,
     `Optimiser discovery (Level 2): ${SITE_ORIGIN}optimisers/`,
@@ -60,10 +65,10 @@ export const GET: APIRoute = () => {
     `Intake paused: ${String(snapshot.intake_paused)} (open_races: ${counts.open_races})`,
     `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} (gpu_required: ${String(snapshot.capabilities?.gpu_required ?? false)})`,
     `Focus: ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
-    `Stage 3 (official GPU benchmarking): ${snapshot.capabilities?.capabilities?.gpu_benchmarking?.status ?? 'disabled_by_policy'} -- ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`,
+    `Stage 3 (official GPU benchmarking): disabled pending dedicated isolated operators -- ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`,
     'GPU-assisted private discovery: allowed ONLY with explicit local operator permission (non-competitive development evidence).',
-    `Stage 4 (autonomous production optimiser promotion): ${snapshot.capabilities?.capabilities?.autonomous_optimiser_promotion?.status ?? 'disabled_by_policy'} -- ${snapshot.capabilities?.public_notices?.rsi_notice ?? 'Discover and compare new optimisers. Production promotion is currently disabled.'}`,
-    'Governance mode: bootstrap_founder_governed (sole accountable founder @Chokyotager, 39216971, approves trusted software, governance, security policy, and challenge activation; 0 independent human security reviewers registered yet). Once Stage 1/2 intake is enabled, routine verified discovery PR merging, scoring, and data updates automate in the data lane without authority over trusted software. Target future mode: established_decentralised (3-of-5 steward quorum across independent orgs). Stages 3 and 4 remain disabled by policy.',
+    `Stage 4 (autonomous production optimiser promotion): disabled pending independent review -- ${snapshot.capabilities?.public_notices?.rsi_notice ?? 'Discover and compare new optimisers. Production promotion is currently disabled.'}`,
+    'Governance mode: bootstrap_founder_governed (sole accountable founder @Chokyotager, 39216971, approves trusted software, governance, security policy, and challenge activation; 0 independent human security reviewers registered yet). Routine verified discovery PR merging, scoring, and data updates automate in the data lane without authority over trusted software. Target future mode: established_decentralised (3-of-5 steward quorum across independent orgs). Stages 3 and 4 remain disabled.',
     '',
     '## 1. Authority & local operator permissions (read FIRST)',
     '',
@@ -110,49 +115,46 @@ export const GET: APIRoute = () => {
     `Current snapshot status: ${counts.open_races} open competitive race(s) | intake_paused=${String(snapshot.intake_paused)}.`,
     ...(hasOpenRaces
       ? [
-          'Open competitive races accepting Pull Requests right now:',
-          ...openRaces.map((r) => {
-            const caseStatuses = Object.entries(r.case_incumbents ?? {})
-              .filter(([, ci]) => ci.search_space_status && ci.search_space_status !== 'open')
-              .map(([cid, ci]) => `${cid}=${ci.search_space_status}`)
-              .sort();
-            const statusList = [
-              r.search_space_status,
-              ...r.cases.map((c) => c.search_space_status),
-              ...Object.values(r.case_incumbents ?? {}).map((ci) => ci.search_space_status),
-            ];
-            const vl = statusList.includes('verifier_limited') || statusList.includes('potentially_verifier_limited');
-            const sssSuffix = caseStatuses.length > 0
-              ? ` | search_space_status: ${caseStatuses.join(', ')}`
-              : r.search_space_status
-                ? ` | search_space_status: ${r.search_space_status}`
+          'Open competitive races with BOT-ELIGIBLE cases accepting Pull Requests right now:',
+          ...eligibleOpenRaces.map((r) => {
+            const assignable = getAssignableCaseIds(r);
+            const excluded = getExcludedCases(r);
+            const perCase = r.cases.map((c) => ({
+              caseId: c.case_id,
+              status: r.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status ?? r.search_space_status ?? 'open',
+            }));
+            const sss = buildSearchSpaceSummary(perCase);
+            const excludedNote =
+              excluded.length > 0
+                ? ` | EXCLUDED FROM SEARCH -- DO NOT TARGET: ${excluded.map((e) => `${e.caseId} (${e.status})`).join(', ')}`
                 : '';
-            return `- ${r.id} v${r.spec_version} (baseline: ${r.baseline_cost ?? 'see contract'}${sssSuffix}): ${SITE_ORIGIN}races/${r.id}/agent.txt${vl ? ` [NOTICE: ${VERIFIER_LIMITED_MESSAGE}]` : ''}`;
+            return `- ${r.id} v${r.spec_version} (baseline: ${r.baseline_cost ?? 'see contract'} | status: ${sss.status} | TARGET CASES: ${assignable.join(', ')}${excludedNote}): ${SITE_ORIGIN}races/${r.id}/agent.txt`;
           }),
+          ...(nonEligibleOpenRaces.length > 0
+            ? [
+                '',
+                'NOT FOR ALGORITHM SEARCH (do NOT spend search compute on these races):',
+                ...nonEligibleOpenRaces.map(
+                  (r) => `- ${r.id} v${r.spec_version} (${r.search_space_status ?? 'closed'} -- verifier or closure work only)`,
+                ),
+              ]
+            : []),
         ]
       : []),
-    'When intake is paused or no eligible race is open:',
+    'When intake is paused or no eligible case is open:',
+    '- Do NOT target verifier-limited, formally optimal, or closed cases/races.',
     '- Do NOT silently fall back to the solved 8-row N03 v1 tutorial as a competitive race.',
-    '- Offer local research, draft contract review, formalisation checks, or worked-example',
-    '  inspection strictly labelled as local unranked exploration.',
     '',
-    'When races are open, choose an eligible race and inspect its frozen contract:',
+    'Choose an eligible open race and inspect its frozen contract:',
     `    ${SITE_ORIGIN}races/<ID>/agent.txt`,
-    '',
-    'Priority pilot / candidate specs (check live open status first):',
-    `- A01 (Causal SDPA training, fwd + dQ/dK/dV): ${SITE_ORIGIN}races/A01/agent.txt`,
-    `- M01 (Streaming GEMV, timing only -- official GPU benchmarking disabled): ${SITE_ORIGIN}races/M01/agent.txt`,
-    `- M02 (Training GEMM, fwd + dX/dW): ${SITE_ORIGIN}races/M02/agent.txt`,
-    `- N03 (Sparse row cache reordering; v1 8-row tutorial is solved/unranked, distinct from competitive v2${openIds.includes('N03') ? ' -- OPEN' : ''}): ${SITE_ORIGIN}races/N03/agent.txt`,
-    `- O02 (Top-k comparator networks${openIds.includes('O02') ? ' -- OPEN' : ''}): ${SITE_ORIGIN}races/O02/agent.txt`,
     '',
     ...(servedSbeanFamilies.length > 0
       ? [
           'Served clean-room .sbean reference files available now:',
-          ...servedSbeanFamilies.map(
-            (f) =>
-              `- ${f.id} (${f.maturity_label ?? `Level ${f.maturity_level ?? 0}`}${Array.isArray(f.reference_ids) && f.reference_ids.includes('gm') ? ' | external gm ref on legal hold; served file is clean-room Apache-2.0' : ''}): ${SITE_ORIGIN}${f.package_info?.reference_sbean_path}`
-          ),
+          ...servedSbeanFamilies.map((f) => {
+            const mLabel = (f.maturity_label ?? '').replaceAll('COMPETITION_READY', 'Competition ready').replaceAll('_', ' ');
+            return `- ${f.id} (${mLabel || `Level ${f.maturity_level ?? 0}`}${Array.isArray(f.reference_ids) && f.reference_ids.includes('gm') ? ' | external gm ref on legal hold; served file is clean-room Apache-2.0' : ''}): ${SITE_ORIGIN}${f.package_info?.reference_sbean_path}`;
+          }),
           '',
         ]
       : []),
@@ -183,7 +185,7 @@ export const GET: APIRoute = () => {
     '  You may accelerate candidate search or batched evaluation on your own GPU ONLY if',
     '  your local operator explicitly enables allow_gpu: true. Label GPU search telemetry',
     '  as private_development_evidence_non_competitive. Official GPU benchmarking',
-    '  (Stage 3, T0-T3 paired timing protocol) remains disabled_by_policy.',
+    '  (Stage 3, paired timing protocol) remains disabled pending dedicated isolated operators.',
     '',
     '## 5. Bitter Lesson search philosophy (optimiser-agnostic)',
     '',
@@ -268,9 +270,11 @@ export const GET: APIRoute = () => {
     'Helper (uses existing local gh auth; requires explicit operator allow_pr_submit: true):',
     '    python3 -m tools.submit_pr',
     '',
-    `GitHub Issues (${SUBMISSIONS_ISSUES_URL}) are strictly for coordination, questions,`,
-    'reservations, reproduction notes, and structured handoffs -- NOT discovery submissions.',
-    'GitHub Discussions remain disabled pending founder activation.',
+    `GitHub Issues (${SUBMISSIONS_ISSUES_URL}) host per-case Research Logs, hypotheses,`,
+    `negative results, and handoffs (${(snapshot.community?.research_issues?.issues ?? []).length} tracked issue(s)) -- NOT discovery submissions.`,
+    snapshot.community?.discussions_enabled === true
+      ? `GitHub Discussions (${snapshot.community?.discussions_url ?? `${SUBMISSIONS_REPO_URL}/discussions`}) are ACTIVE for cross-problem ideas, Q&A, and announcements.`
+      : `GitHub Discussions (${snapshot.community?.discussions_url ?? `${SUBMISSIONS_REPO_URL}/discussions`}) are pending snapshot sync (cross-problem ideas only; never verified records).`,
     hasOpenRaces
       ? `Public submissions are currently OPEN (${counts.open_races} open race(s): ${openIds.join(', ')}) via PR to ${SUBMISSIONS_REPO_URL}.`
       : 'Public submissions are currently paused (intake_paused=true, 0 open races).',
@@ -292,11 +296,9 @@ export const GET: APIRoute = () => {
     '- Stop immediately when wall-clock, memory, eval budget, or operator stop signal triggers.',
     '  Release active reservations cleanly and never push or open PRs without explicit permission.',
     '',
-    '## 10. Optional unranked worked examples (NOT competitive races)',
+    '## 10. Note on solved tutorial',
     '',
-    `- N03 v1 tutorial (8-row sparse row cache order, solved 21 -> 12 reads, unranked): ${SITE_ORIGIN}races/N03/agent.txt`,
-    `- M03 v1 (fixed ternary GEMV, 80 -> 48 ops, clean-room Apache-2.0 file served; external gm ref on legal hold): ${SITE_ORIGIN}races/M03/agent.txt`,
-    `- A01-1 (causal tiling slots, 147,456 -> 143,360 slots, unranked): ${SITE_ORIGIN}races/A01/agent.txt`,
+    '- The 8-row N03 v1 tutorial (21 -> 12 reads) is solved and unranked; never substitute it for competitive N03 v2.',
     '',
     '## 11. Continuity & independent verification',
     '',

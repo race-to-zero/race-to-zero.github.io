@@ -52,16 +52,29 @@ export interface Tutorial {
 
 export type SearchSpaceStatus =
   | 'open'
+  | 'partially_verifier_limited'
   | 'potentially_verifier_limited'
   | 'verifier_limited'
+  | 'formally_optimal'
   | 'globally_optimal'
   | 'closed';
+
+export interface ReadinessEntry {
+  race_id: string;
+  spec_version?: number;
+  readiness_status: string;
+  activation_status?: string;
+  exclusion_reason?: string | null;
+  required_repair?: string | null;
+  summary?: string | null;
+}
 
 export interface CaseSpec {
   case_id: string;
   shape: Record<string, number | string>;
   search_space_status?: SearchSpaceStatus;
   search_space_note?: string | null;
+  bot_eligible?: boolean;
 }
 
 export interface NumericalContract {
@@ -173,6 +186,9 @@ export interface FamilyRecord {
   package_info?: PackageInfo;
   search_space_status?: SearchSpaceStatus;
   search_space_note?: string | null;
+  readiness_status?: string | null;
+  exclusion_reason?: string | null;
+  required_repair?: string | null;
 }
 
 export interface CaseIncumbentSummary {
@@ -184,6 +200,7 @@ export interface CaseIncumbentSummary {
   entry_id: string | null;
   search_space_status?: SearchSpaceStatus;
   search_space_note?: string | null;
+  bot_eligible?: boolean;
 }
 
 export type RaceLifecycleState = 'draft' | 'open' | 'optimal' | 'closed' | 'quarantined';
@@ -248,6 +265,8 @@ export interface ApprovedRace {
   case_incumbents?: Record<string, CaseIncumbentSummary>;
   search_space_status?: SearchSpaceStatus;
   search_space_note?: string | null;
+  bot_eligible?: boolean;
+  assignable_case_ids?: string[];
   aggregate_incumbent_cost?: number;
   aggregate_savings_pct?: number;
   cases: CaseSpec[];
@@ -685,6 +704,9 @@ export interface ClassicalProposal {
   research_queue: boolean;
   status: string;
   notes?: string;
+  readiness_status?: string | null;
+  exclusion_reason?: string | null;
+  required_repair?: string | null;
 }
 
 export interface ClassicalAreaSummary {
@@ -794,8 +816,19 @@ export interface ExpansionCatalogue {
 
 export interface SnapshotCounts {
   open_races: number;
+  primary_families_total?: number;
+  primary_open_families?: number;
+  primary_draft_families?: number;
   primary_open_races?: number;
+  classical_proposals_total?: number;
+  classical_open_families?: number;
   classical_open_races?: number;
+  classical_draft_proposals?: number;
+  open_competitive_cases?: number;
+  solved_challenges?: number;
+  verifier_limited_cases?: number;
+  potentially_verifier_limited_cases?: number;
+  aliases?: number;
   timing_only_races: number;
   draft_families: number;
   ml_families: number;
@@ -891,8 +924,8 @@ export interface CommunitySummary {
   discussions_enabled: boolean;
   requires_founder_authorisation: boolean;
   repository: string;
-  discussions_url?: string;
   issues_url?: string;
+  discussions_url?: string;
   security_reporting_channel: string;
   thread_naming_pattern: string;
   discussion_categories: DiscussionCategory[];
@@ -1001,6 +1034,8 @@ export interface SnapshotV1 {
   schema_version: 'rtz-snapshot-v1';
   fixture_mode: FixtureMode;
   generated_at: string; // ISO-8601 UTC
+  last_scientific_record_utc?: string | null;
+  last_synced_utc?: string | null;
   intake_paused: boolean;
   intake_status_message: string;
   counts: SnapshotCounts;
@@ -1009,6 +1044,7 @@ export interface SnapshotV1 {
   references: Record<string, ReferenceEntry>;
   open_races: ApprovedRace[];
   solved_archive?: SolvedArchiveRecord[];
+  readiness_summary?: Record<string, ReadinessEntry>;
   entries: EvidenceEntry[];
   gpu_timings: GpuTimingResult[];
   corrections: CorrectionEntry[];

@@ -8,6 +8,13 @@ import PerformanceEvidenceCard from '../../../components/PerformanceEvidenceCard
 import ProblemPromptBar from '../../../components/ProblemPromptBar.astro';
 import { PARTICIPATION_SHORT_NOTICE, VERIFIER_LIMITED_MESSAGE } from '../../../config/site';
 import { formatAttribution } from '../../../lib/attribution';
+import {
+  buildSearchSpaceSummary,
+  formatSearchSpaceLabel,
+  getAssignableCaseIds,
+  getExcludedCases,
+  searchSpaceBadgeClass,
+} from '../../../lib/searchSpaceStatus';
 import type {
   ApprovedRace,
   EvidenceEntry,
@@ -20,45 +27,90 @@ import snapshotRaw from '../../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 
+// Rule A: emit detail pages ONLY for open/available races and solved archive races.
 export function getStaticPaths() {
   const snap = snapshotRaw as unknown as SnapshotV1;
-  const primaryPaths = snap.families.map((family) => ({
-    params: { id: family.id },
-    props: { family },
-  }));
-  const primaryIds = new Set(snap.families.map((f) => f.id));
+  const primaryById = new Map(snap.families.map((f) => [f.id, f]));
   const backlogProposals = snap.classical_backlog?.proposals ?? [];
   const norm = (s: string) => s.replaceAll('-', '').toUpperCase();
-  const classicalPaths = snap.open_races
-    .filter((r) => !primaryIds.has(r.id))
-    .map((r) => {
-      const prop = backlogProposals.find((p) => norm(p.id) === norm(r.id));
-      const synthetic: FamilyRecord = {
-        id: r.id,
-        title: r.title,
-        family: r.family || prop?.area || 'Classical algorithms',
-        phase: 'open',
-        cases: r.cases ?? [],
-        task: r.summary || prop?.check_summary || r.title,
-        required_result: prop?.check_summary || r.summary || 'Exact verified solution matching frozen case contract.',
-        proposed_work_unit: r.work_unit,
-        publication: 'open',
-        record_enabled: r.record_enabled,
-        dispatch_enabled: r.dispatch_enabled,
-        domain: 'General computing',
-        reference_ids: [],
-        blockers: [],
-        status: r.status,
-        spec_version: r.spec_version,
-        maturity_level: 4,
-        maturity_label: 'OPEN',
-        missing_primitives: [],
-        search_space_status: r.search_space_status,
-        search_space_note: r.search_space_note,
-      };
-      return { params: { id: r.id }, props: { family: synthetic } };
+  const seen = new Set<string>();
+  const out: Array<{ params: { id: string }; props: { family: FamilyRecord } }> = [];
+
+  for (const r of snap.open_races) {
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    const primary = primaryById.get(r.id);
+    if (primary) {
+      out.push({ params: { id: r.id }, props: { family: primary } });
+      continue;
+    }
+    const prop = backlogProposals.find((p) => norm(p.id) === norm(r.id));
+    out.push({
+      params: { id: r.id },
+      props: {
+        family: {
+          id: r.id,
+          title: r.title,
+          family: r.family || prop?.area || 'Classical algorithms',
+          phase: 'open',
+          cases: r.cases ?? [],
+          task: r.summary || prop?.check_summary || r.title,
+          required_result: prop?.check_summary || r.summary || 'Exact verified solution matching frozen case contract.',
+          proposed_work_unit: r.work_unit,
+          publication: 'open',
+          record_enabled: r.record_enabled,
+          dispatch_enabled: r.dispatch_enabled,
+          domain: 'General computing',
+          reference_ids: [],
+          blockers: [],
+          status: r.status,
+          spec_version: r.spec_version,
+          maturity_level: 4,
+          maturity_label: 'OPEN',
+          missing_primitives: [],
+          search_space_status: r.search_space_status,
+          search_space_note: r.search_space_note,
+          readiness_status: prop?.readiness_status ?? null,
+          exclusion_reason: prop?.exclusion_reason ?? null,
+          required_repair: prop?.required_repair ?? null,
+        },
+      },
     });
-  return [...primaryPaths, ...classicalPaths];
+  }
+
+  for (const arch of snap.solved_archive ?? []) {
+    if (seen.has(arch.race_id)) continue;
+    seen.add(arch.race_id);
+    const primary = primaryById.get(arch.race_id);
+    if (primary) {
+      out.push({ params: { id: arch.race_id }, props: { family: primary } });
+    } else {
+      out.push({
+        params: { id: arch.race_id },
+        props: {
+          family: {
+            id: arch.race_id,
+            title: arch.title,
+            family: 'Solved archive',
+            phase: 'closed',
+            cases: [],
+            task: arch.summary ?? arch.title,
+            required_result: 'Formally optimal archived challenge.',
+            proposed_work_unit: arch.work_unit,
+            publication: 'closed',
+            record_enabled: false,
+            dispatch_enabled: false,
+            domain: 'General computing',
+            reference_ids: [],
+            status: 'retired',
+            spec_version: arch.spec_version,
+            search_space_status: 'closed',
+          },
+        },
+      });
+    }
+  }
+  return out;
 }
 
 interface Props {
@@ -97,7 +149,21 @@ const safeExtUrl = (u?: string | null): string | null => {
 const contract = family.contract;
 const pkg = family.package_info;
 const maturityLevel = family.maturity_level ?? 0;
-const maturityLabel = family.maturity_label ?? 'CATALOGUED';
+const rawMaturity = family.maturity_label ?? 'CATALOGUED';
+const maturityLabel =
+  rawMaturity === 'COMPETITION_READY'
+    ? 'Competition ready'
+    : rawMaturity === 'OPEN'
+      ? 'Open'
+      : rawMaturity === 'FORMALISED'
+        ? 'Formalised'
+        : rawMaturity === 'EXECUTABLE'
+          ? 'Executable'
+          : rawMaturity === 'SPECIFIED'
+            ? 'Specified'
+            : rawMaturity === 'CATALOGUED'
+              ? 'Catalogued'
+              : rawMaturity.replaceAll('_', ' ');
 const missingPrimitives = family.missing_primitives ?? [];
 const requiresBackward = Boolean(contract?.requires_backward);
 const acceptedKinds = contract?.accepted_kinds ?? (approved ? ['alg'] : ['json_plan', 'bean', 'cbean']);
@@ -152,17 +218,31 @@ for (const c of family.cases) {
   const st = approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status;
   if (st) caseSearchStatuses.set(c.case_id, st);
 }
-const allSearchStatuses = [
-  approved?.search_space_status,
-  family.search_space_status,
-  ...caseSearchStatuses.values(),
-].filter(Boolean) as string[];
-const familySearchSpaceFlag = allSearchStatuses.includes('verifier_limited')
-  ? 'verifier_limited'
-  : allSearchStatuses.includes('potentially_verifier_limited')
-    ? 'potentially_verifier_limited'
+const searchSpaceSummary = buildSearchSpaceSummary(
+  family.cases.map((c) => ({
+    caseId: c.case_id,
+    status: caseSearchStatuses.get(c.case_id) ?? approved?.search_space_status ?? family.search_space_status ?? 'open',
+  })),
+);
+const familySearchSpaceFlag =
+  searchSpaceSummary.status === 'partially_verifier_limited' ||
+  searchSpaceSummary.status === 'verifier_limited' ||
+  searchSpaceSummary.status === 'potentially_verifier_limited'
+    ? searchSpaceSummary.status
     : null;
 const showCaseSearchSpaceCol = caseSearchStatuses.size > 0;
+const readinessInfo = snapshot.readiness_summary?.[family.id];
+const exclusionReason = family.exclusion_reason ?? readinessInfo?.exclusion_reason ?? null;
+const requiredRepair = family.required_repair ?? readinessInfo?.required_repair ?? null;
+const isMultiCaseIssues = researchIssues.length > 1;
+const eligibilityInput = approved ?? {
+  lifecycle_state: family.phase === 'closed' ? 'closed' : 'open',
+  search_space_status: family.search_space_status ?? 'open',
+  cases: family.cases,
+};
+const assignableCaseIds = getAssignableCaseIds(eligibilityInput);
+const excludedCases = getExcludedCases(eligibilityInput);
+const isBotEligibleRace = assignableCaseIds.length > 0 && canJoin;
 const maturityCls =
   maturityLevel >= 3 ? 'badge badge-open' : maturityLevel >= 1 ? 'badge badge-review' : 'badge badge-draft';
 
@@ -179,61 +259,78 @@ const blockers: string[] =
 // Build honest 10-dimension status map from authoritative contract (never collapsing to a single VERIFIED badge).
 const unprovedNote =
   contract?.verification_requirements?.unproved_obligations?.[0] ??
-  'Pending formal checker and contract freeze';
-const semanticStatus = contract?.verification_requirements?.semantic_verifier_status ?? 'not_implemented';
+  (approved?.lean_theorem
+    ? `Verified via ${approved.lean_theorem} (Lean 4.14.0)`
+    : 'Pending formal checker and contract freeze');
+const hasVerifiedLean = Boolean(approved?.lean_theorem || approved?.lean_module);
+const semanticStatus =
+  hasVerifiedLean
+    ? 'implemented'
+    : contract?.verification_requirements?.semantic_verifier_status ?? 'not_implemented';
+const workMetricUnit =
+  approved?.work_unit ?? contract?.cost_metric?.unit ?? family.proposed_work_unit ?? null;
+const isTimingOnlyCost = workMetricUnit === null && Boolean(contract?.cost_metric?.timing_only);
 const dimensionsMap: Record<string, { status: string; label?: string; method?: string; detail?: string }> = {
   format_and_syntax: {
-    status: pkg?.has_package ? 'passed' : 'pending',
+    status: approved || pkg?.has_package ? 'passed' : 'pending',
     label: 'Format validated',
-    method: '.sbean v1 parser',
-    detail: pkg?.has_package ? 'Reviewed package parses cleanly' : 'Awaiting reference .sbean package',
+    method: approved ? 'Safe Bean (.sbean v2) parser' : '.sbean parser',
+    detail: approved || pkg?.has_package ? 'Reviewed package parses cleanly' : 'Awaiting reference .sbean package',
   },
   structural_safety: {
-    status: pkg?.has_package ? 'passed' : 'pending',
+    status: approved || pkg?.has_package ? 'passed' : 'pending',
     label: 'Structural safety gate',
-    method: '28-node positive AST allowlist',
-    detail: pkg?.has_package ? 'Positive allowlist enforced' : 'Gate ready; no package yet',
+    method: 'Positive AST allowlist',
+    detail: approved || pkg?.has_package ? 'Positive allowlist enforced' : 'Gate ready; no package yet',
   },
   resource_boundedness: {
-    status: pkg?.has_package ? 'passed' : 'pending',
+    status: approved || pkg?.has_package ? 'passed' : 'pending',
     label: 'Resource bounds',
-    method: 'analyze_sbean_resources()',
-    detail: limits ? `max_expanded_ops=${limits.max_expanded_ops}` : 'Bounds defined on draft contract',
+    method: 'Bounded syntax & loop/node caps',
+    detail: limits ? `max_expanded_ops=${limits.max_expanded_ops}` : 'Bounded open-race contract',
   },
   mathematical_correctness: {
-    status: semanticStatus === 'implemented' ? 'pending' : 'not_implemented',
+    status: hasVerifiedLean ? 'passed' : semanticStatus === 'implemented' ? 'pending' : 'not_implemented',
     label: 'Mathematical correctness',
-    method: contract?.verification_requirements?.lean_checker_module ?? 'Lean 4 checker pending',
+    method:
+      approved?.lean_theorem ??
+      approved?.lean_module ??
+      contract?.verification_requirements?.lean_checker_module ??
+      'Lean 4 checker pending',
     detail: unprovedNote,
   },
   gradient_correctness: {
     status: requiresBackward ? 'not_implemented' : 'not_applicable',
     label: 'Gradient correctness',
     method: requiresBackward ? 'bwd_dag required' : 'Forward / non-gradient family',
-    detail: requiresBackward ? 'dQ/dK/dV or dX/dW proof required before opening' : contract?.backward_rationale,
+    detail: requiresBackward ? 'Backward proof required before opening' : contract?.backward_rationale ?? 'No gradient obligation',
   },
   numerical_correctness: {
-    status: numerical?.exact_arithmetic ? 'pending' : 'not_implemented',
+    status: approved || numerical?.exact_arithmetic ? 'passed' : 'not_implemented',
     label: 'Numerical correctness',
-    method: numerical?.model ?? 'pending',
-    detail: numerical?.error_bound ?? 'Error bound pending freeze',
+    method: numerical?.model ?? approved?.precision ?? 'Exact discrete contract',
+    detail: numerical?.error_bound ?? 'Exact arithmetic / discrete comparison',
   },
   computational_cost_correctness: {
-    status: contract?.cost_metric?.timing_only ? 'not_applicable' : 'pending',
+    status: isTimingOnlyCost ? 'not_applicable' : hasVerifiedLean ? 'passed' : 'pending',
     label: 'Computational cost',
-    method: contract?.cost_metric?.unit ?? 'Timing only',
-    detail: contract?.cost_metric?.timing_only ? 'Timing-only objective — no work record' : 'Requires Lean cost theorem',
+    method: workMetricUnit ?? 'Timing only',
+    detail: isTimingOnlyCost
+      ? 'Timing-only objective — no work record'
+      : hasVerifiedLean
+        ? `Independently derived by Lean (${workMetricUnit ?? 'work units'})`
+        : 'Requires Lean cost theorem',
   },
   compiler_and_lowering_correctness: {
-    status: 'pending',
+    status: approved ? 'passed' : 'pending',
     label: 'Compiler & lowering',
-    method: 'bean-lang==0.5.3 strict_v1 (Lean v4.36.0)',
-    detail: 'Upstream cbean attribute bug fails closed; compilation != proof',
+    method: approved ? 'Direct .sbean -> Lean 4.14.0 IR lowering' : 'Lean lowering pending',
+    detail: approved ? 'Direct semantic replay (compilation != proof)' : 'Compilation != proof',
   },
   empirical_performance: {
     status: 'unmeasured',
     label: 'Empirical GPU performance',
-    method: 'paired-v1 protocol (disabled_by_policy)',
+    method: 'Planned paired protocol',
     detail: 'GPU benchmarking is planned for a future release.',
   },
   independent_reproduction: {
@@ -278,11 +375,10 @@ function formatShape(shape: Record<string, number | string>): string {
         <span class="badge badge-draft">{family.domain}</span>
         <span class="badge badge-draft">{family.family}</span>
         <span class="badge badge-draft tabular">v{specVersion}</span>
-        {familySearchSpaceFlag === 'verifier_limited' && (
-          <span class="badge badge-timing" title={VERIFIER_LIMITED_MESSAGE}>Verifier-limited</span>
-        )}
-        {familySearchSpaceFlag === 'potentially_verifier_limited' && (
-          <span class="badge badge-review" title={VERIFIER_LIMITED_MESSAGE}>Potentially verifier-limited</span>
+        {familySearchSpaceFlag && (
+          <span class={searchSpaceBadgeClass(familySearchSpaceFlag)} title={VERIFIER_LIMITED_MESSAGE}>
+            {formatSearchSpaceLabel(familySearchSpaceFlag)}
+          </span>
         )}
       </div>
       <h1>{family.title}</h1>
@@ -292,13 +388,51 @@ function formatShape(shape: Record<string, number | string>): string {
     {familySearchSpaceFlag && (
       <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #eab308; background: #fffdf5;">
         <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>{familySearchSpaceFlag === 'verifier_limited' ? 'Verifier-limited' : 'Potentially verifier-limited'}</strong>
+          <strong>{searchSpaceSummary.detail}</strong>
           <div style="font-size: 13.5px; margin-top: 2px;">{VERIFIER_LIMITED_MESSAGE}</div>
         </div>
       </div>
     )}
 
-    <ProblemPromptBar raceId={family.id} specVersion={specVersion} />
+    {!canJoin && exclusionReason && (
+      <div class="status-banner" role="note" style="margin-bottom: 14px;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Draft — awaiting domain-faithful verifier</strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            Reason: {exclusionReason.replaceAll('_', ' ')}.{requiredRepair ? ` Required repair: ${requiredRepair}` : ''}
+          </div>
+        </div>
+      </div>
+    )}
+
+    {isBotEligibleRace ? (
+      <>
+        <ProblemPromptBar
+          raceId={family.id}
+          specVersion={specVersion}
+          label={
+            excludedCases.length > 0
+              ? `Send your AI to ${assignableCaseIds.join(', ')} (do NOT search ${excludedCases.map((e) => e.caseId).join(', ')})`
+              : `Send your AI to ${family.id}`
+          }
+        />
+        {excludedCases.length > 0 && (
+          <p style="font-size: 13px; color: var(--muted); margin: -6px 0 14px;">
+            <strong>Excluded from search — do NOT target:</strong>{' '}
+            {excludedCases.map((e) => `${e.caseId} (${e.status.replaceAll('_', ' ')})`).join(', ')}.
+          </p>
+        )}
+      </>
+    ) : (
+      <div class="status-banner" role="note" style="margin-bottom: 14px;">
+        <div style="min-width: 0; overflow-wrap: anywhere;">
+          <strong>Not open for algorithm search</strong>
+          <div style="font-size: 13.5px; margin-top: 2px;">
+            No cases in {family.id} are currently eligible for search compute (see verifier/closure notes below).
+          </div>
+        </div>
+      </div>
+    )}
 
     <nav class="race-subtabs" aria-label="Race sections">
       <a href="#progress">Progress</a>
@@ -362,14 +496,16 @@ function formatShape(shape: Record<string, number | string>): string {
 
     <section class="card" style="margin-bottom: 20px;">
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
-        <button
-          type="button"
-          id="copy-brief-btn"
-          class="btn-primary"
-          data-brief-url={agentBriefPath}
-        >
-          Copy for agent (agent.txt)
-        </button>
+        {isBotEligibleRace && (
+          <button
+            type="button"
+            id="copy-brief-btn"
+            class="btn-primary"
+            data-brief-url={agentBriefPath}
+          >
+            Copy for agent (agent.txt)
+          </button>
+        )}
 
         <a class="btn-secondary" href={agentBriefPath}>View specification</a>
         {refDownloadUrl && (
@@ -423,11 +559,11 @@ function formatShape(shape: Record<string, number | string>): string {
           </div>
           <div>
             <dt>Cost metric &amp; objective</dt>
-            <dd>{family.proposed_work_unit ?? 'Timing only · no record metric (proposed_work_unit: null)'}</dd>
+            <dd>{workMetricUnit ?? 'Timing only · no record metric (proposed_work_unit: null)'}</dd>
           </div>
           <div>
             <dt>Numerical model &amp; error bound</dt>
-            <dd>{numerical ? `${numerical.model} (${numerical.error_bound})` : 'Pending freeze'}</dd>
+            <dd>{numerical ? `${numerical.model} (${numerical.error_bound})` : approved ? 'Exact verified integer/Boolean contract' : 'Not yet frozen'}</dd>
           </div>
           <div>
             <dt>Accepted kinds</dt>
@@ -627,14 +763,20 @@ function formatShape(shape: Record<string, number | string>): string {
             <a href={discussionsUrl} target="_blank" rel="noopener noreferrer">GitHub Discussions</a>.
           </p>
         </div>
-        <a
-          class="btn-primary"
-          href={safeExtUrl(primaryIssue?.url) ?? issuesBaseUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Join the discussion ↗
-        </a>
+        {isMultiCaseIssues ? (
+          <a class="btn-primary" href="#research-log">
+            View all {researchIssues.length} case Research Logs
+          </a>
+        ) : (
+          <a
+            class="btn-primary"
+            href={safeExtUrl(primaryIssue?.url) ?? issuesBaseUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Join the discussion ↗
+          </a>
+        )}
       </div>
 
       {researchIssues.length > 0 && (

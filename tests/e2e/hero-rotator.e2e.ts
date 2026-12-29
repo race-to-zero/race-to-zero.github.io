@@ -7,22 +7,24 @@ const REQUIRED_FOUNDER_TERMS = [
   'phone',
   'algorithm',
   'AI',
-  'drug discovery programme',
+  'drug discovery',
   'climate model',
-  'molecular simulation',
+  'molecular sim',
   'robot',
 ];
 
-const OPENING_DELAYS = [520, 440, 370, 320, 275, 235, 200];
+const OPENING_DELAYS = [520, 440, 370, 310, 260, 220, 185];
 
 function stepDurationMs(idx: number): number {
-  if (idx === 99) return 2800;
   if (idx < OPENING_DELAYS.length) return OPENING_DELAYS[idx]!;
-  const t = (idx - 6) / 92;
-  return Math.max(30, Math.round(200 * Math.pow(30 / 200, t)));
+  if (idx <= 78) {
+    const t = (idx - 6) / 72;
+    return Math.max(75, Math.round(185 * Math.pow(75 / 185, t)));
+  }
+  return Math.round(75 + (460 - 75) * Math.pow((idx - 78) / 20, 2));
 }
 
-test.describe('Landing page hero word rotator (100 targets, accelerating ramp)', () => {
+test.describe('Landing page hero word rotator (100 targets, once per load, smooth deceleration, single line)', () => {
   test('Initial SSR/no-JS heading preserves exact mission text and sr-only accessibility', async ({
     page,
   }) => {
@@ -39,7 +41,7 @@ test.describe('Landing page hero word rotator (100 targets, accelerating ramp)',
     await expect(rotator).toHaveText('computer');
   });
 
-  test('Accelerates across 100 unique targets to <=45ms peak, snaps onto computer, and loops', async ({
+  test('Runs 100 unique <=15-char targets ONCE, decelerates smoothly, and stops permanently on computer', async ({
     page,
   }) => {
     const baseTime = new Date('2026-12-29T00:00:00Z');
@@ -48,17 +50,15 @@ test.describe('Landing page hero word rotator (100 targets, accelerating ramp)',
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
 
-    // Record exact text mutations and fake-clock timestamps via MutationObserver.
     await page.evaluate(() => {
       const el = document.getElementById('hero-rotator');
-      const log: Array<{ text: string; at: number; snap: boolean }> = [];
+      const log: Array<{ text: string; at: number }> = [];
       (window as unknown as { __rotLog: typeof log }).__rotLog = log;
       if (!el) return;
       const obs = new MutationObserver(() => {
         log.push({
           text: (el.textContent || '').trim(),
           at: Date.now(),
-          snap: el.classList.contains('is-snap'),
         });
       });
       obs.observe(el, { childList: true, characterData: true, subtree: true });
@@ -67,61 +67,59 @@ test.describe('Landing page hero word rotator (100 targets, accelerating ramp)',
     const rotator = page.locator('#hero-rotator');
     await expect(rotator).toHaveText('computer');
 
-    // Run full initial dwell (1400ms) + all 99 accelerating targets + 2800ms landing dwell -> loops to phone.
-    const totalRampMs = 1400 + Array.from({ length: 100 }, (_, i) => stepDurationMs(i)).reduce((a, b) => a + b, 0);
-    await page.clock.runFor(totalRampMs);
+    // Run full initial dwell (1200ms) + all 99 transitions + extra 10,000ms to confirm permanent stop.
+    const totalRunMs =
+      1200 +
+      Array.from({ length: 99 }, (_, i) => stepDurationMs(i)).reduce((a, b) => a + b, 0) +
+      10000;
+    await page.clock.runFor(totalRunMs);
 
     const log = await page.evaluate(
       () =>
-        (window as unknown as { __rotLog: Array<{ text: string; at: number; snap: boolean }> })
-          .__rotLog,
+        (window as unknown as { __rotLog: Array<{ text: string; at: number }> }).__rotLog,
     );
 
-    // 100 items seen (index 0..99) plus the looped "phone" (index 100).
-    expect(log).toHaveLength(101);
-    const seen = log.slice(0, 100).map((e) => e.text);
-    const loopedFirst = log[100]!.text;
-
+    // Strictly 100 mutations (0..99) — never loops!
+    expect(log).toHaveLength(100);
+    const seen = log.map((e) => e.text);
     expect(new Set(seen.map((s) => s.toLowerCase())).size).toBe(100);
     expect(seen[99]).toBe('computer');
-    expect(loopedFirst).toBe('phone');
+    for (const s of seen) {
+      expect(s.length, `Target "${s}" should be <= 15 chars`).toBeLessThanOrEqual(15);
+    }
 
     for (let i = 0; i < REQUIRED_FOUNDER_TERMS.length; i++) {
       expect(seen[i], `Founder term at index ${i}`).toBe(REQUIRED_FOUNDER_TERMS[i]);
     }
 
-    // Measure actual intervals spent on each target: intervals[i] = log[i+1].at - log[i].at.
-    const intervals = Array.from({ length: 100 }, (_, i) => log[i + 1]!.at - log[i]!.at);
-    // Initial dwell before index 0 ("phone").
+    // Check timing curve: 1200ms initial dwell, readable opening, <=85ms peak, smooth deceleration to >=350ms at end.
     const initialDwell = log[0]!.at - baseTime.getTime();
-    expect(initialDwell).toBe(1400);
+    expect(initialDwell).toBe(1200);
 
-    // Iconic opening terms stay readable & deliberate.
-    expect(intervals[0]).toBe(520); // phone
-    expect(intervals[1]).toBe(440); // algorithm
-    expect(intervals[2]).toBe(370); // AI
-    expect(intervals[3]).toBe(320); // drug discovery programme
-    expect(intervals[4]).toBe(275); // climate model
-    expect(intervals[5]).toBe(235); // molecular simulation
-    expect(intervals[6]).toBe(200); // robot
+    const intervals = Array.from({ length: 99 }, (_, i) => log[i + 1]!.at - log[i]!.at);
+    expect(intervals[0]).toBe(520);
+    expect(intervals[6]).toBe(185);
+    const peakMin = Math.min(...intervals);
+    expect(peakMin).toBeLessThanOrEqual(85);
+    expect(peakMin).toBeGreaterThanOrEqual(70);
+    expect(intervals[98]).toBeGreaterThanOrEqual(350);
+    expect(intervals[98]!).toBeGreaterThan(peakMin * 4);
 
-    // Hard racing acceleration: late intervals strictly faster than early, reaching <= 45ms peak!
-    const earlyAvg = intervals.slice(0, 7).reduce((a, b) => a + b, 0) / 7;
-    const lateSlice = intervals.slice(90, 99);
-    const lateAvg = lateSlice.reduce((a, b) => a + b, 0) / lateSlice.length;
-    const peakMin = Math.min(...intervals.slice(0, 99));
-    expect(lateAvg).toBeLessThan(earlyAvg / 6);
-    expect(peakMin).toBeLessThanOrEqual(45);
-    expect(intervals[98]).toBeLessThanOrEqual(45);
-
-    // Monotonic non-increasing step delays from 0..98.
-    for (let i = 1; i < 99; i++) {
-      expect(intervals[i], `Monotonic acceleration at ${i}`).toBeLessThanOrEqual(intervals[i - 1]!);
+    // Verify monotonic deceleration across final 20 words (79..98).
+    for (let i = 79; i < 99; i++) {
+      expect(intervals[i], `Smooth deceleration at ${i}`).toBeGreaterThanOrEqual(intervals[i - 1]!);
     }
 
-    // Crisp instant snap at high velocity and landing dwell ~2800ms on "computer".
-    expect(intervals[99]).toBe(2800);
-    await expect(rotator).toHaveText('phone');
+    // Trigger visibilitychange after completion — MUST remain stopped on "computer".
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.clock.runFor(5000);
+    await expect(rotator).toHaveText('computer');
+    const finalCount = await page.evaluate(
+      () => (window as unknown as { __rotLog: Array<{ text: string; at: number }> }).__rotLog.length,
+    );
+    expect(finalCount).toBe(100);
   });
 
   test('Stays static on "computer" under prefers-reduced-motion: reduce', async ({ page }) => {
@@ -135,7 +133,7 @@ test.describe('Landing page hero word rotator (100 targets, accelerating ramp)',
     await expect(rotator).toHaveText('computer');
   });
 
-  test('Keeps zero horizontal overflow and zero Copy-button bounce at 320px, 390px, and 1440px', async ({
+  test('Keeps single-line heading, zero horizontal overflow, and zero Copy-button bounce across 320..1440px', async ({
     page,
   }) => {
     const captureDir =
@@ -147,19 +145,22 @@ test.describe('Landing page hero word rotator (100 targets, accelerating ramp)',
     const baseTime = new Date('2026-12-29T00:00:00Z');
     await page.clock.install({ time: baseTime });
     await page.clock.pauseAt(baseTime);
-    for (const width of [320, 390, 1440]) {
+
+    for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto('/');
 
       const copyBefore = await page.locator('#copy-btn').boundingBox();
+      const line1Before = await page.locator('.hero-line-1').boundingBox();
       expect(copyBefore).not.toBeNull();
+      expect(line1Before).not.toBeNull();
 
-      // Advance cleanly to index 3 ("drug discovery programme").
-      await page.clock.runFor(1400 + stepDurationMs(0) + stepDurationMs(1) + stepDurationMs(2));
-      await expect(page.locator('#hero-rotator')).toHaveText('drug discovery programme');
+      // Advance cleanly to index 3 ("drug discovery", 14 chars — one of the longest targets).
+      await page.clock.runFor(1200 + stepDurationMs(0) + stepDurationMs(1) + stepDurationMs(2));
+      await expect(page.locator('#hero-rotator')).toHaveText('drug discovery');
 
       if (captureDir && (width === 320 || width === 1440)) {
-        await page.screenshot({ path: `${captureDir}/rotator-accel-drug-${width}.png`, fullPage: false });
+        await page.screenshot({ path: `${captureDir}/rotator-singleline-drug-${width}.png`, fullPage: false });
       }
 
       const overflowDrug = await page.evaluate(() => ({
@@ -168,8 +169,17 @@ test.describe('Landing page hero word rotator (100 targets, accelerating ramp)',
       }));
       expect(
         overflowDrug.scrollWidth,
-        `No overflow at ${width}px (drug discovery programme)`,
+        `No overflow at ${width}px (drug discovery)`,
       ).toBeLessThanOrEqual(overflowDrug.clientWidth + 1);
+
+      const line1After = await page.locator('.hero-line-1').boundingBox();
+      expect(line1After).not.toBeNull();
+      if (line1Before && line1After) {
+        expect(
+          Math.abs(line1After.height - line1Before.height),
+          `Single-line height unchanged at ${width}px (drug discovery)`,
+        ).toBeLessThanOrEqual(2);
+      }
 
       const copyDrug = await page.locator('#copy-btn').boundingBox();
       expect(copyDrug).not.toBeNull();
@@ -179,19 +189,6 @@ test.describe('Landing page hero word rotator (100 targets, accelerating ramp)',
           `No Copy button bounce at ${width}px`,
         ).toBeLessThanOrEqual(2);
       }
-
-      // Advance cleanly to index 5 ("molecular simulation").
-      await page.clock.runFor(stepDurationMs(3) + stepDurationMs(4));
-      await expect(page.locator('#hero-rotator')).toHaveText('molecular simulation');
-
-      const overflowMol = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-      }));
-      expect(
-        overflowMol.scrollWidth,
-        `No overflow at ${width}px (molecular simulation)`,
-      ).toBeLessThanOrEqual(overflowMol.clientWidth + 1);
     }
   });
 });

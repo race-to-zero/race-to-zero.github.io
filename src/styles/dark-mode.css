@@ -1,0 +1,524 @@
+/* Copyright 2026 Race to Zero contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Header layout tuning for 8 nav links + 44x44px theme toggle */
+.header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: 14px;
+}
+
+.site-nav a.nav-discord {
+  position: relative;
+  padding-left: 18px;
+}
+
+.site-nav a.nav-discord::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+}
+
+.site-nav a.nav-github {
+  padding-left: 0;
+}
+
+.site-nav a.nav-github::before {
+  display: none;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+  background: var(--paper);
+  color: var(--ink);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.theme-toggle:hover {
+  background: #e9edfa;
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.theme-icon-sun {
+  display: none;
+}
+
+.theme-icon-moon {
+  display: block;
+}
+
+html[data-theme='dark'] .theme-icon-sun {
+  display: block;
+}
+
+html[data-theme='dark'] .theme-icon-moon {
+  display: none;
+}
+
+@media (min-width: 961px) {
+  .site-nav a {
+    margin-left: 16px;
+    font-size: 13.5px;
+  }
+
+  .site-nav a.nav-discord {
+    padding-left: 16px;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1220px) {
+  .site-header {
+    width: calc(100% - 36px);
+  }
+
+  .brand-heading {
+    font-size: 21px;
+  }
+
+  .site-nav a {
+    margin-left: 11px;
+    font-size: 12.5px;
+  }
+
+  .site-nav a.nav-discord {
+    padding-left: 11px;
+  }
+
+  .header-controls {
+    margin-left: 10px;
+  }
+}
+
+@media (max-width: 960px) {
+  .header-controls {
+    margin-left: auto;
+  }
+
+  .site-nav a.nav-discord {
+    padding-left: 10px;
+  }
+
+  .site-nav a.nav-discord::before {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+ * Dark mode palette (html[data-theme="dark"])
+ * ========================================================================== */
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #edf1ff;
+  --wordmark: #f4f7ff;
+  --blue: #526dff;
+  --blue-hover: #6880ff;
+  --blue-shadow: #1c2f99;
+  --link: #7ea0ff;
+  --link-hover: #a3bbff;
+  --red: #ff6b76;
+  --muted: #a3b0cc;
+  --line: #232f4d;
+  --border: #2c3b61;
+  --card-border: #273558;
+  --prompt-border: #334570;
+  --paper: #0b1020;
+  --white: #121a30;
+  --focus: #ffb067;
+  --ok-bg: #102a1f;
+  --ok-ink: #86efac;
+  --ok-border: #1e5c3f;
+  --warn-bg: #2b2110;
+  --warn-ink: #fde68a;
+  --warn-border: #6e4f16;
+  --err-bg: #2e1419;
+  --err-ink: #fca5a5;
+  --err-border: #6f2632;
+  --blueprint-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360' fill='none' stroke='%2394b2ff' stroke-width='1'%3E%3Cpath stroke-opacity='.09' d='M0 60H84L108 84H168M192 60H360M0 204H36M300 204H360M0 264H60L84 240H144L168 264V312L192 336H324L348 312V264H360M252 0V48L276 72V156L252 180V228M252 336V360M48 324V300L72 276'/%3E%3Cpath stroke-opacity='.075' stroke-dasharray='4 3' d='M192 132H240V168H192ZM276 276H330V306H276Z'/%3E%3Cpath stroke-opacity='.08' d='M60 144H96V168H60ZM60 176H96M60 173V179M96 173V179M120 115V125M115 120H125M240 235V245M235 240H245M300 55V65M295 60H305'/%3E%3Cg stroke-opacity='.11'%3E%3Ccircle cx='168' cy='84' r='3'/%3E%3Ccircle cx='192' cy='60' r='2.5'/%3E%3Ccircle cx='252' cy='228' r='3'/%3E%3Ccircle cx='72' cy='276' r='2.5'/%3E%3Ccircle cx='48' cy='324' r='2.5'/%3E%3Ccircle cx='36' cy='204' r='2.5'/%3E%3Ccircle cx='300' cy='204' r='2.5'/%3E%3Ccircle cx='276' cy='120' r='2'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(to right, rgba(148, 178, 255, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 178, 255, 0.065) 1px, transparent 1px),
+    linear-gradient(to right, rgba(148, 178, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 178, 255, 0.032) 1px, transparent 1px);
+}
+
+html[data-theme='dark'] .brand-mark path[fill='#0A0A0A'] {
+  fill: #f4f7ff;
+}
+
+html[data-theme='dark'] .site-band {
+  background: #0e1529;
+  border-bottom-color: var(--line);
+}
+
+html[data-theme='dark'] .site-nav {
+  background: transparent;
+}
+
+@media (max-width: 960px) {
+  html[data-theme='dark'] .site-nav {
+    background: #121a30;
+    border-color: var(--line);
+  }
+}
+
+html[data-theme='dark'] .site-nav a {
+  color: #cbd5f0;
+}
+
+html[data-theme='dark'] .site-nav a:hover,
+html[data-theme='dark'] .site-nav a[aria-current='page'] {
+  color: #a3bbff;
+}
+
+html[data-theme='dark'] .theme-toggle {
+  background: #182342;
+  border-color: #2f406b;
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] .theme-toggle:hover {
+  background: #213058;
+  border-color: #7ea0ff;
+  color: #a3bbff;
+}
+
+html[data-theme='dark'] .menu-toggle:hover {
+  background: #182342;
+}
+
+/* Hero surface */
+html[data-theme='dark'] .hero {
+  background: linear-gradient(180deg, #0e1529 5%, #0b1020 93%);
+}
+
+html[data-theme='dark'] .hero-title .hero-blue,
+html[data-theme='dark'] .rotator-word {
+  color: #7ea0ff;
+}
+
+html[data-theme='dark'] .hero-lead,
+html[data-theme='dark'] .hero-microcopy,
+html[data-theme='dark'] .hero-files > span {
+  color: #b4c0dc;
+}
+
+html[data-theme='dark'] .prompt-box {
+  background: #121a30;
+  border-color: #334570;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme='dark'] .hero-prompt-text {
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] .hero-return:hover,
+html[data-theme='dark'] .hero-explore-link:hover,
+html[data-theme='dark'] .hero-return.is-ready {
+  background: #1b2849;
+}
+
+html[data-theme='dark'] .hero-files summary:hover,
+html[data-theme='dark'] .hero-files > a:hover,
+html[data-theme='dark'] .hero-sep {
+  color: #a3bbff;
+}
+
+/* Generic cards, surfaces, forms, code */
+html[data-theme='dark'] .card,
+html[data-theme='dark'] .stat-tile,
+html[data-theme='dark'] .showcase-progress,
+html[data-theme='dark'] .showcase-spark,
+html[data-theme='dark'] .home-activity,
+html[data-theme='dark'] .feat-card,
+html[data-theme='dark'] .race-card,
+html[data-theme='dark'] .freshness-strip,
+html[data-theme='dark'] .quick-prompt-card,
+html[data-theme='dark'] .workflow-strip,
+html[data-theme='dark'] .agents-strip,
+html[data-theme='dark'] .credit-strip {
+  background: var(--white);
+  border-color: var(--card-border);
+}
+
+html[data-theme='dark'] .tier-card,
+html[data-theme='dark'] .lb-empty,
+html[data-theme='dark'] .lb-tab,
+html[data-theme='dark'] .feat-tab,
+html[data-theme='dark'] .comm-group,
+html[data-theme='dark'] .comm-tile,
+html[data-theme='dark'] .comm-cat-card,
+html[data-theme='dark'] .comm-kind-item,
+html[data-theme='dark'] .workflow-step,
+html[data-theme='dark'] .agents-pills li {
+  background: #16203a;
+  border-color: var(--line);
+  color: #d8e2ff;
+}
+
+html[data-theme='dark'] .comm-group-body {
+  background: #121a30;
+  border-top-color: var(--line);
+}
+
+html[data-theme='dark'] .comm-principle {
+  background: #121a30;
+  border-left-color: #7ea0ff;
+}
+
+html[data-theme='dark'] .maxim-band {
+  background: #0f172e;
+  border-color: #2f406b;
+}
+
+html[data-theme='dark'] .maxim-lines .maxim-accent {
+  color: #7ea0ff;
+}
+
+html[data-theme='dark'] input,
+html[data-theme='dark'] select,
+html[data-theme='dark'] textarea,
+html[data-theme='dark'] .qp-copy-pair,
+html[data-theme='dark'] .ppb-box {
+  background: #0f172e;
+  border-color: #334570;
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: #8292b8;
+}
+
+html[data-theme='dark'] code,
+html[data-theme='dark'] pre,
+html[data-theme='dark'] .code-block,
+html[data-theme='dark'] .dialog-body pre,
+html[data-theme='dark'] .dialog-body textarea {
+  background: #0f172e;
+  border-color: #273558;
+  color: #dce5ff;
+}
+
+html[data-theme='dark'] .ha-race,
+html[data-theme='dark'] .feat-id,
+html[data-theme='dark'] .race-id,
+html[data-theme='dark'] .bench-code {
+  background: #1c284a;
+  color: #a3bbff;
+}
+
+/* Buttons & tabs */
+html[data-theme='dark'] .btn-secondary {
+  background: #182342;
+  border-color: #334570;
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] .btn-secondary:hover {
+  background: #213058;
+  border-color: #7ea0ff;
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .btn-ghost {
+  color: #a3bbff;
+}
+
+html[data-theme='dark'] .feat-tab.is-active,
+html[data-theme='dark'] .lb-tab.is-active,
+html[data-theme='dark'] .pilot-tab.is-active {
+  background: #1f3066;
+  border-color: #6f8eff;
+  color: #dce6ff;
+}
+
+/* Badges & status banners */
+html[data-theme='dark'] .badge-draft {
+  background: #1d2846;
+  border-color: #324470;
+  color: #cbd5f0;
+}
+
+html[data-theme='dark'] .badge-open {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-ink);
+}
+
+html[data-theme='dark'] .badge-timing {
+  background: #332210;
+  border-color: #7c5218;
+  color: #fdba74;
+}
+
+html[data-theme='dark'] .badge-review {
+  background: #1b2854;
+  border-color: #3b5399;
+  color: #b7c9ff;
+}
+
+html[data-theme='dark'] .badge-retired {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-ink);
+}
+
+html[data-theme='dark'] .status-banner[style*='#f0fdf4'] {
+  background: #102a1f !important;
+  border-color: #1e5c3f !important;
+  color: #dcfce7;
+}
+
+html[data-theme='dark'] .status-banner[style*='#f0fdf4'] strong {
+  color: #86efac;
+}
+
+html[data-theme='dark'] .feat-warn,
+html[data-theme='dark'] .partial-note {
+  background: #311f0e;
+  border-color: #7c4a15;
+  color: #fdba74;
+}
+
+/* Tables & charts */
+html[data-theme='dark'] .data-table th {
+  background: #16203a;
+  color: #b8c5e3;
+  border-bottom-color: var(--line);
+}
+
+html[data-theme='dark'] .data-table td {
+  border-bottom-color: var(--line);
+  color: #e4ebff;
+}
+
+html[data-theme='dark'] .spark-svg text,
+html[data-theme='dark'] .results-svg-wrap text {
+  fill: #b4c0dc;
+}
+
+html[data-theme='dark'] .spark-svg line,
+html[data-theme='dark'] .results-svg-wrap path[stroke='#E1E5EB'],
+html[data-theme='dark'] .results-svg-wrap line[stroke='#DCE3F0'] {
+  stroke: #2a385c;
+}
+
+html[data-theme='dark'] .results-svg-wrap rect[fill='#FFFFFF'] {
+  fill: #121a30;
+  stroke: #334570;
+}
+
+html[data-theme='dark'] .results-svg-wrap text[fill='#101630'] {
+  fill: #edf1ff;
+}
+
+html[data-theme='dark'] .bench-track,
+html[data-theme='dark'] .lb-mini-track {
+  background: #223055;
+}
+
+html[data-theme='dark'] .bench-fill {
+  background: #6880ff;
+}
+
+/* Modals & dialogs */
+html[data-theme='dark'] dialog.rtz-dialog,
+html[data-theme='dark'] dialog.verify-dialog {
+  background: #121a30;
+  border-color: #334570;
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] dialog.rtz-dialog::backdrop,
+html[data-theme='dark'] dialog.verify-dialog::backdrop {
+  background: rgba(3, 6, 16, 0.72);
+}
+
+html[data-theme='dark'] .dialog-close:hover {
+  background: #1d2b4e;
+}
+
+/* Text-level readability polish */
+html[data-theme='dark'] .race-title a,
+html[data-theme='dark'] .feat-card h3 a,
+html[data-theme='dark'] .showcase-h2,
+html[data-theme='dark'] .open-mini-title,
+html[data-theme='dark'] .credit-quote,
+html[data-theme='dark'] .page-header h1,
+html[data-theme='dark'] .card h2,
+html[data-theme='dark'] .card h3 {
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] .page-lead,
+html[data-theme='dark'] .showcase-sub,
+html[data-theme='dark'] .lb-sub,
+html[data-theme='dark'] .comm-sub,
+html[data-theme='dark'] .chart-sub,
+html[data-theme='dark'] .race-summary,
+html[data-theme='dark'] .feat-desc,
+html[data-theme='dark'] .feat-best,
+html[data-theme='dark'] .lb-row-title,
+html[data-theme='dark'] .lb-muted {
+  color: #b4c0dc;
+}
+
+html[data-theme='dark'] .verify-open-btn {
+  background: #182342;
+  border-color: #334570;
+  color: #edf1ff;
+}
+
+html[data-theme='dark'] .verify-open-btn:hover {
+  background: #213058;
+  border-color: #7ea0ff;
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .race-title a:hover,
+html[data-theme='dark'] .feat-card h3 a:hover,
+html[data-theme='dark'] .credit-links a:hover,
+html[data-theme='dark'] .footer-links a:hover {
+  color: #a3bbff;
+}
+
+html[data-theme='dark'] .credit-links a,
+html[data-theme='dark'] .footer-links a,
+html[data-theme='dark'] .site-footer {
+  color: #a3b0cc;
+}
+
+html[data-theme='dark'] .site-footer {
+  border-top-color: var(--line);
+}
+
+html[data-theme='dark'] .showcase-links a,
+html[data-theme='dark'] .ha-head a,
+html[data-theme='dark'] .ha-empty a,
+html[data-theme='dark'] .comm-details summary,
+html[data-theme='dark'] .qp-link {
+  color: #7ea0ff;
+}
+
+html[data-theme='dark'] .lb-dot-best {
+  background: #6880ff;
+}

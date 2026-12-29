@@ -3,20 +3,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import FreshnessStrip from '../../components/FreshnessStrip.astro';
 import VerifyDrawer from '../../components/VerifyDrawer.astro';
 import { PARTICIPATION_FULL_NOTICE, VERIFIER_LIMITED_MESSAGE } from '../../config/site';
 import rawSnapshot from '../../data/snapshot.json';
-import type { FamilyRecord, SnapshotV1 } from '../../types/snapshot';
+import type { ApprovedRace, FamilyRecord, SnapshotV1 } from '../../types/snapshot';
+import { computeProgressPct } from '../../lib/scoring';
 import {
-  A01_BASELINE_BANDS,
-  A01_EXAMPLE_BANDS,
-  M03_BASELINE_COST,
-  computeProgressPct,
-  scoreDemoCausal,
-  scoreDemoTernary,
-} from '../../lib/scoring';
-import { getN03SearchSummary } from '../../lib/n03Solver';
+  buildSearchSpaceSummary,
+  searchSpaceBadgeClass,
+} from '../../lib/searchSpaceStatus';
 import { formatAttribution, formatContributorSummary } from '../../lib/attribution';
+
+const EXCLUDED_SEARCH_STATUSES = new Set([
+  'verifier_limited',
+  'formally_optimal',
+  'globally_optimal',
+  'closed',
+]);
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
 const gpuDisabledByPolicy =
@@ -27,28 +31,29 @@ const gpuNotice =
 const publicSummary =
   snapshot.capabilities?.public_notices?.public_summary ??
   'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
-const formattedTime = snapshot.generated_at
-  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
-  : 'Unknown';
 
-const PRIORITY_IDS = ['A01', 'M01', 'M02', 'M03', 'N03', 'A03', 'O02'] as const;
 const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f.id, f]));
-const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+const openPrimaryCount =
+  snapshot.counts.primary_open_families ??
+  snapshot.open_races.filter((r) => familyById.has(r.id)).length;
+const openClassicalCount =
+  snapshot.counts.classical_open_families ??
+  Math.max(0, snapshot.open_races.length - openPrimaryCount);
+const openCasesCount =
+  snapshot.counts.open_competitive_cases ??
+  snapshot.open_races.reduce((acc, r) => acc + r.cases.length, 0);
 
-const orderedRaceIds = Array.from(
-  new Set([...PRIORITY_IDS, ...snapshot.open_races.map((r) => r.id)]),
-);
+const fmtNum = (n: number) => n.toLocaleString('en-US');
 
-const standingsRows = orderedRaceIds.map((id) => {
-  const family = familyById.get(id) ?? null;
-  const openRace = openRaceById.get(id) ?? null;
-  const isTimingOnly =
-    openRace?.status === 'timing_only' ||
-    (openRace ? !openRace.record_enabled : family?.proposed_work_unit === null);
+const sortedOpenRaces = snapshot.open_races
+  .slice()
+  .sort((a, b) => a.id.localeCompare(b.id));
 
+const standingsRows = sortedOpenRaces.map((openRace: ApprovedRace) => {
+  const isClassical = openRace.source === 'classical' || !familyById.has(openRace.id);
   const raceEntries = snapshot.entries.filter(
     (e) =>
-      e.race_id === id &&
+      e.race_id === openRace.id &&
       e.decision === 'accepted_record' &&
       e.status !== 'withdrawn' &&
       e.status !== 'suspended' &&
@@ -56,139 +61,94 @@ const standingsRows = orderedRaceIds.map((id) => {
       e.status !== 'failed_check' &&
       e.work_cost !== null,
   );
-  // Only treat full-race entries as aggregate incumbents; never display single-case cost against aggregate baseline.
+  // Only full-race entries compare against aggregate race baseline.
   const fullRaceEntries = raceEntries.filter((e) => !e.case_id || e.all_cases_present === true);
   const bestFullEntry =
     fullRaceEntries.sort((a, b) => (a.work_cost ?? Infinity) - (b.work_cost ?? Infinity))[0] ?? null;
-  const hasCaseBreakdown = Boolean(
-    openRace?.case_incumbents && Object.keys(openRace.case_incumbents).length > 0,
-  );
-  const caseBreakdownParts =
-    hasCaseBreakdown && openRace?.case_incumbents
-      ? Object.keys(openRace.case_incumbents)
-          .sort()
-          .map((cid) => {
-            const ci = openRace.case_incumbents![cid]!;
-            const tag = ci.source === 'competitive_record' ? ' (rec)' : '';
-            return `${cid}: ${ci.cost.toLocaleString('en-US')}${tag}`;
-          })
-      : [];
-  const hasAnyCompetitiveCase =
-    hasCaseBreakdown &&
-    openRace?.case_incumbents &&
-    Object.values(openRace.case_incumbents).some((ci) => ci.source === 'competitive_record');
-  const hasAnyRefCase =
-    hasCaseBreakdown &&
-    openRace?.case_incumbents &&
-    Object.values(openRace.case_incumbents).some((ci) => ci.source === 'verified_reference');
 
-  const raceTimings = snapshot.gpu_timings.filter((t) => t.race_id === id && t.checks_passed);
-  const hasReproduced = raceTimings.some((t) => t.operator_status === 'reproduced');
-  const hasProvisional = raceTimings.some((t) => t.operator_status === 'provisional');
-  const hasFailed = snapshot.gpu_timings.some((t) => t.race_id === id && !t.checks_passed);
-
-  const gpuStatus = hasReproduced
-    ? 'Reproduced'
-    : hasProvisional
-      ? 'Provisional'
-      : hasFailed
-        ? 'Failed check'
-        : 'Unmeasured';
-
-  const raceState = openRace
-    ? openRace.status === 'timing_only'
-      ? 'Timing only'
-      : openRace.status === 'open'
-        ? 'Open'
-        : openRace.status === 'in_review'
-          ? 'In review'
-          : 'Retired'
-    : isTimingOnly
-      ? 'Draft · timing only'
-      : 'Draft';
-
-  const stateBadgeClass = openRace
-    ? openRace.status === 'timing_only'
-      ? 'badge-timing'
-      : openRace.status === 'open'
-        ? 'badge-open'
-        : 'badge-review'
-    : isTimingOnly
-      ? 'badge-timing'
-      : 'badge-draft';
-
-  const metric = isTimingOnly
-    ? 'Timing only · no record'
-    : openRace?.work_unit ?? family?.proposed_work_unit ?? 'TBD before opening';
-
-  const incumbent = isTimingOnly
-    ? 'No work record'
-    : openRace?.aggregate_incumbent_cost !== undefined && openRace.baseline_cost !== null
-      ? (() => {
-          const agg = openRace.aggregate_incumbent_cost;
-          const base = openRace.baseline_cost;
-          const pctVal =
-            openRace.aggregate_savings_pct !== undefined
-              ? openRace.aggregate_savings_pct
-              : computeProgressPct(agg, base);
-          const label = hasAnyCompetitiveCase
-            ? `${agg.toLocaleString('en-US')} / ${base.toLocaleString('en-US')} (−${pctVal.toFixed(1)}%)`
-            : hasAnyRefCase
-              ? `${agg.toLocaleString('en-US')} / ${base.toLocaleString('en-US')} (−${pctVal.toFixed(1)}% ref floor)`
-              : `Baseline ${base.toLocaleString('en-US')} (unbeaten)`;
-          return label;
-        })()
-      : bestFullEntry
-        ? `${bestFullEntry.work_cost?.toLocaleString('en-US')} (${formatAttribution(bestFullEntry)})`
-        : 'Baseline (unbeaten)';
-
-  const searchSpaceStatuses: (string | undefined)[] = [
-    openRace?.search_space_status,
-    family?.search_space_status,
-    ...(family?.cases ?? []).map((c) => c.search_space_status),
-    ...Object.values(openRace?.case_incumbents ?? {}).map((ci) => ci.search_space_status),
-  ];
-  const searchSpaceFlag = searchSpaceStatuses.includes('verifier_limited')
-    ? 'verifier_limited'
-    : searchSpaceStatuses.includes('potentially_verifier_limited')
-      ? 'potentially_verifier_limited'
+  const baseCost = typeof openRace.baseline_cost === 'number' ? openRace.baseline_cost : null;
+  const refCost =
+    typeof openRace.reference_total_cost === 'number' ? openRace.reference_total_cost : null;
+  const refBeatsBase = baseCost !== null && refCost !== null && refCost < baseCost;
+  const refPct = refBeatsBase ? computeProgressPct(refCost!, baseCost!) : null;
+  const refRatioPct =
+    baseCost !== null && baseCost > 0 && refCost !== null
+      ? Math.max(0, Math.min(100, (refCost / baseCost) * 100))
       : null;
 
+  const hasProvedLowerBound =
+    openRace.lower_bound_status === 'proved' &&
+    typeof openRace.lower_bound === 'number' &&
+    Number.isFinite(openRace.lower_bound);
+  const optimalityGap =
+    hasProvedLowerBound &&
+    typeof openRace.optimality_gap_pct === 'number' &&
+    Number.isFinite(openRace.optimality_gap_pct)
+      ? `${openRace.optimality_gap_pct.toFixed(1)}%`
+      : '—';
+
+  const lifecycleOpen = (openRace.lifecycle_state ?? 'open') === 'open' && openRace.status === 'open';
+  const caseRows = openRace.cases.map((c) => {
+    const rawStatus =
+      openRace.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status ?? 'open';
+    const norm = rawStatus.trim().toLowerCase();
+    const eligible =
+      lifecycleOpen &&
+      (typeof (c as { bot_eligible?: boolean }).bot_eligible === 'boolean'
+        ? (c as { bot_eligible?: boolean }).bot_eligible === true
+        : !EXCLUDED_SEARCH_STATUSES.has(norm));
+    return { caseId: c.case_id, status: norm, eligible };
+  });
+  const serverAssignable = (openRace as { assignable_case_ids?: string[] }).assignable_case_ids;
+  const assignableCaseIds = Array.isArray(serverAssignable)
+    ? serverAssignable.slice()
+    : caseRows.filter((r) => r.eligible).map((r) => r.caseId);
+  const excludedVerifierLimitedIds = caseRows
+    .filter((r) => !assignableCaseIds.includes(r.caseId) && r.status === 'verifier_limited')
+    .map((r) => r.caseId);
+
+  const ss = buildSearchSpaceSummary(caseRows.map((c) => ({ caseId: c.caseId, status: c.status })));
+  const hasLimitedNote =
+    ss.status === 'verifier_limited' ||
+    ss.status === 'partially_verifier_limited' ||
+    ss.status === 'potentially_verifier_limited';
+
   return {
-    id,
-    title: openRace?.title ?? family?.title ?? id,
-    metric,
-    incumbent,
-    caseBreakdown: caseBreakdownParts.join(' · '),
-    gpuStatus,
-    raceState,
-    stateBadgeClass,
-    isTimingOnly,
-    searchSpaceFlag,
+    id: openRace.id,
+    specVersion: openRace.spec_version,
+    title: openRace.title,
+    isClassical,
+    workUnit: openRace.work_unit ?? 'Work units',
+    caseCount: openRace.cases.length,
+    baseCost,
+    refCost,
+    refBeatsBase,
+    refPct,
+    refRatioPct,
+    bestFullEntry,
+    bestPct:
+      bestFullEntry && bestFullEntry.work_cost !== null && baseCost !== null && baseCost > 0
+        ? computeProgressPct(bestFullEntry.work_cost, baseCost)
+        : null,
+    hasProvedLowerBound,
+    lowerBound: openRace.lower_bound ?? null,
+    optimalityGap,
+    ss,
+    assignableCaseIds,
+    excludedVerifierLimitedIds,
+    hasLimitedNote,
   };
 });
 
-// Real verified local practice benchmarks (unranked, separate from competition).
-const n03Summary = getN03SearchSummary();
-const n03Pct = computeProgressPct(n03Summary.bestCost, n03Summary.baselineCost).toFixed(1);
-
-const causalTutorial = snapshot.tutorials.find((t) => t.id === 'demo-causal');
-const causalBase = scoreDemoCausal(causalTutorial?.baseline ?? A01_BASELINE_BANDS).cost;
-const causalEx = scoreDemoCausal(causalTutorial?.example ?? A01_EXAMPLE_BANDS).cost;
-const causalPct = computeProgressPct(causalEx, causalBase).toFixed(2);
-
-const ternaryTutorial = snapshot.tutorials.find((t) => t.id === 'demo-ternary');
-const ternaryEx = ternaryTutorial
-  ? scoreDemoTernary(ternaryTutorial.example, ternaryTutorial.W).cost
-  : 48;
-const ternaryPct = computeProgressPct(ternaryEx, M03_BASELINE_COST).toFixed(1);
-
 const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</g, '\\u003c');
+const formattedTime = snapshot.generated_at
+  ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  : 'Unknown';
 ---
 
 <BaseLayout
   title="Leaderboard · Race to Zero"
-  description="Pilot and priority race standings, non-monetary team points by verified category, and clearly separated Lean-verified reference benchmarks."
+  description="Open competition standings comparing original baseline, shipped reference (0 pts), verified submissions, proved lower bounds, and team points."
   canonicalPath="/leaderboard/"
 >
   <div class="page-shell lb-wrap">
@@ -203,6 +163,8 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
       </div>
     </div>
 
+    <FreshnessStrip snapshot={snapshot} compact />
+
     {snapshot.intake_paused && (
       <div class="status-banner">
         <div>
@@ -215,77 +177,128 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
       </div>
     )}
 
-    <section class="card lb-card" aria-labelledby="pilot-standings-heading">
+    <section class="card lb-card" aria-labelledby="open-standings-heading">
       <div class="line lb-section-head">
         <div>
-          <h2 id="pilot-standings-heading">Pilot &amp; priority race standings</h2>
-          <p class="lb-sub">
-            Launch targets (A01, M01 timing-only, M02) and next candidates (M03, N03, A03, O02).
+          <h2 id="open-standings-heading">Open competition standings</h2>
+          <p class="lb-sub tabular">
+            {sortedOpenRaces.length} open races ({openPrimaryCount} primary{openClassicalCount > 0 ? ` + ${openClassicalCount} classical` : ''}) · {openCasesCount} competitive cases.
+            Shipped references establish a starting floor worth <strong>0 pts</strong> — never a community discovery or proved lower bound.
           </p>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px;">
           <a class="btn-secondary" href="/archive/">Solved archive</a>
-          <a class="btn-secondary" href="/races/">Browse all {snapshot.counts.draft_families} families</a>
+          <a class="btn-secondary" href="/races/">Open races</a>
         </div>
       </div>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Family</th>
-              <th>Declared work metric</th>
-              <th>Current incumbent</th>
-              {!gpuDisabledByPolicy && <th>GPU status</th>}
-              <th>Race state</th>
-            </tr>
-          </thead>
-          <tbody>
-            {standingsRows.map((row) => (
-              <tr>
-                <td>
-                  <a href={`/races/${encodeURIComponent(row.id)}/`} class="tabular"><strong>{row.id}</strong></a>
-                  <div class="lb-row-title">{row.title}</div>
-                </td>
-                <td>{row.metric}</td>
-                <td class="tabular">
-                  {row.incumbent}
-                  {row.caseBreakdown && (
-                    <div class="lb-row-title tabular">{row.caseBreakdown}</div>
-                  )}
-                </td>
-                {!gpuDisabledByPolicy && (
-                  <td>
-                    <span class={`badge ${row.gpuStatus === 'Reproduced' ? 'badge-open' : row.gpuStatus === 'Provisional' ? 'badge-review' : row.gpuStatus === 'Failed check' ? 'badge-retired' : 'badge-draft'}`}>
-                      {row.gpuStatus}
-                    </span>
-                  </td>
-                )}
-                <td>
-                  <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-                    <span class={`badge ${row.stateBadgeClass}`}>{row.raceState}</span>
-                    {row.searchSpaceFlag === 'verifier_limited' && (
-                      <span class="badge badge-timing" title={VERIFIER_LIMITED_MESSAGE}>
-                        Verifier-limited
-                      </span>
-                    )}
-                    {row.searchSpaceFlag === 'potentially_verifier_limited' && (
-                      <span class="badge badge-review" title={VERIFIER_LIMITED_MESSAGE}>
-                        Potentially verifier-limited
-                      </span>
-                    )}
-                  </div>
-                  {row.searchSpaceFlag && (
-                    <div class="lb-row-title" style="max-width:340px;">{VERIFIER_LIMITED_MESSAGE}</div>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+      <div class="lb-legend" aria-label="Standings colour legend">
+        <span><i class="lb-dot lb-dot-base" aria-hidden="true"></i> Original baseline</span>
+        <span><i class="lb-dot lb-dot-ref" aria-hidden="true"></i> Shipped reference (0 pts)</span>
+        <span><i class="lb-dot lb-dot-best" aria-hidden="true"></i> Verified community discovery</span>
       </div>
+
+      {standingsRows.length === 0 ? (
+        <div class="lb-empty">
+          <h3>No open competitive races in this snapshot</h3>
+          <p>Check back after the next approved race opens.</p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table lb-table">
+            <thead>
+              <tr>
+                <th>Race</th>
+                <th>Original Baseline</th>
+                <th>Shipped Reference</th>
+                <th>Best Verified Submission</th>
+                <th>Proved Lower Bound</th>
+                <th>Optimality Gap</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {standingsRows.map((row) => (
+                <tr>
+                  <td>
+                    <a href={`/races/${encodeURIComponent(row.id)}/`} class="tabular">
+                      <strong>{row.id} v{row.specVersion}</strong>
+                    </a>
+                    {row.isClassical && <span class="badge badge-draft lb-inline-badge">Classical</span>}
+                    <div class="lb-row-title">{row.title} · {row.caseCount} cases</div>
+                  </td>
+                  <td class="tabular">
+                    {row.baseCost !== null ? fmtNum(row.baseCost) : '—'}
+                    <div class="lb-row-title">{row.workUnit}</div>
+                  </td>
+                  <td class="tabular">
+                    {row.refCost !== null ? (
+                      <>
+                        <span>{fmtNum(row.refCost)}</span>
+                        <div class="lb-row-title">
+                          {row.refBeatsBase && row.refPct !== null
+                            ? `0 pts · −${row.refPct.toFixed(1)}% vs base`
+                            : 'Baseline (0 pts)'}
+                        </div>
+                        {row.refRatioPct !== null && row.refBeatsBase && (
+                          <div class="lb-mini-track" aria-hidden="true">
+                            <span class="lb-mini-ref" style={`width:${Math.max(4, Math.min(100, row.refRatioPct))}%`}></span>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <span class="lb-row-title">—</span>
+                    )}
+                  </td>
+                  <td class="tabular">
+                    {row.bestFullEntry && row.bestFullEntry.work_cost !== null ? (
+                      <>
+                        <a href={`/entries/${encodeURIComponent(row.bestFullEntry.id)}/`}>
+                          <strong>{fmtNum(row.bestFullEntry.work_cost)}</strong>
+                        </a>
+                        <div class="lb-row-title">
+                          {formatAttribution(row.bestFullEntry)}
+                          {row.bestPct !== null ? ` · −${row.bestPct.toFixed(1)}%` : ''}
+                        </div>
+                      </>
+                    ) : (
+                      <span class="lb-muted">No submission yet</span>
+                    )}
+                  </td>
+                  <td class="tabular">
+                    {row.hasProvedLowerBound && row.lowerBound !== null ? (
+                      fmtNum(row.lowerBound)
+                    ) : (
+                      <span class="lb-muted">Unproved</span>
+                    )}
+                  </td>
+                  <td class="tabular">{row.optimalityGap}</td>
+                  <td>
+                    <span
+                      class={searchSpaceBadgeClass(row.ss.status)}
+                      title={row.hasLimitedNote ? VERIFIER_LIMITED_MESSAGE : row.ss.detail}
+                    >
+                      {row.ss.label}
+                    </span>
+                    {row.assignableCaseIds.length > 0 && row.excludedVerifierLimitedIds.length > 0 && (
+                      <div class="lb-row-title lb-warn tabular">
+                        Search {row.assignableCaseIds.join(', ')} only — do NOT search {row.excludedVerifierLimitedIds.join(', ')}
+                      </div>
+                    )}
+                    {row.assignableCaseIds.length === 0 && (
+                      <div class="lb-row-title lb-warn">Not open for search</div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {gpuDisabledByPolicy && (
         <p class="lb-sub" style="margin-top:10px;">
-          <strong>Roadmap:</strong> {gpuNotice} (<code>disabled_by_policy</code>)
+          <strong>Roadmap:</strong> {gpuNotice}
         </p>
       )}
     </section>
@@ -324,15 +337,15 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
           <h3>No verified competitive points awarded yet</h3>
           <p>
             {snapshot.counts.open_races > 0
-              ? `${snapshot.counts.open_races} competitive race${snapshot.counts.open_races === 1 ? ' is' : 's are'} open; awaiting the first verified record-beating entry.`
-              : `No races are open in this snapshot (${snapshot.counts.open_races} open races).`}{' '}
+              ? `${snapshot.counts.open_races} competitive race${snapshot.counts.open_races === 1 ? ' is' : 's are'} open across ${openCasesCount} cases; awaiting the first verified record-beating entry.`
+              : 'No races are open in this snapshot.'}{' '}
             Only verified competitive contributions with signed receipts appear here.
           </p>
           <p class="tabular lb-meta">
             Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
           </p>
           <div class="lb-empty-actions">
-            <a class="btn-primary" href="/races/">Browse {snapshot.counts.draft_families} races</a>
+            <a class="btn-primary" href="/races/">Browse open races</a>
             <a class="btn-secondary" href="/rules/">Read scoring rules</a>
           </div>
         </div>
@@ -372,60 +385,6 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
           </table>
         </div>
       )}
-    </section>
-
-    <section class="card lb-card lb-practice-card" aria-labelledby="practice-bench-heading">
-      <div class="line lb-section-head">
-        <div>
-          <span class="badge badge-review">CPU-verifiable · Unranked</span>
-          <h2 id="practice-bench-heading" style="margin-top:8px;">Lean-verified reference benchmarks</h2>
-          <p class="lb-sub">
-            Local and Lean 4.14.0 baselines. Zero competitive points; not GPU measurements.
-          </p>
-        </div>
-      </div>
-
-      <div class="grid-3 lb-bench-grid">
-        <article class="lb-bench-tile">
-          <div class="line">
-            <strong class="tabular">N03 · demo-spmv</strong>
-            <span class="badge badge-draft">Unranked</span>
-          </div>
-          <p class="lb-bench-score tabular">{n03Summary.baselineCost} → {n03Summary.bestCost}</p>
-          <p class="lb-bench-pct tabular">{n03Pct}% fewer modelled block reads</p>
-          <p class="lb-bench-note">
-            Exhaustive search across {n03Summary.totalOrders.toLocaleString('en-US')} orders.
-            Order 1,235 hit {n03Summary.bestCost} ({n03Summary.tiedOptimaCount} tied optima).
-          </p>
-          <a class="lb-bench-link" href="/races/N03/">Inspect N03 family →</a>
-        </article>
-
-        <article class="lb-bench-tile">
-          <div class="line">
-            <strong class="tabular">A01-tile · demo-causal</strong>
-            <span class="badge badge-draft">Unranked</span>
-          </div>
-          <p class="lb-bench-score tabular">{causalBase.toLocaleString('en-US')} → {causalEx.toLocaleString('en-US')}</p>
-          <p class="lb-bench-pct tabular">{causalPct}% fewer forward score slots</p>
-          <p class="lb-bench-note">
-            One head only (512 rows). Separate contract from the A01 full training race (dQ, dK, dV).
-          </p>
-          <a class="lb-bench-link" href="/races/A01/">Inspect A01 family →</a>
-        </article>
-
-        <article class="lb-bench-tile">
-          <div class="line">
-            <strong class="tabular">M03 · demo-ternary</strong>
-            <span class="badge badge-draft">Unranked</span>
-          </div>
-          <p class="lb-bench-score tabular">{M03_BASELINE_COST} → {ternaryEx}</p>
-          <p class="lb-bench-pct tabular">{ternaryPct}% fewer exact add/sub ops</p>
-          <p class="lb-bench-note">
-            Exact integer linear program over fixed 16 × 32 ternary matrix W. No latency claim.
-          </p>
-          <a class="lb-bench-link" href="/races/M03/">Inspect M03 family →</a>
-        </article>
-      </div>
     </section>
 
     <div class="notice-box lb-notice">
@@ -513,7 +472,7 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
   .lb-section-head {
     flex-wrap: wrap;
     align-items: flex-start;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
 
   .lb-sub {
@@ -522,10 +481,81 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
     margin-top: 4px;
   }
 
-  .lb-wrap :global(.lb-row-title) {
+  .lb-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin-bottom: 14px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .lb-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .lb-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+
+  .lb-dot-base {
+    background: #cf2936;
+  }
+
+  .lb-dot-ref {
+    background: #525e79;
+  }
+
+  .lb-dot-best {
+    background: #304bff;
+  }
+
+  .lb-table {
+    min-width: 780px;
+  }
+
+  .lb-inline-badge {
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  .lb-mini-track {
+    margin-top: 4px;
+    height: 5px;
+    width: 110px;
+    border-radius: 999px;
+    background: #f3d2d5;
+    overflow: hidden;
+  }
+
+  .lb-mini-ref {
+    display: block;
+    height: 100%;
+    background: #525e79;
+    border-radius: 999px;
+  }
+
+  .lb-muted {
+    color: var(--muted);
     font-size: 13px;
+  }
+
+  .lb-wrap :global(.lb-row-title) {
+    font-size: 12.5px;
     color: var(--muted);
     font-weight: 400;
+    margin-top: 2px;
+  }
+
+  .lb-wrap :global(.lb-warn) {
+    color: #9a3412;
+    font-weight: 600;
+    max-width: 260px;
   }
 
   .lb-tabs {
@@ -586,53 +616,6 @@ const serializedContributors = JSON.stringify(snapshot.contributors).replace(/</
     flex-wrap: wrap;
     gap: 10px;
     margin-top: 14px;
-  }
-
-  .lb-practice-card {
-    border-style: dashed;
-  }
-
-  .lb-bench-grid {
-    margin-top: 8px;
-  }
-
-  .lb-bench-tile {
-    padding: 18px;
-    border-radius: 14px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .lb-bench-score {
-    font: 700 28px/1.1 var(--display);
-    color: var(--blue);
-    letter-spacing: -0.04em;
-    margin-top: 4px;
-  }
-
-  .lb-bench-pct {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--ink);
-  }
-
-  .lb-bench-note {
-    font-size: 13px;
-    color: var(--muted);
-    line-height: 1.5;
-  }
-
-  .lb-bench-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    margin-top: auto;
-    font-size: 14px;
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 
   .lb-notice {

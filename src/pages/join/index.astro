@@ -20,6 +20,9 @@ const gpuNotice =
   snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
 
 const openRaceById = new Map(snapshot.open_races.map((r) => [r.id, r]));
+const readinessById = snapshot.readiness_summary ?? {};
+const normId = (s: string) => s.replaceAll('-', '').toUpperCase();
+const backlogProposals = snapshot.classical_backlog?.proposals ?? [];
 
 interface JoinFamilyMeta {
   id: string;
@@ -27,6 +30,7 @@ interface JoinFamilyMeta {
   spec_version: number;
   label: string;
   isDraftPreview: boolean;
+  isClassical: boolean;
   isTutorial: boolean;
   isTimingOnly: boolean;
   maturityLevel: number;
@@ -38,14 +42,19 @@ interface JoinFamilyMeta {
   licenceHoldGm: boolean;
   workUnit: string | null;
   referenceIds: string[];
+  readinessStatus: string | null;
+  exclusionReason: string | null;
+  requiredRepair: string | null;
 }
+
+const primaryFamilyIds = new Set(snapshot.families.map((f) => f.id));
 
 const familyOptions: JoinFamilyMeta[] = snapshot.families.map((f) => {
   const approved = openRaceById.get(f.id);
   const specVersion = approved?.spec_version ?? f.contract?.spec_version ?? f.spec_version ?? 1;
   const isTimingOnly = f.contract?.cost_metric?.timing_only ?? f.proposed_work_unit === null;
-  const maturityLevel = f.maturity_level ?? 0;
-  const maturityLabel = f.maturity_label ?? 'CATALOGUED';
+  const maturityLevel = approved ? Math.max(f.maturity_level ?? 0, 4) : f.maturity_level ?? 0;
+  const maturityLabel = approved ? 'OPEN' : f.maturity_label ?? 'CATALOGUED';
   const refIds = Array.isArray(f.reference_ids) ? f.reference_ids : [];
   const licenceHoldGm = refIds.includes('gm');
   const activationStatus = approved
@@ -53,90 +62,119 @@ const familyOptions: JoinFamilyMeta[] = snapshot.families.map((f) => {
     : isTimingOnly
       ? 'timing_only_draft'
       : 'draft';
+  const readiness = readinessById[f.id];
   const suffix = approved
     ? `v${specVersion} — open`
     : isTimingOnly
       ? `v${specVersion} — timing only draft`
-      : `v${specVersion} — L${maturityLevel} ${maturityLabel.toLowerCase()} draft`;
+      : `v${specVersion} — draft`;
   return {
     id: f.id,
     title: f.title,
     spec_version: specVersion,
     label: `${f.id} · ${f.title} (${suffix})`,
     isDraftPreview: !approved,
+    isClassical: false,
     isTutorial: false,
     isTimingOnly,
     maturityLevel,
     maturityLabel,
     activationStatus,
     requiresBackward: Boolean(f.contract?.requires_backward),
-    acceptedKinds: f.contract?.accepted_kinds ?? ['json_plan', 'bean', 'cbean'],
-    hasExecutablePackage: Boolean(f.package_info?.has_package),
+    acceptedKinds: approved ? ['alg'] : f.contract?.accepted_kinds ?? ['alg', 'bean', 'cbean'],
+    hasExecutablePackage: Boolean(approved || f.package_info?.has_package),
     licenceHoldGm,
-    workUnit: f.proposed_work_unit ?? null,
+    workUnit: approved?.work_unit ?? f.proposed_work_unit ?? null,
     referenceIds: refIds,
+    readinessStatus: f.readiness_status ?? readiness?.readiness_status ?? null,
+    exclusionReason: f.exclusion_reason ?? readiness?.exclusion_reason ?? null,
+    requiredRepair: f.required_repair ?? readiness?.required_repair ?? null,
   };
 });
 
-const tutorialOptions: JoinFamilyMeta[] = [
-  {
-    id: 'demo-causal',
-    title: 'A01-1 JSON schema preview',
-    spec_version: 1,
-    label: 'demo-causal · A01-1 JSON schema preview (v1)',
-    isDraftPreview: true,
-    isTutorial: true,
+// Dynamically include ALL open classical races (e.g. CL13) AND draft classical backlog proposals.
+const classicalSeen = new Set<string>(primaryFamilyIds);
+const classicalOptions: JoinFamilyMeta[] = [];
+for (const approved of snapshot.open_races) {
+  if (classicalSeen.has(approved.id)) continue;
+  classicalSeen.add(approved.id);
+  const prop = backlogProposals.find((p) => normId(p.id) === normId(approved.id));
+  const readiness = readinessById[approved.id];
+  classicalOptions.push({
+    id: approved.id,
+    title: approved.title,
+    spec_version: approved.spec_version,
+    label: `${approved.id} · ${approved.title} (v${approved.spec_version} — open)`,
+    isDraftPreview: false,
+    isClassical: true,
+    isTutorial: false,
     isTimingOnly: false,
-    maturityLevel: 3,
-    maturityLabel: 'TUTORIAL',
-    activationStatus: 'tutorial_preview',
+    maturityLevel: 4,
+    maturityLabel: 'OPEN',
+    activationStatus: approved.status,
     requiresBackward: false,
-    acceptedKinds: ['json_plan'],
+    acceptedKinds: ['alg'],
     hasExecutablePackage: true,
     licenceHoldGm: false,
-    workUnit: 'Forward causal score slots (tutorial only)',
+    workUnit: approved.work_unit ?? null,
     referenceIds: [],
-  },
-  {
-    id: 'demo-ternary',
-    title: 'M03 JSON schema preview',
+    readinessStatus: prop?.readiness_status ?? readiness?.readiness_status ?? null,
+    exclusionReason: prop?.exclusion_reason ?? readiness?.exclusion_reason ?? null,
+    requiredRepair: prop?.required_repair ?? readiness?.required_repair ?? null,
+  });
+}
+for (const prop of backlogProposals) {
+  const cleanId = normId(prop.id);
+  if (classicalSeen.has(cleanId)) continue;
+  classicalSeen.add(cleanId);
+  const readiness = readinessById[cleanId] ?? readinessById[prop.id];
+  classicalOptions.push({
+    id: cleanId,
+    title: prop.title,
     spec_version: 1,
-    label: 'demo-ternary · M03 JSON schema preview (v1)',
+    label: `${cleanId} · ${prop.title} (v1 — classical draft)`,
     isDraftPreview: true,
-    isTutorial: true,
+    isClassical: true,
+    isTutorial: false,
     isTimingOnly: false,
-    maturityLevel: 3,
-    maturityLabel: 'TUTORIAL',
-    activationStatus: 'tutorial_preview',
+    maturityLevel: prop.pilot ? 1 : 0,
+    maturityLabel: prop.pilot ? 'SPECIFIED' : 'CATALOGUED',
+    activationStatus: 'draft',
     requiresBackward: false,
-    acceptedKinds: ['json_plan'],
-    hasExecutablePackage: true,
+    acceptedKinds: ['alg'],
+    hasExecutablePackage: false,
     licenceHoldGm: false,
-    workUnit: 'Add/sub operations (tutorial only)',
+    workUnit: prop.proposed_work_unit ?? null,
     referenceIds: [],
-  },
-  {
-    id: 'demo-spmv',
-    title: 'N03 JSON schema preview',
-    spec_version: 1,
-    label: 'demo-spmv · N03 JSON schema preview (v1)',
-    isDraftPreview: true,
-    isTutorial: true,
-    isTimingOnly: false,
-    maturityLevel: 3,
-    maturityLabel: 'TUTORIAL',
-    activationStatus: 'tutorial_preview',
-    requiresBackward: false,
-    acceptedKinds: ['json_plan'],
-    hasExecutablePackage: true,
-    licenceHoldGm: false,
-    workUnit: 'Modelled LRU block reads (tutorial only)',
-    referenceIds: [],
-  },
-];
+    readinessStatus: prop.readiness_status ?? readiness?.readiness_status ?? null,
+    exclusionReason: prop.exclusion_reason ?? readiness?.exclusion_reason ?? null,
+    requiredRepair: prop.required_repair ?? readiness?.required_repair ?? null,
+  });
+}
 
-const raceOptions: JoinFamilyMeta[] = [...familyOptions, ...tutorialOptions];
-const defaultSelected = raceOptions.find((r) => r.id === 'M03') ?? raceOptions[0]!;
+const openOptions: JoinFamilyMeta[] = [...familyOptions, ...classicalOptions].filter((r) => !r.isDraftPreview);
+const unavailableOptions: JoinFamilyMeta[] = [...familyOptions, ...classicalOptions].filter((r) => r.isDraftPreview);
+// Rule A: expose ONLY open/available races in the validator dropdown (never draft/demoted/tutorials).
+const raceOptions: JoinFamilyMeta[] = openOptions.length > 0 ? openOptions : [];
+const defaultSelected: JoinFamilyMeta | null = openOptions[0] ?? null;
+
+interface UnavailableLookupRecord {
+  id: string;
+  title: string;
+  isClassical: boolean;
+  exclusionReason: string | null;
+  requiredRepair: string | null;
+  licenceHoldGm: boolean;
+}
+
+const unavailableLookup: UnavailableLookupRecord[] = unavailableOptions.map((r) => ({
+  id: r.id,
+  title: r.title,
+  isClassical: r.isClassical,
+  exclusionReason: r.exclusionReason,
+  requiredRepair: r.requiredRepair,
+  licenceHoldGm: r.licenceHoldGm,
+}));
 
 interface AliasLookupRecord {
   queryKind: 'classical' | 'family_alias';
@@ -204,6 +242,7 @@ const slimRaceOptions = raceOptions.map((r) => {
     title: r.title,
     spec_version: r.spec_version,
     isDraftPreview: r.isDraftPreview,
+    isClassical: r.isClassical,
     isTutorial: r.isTutorial,
     isTimingOnly: r.isTimingOnly,
     maturityLevel: r.maturityLevel,
@@ -212,12 +251,16 @@ const slimRaceOptions = raceOptions.map((r) => {
     hasExecutablePackage: r.hasExecutablePackage,
     licenceHoldGm: r.licenceHoldGm,
     workUnit: r.workUnit,
+    readinessStatus: r.readinessStatus,
+    exclusionReason: r.exclusionReason,
+    requiredRepair: r.requiredRepair,
     ...(compactLimits && Object.keys(compactLimits).length > 0 ? { rl: compactLimits } : {}),
   };
 });
 const serializedDefaultLimits = JSON.stringify(DEFAULT_RESOURCE_LIMITS);
 const serializedRaceOptions = JSON.stringify(slimRaceOptions).replace(/</g, '\\u003c');
 const serializedAliases = JSON.stringify(aliasLookup).replace(/</g, '\\u003c');
+const serializedUnavailable = JSON.stringify(unavailableLookup).replace(/</g, '\\u003c');
 
 const generatedDisplay = snapshot.generated_at
   ? snapshot.generated_at.replace('T', ' ').replace(/:\d\d(?:\.\d+)?Z$/, ' UTC')
@@ -324,7 +367,7 @@ rtz log verify</pre>
 
       <article class="card prose">
         <div class="page-eyebrow">Mode 3 · BENCHMARK</div>
-        <h2>Benchmark <span class="badge badge-draft">disabled_by_policy</span></h2>
+        <h2>Benchmark <span class="badge badge-draft">Planned</span></h2>
         <p>{gpuNotice} No GPU is required to contribute now.</p>
         <details>
           <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--blue); margin-bottom:6px;">Future CLI commands</summary>
@@ -348,31 +391,18 @@ rtz status · rtz stop</pre>
 
     <section class="card" id="join-root">
       <div class="join-field" style="margin-bottom: 14px;">
-        <label for="join-race">Target race / family / schema ({familyOptions.length} families + {tutorialOptions.length} tutorial JSON previews)</label>
+        <label for="join-race">Target open competitive race ({openOptions.length} open)</label>
         <select id="join-race">
-          <optgroup label={`Proposed families (${familyOptions.length})`}>
-            {familyOptions.map((opt) => (
-              <option
-                value={opt.id}
-                selected={opt.id === defaultSelected.id}
-                data-version={opt.spec_version}
-                data-draft={String(opt.isDraftPreview)}
-              >
-                {opt.label}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label={`Tutorial JSON schema previews (${tutorialOptions.length})`}>
-            {tutorialOptions.map((opt) => (
-              <option
-                value={opt.id}
-                data-version={opt.spec_version}
-                data-draft={String(opt.isDraftPreview)}
-              >
-                {opt.label}
-              </option>
-            ))}
-          </optgroup>
+          {openOptions.map((opt) => (
+            <option
+              value={opt.id}
+              selected={defaultSelected ? opt.id === defaultSelected.id : false}
+              data-version={opt.spec_version}
+              data-draft="false"
+            >
+              {opt.label}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -391,50 +421,48 @@ rtz status · rtz stop</pre>
         </div>
       </div>
 
-      <article id="selected-family-card" class="sel-fam-card" aria-live="polite">
+      <article id="selected-family-card" class="sel-fam-card" aria-live="polite" hidden={!defaultSelected}>
         <div class="sel-fam-top">
           <div class="sel-fam-badges">
-            <span class="race-id tabular" id="sfc-id">{defaultSelected.id}</span>
-            <span class="badge badge-open" id="sfc-maturity">{`L${defaultSelected.maturityLevel} · ${defaultSelected.maturityLabel}`}</span>
-            <span class="badge badge-draft" id="sfc-activation">
-              {defaultSelected.isDraftPreview ? 'Draft — not open for competitive intake' : 'Open'}
-            </span>
+            <span class="race-id tabular" id="sfc-id">{defaultSelected?.id ?? ''}</span>
+            <span class="badge badge-open" id="sfc-maturity">{defaultSelected ? `L${defaultSelected.maturityLevel} · ${defaultSelected.maturityLabel}` : ''}</span>
+            <span class="badge badge-open" id="sfc-activation">Open</span>
           </div>
           <div class="sel-fam-links" id="sfc-links">
-            <a id="sfc-race-link" href={`/races/${encodeURIComponent(defaultSelected.id)}/`}>View family</a>
-            <a id="sfc-agent-link" href={`/races/${encodeURIComponent(defaultSelected.id)}/agent.txt`}>agent.txt</a>
+            <a id="sfc-race-link" href={defaultSelected ? `/races/${encodeURIComponent(defaultSelected.id)}/` : '/races/'}>View race</a>
+            <a id="sfc-agent-link" href={defaultSelected ? `/races/${encodeURIComponent(defaultSelected.id)}/agent.txt` : '/agent.txt'}>agent.txt</a>
           </div>
         </div>
-        <h3 id="sfc-title" class="sel-fam-title">{defaultSelected.title}</h3>
-        <div id="sfc-licence-hold" class="sfc-licence-hold" role="alert" hidden={!defaultSelected.licenceHoldGm}>
+        <h3 id="sfc-title" class="sel-fam-title">{defaultSelected?.title ?? ''}</h3>
+        <div id="sfc-licence-hold" class="sfc-licence-hold" role="alert" hidden={!defaultSelected?.licenceHoldGm}>
           <strong>LICENCE HOLD (gm / gpu-mode/reference-kernels):</strong>{' '}
           June 9 Researcher Reciprocity License (Open RAIL adaptation) — excluded pending qualified human legal review. Do not import or redistribute code/test data. Rewriting does not clear licence obligations.
         </div>
         <dl class="sel-fam-meta">
           <div>
             <dt>Accepted kinds</dt>
-            <dd id="sfc-kinds">{defaultSelected.acceptedKinds.join(', ')}</dd>
+            <dd id="sfc-kinds">{defaultSelected ? defaultSelected.acceptedKinds.join(', ') : ''}</dd>
           </div>
           <div>
             <dt>Gradient / backward</dt>
-            <dd id="sfc-bwd">{defaultSelected.requiresBackward ? 'Requires bwd_dag in cbean' : 'Forward / non-gradient'}</dd>
+            <dd id="sfc-bwd">{defaultSelected?.requiresBackward ? 'Requires bwd_dag in cbean' : 'Forward / non-gradient'}</dd>
           </div>
           <div>
             <dt>Verification status</dt>
             <dd id="sfc-exec">
-              {defaultSelected.hasExecutablePackage
-                ? 'Executable draft reference package available (static syntax preview here — not scientific verification)'
-                : 'Specification-only / static syntax preview — no frozen executable harness yet (not scientific verification)'}
+              {defaultSelected?.hasExecutablePackage
+                ? 'Executable reference package available (static syntax check here — offline Lean 4.14.0 replay required for verification)'
+                : 'Static syntax check here — offline Lean 4.14.0 replay required'}
             </dd>
           </div>
           <div>
             <dt>Declared metric</dt>
-            <dd id="sfc-metric">{defaultSelected.workUnit ?? 'Timing only · no record metric'}</dd>
+            <dd id="sfc-metric">{defaultSelected?.workUnit ?? 'Timing only · no record metric'}</dd>
           </div>
         </dl>
       </article>
 
-      <div class="join-tabs" role="tablist" aria-label="Validator format">
+      <div class="join-tabs" id="join-tabs" role="tablist" aria-label="Validator format">
         <button
           type="button"
           role="tab"
@@ -443,7 +471,7 @@ rtz status · rtz stop</pre>
           aria-selected="true"
           aria-controls="panel-sbean"
         >
-          Safe Bean v2 / v1 (.sbean)
+          Safe Bean (.sbean) — sole submission format
         </button>
         <button
           type="button"
@@ -453,7 +481,7 @@ rtz status · rtz stop</pre>
           aria-selected="false"
           aria-controls="panel-json"
         >
-          Legacy JSON preview (not accepted in PRs)
+          Legacy JSON format preview (not accepted in submissions)
         </button>
       </div>
 
@@ -612,6 +640,7 @@ rtz status · rtz stop</pre>
   </div>
   <script type="application/json" id="join-families-data" data-default-limits={serializedDefaultLimits} is:inline set:html={serializedRaceOptions}></script>
   <script type="application/json" id="join-aliases-data" is:inline set:html={serializedAliases}></script>
+  <script type="application/json" id="join-unavailable-data" is:inline set:html={serializedUnavailable}></script>
 </BaseLayout>
 
 <style>
@@ -1290,6 +1319,7 @@ rtz status · rtz stop</pre>
     title: string;
     spec_version: number;
     isDraftPreview: boolean;
+    isClassical?: boolean;
     isTutorial: boolean;
     isTimingOnly: boolean;
     maturityLevel: number;
@@ -1298,6 +1328,9 @@ rtz status · rtz stop</pre>
     hasExecutablePackage: boolean;
     licenceHoldGm: boolean;
     workUnit: string | null;
+    readinessStatus?: string | null;
+    exclusionReason?: string | null;
+    requiredRepair?: string | null;
     rl?: {
       max_sbean_bytes?: number;
       max_sbean_lines?: number;
@@ -1308,9 +1341,9 @@ rtz status · rtz stop</pre>
     };
   }
 
-  const MATURITY_LABELS = ['CATALOGUED', 'SPECIFIED', 'EXECUTABLE', 'FORMALISED', 'COMPETITION_READY', 'OPEN'];
+  const MATURITY_LABELS = ['Catalogued', 'Specified', 'Executable', 'Formalised', 'Competition ready', 'Open'];
   function getMaturityLabel(r: RaceOption): string {
-    return r.isTutorial ? 'TUTORIAL' : MATURITY_LABELS[r.maturityLevel] ?? 'CATALOGUED';
+    return r.isTutorial ? 'Tutorial' : MATURITY_LABELS[r.maturityLevel] ?? 'Catalogued';
   }
 
   interface AliasRecord {
@@ -1344,6 +1377,8 @@ rtz status · rtz stop</pre>
   const queryDiagText = document.getElementById('query-diagnostic-text');
   const queryDiagLinks = document.getElementById('query-diagnostic-links');
 
+  const sfcCard = document.getElementById('selected-family-card');
+  const joinTabsEl = document.getElementById('join-tabs');
   const sfcId = document.getElementById('sfc-id');
   const sfcMaturity = document.getElementById('sfc-maturity');
   const sfcActivation = document.getElementById('sfc-activation');
@@ -1359,7 +1394,19 @@ rtz status · rtz stop</pre>
 
   const famDataEl = document.getElementById('join-families-data');
   const aliasDataEl = document.getElementById('join-aliases-data');
+  const unavailDataEl = document.getElementById('join-unavailable-data');
   const races: RaceOption[] = famDataEl?.textContent ? (JSON.parse(famDataEl.textContent) as RaceOption[]) : [];
+  interface UnavailableRec {
+    id: string;
+    title: string;
+    isClassical: boolean;
+    exclusionReason: string | null;
+    requiredRepair: string | null;
+    licenceHoldGm: boolean;
+  }
+  const unavailableRaces: UnavailableRec[] = unavailDataEl?.textContent
+    ? (JSON.parse(unavailDataEl.textContent) as UnavailableRec[])
+    : [];
   const defaultLimits = famDataEl?.dataset.defaultLimits
     ? (JSON.parse(famDataEl.dataset.defaultLimits) as Record<string, number>)
     : {};
@@ -1431,9 +1478,10 @@ rtz status · rtz stop</pre>
       : race.acceptedKinds.includes('bean')
         ? 'bean'
         : 'cbean';
+    const isAlgRace = !race.isDraftPreview || race.acceptedKinds.includes('alg');
     const hasAlgSample = race.id === 'N03' || race.id === 'O02';
     if (sbeanInput) {
-      sbeanInput.placeholder = hasAlgSample
+      sbeanInput.placeholder = isAlgRace
         ? [
             '#@sbean version=2',
             '#@kind alg',
@@ -1507,57 +1555,111 @@ rtz status · rtz stop</pre>
   const queryRace = params.get('race')?.trim() ?? '';
   const queryVersion = params.get('version')?.trim() ?? '';
 
+  let hasUnrecognisedQueryRace = false;
+
   if (queryRace && raceSelect) {
-    const exact = races.find((r) => r.id === queryRace);
+    const qNormExact = queryRace.replace(/-/g, '').toUpperCase();
+    const exact =
+      races.find((r) => r.id === queryRace) ??
+      races.find((r) => r.id.replace(/-/g, '').toUpperCase() === qNormExact);
     if (exact) {
       raceSelect.value = exact.id;
+      if (exact.isDraftPreview && !exact.isTutorial && queryDiag && queryDiagTitle && queryDiagText && queryDiagLinks) {
+        queryDiag.hidden = false;
+        queryDiagLinks.replaceChildren();
+        queryDiagTitle.textContent = `${exact.id} · ${exact.title} is currently a draft (not open for competitive submissions)`;
+        const reasonParts: string[] = [];
+        if (exact.exclusionReason) {
+          reasonParts.push(`Reason: ${exact.exclusionReason.replaceAll('_', ' ')}.`);
+        }
+        if (exact.requiredRepair) {
+          reasonParts.push(`Required repair: ${exact.requiredRepair}.`);
+        }
+        if (reasonParts.length === 0) {
+          reasonParts.push('This race awaits a domain-faithful Lean verifier before competitive activation.');
+        }
+        queryDiagText.textContent = reasonParts.join(' ');
+        queryDiagLinks.append(
+          showDiagLink(`/races/${encodeURIComponent(exact.id)}/`, `View ${exact.id} status`),
+          showDiagLink('/races/?status=open', 'Browse open races'),
+        );
+      }
       if (!queryVersion && staleWarn && staleWarnTitle && staleWarnText) {
         staleWarn.hidden = false;
         staleWarnTitle.textContent = 'No spec version supplied in link';
-        staleWarnText.textContent = `Defaulting validator header preview for ${exact.id} to current spec_version ${exact.spec_version}.`;
+        staleWarnText.textContent = `Showing current spec_version ${exact.spec_version} for ${exact.id}.`;
       } else if (queryVersion && (!/^[1-9]\d*$/.test(queryVersion) || Number(queryVersion) !== exact.spec_version)) {
         if (staleWarn && staleWarnTitle && staleWarnText) {
           staleWarn.hidden = false;
-          staleWarnTitle.textContent = 'Stale or mismatched version link detected';
-          staleWarnText.textContent = `This link requested version "${queryVersion}", but the current spec_version for ${exact.id} is ${exact.spec_version}. Verify against the current brief before submitting.`;
+          staleWarnTitle.textContent = 'Version mismatch detected';
+          staleWarnText.textContent = `This link requested version "${queryVersion}", but the current spec_version for ${exact.id} is ${exact.spec_version}. Verify against the current contract before submitting.`;
         }
       }
     } else {
+      hasUnrecognisedQueryRace = true;
+      const unavailHit = unavailableRaces.find(
+        (u) => u.id === queryRace || u.id.replace(/-/g, '').toUpperCase() === qNormExact,
+      );
       const qNorm = normalizeToken(queryRace);
       const qLower = queryRace.toLowerCase();
-      const aliasHit = aliases.find(
-        (rec) =>
-          normalizeToken(rec.id) === qNorm ||
-          rec.tokens.some((tok) => tok.toLowerCase() === qLower || (qNorm.length >= 2 && normalizeToken(tok) === qNorm)),
-      );
+      const aliasHit = !unavailHit
+        ? aliases.find(
+            (rec) =>
+              normalizeToken(rec.id) === qNorm ||
+              rec.tokens.some((tok) => tok.toLowerCase() === qLower || (qNorm.length >= 2 && normalizeToken(tok) === qNorm)),
+          )
+        : undefined;
+      // Rule A: NEVER silently fall back to another race's validator card.
+      if (sfcCard) sfcCard.hidden = true;
+      if (joinTabsEl) joinTabsEl.hidden = true;
+      if (panelSbean) panelSbean.hidden = true;
+      if (panelJson) panelJson.hidden = true;
       if (queryDiag && queryDiagTitle && queryDiagText && queryDiagLinks) {
         queryDiag.hidden = false;
         queryDiagLinks.replaceChildren();
-        if (aliasHit) {
+        if (unavailHit) {
+          queryDiagTitle.textContent = `${unavailHit.id} is not currently available for competitive submission`;
+          const parts: string[] = [`${unavailHit.title}.`];
+          if (unavailHit.licenceHoldGm) {
+            parts.push('Excluded pending qualified human legal review.');
+          } else if (unavailHit.exclusionReason) {
+            parts.push(`Reason: ${unavailHit.exclusionReason.replaceAll('_', ' ')}.`);
+          }
+          if (unavailHit.requiredRepair) {
+            parts.push(`Required repair: ${unavailHit.requiredRepair}.`);
+          }
+          if (parts.length === 1) {
+            parts.push('No domain-faithful open competitive verifier is active for this race.');
+          }
+          queryDiagText.textContent = parts.join(' ');
+          queryDiagLinks.append(showDiagLink('/races/', 'Browse open races'));
+        } else if (aliasHit) {
           queryDiagTitle.textContent =
             aliasHit.queryKind === 'classical'
-              ? `Classical draft proposal matched: ${aliasHit.id} · ${aliasHit.title}`
-              : `Alias matched family: ${aliasHit.id} · ${aliasHit.title}`;
-          queryDiagText.textContent = `"${queryRace}" is not a direct official race ID. ${aliasHit.note} Nothing was silently rewritten.`;
+              ? `Classical proposal not currently open: ${aliasHit.id} · ${aliasHit.title}`
+              : `Alias matched unavailable family: ${aliasHit.id} · ${aliasHit.title}`;
+          queryDiagText.textContent = `"${queryRace}" is not currently open for competitive submission. ${aliasHit.note} No fallback validator was loaded.`;
           for (const relId of aliasHit.relatedFamilyIds) {
-            queryDiagLinks.append(
-              showDiagLink(`/join/?race=${encodeURIComponent(relId)}&version=1`, `Open ${relId} validator`),
-              showDiagLink(`/races/${encodeURIComponent(relId)}/`, `View ${relId}`),
-            );
+            if (races.some((r) => r.id === relId)) {
+              queryDiagLinks.append(
+                showDiagLink(`/join/?race=${encodeURIComponent(relId)}&version=1`, `Open ${relId}`),
+              );
+            }
           }
-          queryDiagLinks.append(showDiagLink('/races/', 'Browse catalogue'));
+          queryDiagLinks.append(showDiagLink('/races/', 'Browse open races'));
         } else {
-          queryDiagTitle.textContent = `Unknown race ID: "${queryRace}"`;
-          queryDiagText.textContent = `No official family, tutorial schema, or alias matches "${queryRace}". Select a valid problem from the dropdown below or browse all ${races.filter((r) => !r.isTutorial).length} families.`;
-          queryDiagLinks.append(showDiagLink('/races/', 'Browse all 144 families'));
+          queryDiagTitle.textContent = `Unrecognised race ID: ${queryRace}`;
+          queryDiagText.textContent = `No open competitive race matches "${queryRace}". No fallback validator was loaded. Choose an open race from the dropdown or browse all open races.`;
+          queryDiagLinks.append(showDiagLink('/races/', 'Browse open races'));
         }
       }
     }
   }
 
-  renderSelectedFamilyCard(currentRace());
-
-  if (params.get('format') === 'json') setTab('json');
+  if (!hasUnrecognisedQueryRace) {
+    renderSelectedFamilyCard(currentRace());
+    if (params.get('format') === 'json') setTab('json');
+  }
 
   function updateByteCount(): void {
     const bytes = encoder.encode(textarea?.value ?? '').length;
@@ -1603,6 +1705,9 @@ rtz status · rtz stop</pre>
     resetAllValidationState();
     if (staleWarn) staleWarn.hidden = true;
     if (queryDiag) queryDiag.hidden = true;
+    if (sfcCard) sfcCard.hidden = false;
+    if (joinTabsEl) joinTabsEl.hidden = false;
+    setTab('sbean');
     renderSelectedFamilyCard(currentRace());
   });
 

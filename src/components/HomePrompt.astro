@@ -97,24 +97,26 @@ import {
 </section>
 
 <style>
+  .hero-title {
+    font-size: clamp(32px, 4.6vw, 65px);
+  }
+
   .hero-line-1 {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    align-content: flex-end;
+    flex-wrap: nowrap;
+    align-items: baseline;
     justify-content: center;
     column-gap: 0.22em;
-    min-height: 2.12em;
-    max-width: min(100%, 960px);
+    min-height: 1.15em;
+    white-space: nowrap;
+    max-width: min(100%, 1120px);
     margin-inline: auto;
-    overflow-wrap: break-word;
   }
 
   .hero-rotator {
     display: inline-block;
-    max-width: 100%;
-    text-align: center;
-    white-space: normal;
+    text-align: left;
+    white-space: nowrap;
     transform: translateY(0) scale(1);
     opacity: 1;
     transition:
@@ -142,7 +144,7 @@ import {
   }
 
   .hero-rotator.is-land {
-    animation: hero-finish-settle 190ms cubic-bezier(0.2, 0.85, 0.25, 1) 1;
+    animation: hero-finish-settle 220ms cubic-bezier(0.2, 0.85, 0.25, 1) 1;
   }
 
   @keyframes hero-finish-settle {
@@ -154,9 +156,9 @@ import {
     }
   }
 
-  @media (max-width: 480px) {
-    .hero-line-1 {
-      min-height: 3.25em;
+  @media (max-width: 600px) {
+    .hero-title {
+      font-size: clamp(19.5px, 6vw, 34px);
     }
   }
 
@@ -411,85 +413,85 @@ import {
     }
   });
 
-  // 100 distinct computing targets ending on "computer" (index 99).
+  // 100 distinct concise computing targets (<= 15 chars each) ending on "computer" (index 99).
   const HERO_TARGETS = [
     'phone',
     'algorithm',
     'AI',
-    'drug discovery programme',
+    'drug discovery',
     'climate model',
-    'molecular simulation',
+    'molecular sim',
     'robot',
     'protein folder',
-    'genome assembler',
-    'weather forecast',
-    'MRI reconstructor',
-    'cancer diagnostic',
+    'genome tool',
+    'weather model',
+    'MRI scanner',
+    'cancer scan',
     'vaccine model',
-    'enzyme designer',
+    'enzyme design',
     'neural implant',
     'cell simulator',
-    'hospital scanner',
-    'earthquake model',
-    'ocean simulation',
-    'fusion plasma code',
-    'particle detector',
+    'lab scanner',
+    'quake model',
+    'ocean model',
+    'fusion plasma',
+    'particle probe',
     'gene sequencer',
-    'telescope array',
-    'astrophysics code',
-    'fluid simulator',
-    'battery simulation',
+    'telescope',
+    'astrophysics',
+    'fluid sim',
+    'battery model',
     'solar inverter',
     'wind turbine',
     'power grid',
-    'grid controller',
-    'materials model',
-    'quantum simulator',
+    'grid control',
+    'materials sim',
+    'quantum sim',
     'circuit solver',
     'chip layout',
-    'aerodynamics code',
-    'structural solver',
+    'aerodynamics',
+    'bridge solver',
     'traffic router',
     'rail scheduler',
-    'flight controller',
+    'flight control',
     'spacecraft',
     'satellite',
-    'planetary rover',
-    'drone controller',
-    'autonomous car',
+    'rover',
+    'drone pilot',
+    'self-drive car',
     'ship autopilot',
     'neural network',
     'language model',
     'vision model',
     'speech model',
     'audio model',
-    'diffusion model',
-    'reasoning model',
-    'embedding index',
+    'diffusion',
+    'reasoning AI',
+    'vector index',
     'vector search',
-    'recommendation engine',
+    'recommender',
     'search engine',
-    'translation model',
+    'translator',
     'fraud detector',
     'physics engine',
     'graph solver',
     'sparse matrix',
     'tensor kernel',
     'FFT kernel',
-    'matrix multiply',
+    'matrix mult',
     'compiler',
     'database',
     'browser',
-    'operating system',
-    'kernel scheduler',
-    'memory allocator',
-    'garbage collector',
+    'OS kernel',
+    'job scheduler',
+    'RAM allocator',
+    'GC runtime',
     'file system',
-    'network router',
+    'net router',
     'packet filter',
     'TLS handshake',
     'cipher suite',
-    'data compressor',
+    'compressor',
     'video encoder',
     'image decoder',
     'audio codec',
@@ -518,7 +520,8 @@ import {
   const rotatorEl = document.getElementById('hero-rotator');
   if (rotatorEl && HERO_TARGETS.length === 100) {
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let index = 99;
+    let index = -1;
+    let finished = false;
     let stepTimer: number | null = null;
     let swapTimer: number | null = null;
 
@@ -533,20 +536,24 @@ import {
       }
     };
 
-    const OPENING_DELAYS = [520, 440, 370, 320, 275, 235, 200] as const;
+    const OPENING_DELAYS = [520, 440, 370, 310, 260, 220, 185] as const;
 
     const stepDelay = (idx: number, isInitial: boolean): number => {
-      if (isInitial) return 1400;
-      if (idx === 99) return 2800;
+      if (isInitial) return 1200;
       if (idx < OPENING_DELAYS.length) return OPENING_DELAYS[idx]!;
-      // Exponential redline ramp from 200ms (index 6) down to 30ms (index 98).
-      const t = (idx - 6) / 92;
-      return Math.max(30, Math.round(200 * Math.pow(30 / 200, t)));
+      // Readable energetic sprint from 185ms (index 6) to 75ms peak (index 78).
+      if (idx <= 78) {
+        const t = (idx - 6) / 72;
+        return Math.max(75, Math.round(185 * Math.pow(75 / 185, t)));
+      }
+      // Smooth quadratic ease-out deceleration across the final 20 words (79..98 -> 460ms).
+      return Math.round(75 + (460 - 75) * Math.pow((idx - 78) / 20, 2));
     };
 
     const renderStatic = (): void => {
       clearTimers();
       index = 99;
+      finished = true;
       rotatorEl.classList.remove('is-out', 'is-in', 'is-snap', 'is-land');
       rotatorEl.style.removeProperty('--rot-out');
       rotatorEl.style.removeProperty('--rot-in');
@@ -561,7 +568,12 @@ import {
         rotatorEl.classList.add('is-snap');
         void rotatorEl.offsetWidth;
         rotatorEl.classList.add('is-land');
-      } else if (instant) {
+        index = 99;
+        finished = true;
+        clearTimers();
+        return;
+      }
+      if (instant) {
         rotatorEl.classList.remove('is-in');
         rotatorEl.classList.add('is-snap');
       } else {
@@ -578,15 +590,19 @@ import {
 
     const scheduleNext = (isInitial: boolean): void => {
       clearTimers();
-      if (motionQuery.matches || document.hidden) return;
+      if (finished || motionQuery.matches || document.hidden) return;
       const delay = stepDelay(index, isInitial);
-      const nextIdx = (index + 1) % HERO_TARGETS.length;
-      const instant = delay <= 55 || nextIdx === 99;
+      const nextIdx = isInitial ? 0 : index + 1;
+      if (nextIdx >= HERO_TARGETS.length) {
+        finished = true;
+        return;
+      }
+      const instant = delay <= 85 || nextIdx === 99;
 
       if (instant) {
         stepTimer = window.setTimeout(() => {
           stepTimer = null;
-          if (motionQuery.matches || document.hidden) return;
+          if (finished || motionQuery.matches || document.hidden) return;
           applyNextWord(nextIdx, true);
         }, delay);
         return;
@@ -596,13 +612,13 @@ import {
       const holdMs = Math.max(0, delay - outMs);
       stepTimer = window.setTimeout(() => {
         stepTimer = null;
-        if (motionQuery.matches || document.hidden) return;
+        if (finished || motionQuery.matches || document.hidden) return;
         rotatorEl.classList.remove('is-snap', 'is-land');
         rotatorEl.style.setProperty('--rot-out', `${outMs}ms`);
         rotatorEl.classList.add('is-out');
         swapTimer = window.setTimeout(() => {
           swapTimer = null;
-          if (motionQuery.matches || document.hidden) return;
+          if (finished || motionQuery.matches || document.hidden) return;
           applyNextWord(nextIdx, false);
         }, outMs);
       }, holdMs);
@@ -613,6 +629,7 @@ import {
         renderStatic();
         return;
       }
+      if (finished) return;
       if (document.hidden) {
         clearTimers();
         return;

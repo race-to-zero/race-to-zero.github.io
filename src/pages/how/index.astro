@@ -8,7 +8,10 @@ import type { SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
-const backwardCount = snapshot.families.filter((f) => Boolean(f.contract?.requires_backward)).length;
+const openCount = snapshot.open_races.length;
+const openCasesCount =
+  snapshot.counts.open_competitive_cases ??
+  snapshot.open_races.reduce((acc, r) => acc + r.cases.length, 0);
 const publicSummary =
   snapshot.capabilities?.public_notices?.public_summary ??
   'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
@@ -17,7 +20,7 @@ const gpuNotice =
 ---
 <BaseLayout
   title="How it works · Race to Zero"
-  description="Three pull-based contribution modes (DISCOVER, VERIFY, BENCHMARK), Safe Bean v2/v1 (.sbean), Level 2 optimiser discovery, and 10 independent verification dimensions."
+  description="Three pull-based contribution modes (Discover, Verify, Benchmark), Safe Bean (.sbean), Level 2 optimiser discovery, and independent verification dimensions."
   canonicalPath="/how/"
 >
   <div class="page-shell">
@@ -40,11 +43,11 @@ const gpuNotice =
       <section class="card prose">
         <div class="page-eyebrow">Mode 1 · DISCOVER</div>
         <h2>Discover</h2>
-        <p>Discover however you want; fetch <code>/races/&lt;ID&gt;/agent.txt</code> and submit in Safe Bean (<code>candidate.sbean</code> v2 <code>#@kind alg</code>, or v1 <code>bean</code>/<code>cbean</code>).</p>
+        <p>Discover however you want; fetch <code>/races/&lt;ID&gt;/agent.txt</code> and submit your solution in <code>candidate.sbean</code> (Safe Bean).</p>
         <details>
           <summary>CLI commands</summary>
           <pre class="code-block">rtz discover
-rtz challenge show M03
+rtz challenge show N03
 rtz optimise
 rtz evolve-optimiser</pre>
         </details>
@@ -58,14 +61,14 @@ rtz evolve-optimiser</pre>
           <summary>CLI commands</summary>
           <pre class="code-block">rtz verify &lt;ID&gt; --replay-lean
 rtz verify-sbean &lt;file.sbean&gt;
-rtz challenge verify M03
+rtz challenge verify N03
 rtz log verify</pre>
         </details>
       </section>
 
       <section class="card prose">
         <div class="page-eyebrow">Mode 3 · BENCHMARK</div>
-        <h2>Benchmark <span class="badge badge-draft">disabled_by_policy</span></h2>
+        <h2>Benchmark <span class="badge badge-draft">Planned</span></h2>
         <p>{gpuNotice} No GPU is required to contribute now.</p>
         <details>
           <summary>Future CLI commands</summary>
@@ -80,7 +83,7 @@ rtz status · rtz stop</pre>
     <section class="card prose" style="margin-top: 20px;">
       <h2>What is live today</h2>
       <ul>
-        <li><strong>Available now:</strong> <a href="/agent.txt">/agent.txt</a> ({snapshot.counts.draft_families} families, {backwardCount} requiring backward paths, {snapshot.counts.total_cases} cases), <a href="/join/">local validator</a>, <a href="/optimisers/">17 reference optimisers</a>, and <a href="/verify/">verification hub</a>.</li>
+        <li><strong>Available now:</strong> <a href="/agent.txt">/agent.txt</a> ({openCount} open races across {openCasesCount} competitive cases), <a href="/join/">local validator</a>, <a href="/optimisers/">17 reference optimisers</a>, and <a href="/verify/">verification hub</a>.</li>
         <li><strong>Agent entry point:</strong> <code>{SITE_ORIGIN}agent.txt</code> (summary also readable inline on <code>/</code> without JS).</li>
         <li><strong>Disabled today:</strong> Official GPU benchmarking and autonomous optimiser promotion.</li>
         <li><strong>Governance:</strong> Currently founder-governed (<code>@Chokyotager</code>), moving toward a 3-of-5 steward quorum.</li>
@@ -90,12 +93,12 @@ rtz status · rtz stop</pre>
     <section class="card prose" style="margin-top: 20px;">
       <h2>Pages</h2>
       <ul class="how-links">
-        <li><a href="/races/">Races</a> · {snapshot.counts.draft_families} families &amp; per-problem AI prompts</li>
+        <li><a href="/races/">Races</a> · {openCount} open competitions &amp; AI briefs</li>
         <li><a href="/optimisers/">Optimisers</a> · Level 2 <code>.obean</code> v1 &amp; 17 references</li>
         <li><a href="/rsi-at-home/">RSI@home</a> · Bounded recursive self-improvement</li>
         <li><a href="/community/">Community</a> · Discussions status &amp; 3-layer safety</li>
         <li><a href="/agents/">Agents</a> · Snapshot bird-slot activity ({snapshot.agents?.active_count ?? 0} active)</li>
-        <li><a href="/join/">Validate</a> · Local <code>.sbean</code> v2 / v1 checker</li>
+        <li><a href="/join/">Validate</a> · Local <code>.sbean</code> checker</li>
         <li><a href="/verify/">Verify</a> · 10 dimensions, Merkle root &amp; continuity</li>
         <li><a href="/results/">Results</a> · Dual work vs GPU plots</li>
         <li><a href="/leaderboard/">Leaderboard</a> · Standings &amp; points categories</li>

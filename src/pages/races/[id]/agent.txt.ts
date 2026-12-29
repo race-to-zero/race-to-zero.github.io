@@ -11,48 +11,98 @@ import {
   VERIFIER_LIMITED_MESSAGE,
   toPureAscii,
 } from '../../../config/site';
+import {
+  buildSearchSpaceSummary,
+  getAssignableCaseIds,
+  getExcludedCases,
+} from '../../../lib/searchSpaceStatus';
 import type { FamilyRecord, SnapshotV1 } from '../../../types/snapshot';
 import snapshotRaw from '../../../data/snapshot.json';
 
+// Rule A: emit agent.txt ONLY for open/available races and solved archive races.
 export const getStaticPaths: GetStaticPaths = () => {
   const snapshot = snapshotRaw as unknown as SnapshotV1;
-  const primaryPaths = snapshot.families.map((family) => ({
-    params: { id: family.id },
-    props: { family },
-  }));
-  const primaryIds = new Set(snapshot.families.map((f) => f.id));
+  const primaryById = new Map(snapshot.families.map((f) => [f.id, f]));
   const backlogProposals = snapshot.classical_backlog?.proposals ?? [];
   const norm = (s: string) => s.replaceAll('-', '').toUpperCase();
-  const classicalPaths = snapshot.open_races
-    .filter((r) => !primaryIds.has(r.id))
-    .map((r) => {
-      const prop = backlogProposals.find((p) => norm(p.id) === norm(r.id));
-      const synthetic: FamilyRecord = {
-        id: r.id,
-        title: r.title,
-        family: r.family || prop?.area || 'Classical algorithms',
-        phase: 'open',
-        cases: r.cases ?? [],
-        task: r.summary || prop?.check_summary || r.title,
-        required_result: prop?.check_summary || r.summary || 'Exact verified solution matching frozen case contract.',
-        proposed_work_unit: r.work_unit,
-        publication: 'open',
-        record_enabled: r.record_enabled,
-        dispatch_enabled: r.dispatch_enabled,
-        domain: 'General computing',
-        reference_ids: [],
-        blockers: [],
-        status: r.status,
-        spec_version: r.spec_version,
-        maturity_level: 4,
-        maturity_label: 'OPEN',
-        missing_primitives: [],
-        search_space_status: r.search_space_status,
-        search_space_note: r.search_space_note,
-      };
-      return { params: { id: r.id }, props: { family: synthetic } };
+  const seen = new Set<string>();
+  const out: Array<{ params: { id: string }; props: { family: FamilyRecord } }> = [];
+
+  for (const r of snapshot.open_races) {
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    const primary = primaryById.get(r.id);
+    if (primary) {
+      out.push({ params: { id: r.id }, props: { family: primary } });
+      continue;
+    }
+    const prop = backlogProposals.find((p) => norm(p.id) === norm(r.id));
+    out.push({
+      params: { id: r.id },
+      props: {
+        family: {
+          id: r.id,
+          title: r.title,
+          family: r.family || prop?.area || 'Classical algorithms',
+          phase: 'open',
+          cases: r.cases ?? [],
+          task: r.summary || prop?.check_summary || r.title,
+          required_result: prop?.check_summary || r.summary || 'Exact verified solution matching frozen case contract.',
+          proposed_work_unit: r.work_unit,
+          publication: 'open',
+          record_enabled: r.record_enabled,
+          dispatch_enabled: r.dispatch_enabled,
+          domain: 'General computing',
+          reference_ids: [],
+          blockers: [],
+          status: r.status,
+          spec_version: r.spec_version,
+          maturity_level: 4,
+          maturity_label: 'OPEN',
+          missing_primitives: [],
+          search_space_status: r.search_space_status,
+          search_space_note: r.search_space_note,
+          readiness_status: prop?.readiness_status ?? null,
+          exclusion_reason: prop?.exclusion_reason ?? null,
+          required_repair: prop?.required_repair ?? null,
+        },
+      },
     });
-  return [...primaryPaths, ...classicalPaths];
+  }
+
+  for (const arch of snapshot.solved_archive ?? []) {
+    if (seen.has(arch.race_id)) continue;
+    seen.add(arch.race_id);
+    const primary = primaryById.get(arch.race_id);
+    if (primary) {
+      out.push({ params: { id: arch.race_id }, props: { family: primary } });
+    } else {
+      out.push({
+        params: { id: arch.race_id },
+        props: {
+          family: {
+            id: arch.race_id,
+            title: arch.title,
+            family: 'Solved archive',
+            phase: 'closed',
+            cases: [],
+            task: arch.summary ?? arch.title,
+            required_result: 'Formally optimal archived challenge.',
+            proposed_work_unit: arch.work_unit,
+            publication: 'closed',
+            record_enabled: false,
+            dispatch_enabled: false,
+            domain: 'General computing',
+            reference_ids: [],
+            status: 'retired',
+            spec_version: arch.spec_version,
+            search_space_status: 'closed',
+          },
+        },
+      });
+    }
+  }
+  return out;
 };
 
 function formatShape(shape: Record<string, number | string>): string {
@@ -72,7 +122,21 @@ export const GET: APIRoute = ({ props }) => {
   const limits = contract?.resource_limits;
   const numerical = contract?.numerical_contract;
   const maturityLevel = family.maturity_level ?? 0;
-  const maturityLabel = family.maturity_label ?? 'CATALOGUED';
+  const rawMaturity = family.maturity_label ?? 'CATALOGUED';
+  const maturityLabel =
+    rawMaturity === 'COMPETITION_READY'
+      ? 'Competition ready'
+      : rawMaturity === 'OPEN'
+        ? 'Open'
+        : rawMaturity === 'FORMALISED'
+          ? 'Formalised'
+          : rawMaturity === 'EXECUTABLE'
+            ? 'Executable'
+            : rawMaturity === 'SPECIFIED'
+              ? 'Specified'
+              : rawMaturity === 'CATALOGUED'
+                ? 'Catalogued'
+                : rawMaturity.replaceAll('_', ' ');
   const missingPrimitives = family.missing_primitives ?? [];
   const pkg = family.package_info;
   const isTimingOnly = contract?.cost_metric?.timing_only ?? family.proposed_work_unit === null;
@@ -96,17 +160,27 @@ export const GET: APIRoute = ({ props }) => {
           'Two independent reviewer sign-offs required before opening competitive intake',
         ];
 
+  const perCaseStatuses = family.cases.map((c) => ({
+    caseId: c.case_id,
+    status: approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status ?? approved?.search_space_status ?? family.search_space_status ?? 'open',
+  }));
+  const ssSummary = buildSearchSpaceSummary(perCaseStatuses);
+  const eligibilityInput = approved ?? {
+    lifecycle_state: family.phase === 'closed' ? 'closed' : 'open',
+    search_space_status: family.search_space_status ?? 'open',
+    cases: family.cases,
+  };
+  const assignableCaseIds = getAssignableCaseIds(eligibilityInput);
+  const excludedCases = getExcludedCases(eligibilityInput);
   const caseLines = family.cases.map((c) => {
     const st = approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status;
-    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}`;
+    const isTarget = assignableCaseIds.includes(c.case_id);
+    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}${isTarget ? ' [BOT_ELIGIBLE: true]' : ' [EXCLUDED FROM SEARCH -- DO NOT TARGET]'}`;
   });
-  const allStatuses = [
-    approved?.search_space_status,
-    family.search_space_status,
-    ...family.cases.map((c) => approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status),
-  ];
   const hasVerifierLimited =
-    allStatuses.includes('verifier_limited') || allStatuses.includes('potentially_verifier_limited');
+    ssSummary.limitedCases.length > 0 || ssSummary.potentialCases.length > 0;
+  const readinessEntry = snapshot.readiness_summary?.[family.id];
+  const exclusionReason = family.exclusion_reason ?? readinessEntry?.exclusion_reason ?? null;
 
   const defaultKind = requiresBackward
     ? acceptedKinds.includes('cbean')
@@ -128,10 +202,18 @@ export const GET: APIRoute = ({ props }) => {
     `Activation status: ${statusLabel}${approved ? '' : ' (not open for competitive intake)'}`,
     `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} — ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
     'GPU-assisted private discovery: allowed ONLY with explicit local operator permission (non-competitive development evidence).',
-    ...(isTimingOnly ? [`Official GPU benchmarking: disabled_by_policy — ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`] : []),
+    ...(isTimingOnly ? [`Official GPU benchmarking: disabled pending dedicated isolated operators -- ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`] : []),
+    ...(exclusionReason ? [`Draft / readiness note: ${exclusionReason}${readinessEntry?.required_repair ? ` (repair needed: ${readinessEntry.required_repair})` : ''}`] : []),
+    `BOT_ELIGIBLE: ${String(assignableCaseIds.length > 0)}`,
+    ...(assignableCaseIds.length > 0
+      ? [`ASSIGNABLE CASES FOR SEARCH: ${assignableCaseIds.join(', ')}`]
+      : ['DO NOT TARGET WITH ALGORITHM SEARCH -- no cases are currently open for search compute.']),
+    ...(excludedCases.length > 0
+      ? [`EXCLUDED FROM SEARCH -- DO NOT TARGET: ${excludedCases.map((e) => `${e.caseId} (${e.status})`).join(', ')}`]
+      : []),
     ...(hasVerifierLimited
       ? [
-          `Search space warning: ${allStatuses.includes('verifier_limited') ? 'verifier_limited' : 'potentially_verifier_limited'} -- ${VERIFIER_LIMITED_MESSAGE}`,
+          `Search space status: ${ssSummary.detail} -- ${VERIFIER_LIMITED_MESSAGE}`,
         ]
       : []),
     ...(raceIssues.length > 0
@@ -182,7 +264,7 @@ export const GET: APIRoute = ({ props }) => {
     '',
     `- Family page: ${SITE_ORIGIN}races/${family.id}/`,
     `- Canonical contracts: ${SOURCE_REPO_URL}/blob/main/challenges/contracts/races.json`,
-    `- Spec status: ${hasServedSbean ? `Clean-room draft .sbean package served (${pkg?.version ?? 'v1'})` : `Specification / catalogue draft only (L${maturityLevel} ${maturityLabel}); no downloadable .sbean file served yet.`}`,
+    `- Spec status: ${hasServedSbean ? `Clean-room ${approved ? '' : 'draft '}.sbean package served (${pkg?.version ?? 'v1'})` : `Specification / catalogue draft only (L${maturityLevel} ${maturityLabel}); no downloadable .sbean file served yet.`}`,
     ...(pkg?.has_package
       ? [
           ...(pkg.reference_sbean_path
@@ -191,9 +273,10 @@ export const GET: APIRoute = ({ props }) => {
           ...(pkg.baseline_sbean_path
             ? [`- Baseline .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/baseline.sbean (sha256: ${pkg.baseline_sbean_sha256 ?? 'unknown'})`]
             : []),
-          ...(pkg.example_sbeans ?? []).map(
-            (ex) => `- Example .sbean: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/examples/${ex.name} (sha256: ${ex.sha256})`
-          ),
+          ...(pkg.example_sbeans ?? []).map((ex) => {
+            const matchesExcluded = excludedCases.some((e) => ex.name.includes(e.caseId));
+            return `- Example .sbean${matchesExcluded ? ' [reference only -- do NOT target for search]' : ''}: ${SITE_ORIGIN}challenges/${family.id}/${pkg.version ?? 'v1'}/examples/${ex.name} (sha256: ${ex.sha256})`;
+          }),
         ]
       : []),
     '',
@@ -217,7 +300,7 @@ export const GET: APIRoute = ({ props }) => {
         ]
       : []),
     ...(isTimingOnly
-      ? [`Official GPU benchmarking status: disabled_by_policy -- ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`]
+      ? [`Official GPU benchmarking status: disabled pending dedicated isolated operators -- ${snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.'}`]
       : []),
     ...(hasGmLicenceHold
       ? [

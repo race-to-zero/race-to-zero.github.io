@@ -11,6 +11,7 @@ export const PROMPT_SENTENCE = `Read ${PROMPT_TARGET_URL} and follow it.`;
 export const LEGACY_ROOT_PROMPT_SENTENCE = `Read ${SITE_ORIGIN} and follow it.`;
 
 export const GITHUB_ORG_URL = 'https://github.com/race-to-zero';
+export const DISCORD_INVITE_URL = 'https://discord.gg/JEJET6vzD9';
 export const FLAGSHIP_REPO_URL = 'https://github.com/race-to-zero/open-algorithm-agents';
 export const FLAGSHIP_REPO_ID = 1515721584;
 export const ENGINE_REPO_URL = 'https://github.com/race-to-zero/race-to-zero-engine';

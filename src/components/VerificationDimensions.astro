@@ -2,6 +2,9 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import rawSnapshot from '../data/snapshot.json';
+import type { SnapshotV1 } from '../types/snapshot';
+
 export interface VerificationDimensionEntry {
   status: string;
   label?: string;
@@ -17,6 +20,8 @@ export interface Props {
 }
 
 const { dimensions = null, raceId, compact = false } = Astro.props;
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+const openRace = raceId ? snapshot.open_races.find((r) => r.id === raceId) ?? null : null;
 
 const DEFAULT_DIMENSIONS: Array<{
   key: string;
@@ -24,16 +29,31 @@ const DEFAULT_DIMENSIONS: Array<{
   method: string;
   defaultStatus: string;
 }> = [
-  { key: 'format_valid', label: 'Format validated', method: 'Strict .sbean v1 / RFC 8259 JSON parser', defaultStatus: 'pending' },
-  { key: 'structural_safety', label: 'Structural safety gate', method: 'Positive 28-node AST & capsule key allowlists', defaultStatus: 'pending' },
-  { key: 'resource_bounds', label: 'Resource bounds', method: 'Loop depth, trip counts, expanded ops & memory caps', defaultStatus: 'pending' },
-  { key: 'bean_strict_check', label: 'Bean strict check', method: 'beanc + Lean v4.36.0 (compilation ≠ proof)', defaultStatus: 'not_run' },
-  { key: 'semantic_correctness', label: 'Mathematical correctness', method: 'Exact contract replay against frozen inputs', defaultStatus: 'pending' },
-  { key: 'numerical_compliance', label: 'Numerical compliance', method: 'Declared precision, rounding & error bounds', defaultStatus: 'pending' },
-  { key: 'gradient_completeness', label: 'Gradient completeness', method: 'Full dQ/dK/dV or dX/dW backward obligation', defaultStatus: 'pending' },
-  { key: 'cost_accounting', label: 'Cost accounting', method: 'Frozen work metric incl. padding & recompute', defaultStatus: 'pending' },
-  { key: 'lean_kernel_replay', label: 'Lean 4 kernel replay', method: 'Pinned Lean 4.14.0 theorem & axiom audit', defaultStatus: 'pending' },
-  { key: 'empirical_performance', label: 'Empirical GPU performance', method: 'Separate T0–T3 federated timing (never conflated)', defaultStatus: 'unmeasured' },
+  { key: 'format_valid', label: 'Format validated', method: 'Strict .sbean parser', defaultStatus: openRace ? 'passed' : 'pending' },
+  { key: 'structural_safety', label: 'Structural safety gate', method: 'Positive AST allowlist', defaultStatus: openRace ? 'passed' : 'pending' },
+  { key: 'resource_bounds', label: 'Resource bounds', method: 'Loop depth, trip counts, expanded ops & memory caps', defaultStatus: openRace ? 'passed' : 'pending' },
+  { key: 'bean_strict_check', label: 'Bean strict check', method: 'Direct .sbean lowering (compilation != proof)', defaultStatus: 'not_run' },
+  {
+    key: 'semantic_correctness',
+    label: 'Mathematical correctness',
+    method: openRace?.lean_theorem ?? openRace?.lean_module ?? 'Exact contract replay against frozen inputs',
+    defaultStatus: openRace?.lean_theorem ? 'passed' : 'pending',
+  },
+  { key: 'numerical_compliance', label: 'Numerical compliance', method: openRace?.precision ?? 'Declared precision & exact bounds', defaultStatus: openRace ? 'passed' : 'pending' },
+  { key: 'gradient_completeness', label: 'Gradient completeness', method: 'Forward / non-gradient or full backward obligation', defaultStatus: openRace ? 'not_applicable' : 'pending' },
+  {
+    key: 'cost_accounting',
+    label: 'Cost accounting',
+    method: openRace?.work_unit ?? 'Frozen work metric',
+    defaultStatus: openRace?.work_unit ? 'passed' : 'pending',
+  },
+  {
+    key: 'lean_kernel_replay',
+    label: 'Lean 4 kernel replay',
+    method: openRace?.lean_theorem ? `Lean 4.14.0 (${openRace.lean_theorem})` : 'Pinned Lean 4.14.0 theorem & axiom audit',
+    defaultStatus: openRace?.lean_theorem ? 'passed' : 'pending',
+  },
+  { key: 'empirical_performance', label: 'Empirical GPU performance', method: 'Separate paired timing (planned)', defaultStatus: 'unmeasured' },
 ];
 
 function classifyStatus(raw: string): { symbol: string; tone: 'ok' | 'bad' | 'pending' | 'na'; text: string } {

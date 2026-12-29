@@ -44,8 +44,12 @@ export const GET: APIRoute = () => {
       : null;
 
   const paths = new Set<string>(STATIC_PATHS);
-  for (const family of snapshot.families) {
-    paths.add(`races/${encodeURIComponent(family.id)}/`);
+  // Rule A: include ONLY open races and solved archive races (matching races/[id] getStaticPaths).
+  for (const race of snapshot.open_races) {
+    paths.add(`races/${encodeURIComponent(race.id)}/`);
+  }
+  for (const arch of snapshot.solved_archive ?? []) {
+    paths.add(`races/${encodeURIComponent(arch.race_id)}/`);
   }
   for (const entry of snapshot.entries) {
     paths.add(`entries/${encodeURIComponent(entry.id)}/`);

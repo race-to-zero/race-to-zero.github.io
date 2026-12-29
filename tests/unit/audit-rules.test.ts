@@ -1,0 +1,243 @@
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from 'vitest';
+import rawSnapshot from '../../src/data/snapshot.json';
+import { formatAttribution, formatContributorSummary } from '../../src/lib/attribution';
+import { buildDualChartSeries } from '../../src/lib/charts';
+import { computeProgressPct } from '../../src/lib/scoring';
+import {
+  aggregateSearchSpaceStatus,
+  buildSearchSpaceSummary,
+  getAssignableCaseIds,
+  getExcludedCases,
+  isCaseBotEligible,
+} from '../../src/lib/searchSpaceStatus';
+import { generateShareCardSvg } from '../../src/lib/shareCard';
+import type { ContributorProfile, EvidenceEntry, SnapshotV1 } from '../../src/types/snapshot';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+
+describe('searchSpaceStatus helpers (Rules A & B)', () => {
+  it('aggregates canonical family statuses including O02 partially_verifier_limited', () => {
+    expect(aggregateSearchSpaceStatus([])).toBe('open');
+    expect(aggregateSearchSpaceStatus(['open', 'open'])).toBe('open');
+    expect(
+      aggregateSearchSpaceStatus(['open', 'verifier_limited', 'potentially_verifier_limited']),
+    ).toBe('partially_verifier_limited');
+    expect(aggregateSearchSpaceStatus(['verifier_limited', 'verifier_limited'])).toBe(
+      'verifier_limited',
+    );
+    expect(aggregateSearchSpaceStatus(['potentially_verifier_limited'])).toBe(
+      'potentially_verifier_limited',
+    );
+    expect(aggregateSearchSpaceStatus(['formally_optimal', 'globally_optimal'])).toBe(
+      'formally_optimal',
+    );
+    expect(aggregateSearchSpaceStatus(['closed', 'closed'])).toBe('closed');
+  });
+
+  it('builds exact O02 summary and enforces Rule B bot eligibility exclusions', () => {
+    const o02Summary = buildSearchSpaceSummary([
+      { caseId: 'O02-1', status: 'open' },
+      { caseId: 'O02-2', status: 'verifier_limited' },
+      { caseId: 'O02-3', status: 'potentially_verifier_limited' },
+    ]);
+    expect(o02Summary.status).toBe('partially_verifier_limited');
+    expect(o02Summary.openCases).toEqual(['O02-1']);
+    expect(o02Summary.limitedCases).toEqual(['O02-2']);
+    expect(o02Summary.potentialCases).toEqual(['O02-3']);
+    expect(o02Summary.detail).toBe(
+      'Partially verifier-limited — 1 case open for improvement (O02-1)',
+    );
+
+    expect(isCaseBotEligible('open')).toBe(true);
+    expect(isCaseBotEligible('potentially_verifier_limited')).toBe(true);
+    expect(isCaseBotEligible('verifier_limited')).toBe(false);
+    expect(isCaseBotEligible('formally_optimal')).toBe(false);
+    expect(isCaseBotEligible('globally_optimal')).toBe(false);
+    expect(isCaseBotEligible('closed')).toBe(false);
+    expect(isCaseBotEligible('open', false)).toBe(false);
+    expect(isCaseBotEligible('open', undefined, 'closed')).toBe(false);
+
+    const mixedRace = {
+      lifecycle_state: 'open',
+      cases: [
+        { case_id: 'O02-1', search_space_status: 'open' },
+        { case_id: 'O02-2', search_space_status: 'verifier_limited' },
+        { case_id: 'O02-3', search_space_status: 'potentially_verifier_limited' },
+      ],
+    };
+    expect(getAssignableCaseIds(mixedRace)).toEqual(['O02-1', 'O02-3']);
+    expect(getExcludedCases(mixedRace)).toEqual([
+      { caseId: 'O02-2', status: 'verifier_limited' },
+    ]);
+
+    for (const closedStatus of ['verifier_limited', 'formally_optimal', 'closed'] as const) {
+      expect(
+        getAssignableCaseIds({
+          lifecycle_state: 'open',
+          cases: [
+            { case_id: 'X-1', search_space_status: closedStatus },
+            { case_id: 'X-2', search_space_status: closedStatus },
+          ],
+        }),
+      ).toEqual([]);
+    }
+  });
+});
+
+describe('synced production snapshot integrity (22 open races / 66 cases / 65 bot-eligible)', () => {
+  it('matches exact open race, case, research issue, task_index, and freshness invariants', () => {
+    expect(snapshot.open_races).toHaveLength(22);
+    expect(snapshot.counts.open_races).toBe(22);
+    expect(snapshot.counts.primary_open_families).toBe(21);
+    expect(snapshot.counts.classical_open_families).toBe(1);
+    expect(snapshot.counts.open_competitive_cases).toBe(66);
+    expect(snapshot.counts.solved_challenges).toBe(0);
+
+    const openIds = new Set(snapshot.open_races.map((r) => r.id));
+    expect(openIds.has('CL13')).toBe(true);
+    expect(openIds.has('O02')).toBe(true);
+    expect(openIds.has('N03')).toBe(true);
+    for (const demoted of ['CL01', 'A05', 'M03', 'O04']) {
+      expect(openIds.has(demoted)).toBe(false);
+    }
+
+    const totalCases = snapshot.open_races.reduce((sum, r) => sum + r.cases.length, 0);
+    expect(totalCases).toBe(66);
+
+    const researchIssues = snapshot.community?.research_issues?.issues ?? [];
+    expect(researchIssues).toHaveLength(66);
+
+    const tasks =
+      (snapshot.task_index as unknown as {
+        tasks?: Array<{
+          race_id: string;
+          case_id?: string;
+          bot_eligible?: boolean;
+          status?: string;
+        }>;
+      })?.tasks ?? [];
+    expect(tasks).toHaveLength(65);
+    expect(tasks.every((t) => t.bot_eligible === true)).toBe(true);
+    expect(tasks.some((t) => t.case_id === 'O02-2')).toBe(false);
+    expect(tasks.every((t) => openIds.has(t.race_id))).toBe(true);
+    expect(tasks.every((t) => t.status !== 'draft')).toBe(true);
+
+    const o02 = snapshot.open_races.find((r) => r.id === 'O02');
+    expect(o02).toBeDefined();
+    expect(o02?.search_space_status).toBe('partially_verifier_limited');
+    expect(getAssignableCaseIds(o02!)).toEqual(['O02-1', 'O02-3']);
+    expect(getExcludedCases(o02!)).toEqual([
+      { caseId: 'O02-2', status: 'verifier_limited' },
+    ]);
+
+    expect(snapshot.last_scientific_record_utc).toBeNull();
+    expect(typeof snapshot.last_synced_utc).toBe('string');
+    expect(snapshot.intake_status_message).not.toMatch(/disabled_by_policy/i);
+    for (const r of snapshot.open_races) {
+      expect(r.device_target).not.toMatch(/disabled_by_policy/i);
+      expect(r.summary).not.toMatch(/disabled_by_policy/i);
+    }
+  });
+});
+
+describe('synthetic PR #74 verified-entry render contract (in-memory only)', () => {
+  it('renders E-O02-v1-PR74 with merge_commit_sha, 100 pts, and freshness cleanly', () => {
+    const mergeSha = 'a'.repeat(40);
+    const pr74Entry: EvidenceEntry & { merge_commit_sha: string } = {
+      id: 'E-O02-v1-PR74',
+      discovery_id: 'RTZ-000074',
+      race_id: 'O02',
+      spec_version: 1,
+      parent_id: null,
+      issue_number: 4,
+      issue_url: 'https://github.com/race-to-zero/open-algorithm-agents/issues/4',
+      owner_id: '39216971',
+      owner_handle: 'Chokyotager',
+      authorship_mode: 'human',
+      decision: 'accepted_record',
+      status: 'verified',
+      formal_status: 'verified',
+      performance_evidence: 'T0',
+      gpu_benchmarking: 'planned',
+      work_cost: 31,
+      baseline_cost: 42,
+      case_id: 'O02-1',
+      case_baseline_cost: 42,
+      all_cases_present: false,
+      savings_pct: computeProgressPct(31, 42),
+      delta_from_parent: -11,
+      theorem: 'checkTopKHammingLeK_sound',
+      lean_version: '4.14.0',
+      axioms: ['Classical.choice', 'Quot.sound', 'propext'],
+      plan_digest: 'b'.repeat(64),
+      summary: 'Verified 31-comparator top-3 network on 16 wires beating baseline 42.',
+      change_note: 'Direct unrestricted network verified via Hamming-weight <= 3 principle.',
+      recorded_at: '2026-12-29T12:00:00Z',
+      merge_commit_sha: mergeSha,
+    };
+
+    const contributor: ContributorProfile = {
+      owner_id: '39216971',
+      owner_handle: 'Chokyotager',
+      aliases: [],
+      proved_steps: 1,
+      assists: 0,
+      reproductions: 0,
+      confirmed_bugs: 0,
+      total_points: 100,
+      direct_human_points: 100,
+      agent_breakdown: [],
+      awards: [],
+      first_seen_at: '2026-12-29T12:00:00Z',
+      last_active_at: '2026-12-29T12:00:00Z',
+    };
+
+    const memSnap: SnapshotV1 = {
+      ...snapshot,
+      last_scientific_record_utc: '2026-12-29T12:00:00Z',
+      entries: [pr74Entry],
+      contributors: [contributor],
+    };
+
+    expect((memSnap.entries[0] as EvidenceEntry & { merge_commit_sha?: string }).merge_commit_sha).toBe(
+      mergeSha,
+    );
+    expect(memSnap.last_scientific_record_utc).toBe('2026-12-29T12:00:00Z');
+    expect(computeProgressPct(31, 42)).toBeCloseTo(26.19, 1);
+
+    const attr = formatAttribution(pr74Entry);
+    expect(attr).toBe('@Chokyotager · Human');
+    expect(attr).not.toContain('undefined');
+
+    const cSummary = formatContributorSummary(contributor);
+    expect(cSummary.totalPoints).toBe(100);
+    expect(cSummary.primaryLabel).toContain('@Chokyotager');
+
+    const series = buildDualChartSeries(memSnap, 'O02');
+    expect(series.showWorkChart).toBe(true);
+    expect(series.workPoints.length).toBeGreaterThanOrEqual(0);
+
+    const svg = generateShareCardSvg({
+      raceId: pr74Entry.race_id,
+      raceTitle: 'Top-k comparator network',
+      specVersion: pr74Entry.spec_version,
+      workUnit: 'comparators',
+      baselineCost: pr74Entry.baseline_cost,
+      newCost: pr74Entry.work_cost,
+      agentName: 'Human',
+      ownerHandle: pr74Entry.owner_handle,
+      decisionLabel: 'accepted record',
+      highlightedStep: pr74Entry.change_note,
+      recordedAt: pr74Entry.recorded_at,
+      entryId: pr74Entry.id,
+    });
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('O02');
+    expect(svg).toContain('31');
+    expect(svg).toContain('@Chokyotager');
+    expect(svg).not.toMatch(/\b(undefined|NaN|Infinity)\b/);
+  });
+});

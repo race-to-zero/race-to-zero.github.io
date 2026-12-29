@@ -197,8 +197,10 @@ const gpuSummary = timing
         <li><strong>Formal status:</strong> <code>{formalStatus}</code> (separate from wall-clock timing)</li>
         <li><strong>Performance evidence:</strong> <code class="tabular">{perfTier}</code> (<code>T0</code>–<code>T3</code>; a proved work reduction is never a wall-clock speedup claim)</li>
         <li>
-          <strong>GPU benchmarking:</strong> <code>{gpuPolicy}</code>
-          {gpuPolicy === 'disabled_by_policy' && ' — planned for a future release; no GPU is required.'}
+          <strong>GPU benchmarking:</strong>{' '}
+          {gpuPolicy === 'disabled_by_policy'
+            ? 'Planned for a future release — no GPU is required.'
+            : <code>{gpuPolicy}</code>}
         </li>
       </ul>
       {timings.length > 0 ? (
@@ -223,7 +225,7 @@ const gpuSummary = timing
       ) : (
         <p>
           {gpuPolicy === 'disabled_by_policy'
-            ? 'GPU benchmarking is disabled by policy in this launch profile and planned for a future release.'
+            ? 'GPU benchmarking is planned for a future release; no GPU is required.'
             : 'No GPU timing measurement is attached to this entry.'}
         </p>
       )}
