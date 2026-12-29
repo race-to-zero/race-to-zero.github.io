@@ -95,6 +95,22 @@ export interface MemSchedSummary {
   instrCount: number;
 }
 
+export interface FusionRematDagSummary {
+  name: string;
+  capacity: number;
+  allowRecompute: boolean;
+  instrCount: number;
+}
+
+export interface DynMaskCoverSummary {
+  name: string;
+  numQ: number;
+  numK: number;
+  claimedCost: number | null;
+  tileCount: number;
+  residualCount: number;
+}
+
 export interface BilinTensorSummary {
   name: string;
   nA: number;
@@ -129,6 +145,8 @@ export interface SbeanAlgSummary {
   bitdag?: BitDagSummary;
   tropdag?: TropDagSummary;
   memsched?: MemSchedSummary;
+  fusionRematDag?: FusionRematDagSummary;
+  dynMaskCover?: DynMaskCoverSummary;
   bilinTensor?: BilinTensorSummary;
   polyApprox?: PolyApproxSummary;
   quantLinear?: QuantLinearSummary;
@@ -296,6 +314,13 @@ const TROPDAG_MAX_CONST_ABS = 10_000;
 const MEMSCHED_MAX_CAPACITY = 64;
 const MEMSCHED_MAX_INSTRS = 512;
 const MEMSCHED_MAX_ID = 255;
+const FUSION_REMAT_MAX_CAPACITY = 256;
+const FUSION_REMAT_MAX_INSTRS = 512;
+const FUSION_REMAT_MAX_ID = 255;
+const DYN_MASK_MAX_DIM = 64;
+const DYN_MASK_MAX_TILES = 512;
+const DYN_MASK_MAX_RESIDUAL = 4_096;
+const DYN_MASK_MAX_COST = 1_000_000_000;
 const BILIN_TENSOR_MAX_DIM = 64;
 const BILIN_TENSOR_MAX_DENOM = 1_000_000;
 const BILIN_TENSOR_MAX_TERMS = 128;
@@ -1857,6 +1882,269 @@ function validateSbeanAlg(
       continue;
     }
 
+    if (/^fusion_remat_dag\b/.test(rest)) {
+      const fm =
+        /^fusion_remat_dag\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*capacity\s*:\s*([0-9]+)\s*,\s*allow_recompute\s*:\s*(true|false)\s*\)\s*\{/.exec(
+          rest,
+        );
+      if (!fm) {
+        errors.push(
+          `${lc}: Invalid fusion_remat_dag header. Expected "fusion_remat_dag <name>(capacity: <C>, allow_recompute: <true|false>) { ... }".`,
+        );
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const fOpen = openIdx + 1 + pos + fm[0].length - 1;
+      const fClose = findMatchingBrace(cleaned, fOpen);
+      if (fClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in fusion_remat_dag ${fm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.fusionRematDag) {
+        errors.push(`${lc}: Duplicate fusion_remat_dag declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = fm[1]!;
+      const capacity = parseCanonNatToken(fm[2]!);
+      const allowRecompute = fm[3] === 'true';
+      if (capacity === null || capacity < 1 || capacity > FUSION_REMAT_MAX_CAPACITY) {
+        errors.push(`${lc}: fusion_remat_dag capacity (${fm[2]}) must be in 1..${FUSION_REMAT_MAX_CAPACITY}.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(
+        cleaned.slice(fOpen + 1, fClose),
+        fOpen + 1,
+        cleaned,
+        baseLine,
+        `fusion_remat_dag ${name}`,
+        errors,
+      );
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        let instrCount = 0;
+        const seenComputes = new Set<number>();
+        for (const { stmt, lc: slc } of stmts) {
+          const im = /^(load|compute|store|evict)\s*\(\s*([^)]*)\s*\)$/.exec(stmt);
+          if (!im) {
+            errors.push(
+              `${slc}: Invalid statement inside fusion_remat_dag ${name}: "${stmt.slice(0, 48)}". Expected load|compute|store|evict(<nat>);`,
+            );
+            markSyntax();
+            continue;
+          }
+          const op = im[1]!;
+          const rawId = im[2]!.trim();
+          const id = parseCanonNatToken(rawId);
+          if (id === null) {
+            errors.push(
+              `${slc}: fusion_remat_dag ${op}(${rawId}) requires a non-negative integer id in 0..${FUSION_REMAT_MAX_ID}.`,
+            );
+            markSyntax();
+          } else if (id > FUSION_REMAT_MAX_ID) {
+            errors.push(`${slc}: fusion_remat_dag ${op}(${id}) id out of bounds (max ${FUSION_REMAT_MAX_ID}).`);
+            markLimit();
+          } else if (op === 'compute') {
+            if (!allowRecompute && seenComputes.has(id)) {
+              errors.push(
+                `${slc}: fusion_remat_dag duplicate compute(${id}) disallowed when allow_recompute is false.`,
+              );
+              markSyntax();
+            }
+            seenComputes.add(id);
+          }
+          instrCount += 1;
+          if (instrCount > FUSION_REMAT_MAX_INSTRS) {
+            errors.push(
+              `${slc}: fusion_remat_dag instruction count (${instrCount}) exceeds max ${FUSION_REMAT_MAX_INSTRS}.`,
+            );
+            markLimit();
+            break;
+          }
+        }
+        if (instrCount < 1) {
+          errors.push(
+            `${lc}: fusion_remat_dag ${name} requires at least 1 instruction (1..${FUSION_REMAT_MAX_INSTRS}).`,
+          );
+          markSyntax();
+        }
+        astNodes += 1 + instrCount;
+        algSummary.fusionRematDag = {
+          name,
+          capacity: capacity ?? 0,
+          allowRecompute,
+          instrCount,
+        };
+      }
+      pos = fClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    if (/^dyn_mask_cover\b/.test(rest)) {
+      const dm =
+        /^dyn_mask_cover\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*num_q\s*:\s*([0-9]+)\s*,\s*num_k\s*:\s*([0-9]+)(?:\s*,\s*claimed_cost\s*:\s*([0-9]+))?\s*\)\s*\{/.exec(
+          rest,
+        );
+      if (!dm) {
+        errors.push(
+          `${lc}: Invalid dyn_mask_cover header. Expected "dyn_mask_cover <name>(num_q: <Q>, num_k: <K>[, claimed_cost: <C>]) { ... }".`,
+        );
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const dOpen = openIdx + 1 + pos + dm[0].length - 1;
+      const dClose = findMatchingBrace(cleaned, dOpen);
+      if (dClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in dyn_mask_cover ${dm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.dynMaskCover) {
+        errors.push(`${lc}: Duplicate dyn_mask_cover declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = dm[1]!;
+      const numQ = parseCanonNatToken(dm[2]!);
+      const numK = parseCanonNatToken(dm[3]!);
+      const claimedCost = dm[4] !== undefined ? parseCanonNatToken(dm[4]) : null;
+      if (numQ === null || numQ < 1 || numQ > DYN_MASK_MAX_DIM) {
+        errors.push(`${lc}: dyn_mask_cover num_q (${dm[2]}) must be in 1..${DYN_MASK_MAX_DIM}.`);
+        markLimit();
+      }
+      if (numK === null || numK < 1 || numK > DYN_MASK_MAX_DIM) {
+        errors.push(`${lc}: dyn_mask_cover num_k (${dm[3]}) must be in 1..${DYN_MASK_MAX_DIM}.`);
+        markLimit();
+      }
+      if (dm[4] !== undefined && (claimedCost === null || claimedCost > DYN_MASK_MAX_COST)) {
+        errors.push(`${lc}: dyn_mask_cover claimed_cost (${dm[4]}) must be in 0..${DYN_MASK_MAX_COST}.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(
+        cleaned.slice(dOpen + 1, dClose),
+        dOpen + 1,
+        cleaned,
+        baseLine,
+        `dyn_mask_cover ${name}`,
+        errors,
+      );
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        let tileCount = 0;
+        let residualCount = 0;
+        const safeQ = numQ ?? 0;
+        const safeK = numK ?? 0;
+        for (const { stmt, lc: slc } of stmts) {
+          const tm = /^(full|partial)\s*\(\s*([^)]*)\s*\)\s*(\[[\s\S]*\])?$/.exec(stmt);
+          if (!tm) {
+            errors.push(
+              `${slc}: Invalid statement inside dyn_mask_cover ${name}: "${stmt.slice(0, 48)}". Expected full(r0, c0, h, w); or partial(r0, c0, h, w) [(rq, rk), ...];`,
+            );
+            markSyntax();
+            continue;
+          }
+          const kind = tm[1]!;
+          const rawArgs = tm[2]!.split(',').map((s) => s.trim());
+          const rawRes = tm[3];
+          if (rawArgs.length !== 4) {
+            errors.push(`${slc}: dyn_mask_cover ${kind}() requires exactly 4 arguments (r0, c0, h, w).`);
+            markSyntax();
+            continue;
+          }
+          if (kind === 'full' && rawRes !== undefined) {
+            errors.push(`${slc}: dyn_mask_cover full() tile must not include a residual list.`);
+            markSyntax();
+            continue;
+          }
+          if (kind === 'partial' && rawRes === undefined) {
+            errors.push(`${slc}: dyn_mask_cover partial() tile requires a residual list [(rq, rk), ...].`);
+            markSyntax();
+            continue;
+          }
+          const r0 = parseCanonNatToken(rawArgs[0]!);
+          const c0 = parseCanonNatToken(rawArgs[1]!);
+          const h = parseCanonNatToken(rawArgs[2]!);
+          const w = parseCanonNatToken(rawArgs[3]!);
+          if (r0 === null || c0 === null || h === null || w === null) {
+            errors.push(`${slc}: dyn_mask_cover ${kind}() arguments must be canonical non-negative integers.`);
+            markSyntax();
+            continue;
+          }
+          tileCount += 1;
+          if (tileCount > DYN_MASK_MAX_TILES) {
+            errors.push(`${slc}: dyn_mask_cover tile count (${tileCount}) exceeds max ${DYN_MASK_MAX_TILES}.`);
+            markLimit();
+            break;
+          }
+          if (safeQ >= 1 && safeK >= 1) {
+            if (r0 >= safeQ || h < 1 || r0 + h > safeQ) {
+              errors.push(`${slc}: dyn_mask_cover ${name} tile row span [${r0}, ${r0 + h}) out of [0, ${safeQ}).`);
+              markSyntax();
+            }
+            if (c0 >= safeK || w < 1 || c0 + w > safeK) {
+              errors.push(`${slc}: dyn_mask_cover ${name} tile col span [${c0}, ${c0 + w}) out of [0, ${safeK}).`);
+              markSyntax();
+            }
+          }
+          if (kind === 'partial' && rawRes !== undefined) {
+            const inner = rawRes.slice(1, -1).trim();
+            if (inner.length > 0) {
+              const pairs = splitTopLevelBracketArgs(inner);
+              if (pairs === null) {
+                errors.push(`${slc}: dyn_mask_cover ${name} malformed residual cell list.`);
+                markSyntax();
+              } else {
+                let prevKey = -1;
+                for (const pTok of pairs) {
+                  const pm = /^\(\s*([0-9]+)\s*,\s*([0-9]+)\s*\)$/.exec(pTok);
+                  if (!pm) {
+                    errors.push(`${slc}: dyn_mask_cover ${name} residual entry "${pTok.slice(0, 32)}" must be (rq, rk).`);
+                    markSyntax();
+                    continue;
+                  }
+                  const rq = parseCanonNatToken(pm[1]!);
+                  const rk = parseCanonNatToken(pm[2]!);
+                  if (rq === null || rk === null) {
+                    errors.push(`${slc}: dyn_mask_cover ${name} residual cell uses non-canonical integer.`);
+                    markSyntax();
+                    continue;
+                  }
+                  if (rq < r0 || rq >= r0 + h || rk < c0 || rk >= c0 + w) {
+                    errors.push(`${slc}: dyn_mask_cover ${name} residual cell (${rq}, ${rk}) outside tile rect.`);
+                    markSyntax();
+                  }
+                  const cellKey = rq * safeK + rk;
+                  if (safeK >= 1 && cellKey <= prevKey) {
+                    errors.push(
+                      `${slc}: dyn_mask_cover ${name} residual cells must be strictly increasing row-major.`,
+                    );
+                    markSyntax();
+                  }
+                  prevKey = cellKey;
+                  residualCount += 1;
+                  if (residualCount > DYN_MASK_MAX_RESIDUAL) {
+                    errors.push(
+                      `${slc}: dyn_mask_cover ${name} total residual cells exceed limit ${DYN_MASK_MAX_RESIDUAL}.`,
+                    );
+                    markLimit();
+                    break;
+                  }
+                }
+              }
+            }
+          }
+        }
+        astNodes += 1 + tileCount + residualCount;
+        algSummary.dynMaskCover = {
+          name,
+          numQ: safeQ,
+          numK: safeK,
+          claimedCost,
+          tileCount,
+          residualCount,
+        };
+      }
+      pos = dClose + 1 - (openIdx + 1);
+      continue;
+    }
+
     if (/^bilin_tensor\b/.test(rest)) {
       const bm =
         /^bilin_tensor\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*n_a\s*:\s*([0-9]+)\s*,\s*n_b\s*:\s*([0-9]+)\s*,\s*n_c\s*:\s*([0-9]+)\s*,\s*denom\s*:\s*([0-9]+)\s*\)\s*\{/.exec(
@@ -2843,6 +3131,8 @@ export function validateSbean(
       algRes.algSummary.bitdag ||
       algRes.algSummary.tropdag ||
       algRes.algSummary.memsched ||
+      algRes.algSummary.fusionRematDag ||
+      algRes.algSummary.dynMaskCover ||
       algRes.algSummary.bilinTensor ||
       algRes.algSummary.polyApprox ||
       algRes.algSummary.quantLinear

@@ -622,4 +622,100 @@ describe('Safe Bean v2 (#@sbean version=2) client validator', () => {
       validateSbean(mk('  quant_linear q(inputs: 129, outputs: 1) { out[0] = x0; }')).rejectionCategory,
     ).toBe('resource_limit_exceeded');
   });
+
+  it('validates fusion_remat_dag and dyn_mask_cover Wave B blocks and rejects invalid syntax/bounds', () => {
+    const mkFusion = (body: string) =>
+      [
+        '#@sbean version=2',
+        '#@kind alg',
+        '#@race ML017',
+        '#@spec_version 1',
+        '#@case ML017-1',
+        '#@parent baseline',
+        'alg ml017_case1 {',
+        body,
+        '}',
+      ].join('\n');
+
+    const okFusion = validateSbean(
+      mkFusion(
+        [
+          '  fusion_remat_dag plan(capacity: 16, allow_recompute: true) {',
+          '    load(0);',
+          '    compute(1);',
+          '    store(1);',
+          '    compute(1);',
+          '    evict(0);',
+          '  }',
+        ].join('\n'),
+      ),
+    );
+    expect(okFusion.ok).toBe(true);
+    expect(okFusion.algSummary?.fusionRematDag).toEqual({
+      name: 'plan',
+      capacity: 16,
+      allowRecompute: true,
+      instrCount: 5,
+    });
+
+    // Duplicate compute rejected when allow_recompute: false
+    expect(
+      validateSbean(
+        mkFusion('  fusion_remat_dag p(capacity: 8, allow_recompute: false) { load(0); compute(1); compute(1); }'),
+      ).errors.join(' '),
+    ).toMatch(/duplicate compute\(1\)/);
+
+    // Capacity > 256 rejected
+    expect(
+      validateSbean(mkFusion('  fusion_remat_dag p(capacity: 257, allow_recompute: true) { load(0); }')).rejectionCategory,
+    ).toBe('resource_limit_exceeded');
+
+    const mkMask = (body: string) =>
+      [
+        '#@sbean version=2',
+        '#@kind alg',
+        '#@race ML025',
+        '#@spec_version 1',
+        '#@case ML025-1',
+        '#@parent baseline',
+        'alg ml025_case1 {',
+        body,
+        '}',
+      ].join('\n');
+
+    const okMask = validateSbean(
+      mkMask(
+        [
+          '  dyn_mask_cover dmc(num_q: 8, num_k: 8, claimed_cost: 3) {',
+          '    full(0, 0, 2, 2);',
+          '    partial(2, 2, 2, 2) [(2, 2), (3, 3)];',
+          '  }',
+        ].join('\n'),
+      ),
+    );
+    expect(okMask.ok).toBe(true);
+    expect(okMask.algSummary?.dynMaskCover).toEqual({
+      name: 'dmc',
+      numQ: 8,
+      numK: 8,
+      claimedCost: 3,
+      tileCount: 2,
+      residualCount: 2,
+    });
+
+    // Residual outside tile rect rejected
+    expect(
+      validateSbean(mkMask('  dyn_mask_cover d(num_q: 8, num_k: 8) { partial(0, 0, 2, 2) [(2, 0)]; }')).errors.join(' '),
+    ).toMatch(/outside tile rect/);
+
+    // Out-of-order residual cells rejected
+    expect(
+      validateSbean(mkMask('  dyn_mask_cover d(num_q: 8, num_k: 8) { partial(0, 0, 2, 2) [(1, 0), (0, 1)]; }')).errors.join(' '),
+    ).toMatch(/strictly increasing row-major/);
+
+    // Full tile with residual list rejected
+    expect(
+      validateSbean(mkMask('  dyn_mask_cover d(num_q: 8, num_k: 8) { full(0, 0, 2, 2) [(0, 0)]; }')).errors.join(' '),
+    ).toMatch(/must not include a residual list/);
+  });
 });

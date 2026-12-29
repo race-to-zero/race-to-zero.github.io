@@ -924,6 +924,7 @@ export interface MlFrontierImpactArea {
   primary_family_count: number;
   total_related_family_count?: number;
   wave_a_open_ids: string[];
+  wave_b_open_ids?: string[];
 }
 
 export interface MlFrontierDomain {
@@ -970,6 +971,10 @@ export interface MlFrontierRoadmap {
   total_families: number;
   wave_a_open_count: number;
   wave_a_open_ids: string[];
+  wave_b_open_count?: number;
+  wave_b_open_ids?: string[];
+  ml_frontier_open_count?: number;
+  ml_frontier_open_ids?: string[];
   counts_by_status: Record<string, number>;
   counts_by_priority?: Record<string, number>;
   counts_by_wave?: Record<string, number>;

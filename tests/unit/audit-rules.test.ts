@@ -95,22 +95,29 @@ describe('synced production snapshot integrity (open races / 8 solved archive / 
     const solved = snapshot.solved_archive ?? [];
     expect(solved).toHaveLength(8);
     expect(snapshot.open_races.length).toBe(activeOpen.length);
-    // 143 Milestone 4 races (135 primary + 8 classical) + 12 Milestone 5 ML Frontier Wave A races.
-    expect(activeOpen.length).toBe(155);
+    // 143 Milestone 4 races (135 primary + 8 classical) + 32 Milestone 5 ML Frontier races (12 Wave A + 20 Wave B).
+    expect(activeOpen.length).toBe(175);
     expect(snapshot.counts.open_races).toBe(activeOpen.length);
     expect(snapshot.counts.primary_open_families).toBe(
       activeOpen.filter((r) => r.source !== 'classical' && r.source !== 'ml_frontier').length,
     );
     expect(snapshot.counts.classical_open_families).toBe(activeOpen.filter((r) => r.source === 'classical').length);
     const mlOpen = activeOpen.filter((r) => r.source === 'ml_frontier');
-    expect(mlOpen).toHaveLength(12);
-    expect(snapshot.counts.ml_frontier_open_count).toBe(12);
+    expect(mlOpen).toHaveLength(32);
+    expect(snapshot.counts.ml_frontier_open_count).toBe(32);
     expect(snapshot.counts.ml_frontier_total_families).toBe(100);
     expect(snapshot.ml_frontier?.total_families).toBe(100);
-    expect(snapshot.ml_frontier?.counts_by_status).toEqual({ open: 12, needs_new_verifier: 27, research_draft: 61 });
-    expect(mlOpen.map((r) => r.id).sort()).toEqual([...(snapshot.ml_frontier?.wave_a_open_ids ?? [])].sort());
-    expect(snapshot.counts.open_competitive_cases).toBe(463);
-    expect(snapshot.counts.assignable_cases).toBe(460);
+    expect(snapshot.ml_frontier?.counts_by_status).toEqual({ open: 32, needs_new_verifier: 27, research_draft: 41 });
+    expect(mlOpen.map((r) => r.id).sort()).toEqual(
+      [
+        ...(snapshot.ml_frontier?.ml_frontier_open_ids ?? [
+          ...(snapshot.ml_frontier?.wave_a_open_ids ?? []),
+          ...(snapshot.ml_frontier?.wave_b_open_ids ?? []),
+        ]),
+      ].sort(),
+    );
+    expect(snapshot.counts.open_competitive_cases).toBe(523);
+    expect(snapshot.counts.assignable_cases).toBe(520);
     expect(snapshot.counts.formally_optimal_cases).toBe(2);
     expect(snapshot.counts.solved_challenges).toBe(8);
 
@@ -150,7 +157,7 @@ describe('synced production snapshot integrity (open races / 8 solved archive / 
           status?: string;
         }>;
       })?.tasks ?? [];
-    expect(tasks).toHaveLength(snapshot.counts.assignable_cases ?? 460);
+    expect(tasks).toHaveLength(snapshot.counts.assignable_cases ?? 520);
     expect(tasks.every((t) => t.bot_eligible === true)).toBe(true);
     expect(tasks.some((t) => t.case_id === 'O02-2')).toBe(false);
     expect(tasks.some((t) => t.case_id === 'O03-1')).toBe(false);

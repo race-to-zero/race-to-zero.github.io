@@ -341,7 +341,35 @@ export const GET: APIRoute = ({ props }) => {
               'Bounds: 1 <= inputs,outputs <= 128, 0 <= ops <= 1024, ops in {add, sub, neg, shl}, 0 <= shift <= 12.',
               'Primary cost: len(ops); bounded circuit depth and per-node L1 norm for overflow freedom.',
             ]
-          : [];
+          : approved?.alg_block === 'fusion_remat_dag'
+            ? [
+                '',
+                'Safe Bean v2 fusion_remat_dag body template (FusionRematDAG):',
+                '    alg <case_name> {',
+                '      fusion_remat_dag <name>(capacity: <int>, allow_recompute: <true|false>) {',
+                '        load(0);',
+                '        compute(1);',
+                '        store(1);',
+                '        evict(0);',
+                '      }',
+                '    }',
+                'Bounds: 1 <= capacity <= 256, 1 <= instrs <= 512, 0 <= id <= 255, ops in {load, compute, store, evict}.',
+                'Primary cost: byte-weighted HBM IO + recomputation cost under weighted SRAM capacity.',
+              ]
+            : approved?.alg_block === 'dyn_mask_cover'
+              ? [
+                  '',
+                  'Safe Bean v2 dyn_mask_cover body template (DynamicMaskCover):',
+                  '    alg <case_name> {',
+                  '      dyn_mask_cover <name>(num_q: <Q>, num_k: <K>) {',
+                  '        full(r0, c0, h, w);',
+                  '        partial(r0, c0, h, w) [(rq, rk), ...];',
+                  '      }',
+                  '    }',
+                  'Bounds: 1 <= num_q,num_k <= 64, 1 <= tiles <= 512, total residual cells <= 4096 (strictly increasing row-major inside tile rect).',
+                  'Primary cost: tile cover cost verified exact against the dense mask predicate.',
+                ]
+              : [];
 
   const defaultKind = requiresBackward
     ? acceptedKinds.includes('cbean')
@@ -365,7 +393,7 @@ export const GET: APIRoute = ({ props }) => {
     ...(contractClassLabel ? [`Contract classification: ${contractClassLabel} (${contractClassRaw})`] : []),
     ...(isMlFrontier
       ? [
-          `Track: ML Frontier Wave A (verifier: ${approved?.checker_family ?? mlFam?.verifier_family ?? 'Lean 4.14.0'}${approved?.alg_block ? `, alg_block: ${approved.alg_block}` : ''})`,
+          `Track: ML Frontier Wave ${mlFam?.wave ?? 'A'} (verifier: ${approved?.checker_family ?? mlFam?.verifier_family ?? 'Lean 4.14.0'}${approved?.alg_block ? `, alg_block: ${approved.alg_block}` : ''})`,
           ...(mlImpactLabel ? [`Impact area: ${mlImpactLabel}`] : []),
           ...(mlFam?.baseline_methods?.length ? [`Reference / baseline methods: ${mlFam.baseline_methods.join('; ')}`] : []),
         ]

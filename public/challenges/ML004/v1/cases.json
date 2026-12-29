@@ -1,0 +1,596 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML004",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "open",
+  "lifecycle_state": "open",
+  "checker_family": "BilinearTensor",
+  "lean_module": "RaceToZero.Families.BilinearTensor",
+  "lean_theorem": "RaceToZero.Families.BilinearTensor.checkBilinearTensor_sound",
+  "alg_block": "bilin_tensor",
+  "alg_submode": null,
+  "contract_classification": "mathematical_subproblem",
+  "executable_scope_note": "Exact bilinear tensor rank decomposition over Int for multi-output GEMM [A*B_0..A*B_{k-1}] with shared operand A (2x2), k=2/3/4 outputs (naive 16/24/32 vs Strassen-per-output 14/21/28; cross-output sharing headroom remains open).",
+  "scope_disclaimer": "Exact integer bilinear rank only; does not model floating-point rounding or GPU kernel throughput.",
+  "equivalence_audit_note": "Distinct from ML001 (single dense GEMM), ML002 (rectangular GEMM), and ML014 (fwd+bwd linear layer): operand A is shared across k distinct B_o operands producing k output matrices.",
+  "ml_frontier": {
+    "ml_id": "ML004",
+    "priority": "A",
+    "wave": "B",
+    "domain_key": "matrix_mult_linalg",
+    "impact_area": "faster_matrix_multiplication",
+    "difficulty_tiers": [
+      "Tier 3",
+      "Tier 4",
+      "Tier 5"
+    ],
+    "discovery_levels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "multi_objective_metrics": {
+      "primary": "Bilinear multiplications (rank R)",
+      "secondary": [
+        "Linear add/sub ops",
+        "Scale denominator D"
+      ]
+    },
+    "generator_id": "ml_frontier_wave_b_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "36502c951cbd5db2f67f6248399fb12790f9248af99258f4e0cb8a71dc1dda41",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML004-1",
+      "difficulty_tier": "Tier 3",
+      "baseline_cost": 16,
+      "reference_cost": 14,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 4,
+        "n_b": 8,
+        "n_c": 8,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            2,
+            0,
+            1
+          ],
+          [
+            1,
+            3,
+            1,
+            1
+          ],
+          [
+            2,
+            0,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            2,
+            1
+          ],
+          [
+            3,
+            3,
+            3,
+            1
+          ],
+          [
+            0,
+            4,
+            4,
+            1
+          ],
+          [
+            0,
+            5,
+            5,
+            1
+          ],
+          [
+            1,
+            6,
+            4,
+            1
+          ],
+          [
+            1,
+            7,
+            5,
+            1
+          ],
+          [
+            2,
+            4,
+            6,
+            1
+          ],
+          [
+            2,
+            5,
+            7,
+            1
+          ],
+          [
+            3,
+            6,
+            6,
+            1
+          ],
+          [
+            3,
+            7,
+            7,
+            1
+          ]
+        ],
+        "max_rank": 24,
+        "max_add_ops": 256,
+        "max_coeff_abs": 8,
+        "max_denom": 8
+      },
+      "shape": {
+        "n_a": 4,
+        "n_b": 8,
+        "n_c": 8,
+        "max_rank": 24,
+        "max_add_ops": 256,
+        "max_denom": 8,
+        "num_entries": 16
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 14 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML004-2",
+      "difficulty_tier": "Tier 4",
+      "baseline_cost": 24,
+      "reference_cost": 21,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 4,
+        "n_b": 12,
+        "n_c": 12,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            2,
+            0,
+            1
+          ],
+          [
+            1,
+            3,
+            1,
+            1
+          ],
+          [
+            2,
+            0,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            2,
+            1
+          ],
+          [
+            3,
+            3,
+            3,
+            1
+          ],
+          [
+            0,
+            4,
+            4,
+            1
+          ],
+          [
+            0,
+            5,
+            5,
+            1
+          ],
+          [
+            1,
+            6,
+            4,
+            1
+          ],
+          [
+            1,
+            7,
+            5,
+            1
+          ],
+          [
+            2,
+            4,
+            6,
+            1
+          ],
+          [
+            2,
+            5,
+            7,
+            1
+          ],
+          [
+            3,
+            6,
+            6,
+            1
+          ],
+          [
+            3,
+            7,
+            7,
+            1
+          ],
+          [
+            0,
+            8,
+            8,
+            1
+          ],
+          [
+            0,
+            9,
+            9,
+            1
+          ],
+          [
+            1,
+            10,
+            8,
+            1
+          ],
+          [
+            1,
+            11,
+            9,
+            1
+          ],
+          [
+            2,
+            8,
+            10,
+            1
+          ],
+          [
+            2,
+            9,
+            11,
+            1
+          ],
+          [
+            3,
+            10,
+            10,
+            1
+          ],
+          [
+            3,
+            11,
+            11,
+            1
+          ]
+        ],
+        "max_rank": 32,
+        "max_add_ops": 256,
+        "max_coeff_abs": 8,
+        "max_denom": 8
+      },
+      "shape": {
+        "n_a": 4,
+        "n_b": 12,
+        "n_c": 12,
+        "max_rank": 32,
+        "max_add_ops": 256,
+        "max_denom": 8,
+        "num_entries": 24
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 21 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML004-3",
+      "difficulty_tier": "Tier 5",
+      "baseline_cost": 32,
+      "reference_cost": 28,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "BilinearTensor",
+        "alg_block": "bilin_tensor",
+        "n_a": 4,
+        "n_b": 16,
+        "n_c": 16,
+        "entries": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            2,
+            0,
+            1
+          ],
+          [
+            1,
+            3,
+            1,
+            1
+          ],
+          [
+            2,
+            0,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            3,
+            1
+          ],
+          [
+            3,
+            2,
+            2,
+            1
+          ],
+          [
+            3,
+            3,
+            3,
+            1
+          ],
+          [
+            0,
+            4,
+            4,
+            1
+          ],
+          [
+            0,
+            5,
+            5,
+            1
+          ],
+          [
+            1,
+            6,
+            4,
+            1
+          ],
+          [
+            1,
+            7,
+            5,
+            1
+          ],
+          [
+            2,
+            4,
+            6,
+            1
+          ],
+          [
+            2,
+            5,
+            7,
+            1
+          ],
+          [
+            3,
+            6,
+            6,
+            1
+          ],
+          [
+            3,
+            7,
+            7,
+            1
+          ],
+          [
+            0,
+            8,
+            8,
+            1
+          ],
+          [
+            0,
+            9,
+            9,
+            1
+          ],
+          [
+            1,
+            10,
+            8,
+            1
+          ],
+          [
+            1,
+            11,
+            9,
+            1
+          ],
+          [
+            2,
+            8,
+            10,
+            1
+          ],
+          [
+            2,
+            9,
+            11,
+            1
+          ],
+          [
+            3,
+            10,
+            10,
+            1
+          ],
+          [
+            3,
+            11,
+            11,
+            1
+          ],
+          [
+            0,
+            12,
+            12,
+            1
+          ],
+          [
+            0,
+            13,
+            13,
+            1
+          ],
+          [
+            1,
+            14,
+            12,
+            1
+          ],
+          [
+            1,
+            15,
+            13,
+            1
+          ],
+          [
+            2,
+            12,
+            14,
+            1
+          ],
+          [
+            2,
+            13,
+            15,
+            1
+          ],
+          [
+            3,
+            14,
+            14,
+            1
+          ],
+          [
+            3,
+            15,
+            15,
+            1
+          ]
+        ],
+        "max_rank": 40,
+        "max_add_ops": 256,
+        "max_coeff_abs": 8,
+        "max_denom": 8
+      },
+      "shape": {
+        "n_a": 4,
+        "n_b": 16,
+        "n_c": 16,
+        "max_rank": 40,
+        "max_add_ops": 256,
+        "max_denom": 8,
+        "num_entries": 32
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 28 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML004-1",
+    "ML004-2",
+    "ML004-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

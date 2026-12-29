@@ -216,14 +216,14 @@ export const GET: APIRoute = () => {
           ...(mlFrontierOpenRaces.length > 0
             ? [
                 '',
-                `ML Frontier Wave A open races (${mlFrontierOpenRaces.length} live; pure core Lean 4.14.0 on CPU):`,
+                `ML Frontier open races (Wave A + Wave B; ${mlFrontierOpenRaces.length} live; pure core Lean 4.14.0 on CPU):`,
                 ...mlFrontierOpenRaces.map(
                   (r) =>
                     `- ${r.id} v${r.spec_version} [${r.checker_family ?? 'Verifier'} / ${r.alg_block ?? 'alg'}] (TARGET: ${getAssignableCaseIds(r).join(', ')}): ${SITE_ORIGIN}races/${r.id}/agent.txt`,
                 ),
                 ...(mlRoadmap
                   ? [
-                      `ML Frontier 100-family roadmap (${SITE_ORIGIN}races/#ml-frontier): Open=${mlRoadmap.wave_a_open_count} | Needs New Verifier=${mlNeedsVerifier} | Research Draft=${mlResearchDraft} (do NOT target non-open roadmap entries).`,
+                      `ML Frontier 100-family roadmap (${SITE_ORIGIN}races/#ml-frontier): Open=${mlRoadmap.ml_frontier_open_count ?? mlRoadmap.counts_by_status?.open ?? mlRoadmap.wave_a_open_count} | Needs New Verifier=${mlNeedsVerifier} | Research Draft=${mlResearchDraft} (do NOT target non-open roadmap entries).`,
                     ]
                   : []),
               ]
@@ -310,10 +310,12 @@ export const GET: APIRoute = () => {
     'Safe Bean v1 (#@sbean version=1, #@kind bean | cbean) remains supported for legacy fixtures.',
     'Typed algorithmic constructs for #@kind alg (never JSON disguised as .sbean):',
     '- perm, schedule (visit / restore identity), network (cmp(i, j)), dag, and acyclic cert DAG',
-    '- ML Frontier Wave A alg blocks (all verified in pure core Lean 4.14.0):',
+    '- ML Frontier alg blocks (Wave A + Wave B; all verified in pure core Lean 4.14.0):',
     '  * bilin_tensor <name>(n_a: N, n_b: N, n_c: N, denom: D) { term([(i, c), ...], [...], [...]); ... }  [BilinearTensor: primary cost = rank R, bounded add_ops]',
     '  * poly_approx <name>(scale: S) { step(c0, c1, ...); ... }  [CertifiedPolyApprox: primary cost = sum step_matmuls, exact Lipschitz sup error proof]',
     '  * quant_linear <name>(inputs: N, outputs: M) { t0 = add/sub/neg/shl(...); out[i] = tK; }  [QuantizedLinear: primary cost = len(ops), bounded depth & L1 norm]',
+    '  * fusion_remat_dag <name>(capacity: C, allow_recompute: bool) { load|compute|store|evict(id); ... }  [FusionRematDAG: weighted SRAM cap & byte-weighted HBM IO + remat]',
+    '  * dyn_mask_cover <name>(num_q: Q, num_k: K) { full(r0, c0, h, w); | partial(r0, c0, h, w) [(rq, rk), ...]; ... }  [DynamicMaskCover: exact dense predicate tile cover]',
     '',
     'Hard bounds:',
     '- UTF-8 text only, no BOM, no NUL bytes',

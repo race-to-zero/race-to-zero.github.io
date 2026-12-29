@@ -41,6 +41,7 @@ export function toPureAscii(text: string): string {
     .replaceAll('\r\n', '\n')
     .replaceAll('\r', '\n')
     .replaceAll('\u00B7', '|')
+    .replaceAll('\u00B1', '+/-')
     .replaceAll('\u2013', '-')
     .replaceAll('\u2014', '--')
     .replaceAll('\u2192', '->')

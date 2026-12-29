@@ -640,7 +640,7 @@ const generatedDisplay = snapshot.generated_at
               and fused transformer IO graphs — verified on CPU in pure core Lean 4.14.0.
               {mlFrontier && (
                 <>
-                  {' '}Only the <strong>{mlOpenRoadmapCount} open Wave A race{mlOpenRoadmapCount === 1 ? '' : 's'}</strong> are
+                  {' '}Only the <strong>{mlOpenRoadmapCount} open ML Frontier race{mlOpenRoadmapCount === 1 ? '' : 's'}</strong> are
                   counted in Open races above; roadmap entries marked Needs New Verifier or Research Draft are tracked separately
                   and never inflate open counts.
                 </>
@@ -668,7 +668,14 @@ const generatedDisplay = snapshot.generated_at
             <h3 class="ml-subhead">Six impact areas</h3>
             <div class="ml-impact-grid">
               {mlFrontier.impact_areas.map((area) => {
-                const openIds = area.wave_a_open_ids.filter((id) => openRaceIdSet.has(id));
+                const openIds = [
+                  ...new Set([
+                    ...(area.wave_a_open_ids ?? []),
+                    ...(area.wave_b_open_ids ?? []),
+                  ]),
+                ]
+                  .filter((id) => openRaceIdSet.has(id))
+                  .sort((a, b) => a.localeCompare(b));
                 return (
                   <article class="ml-impact-card">
                     <div class="ml-impact-top">
@@ -678,7 +685,7 @@ const generatedDisplay = snapshot.generated_at
                     <p>{area.description}</p>
                     <div class="ml-impact-foot">
                       {openIds.length > 0 ? (
-                        <div class="ml-chip-row" aria-label={`Open Wave A races for ${area.label}`}>
+                        <div class="ml-chip-row" aria-label={`Open ML Frontier races for ${area.label}`}>
                           {openIds.map((id) => (
                             <a class="ml-id-chip tabular" href={`/races/${encodeURIComponent(id)}/`}>{id}</a>
                           ))}
@@ -704,7 +711,7 @@ const generatedDisplay = snapshot.generated_at
         {mlWaveACards.length > 0 && (
           <div class="ml-subsection">
             <div class="ml-subhead-row">
-              <h3 class="ml-subhead">Live Wave A open races ({mlWaveACards.length})</h3>
+              <h3 class="ml-subhead">Live ML Frontier open races ({mlWaveACards.length})</h3>
               <button type="button" class="btn-ghost ml-show-track-btn" id="ml-filter-main-grid-btn">
                 Filter race board to ML Frontier
               </button>

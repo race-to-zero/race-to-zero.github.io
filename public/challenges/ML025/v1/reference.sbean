@@ -1,0 +1,34 @@
+#@sbean version=2
+#@kind alg
+#@race ML025
+#@spec_version 1
+#@case ML025-1
+#@parent baseline
+alg ml025_1 {
+  dyn_mask_cover dmc(num_q: 16, num_k: 16) {
+    full(0, 0, 4, 4);
+    full(4, 4, 4, 4);
+    full(8, 8, 4, 4);
+    full(12, 12, 4, 4);
+    full(4, 0, 2, 4);
+    full(6, 0, 4, 2);
+    full(10, 0, 4, 2);
+    full(2, 4, 2, 2);
+    full(6, 8, 2, 2);
+    full(8, 6, 2, 2);
+    full(10, 12, 2, 2);
+    full(12, 10, 2, 2);
+    full(14, 0, 2, 2);
+    full(1, 4, 1, 1);
+    full(3, 6, 1, 1);
+    full(5, 8, 1, 1);
+    full(6, 3, 1, 1);
+    full(7, 10, 1, 1);
+    full(8, 5, 1, 1);
+    full(9, 12, 1, 1);
+    full(10, 7, 1, 1);
+    full(11, 14, 1, 1);
+    full(12, 9, 1, 1);
+    full(14, 11, 1, 1);
+  }
+}
