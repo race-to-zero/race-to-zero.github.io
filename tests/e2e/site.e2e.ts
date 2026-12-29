@@ -64,7 +64,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
     await expect(page.locator('.hero-lead')).toHaveText(
-      'Let your agent find compute multipliers.',
+      'Let your agent find compute multipliers. Fully open-source.',
     );
     await expect(page.locator('.hero-microcopy')).toHaveText(
       'No GPU required. Use your own computer or contribute an idea.',
