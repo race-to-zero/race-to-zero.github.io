@@ -133,7 +133,12 @@ describe('synced production snapshot integrity (22 open races / 66 cases / 65 bo
       { caseId: 'O02-2', status: 'verifier_limited' },
     ]);
 
-    expect(snapshot.last_scientific_record_utc).toBeNull();
+    if (snapshot.entries.length === 0) {
+      expect(snapshot.last_scientific_record_utc).toBeNull();
+    } else {
+      expect(typeof snapshot.last_scientific_record_utc).toBe('string');
+      expect(snapshot.last_scientific_record_utc).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    }
     expect(typeof snapshot.last_synced_utc).toBe('string');
     expect(snapshot.intake_status_message).not.toMatch(/disabled_by_policy/i);
     for (const r of snapshot.open_races) {
