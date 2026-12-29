@@ -1,0 +1,30 @@
+{
+  "schema_version": "rtz-release-decision-v1",
+  "detached": true,
+  "stage": "stage_2_competitive_race",
+  "governance_mode": "bootstrap_founder_governed",
+  "eng_repo_commit_sha": "79d1c9c607d60ba478219f6f7284b7dc7bfd7f25",
+  "site_repo_commit_sha": "726117e380f0c06d593648ac52d5f63914461532",
+  "candidate_run_id": 52422345650,
+  "snapshot_sha256": "85de0eb6182f434db96a363b633a08902df1fb721bdbe4cad86169986a7ed212",
+  "artifact_tar_sha256": "419ff964629092242a36058a848c999463e70cb02b16a02efc7e56547ad6ef7f",
+  "dist_manifest_sha256": "6b9224bce773327bf11aba6d277606cf79f3c4bc10e5fd1edc38f009068ab174",
+  "artifact_evidence_sha256": "ad1c8b698196f1b42425460476fe570631a7dcea5806aac15d1dca875b8fe53c",
+  "reviewer_registry_sha256": "0bcbd32b7c38f98d44c535a724fba4e30fd08feb0f2390280bfbd5a30e56424e",
+  "policy_mode": "bootstrap_founder_only",
+  "authorization_mode": "sole_founder_dispatch_and_commit",
+  "intake_status": "open",
+  "release_pr_repo": "race-to-zero/race-to-zero.github.io",
+  "release_pr_number": 999999,
+  "authorized_human_reviewers": [
+    {
+      "github_login": "Chokyotager",
+      "github_user_id": 39216971,
+      "org_id": "race-to-zero-founder"
+    }
+  ],
+  "test_evidence_sha256": "a3553d5557e5efe5f651e2fba6accb3e55a7f88979f61500e48a134e06d0aa81",
+  "created_utc": "2026-12-29T01:14:20Z",
+  "expires_utc": "2027-01-01T01:14:20Z",
+  "notes": "Stage 2 CPU-only release following 3-repo migration (engine 1515109377, flagship 1515721584, site 1515121923), universal Safe Bean v2 (.sbean) cutover, AST expressiveness expansion (30/35 nodes), provable optimality & /archive/, and verifier-limited status reporting under bootstrap_founder_governed. M03 remains CLOSED (gm hold); Stages 3-4 disabled_by_policy. independent_human_security_approvals=0 (AI review is non-authoritative)."
+}
