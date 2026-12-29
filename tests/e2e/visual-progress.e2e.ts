@@ -3,9 +3,11 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-const OUT_DIR = process.env.RTZ_SCREENSHOT_DIR || 'test-results/visual-progress';
-if (process.env.PLAYWRIGHT_CHROME_PATH) {
-  test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } });
+const env =
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+const OUT_DIR = env.RTZ_SCREENSHOT_DIR || 'test-results/visual-progress';
+if (env.PLAYWRIGHT_CHROME_PATH) {
+  test.use({ launchOptions: { executablePath: env.PLAYWRIGHT_CHROME_PATH } });
 }
 
 const VIEWPORTS = [
