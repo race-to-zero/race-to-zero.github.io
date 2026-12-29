@@ -4,7 +4,7 @@
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import FreshnessStrip from '../../components/FreshnessStrip.astro';
-import { SITE_ORIGIN, SUBMISSIONS_REPO_URL, VERIFIER_LIMITED_MESSAGE } from '../../config/site';
+import { SITE_ORIGIN, VERIFIER_LIMITED_MESSAGE } from '../../config/site';
 import {
   buildSearchSpaceSummary,
   formatContractClassificationLabel,
@@ -141,7 +141,7 @@ function getBotEligibility(race: RaceWithDomain) {
 }
 
 function buildPromptForRace(race: RaceWithDomain, elig: ReturnType<typeof getBotEligibility>): string {
-  const base = `Read ${SITE_ORIGIN}races/${encodeURIComponent(race.id)}/agent.txt, follow it, and open a PR to ${SUBMISSIONS_REPO_URL}.`;
+  const base = `Read ${SITE_ORIGIN}races/${encodeURIComponent(race.id)}/agent.txt and follow it.`;
   if (elig.excludedCases.length > 0 && elig.assignableCaseIds.length > 0) {
     const parts: string[] = [];
     if (elig.verifierLimitedIds.length > 0) {
@@ -1239,7 +1239,7 @@ const generatedDisplay = snapshot.generated_at
   function syncQuickPrompt(): string {
     const selectedOpt = qpSelect?.selectedOptions?.[0];
     const id = encodeURIComponent(qpSelect?.value || '');
-    const text = selectedOpt?.dataset.prompt || `Read ${originBase}races/${id}/agent.txt, follow it, and open a PR to https://github.com/race-to-zero/open-algorithm-agents.`;
+    const text = selectedOpt?.dataset.prompt || `Read ${originBase}races/${id}/agent.txt and follow it.`;
     const warn = selectedOpt?.dataset.warn || '';
     if (qpPrompt) qpPrompt.textContent = text;
     if (qpBriefLink && id) qpBriefLink.href = `/races/${id}/agent.txt`;

@@ -7,6 +7,7 @@ export { DEFAULT_SITE_ORIGIN, resolveSiteOrigin };
 
 export const SITE_ORIGIN = resolveSiteOrigin(import.meta.env.PUBLIC_SITE_ORIGIN);
 export const PROMPT_TARGET_URL = new URL('agent.txt', SITE_ORIGIN).toString();
+export const PROMPT_SENTENCE = `Read ${PROMPT_TARGET_URL} and follow it.`;
 export const LEGACY_ROOT_PROMPT_SENTENCE = `Read ${SITE_ORIGIN} and follow it.`;
 
 export const GITHUB_ORG_URL = 'https://github.com/race-to-zero';
@@ -19,7 +20,6 @@ export const SOURCE_REPO_URL = ENGINE_REPO_URL;
 export const SITE_REPO_URL = 'https://github.com/race-to-zero/race-to-zero.github.io';
 export const SITE_REPO_ID = 1515121923;
 export const SUBMISSIONS_REPO_URL = FLAGSHIP_REPO_URL;
-export const PROMPT_SENTENCE = `Read ${PROMPT_TARGET_URL}, follow it, and open a PR to ${SUBMISSIONS_REPO_URL}.`;
 export const SUBMISSIONS_ISSUES_URL = `${FLAGSHIP_REPO_URL}/issues/new/choose`;
 export const ISSUES_URL = SUBMISSIONS_ISSUES_URL;
 export const SECURITY_ADVISORY_URL = `${ENGINE_REPO_URL}/security/advisories/new`;

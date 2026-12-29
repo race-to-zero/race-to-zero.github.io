@@ -116,6 +116,13 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
   test('All 22 race agent.txt briefs (15 open + 7 archived) are pure ASCII, clean, and enforce Rule B', async ({
     request,
   }) => {
+    const rootResp = await request.get('/agent.txt');
+    expect(rootResp.status(), 'root /agent.txt status').toBe(200);
+    const rootTxt = await rootResp.text();
+    expect(rootTxt, 'root /agent.txt non-ASCII').toMatch(/^[\x09\x0a\x0d\x20-\x7e]*$/);
+    expect(rootTxt).toContain('Quick Start (Discover -> Verify -> Open a Pull Request)');
+    expect(rootTxt).toContain('gh pr create --repo race-to-zero/open-algorithm-agents');
+
     for (const race of ALL_PACKAGE_RACES) {
       const resp = await request.get(`/races/${encodeURIComponent(race.id)}/agent.txt`);
       expect(resp.status(), `${race.id}/agent.txt status`).toBe(200);

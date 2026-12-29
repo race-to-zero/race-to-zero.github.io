@@ -6,7 +6,6 @@ import {
   DISCOVERY_INSTRUCTIONS_TEXT,
   PROMPT_SENTENCE,
   PROMPT_TARGET_URL,
-  SUBMISSIONS_REPO_URL,
 } from '../config/site';
 ---
 <section class="hero" aria-labelledby="hero-mission">
@@ -45,7 +44,7 @@ import {
           id="prompt"
           class="prompt-text"
           data-prompt={PROMPT_SENTENCE}
-        >Read <a id="root-link" href="/agent.txt">{PROMPT_TARGET_URL}</a>, follow it, and open a PR to <a id="repo-link" href={SUBMISSIONS_REPO_URL} target="_blank" rel="noopener noreferrer">{SUBMISSIONS_REPO_URL}</a>.</div>
+        >Read <a id="root-link" href="/agent.txt">{PROMPT_TARGET_URL}</a> and follow it.</div>
       </div>
 
       <p class="hero-microcopy">
@@ -174,11 +173,6 @@ import {
       opacity: 1;
       will-change: auto;
     }
-  }
-
-  .prompt-text a {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 
   .hero-microcopy {

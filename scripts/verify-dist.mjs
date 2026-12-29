@@ -218,7 +218,7 @@ for (const filePath of allDistFiles) {
 
 // 4. Verify dist/index.html contains configured PROMPT_SENTENCE, canonical/og:url, sitemap origin, and discovery instructions (no JS required).
 const siteOrigin = resolveSiteOrigin(process.env.PUBLIC_SITE_ORIGIN || process.env.SITE_ORIGIN);
-const expectedPrompt = `Read ${siteOrigin}agent.txt, follow it, and open a PR to https://github.com/race-to-zero/open-algorithm-agents.`;
+const expectedPrompt = `Read ${siteOrigin}agent.txt and follow it.`;
 const indexPath = path.join(DIST_DIR, 'index.html');
 const agentTxtPath = path.join(DIST_DIR, 'agent.txt');
 const sitemapPath = path.join(DIST_DIR, 'sitemap.xml');
