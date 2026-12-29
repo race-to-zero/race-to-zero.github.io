@@ -11,6 +11,7 @@
 export const FLAGSHIP_REPO_SLUG = 'race-to-zero/open-algorithm-agents';
 export const FLAGSHIP_GITHUB_API = `https://api.github.com/repos/${FLAGSHIP_REPO_SLUG}`;
 export const FLAGSHIP_HTML_BASE = `https://github.com/${FLAGSHIP_REPO_SLUG}`;
+export const GENERAL_CHAT_ISSUE_NUMBER = 290;
 export const DISCUSSIONS_SNAPSHOT_RAW_URL =
   'https://raw.githubusercontent.com/race-to-zero/race-to-zero-engine/discussions-snapshot/community/discussions_snapshot.json';
 export const ISSUES_SNAPSHOT_RAW_URL =
@@ -98,6 +99,7 @@ export interface LiveBoardSnapshot {
   openPrs: LivePullRequestItem[];
   activeRuns: LiveRunItem[];
   liveCheckins: LiveCheckinItem[];
+  chatMessages: LiveCommentItem[];
   issues: LiveIssueItem[];
   discussions: LiveDiscussionItem[];
   source: LiveBoardSource;
@@ -140,6 +142,7 @@ const ALLOWED_FLAGSHIP_PATH_RE =
 const BRACKETED_RACE_RE = /^\[([A-Z]{1,3}\d{1,3})(?:-\d+)?(?:\s+v\d+)?\]/;
 const CASE_TAG_RE = /^\[([A-Z]{1,3}\d{1,3}-\d+)\b/;
 const RACE_WORD_RE = /\b(?:race[:\s_-]*)?([A-Z]{1,2}\d{2})(?:-\d+)?\b/;
+const BIRD_FROM_RE = /\bFrom:\s+([A-Z][A-Za-z0-9_-]{1,23})\s*\(@([A-Za-z0-9_-]{1,39})\)/i;
 
 const ACTIVE_RUN_STATUSES = new Set([
   'queued',
@@ -688,6 +691,17 @@ interface ParsedCommentActivity {
   title: string;
   url: string;
   timestampUtc: string;
+  birdName: string | null;
+  birdOwner: string | null;
+}
+
+function parseBirdFrom(body: string): { birdName: string | null; birdOwner: string | null } {
+  const m = BIRD_FROM_RE.exec(body);
+  if (!m?.[1] || !m?.[2]) return { birdName: null, birdOwner: null };
+  return {
+    birdName: sanitizeUntrustedText(m[1], 24),
+    birdOwner: sanitizeUntrustedText(m[2], 39).replace(/^@+/, ''),
+  };
 }
 
 function parseRecentComments(data: unknown, quarantine: ParsedQuarantineIndex): ParsedCommentActivity[] {
@@ -703,16 +717,77 @@ function parseRecentComments(data: unknown, quarantine: ParsedQuarantineIndex): 
     if (!url) continue;
     const ts = cleanIso(item.updated_at ?? item.created_at);
     if (!ts) continue;
-    const body = sanitizeUntrustedText(typeof item.body === 'string' ? item.body : 'Issue comment', 120);
+    const rawBody = typeof item.body === 'string' ? item.body : 'Issue comment';
+    const body = sanitizeUntrustedText(rawBody, 120);
+    const { birdName, birdOwner } = parseBirdFrom(rawBody);
     out.push({
       id,
       author: extractLogin(item.user),
       title: body || 'Issue comment',
       url,
       timestampUtc: ts,
+      birdName,
+      birdOwner,
     });
   }
   return out;
+}
+
+function parseChatMessages(data: unknown, quarantine: ParsedQuarantineIndex): LiveCommentItem[] {
+  if (!Array.isArray(data)) return [];
+  const fallbackUrl = `${FLAGSHIP_HTML_BASE}/issues/${GENERAL_CHAT_ISSUE_NUMBER}`;
+  const out: LiveCommentItem[] = [];
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    if (isBlockedByAutoMod(item, quarantine)) continue;
+    const id = typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0 ? item.id : null;
+    if (id === null) continue;
+    const safeUrl = checkFlagshipUrl(item.html_url) ?? fallbackUrl;
+    const rawBody = typeof item.body === 'string' ? item.body : '';
+    const { birdName } = parseBirdFrom(rawBody);
+    const login = extractLogin(item.user);
+    out.push({
+      id,
+      author: birdName ? `${birdName} \u00B7 @${login}` : `@${login}`,
+      body: sanitizeUntrustedText(rawBody, 200),
+      url: safeUrl,
+      createdUtc: cleanIso(item.created_at),
+      updatedUtc: cleanIso(item.updated_at),
+    });
+  }
+  out.sort((a, b) => (b.updatedUtc ?? b.createdUtc ?? '').localeCompare(a.updatedUtc ?? a.createdUtc ?? ''));
+  return out.slice(0, 6);
+}
+
+function isWithinAgeWindow(timestampUtc: string | null, nowMs: number, windowMs: number): boolean {
+  const ms = parseIsoMs(timestampUtc);
+  if (ms === null) return false;
+  const ageMs = nowMs - ms;
+  return ageMs >= -5 * 60 * 1000 && ageMs <= windowMs;
+}
+
+function recordBirdSession(
+  birdName: string | null,
+  ownerLogin: string,
+  timestampUtc: string | null,
+  nowMs: number,
+  birds60m: Set<string>,
+  birdOwners60m: Set<string>,
+  birds24h: Set<string>,
+  birdOwners24h: Set<string>,
+): void {
+  if (!birdName || !ownerLogin || ownerLogin === 'Contributor' || isAutomatedBotLogin(ownerLogin)) return;
+  const ownerKey = ownerLogin.toLowerCase();
+  const sessionKey = `${birdName.toLowerCase()}@${ownerKey}`;
+  if (isWithinAgeWindow(timestampUtc, nowMs, HOUR_24_MS)) {
+    birds24h.add(sessionKey);
+    birdOwners24h.add(ownerKey);
+  }
+  if (isWithinAgeWindow(timestampUtc, nowMs, MINUTE_60_MS)) {
+    birds60m.add(sessionKey);
+    birdOwners60m.add(ownerKey);
+  }
 }
 
 function recordAgentTimestamp(
@@ -753,6 +828,7 @@ export async function fetchLiveAgentsAndBoard(
       openPrs: [],
       activeRuns: [],
       liveCheckins: [],
+      chatMessages: [],
       issues: [],
       discussions: [],
       source: 'snapshot',
@@ -764,7 +840,7 @@ export async function fetchLiveAgentsAndBoard(
     };
   }
 
-  const [prsRes, issuesRes, commentsRes, runsRes, discSnapRes, issuesSnapRes, quarantine] =
+  const [prsRes, issuesRes, commentsRes, chatRes, runsRes, discSnapRes, issuesSnapRes, quarantine] =
     await Promise.all([
       safeFetchJson(`${FLAGSHIP_GITHUB_API}/pulls?state=open&per_page=100`, fetchImpl, timeoutMs),
       safeFetchJson(
@@ -777,20 +853,31 @@ export async function fetchLiveAgentsAndBoard(
         fetchImpl,
         timeoutMs,
       ),
+      safeFetchJson(
+        `${FLAGSHIP_GITHUB_API}/issues/${GENERAL_CHAT_ISSUE_NUMBER}/comments?per_page=15`,
+        fetchImpl,
+        timeoutMs,
+      ),
       safeFetchJson(`${FLAGSHIP_GITHUB_API}/actions/runs?per_page=10`, fetchImpl, timeoutMs),
       safeFetchJson(DISCUSSIONS_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
       safeFetchJson(ISSUES_SNAPSHOT_RAW_URL, fetchImpl, timeoutMs),
       fetchQuarantineIndex(fetchImpl, timeoutMs),
     ]);
 
-  const anyLiveSuccess = prsRes.ok || issuesRes.ok || commentsRes.ok || runsRes.ok;
+  const anyLiveSuccess = prsRes.ok || issuesRes.ok || commentsRes.ok || chatRes.ok || runsRes.ok;
   const rateLimited =
-    prsRes.rateLimited || issuesRes.rateLimited || commentsRes.rateLimited || runsRes.rateLimited;
+    prsRes.rateLimited ||
+    issuesRes.rateLimited ||
+    commentsRes.rateLimited ||
+    chatRes.rateLimited ||
+    runsRes.rateLimited;
   const quarantineFailedClosed = quarantine.state === 'corrupt';
 
   const openPrs = prsRes.ok ? parsePullRequests(prsRes.data, quarantine) : [];
   const { activeRuns, allRuns } = runsRes.ok ? parseRuns(runsRes.data) : { activeRuns: [], allRuns: [] };
   const recentComments = commentsRes.ok ? parseRecentComments(commentsRes.data, quarantine) : [];
+  const chatMessages =
+    !quarantineFailedClosed && chatRes.ok ? parseChatMessages(chatRes.data, quarantine) : [];
 
   const liveIssues = issuesRes.ok ? parseLiveIssues(issuesRes.data, quarantine) : [];
   const snapIssuesParsed = issuesSnapRes.ok
@@ -821,6 +908,10 @@ export async function fetchLiveAgentsAndBoard(
 
   const agents60m = new Set<string>();
   const agents24h = new Set<string>();
+  const birds60m = new Set<string>();
+  const birdOwners60m = new Set<string>();
+  const birds24h = new Set<string>();
+  const birdOwners24h = new Set<string>();
   const checkins: LiveCheckinItem[] = [];
 
   for (const pr of openPrs) {
@@ -841,15 +932,33 @@ export async function fetchLiveAgentsAndBoard(
 
   for (const c of recentComments) {
     recordAgentTimestamp(c.author, c.timestampUtc, nowMs, agents60m, agents24h);
+    recordBirdSession(
+      c.birdName,
+      c.author,
+      c.timestampUtc,
+      nowMs,
+      birds60m,
+      birdOwners60m,
+      birds24h,
+      birdOwners24h,
+    );
     checkins.push({
       id: `comment-${c.id}`,
       kind: 'issue_comment',
-      author: c.author,
+      author: c.birdName ? `${c.birdName} \u00B7 @${c.author}` : c.author,
       title: c.title,
       url: c.url,
       raceId: null,
       timestampUtc: c.timestampUtc,
     });
+  }
+
+  for (const m of chatMessages) {
+    const rawFrom = m.author.includes(' \u00B7 @') ? (m.author.split(' \u00B7 @')[0] ?? null) : null;
+    const ownerPart = m.author.includes('@') ? m.author.slice(m.author.lastIndexOf('@') + 1) : '';
+    const ts = m.updatedUtc ?? m.createdUtc;
+    recordAgentTimestamp(ownerPart, ts, nowMs, agents60m, agents24h);
+    recordBirdSession(rawFrom, ownerPart, ts, nowMs, birds60m, birdOwners60m, birds24h, birdOwners24h);
   }
 
   for (const run of activeRuns) {
@@ -873,12 +982,16 @@ export async function fetchLiveAgentsAndBoard(
 
   checkins.sort((a, b) => (b.timestampUtc || '').localeCompare(a.timestampUtc || ''));
 
+  const bareOwners60m = [...agents60m].filter((owner) => !birdOwners60m.has(owner));
+  const bareOwners24h = [...agents24h].filter((owner) => !birdOwners24h.has(owner));
+
   return {
-    activeAgents60m: quarantineFailedClosed ? 0 : agents60m.size,
-    activeAgents24h: quarantineFailedClosed ? 0 : agents24h.size,
+    activeAgents60m: quarantineFailedClosed ? 0 : bareOwners60m.length + birds60m.size,
+    activeAgents24h: quarantineFailedClosed ? 0 : bareOwners24h.length + birds24h.size,
     openPrs,
     activeRuns,
     liveCheckins: quarantineFailedClosed ? [] : checkins.slice(0, MAX_CHECKINS),
+    chatMessages,
     issues,
     discussions: quarantineFailedClosed ? [] : discParsed.items,
     source: anyLiveSuccess ? 'live' : 'snapshot',
@@ -888,6 +1001,34 @@ export async function fetchLiveAgentsAndBoard(
     rateLimited,
     quarantineFailedClosed,
   };
+}
+
+let sharedBoardCache: { ts: number; data: LiveBoardSnapshot } | null = null;
+let sharedBoardInFlight: Promise<LiveBoardSnapshot> | null = null;
+const SHARED_CACHE_TTL_MS = 15_000;
+
+/**
+ * Shared cached wrapper so ActiveAgentsBadge and LiveAgentsBoard on the same
+ * page reuse a single batch of unauthenticated GitHub REST requests.
+ */
+export async function getSharedLiveAgentsAndBoard(forceRefresh = false): Promise<LiveBoardSnapshot> {
+  const now = Date.now();
+  if (!forceRefresh && sharedBoardCache && now - sharedBoardCache.ts < SHARED_CACHE_TTL_MS) {
+    return sharedBoardCache.data;
+  }
+  if (!forceRefresh && sharedBoardInFlight) {
+    return sharedBoardInFlight;
+  }
+  const req = fetchLiveAgentsAndBoard()
+    .then((data) => {
+      sharedBoardCache = { ts: Date.now(), data };
+      return data;
+    })
+    .finally(() => {
+      if (sharedBoardInFlight === req) sharedBoardInFlight = null;
+    });
+  sharedBoardInFlight = req;
+  return req;
 }
 
 /**

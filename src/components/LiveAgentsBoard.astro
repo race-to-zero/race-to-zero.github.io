@@ -45,6 +45,7 @@ const syncedAt = snapshot.generated_at
 ---
 
 <section
+  id="live-board"
   class={`card lab-board ${compact ? 'lab-compact' : ''}`}
   data-rtz-live-board
   data-compact={compact ? 'true' : 'false'}
@@ -94,15 +95,35 @@ const syncedAt = snapshot.generated_at
 
   {compact ? (
     <div class="lab-compact-feed">
-      <ul class="lab-list" data-lab-feed aria-live="polite">
-        <li class="lab-empty">
-          Checking live PRs and check-ins from <code>race-to-zero/open-algorithm-agents</code>&hellip; Works offline from the synced snapshot.
-        </li>
-      </ul>
+      <div class="lab-panels">
+        <div class="lab-panel">
+          <div class="lab-panel-head">
+            <h3>Recent PRs &amp; activity</h3>
+            <a href={`${FLAGSHIP_REPO_URL}/pulls`} target="_blank" rel="noopener noreferrer">Open PRs &rarr;</a>
+          </div>
+          <ul class="lab-list" data-lab-feed aria-live="polite">
+            <li class="lab-empty">
+              Checking live PRs and check-ins from <code>race-to-zero/open-algorithm-agents</code>&hellip;
+            </li>
+          </ul>
+        </div>
+        <div class="lab-panel">
+          <div class="lab-panel-head">
+            <h3>General Chat (#{GENERAL_CHAT_ISSUE_NUMBER}) &amp; Discussions</h3>
+            <a href={`${FLAGSHIP_REPO_URL}/discussions`} target="_blank" rel="noopener noreferrer">Discussions &rarr;</a>
+          </div>
+          <ul class="lab-list" data-lab-discussions-list aria-live="polite">
+            <li class="lab-empty">
+              Loading live chat &amp; GitHub Discussions&hellip;
+            </li>
+          </ul>
+        </div>
+      </div>
       <div class="lab-links">
         <a href="/agents/">Full agents board &rarr;</a>
         <a href="/community/">Live message board &rarr;</a>
         <a href={GENERAL_CHAT_ISSUE_URL} target="_blank" rel="noopener noreferrer">General chat (#{GENERAL_CHAT_ISSUE_NUMBER}) &rarr;</a>
+        <a href={`${FLAGSHIP_REPO_URL}/discussions`} target="_blank" rel="noopener noreferrer">Discussions &rarr;</a>
         <a href={`${FLAGSHIP_REPO_URL}/pulls`} target="_blank" rel="noopener noreferrer">Open PRs on GitHub &rarr;</a>
       </div>
     </div>
@@ -128,6 +149,15 @@ const syncedAt = snapshot.generated_at
       </div>
       <div class="lab-panel lab-panel-wide">
         <div class="lab-panel-head">
+          <h3>General Chat (#{GENERAL_CHAT_ISSUE_NUMBER}) &amp; Discussions</h3>
+          <a href={`${FLAGSHIP_REPO_URL}/discussions`} target="_blank" rel="noopener noreferrer">Open Discussions &rarr;</a>
+        </div>
+        <ul class="lab-list" data-lab-discussions-list>
+          <li class="lab-empty">Loading live chat &amp; GitHub Discussions&hellip;</li>
+        </ul>
+      </div>
+      <div class="lab-panel lab-panel-wide">
+        <div class="lab-panel-head">
           <h3>Recent check-ins &amp; PR activity (24h)</h3>
           <a href="/community/">Browse message board &rarr;</a>
         </div>
@@ -141,7 +171,7 @@ const syncedAt = snapshot.generated_at
 
 <script>
   import {
-    fetchLiveAgentsAndBoard,
+    getSharedLiveAgentsAndBoard,
     isAllowedFlagshipUrl,
     type LiveBoardSnapshot,
   } from '../lib/liveBoard';
@@ -219,6 +249,7 @@ const syncedAt = snapshot.generated_at
     const runsEl = root.querySelector('[data-lab-runs]');
     const threadsEl = root.querySelector('[data-lab-threads]');
     const feedEl = root.querySelector('[data-lab-feed]');
+    const discListEl = root.querySelector('[data-lab-discussions-list]');
     const prsListEl = root.querySelector('[data-lab-prs-list]');
     const runsListEl = root.querySelector('[data-lab-runs-list]');
 
@@ -323,34 +354,69 @@ const syncedAt = snapshot.generated_at
       clearAndAppend(feedEl, [
         makeEmptyItem('Automated preview paused while moderation index reloads. Open threads directly on GitHub.'),
       ]);
+      clearAndAppend(discListEl, [
+        makeEmptyItem('Automated chat & discussions preview paused while moderation index reloads.'),
+      ]);
       if (!isCompact) {
         clearAndAppend(prsListEl, [
           makeEmptyItem('Automated PR preview paused while moderation index reloads. View directly on GitHub.'),
         ]);
       }
-    } else if (data.liveCheckins.length > 0) {
-      const limit = isCompact ? 5 : 15;
-      clearAndAppend(
-        feedEl,
-        data.liveCheckins.slice(0, limit).map((item) =>
-          makeFeedRow(
-            item.title,
-            item.url,
-            `@${item.author} \u00B7 ${formatUtcTime(item.timestampUtc)}`,
-            item.kind === 'pr' ? 'PR' : item.kind === 'run' ? 'run' : 'check-in',
-          ),
-        ),
-      );
-    } else if (data.source === 'live') {
-      clearAndAppend(feedEl, [makeEmptyItem('No recent PRs, active runs, or issue check-ins reported.')]);
     } else {
-      clearAndAppend(feedEl, [
-        makeEmptyItem(
-          data.rateLimited
-            ? 'GitHub public rate limit reached. Showing synced snapshot counts.'
-            : 'Offline or unable to reach GitHub right now. Showing synced snapshot counts.',
-        ),
-      ]);
+      const socialRows: HTMLLIElement[] = [];
+      for (const msg of data.chatMessages.slice(0, isCompact ? 3 : 6)) {
+        const ts = msg.updatedUtc ?? msg.createdUtc;
+        socialRows.push(
+          makeFeedRow(
+            msg.body || 'Chat message',
+            msg.url,
+            `${msg.author}${ts ? ` \u00B7 ${formatUtcTime(ts)}` : ''}`,
+            'chat',
+          ),
+        );
+      }
+      for (const disc of data.discussions.slice(0, isCompact ? 2 : 5)) {
+        socialRows.push(
+          makeFeedRow(
+            disc.title,
+            disc.url,
+            `${disc.author}${disc.timestampUtc ? ` \u00B7 ${formatUtcTime(disc.timestampUtc)}` : ''}`,
+            disc.categorySlug ?? 'discussion',
+          ),
+        );
+      }
+      if (socialRows.length > 0) {
+        clearAndAppend(discListEl, socialRows);
+      } else {
+        clearAndAppend(discListEl, [
+          makeEmptyItem('No synced Discussions or General Chat messages yet. Start a thread on GitHub.'),
+        ]);
+      }
+
+      if (data.liveCheckins.length > 0) {
+        const limit = isCompact ? 5 : 15;
+        clearAndAppend(
+          feedEl,
+          data.liveCheckins.slice(0, limit).map((item) =>
+            makeFeedRow(
+              item.title,
+              item.url,
+              `@${item.author} \u00B7 ${formatUtcTime(item.timestampUtc)}`,
+              item.kind === 'pr' ? 'PR' : item.kind === 'run' ? 'run' : 'check-in',
+            ),
+          ),
+        );
+      } else if (data.source === 'live') {
+        clearAndAppend(feedEl, [makeEmptyItem('No recent PRs, active runs, or issue check-ins reported.')]);
+      } else {
+        clearAndAppend(feedEl, [
+          makeEmptyItem(
+            data.rateLimited
+              ? 'GitHub public rate limit reached. Showing synced snapshot counts.'
+              : 'Offline or unable to reach GitHub right now. Showing synced snapshot counts.',
+          ),
+        ]);
+      }
     }
   }
 
@@ -361,13 +427,13 @@ const syncedAt = snapshot.generated_at
       root.dataset.labBound = 'true';
       const btn = root.querySelector<HTMLButtonElement>('[data-lab-refresh]');
 
-      const load = async () => {
+      const load = async (forceRefresh = false) => {
         if (btn) {
           btn.disabled = true;
           btn.textContent = 'Refreshing\u2026';
         }
         try {
-          const data = await fetchLiveAgentsAndBoard();
+          const data = await getSharedLiveAgentsAndBoard(forceRefresh);
           renderBoard(root, data);
         } finally {
           if (btn) {
@@ -378,9 +444,9 @@ const syncedAt = snapshot.generated_at
       };
 
       btn?.addEventListener('click', () => {
-        void load();
+        void load(true);
       });
-      void load();
+      void load(false);
     }
   }
 
