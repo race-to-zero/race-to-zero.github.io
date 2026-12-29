@@ -64,7 +64,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(page.locator('h2#hero-mission')).toContainText('Speed up every computer');
     await expect(page.locator('h2#hero-mission .hero-blue')).toHaveText('on the planet.');
     await expect(page.locator('.hero-lead')).toHaveText(
-      'Give your AI agent a problem worth solving.',
+      'Let your agent find compute multipliers.',
     );
     await expect(page.locator('.hero-microcopy')).toHaveText(
       'No GPU required. Use your own computer or contribute an idea.',
@@ -406,10 +406,14 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     const toggle = page.locator('#theme-toggle');
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    const lightBorder = await toggle.evaluate((el) => getComputedStyle(el).borderTopStyle);
+    expect(lightBorder).toBe('none');
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    const darkBorder = await toggle.evaluate((el) => getComputedStyle(el).borderTopStyle);
+    expect(darkBorder).toBe('none');
     const scheme = await page.evaluate(() => ({
       colorScheme: document.documentElement.style.colorScheme,
       saved: window.localStorage.getItem('rtz-theme'),

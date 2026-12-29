@@ -17,14 +17,14 @@ const OPENING_DELAYS = [520, 440, 370, 310, 260, 220, 185];
 
 function stepDurationMs(idx: number): number {
   if (idx < OPENING_DELAYS.length) return OPENING_DELAYS[idx]!;
-  if (idx <= 78) {
-    const t = (idx - 6) / 72;
-    return Math.max(75, Math.round(185 * Math.pow(75 / 185, t)));
+  if (idx <= 34) {
+    const t = (idx - 6) / 28;
+    return Math.max(80, Math.round(185 * Math.pow(80 / 185, t)));
   }
-  return Math.round(75 + (460 - 75) * Math.pow((idx - 78) / 20, 2));
+  return Math.round(80 + (460 - 80) * Math.pow((idx - 34) / 14, 2));
 }
 
-test.describe('Landing page hero word rotator (100 targets, once per load, smooth deceleration, single line)', () => {
+test.describe('Landing page hero word rotator (50 targets, once per load, smooth deceleration, single line)', () => {
   test('Initial SSR/no-JS heading preserves exact mission text and sr-only accessibility', async ({
     page,
   }) => {
@@ -41,7 +41,7 @@ test.describe('Landing page hero word rotator (100 targets, once per load, smoot
     await expect(rotator).toHaveText('computer');
   });
 
-  test('Runs 100 unique <=15-char targets ONCE, decelerates smoothly, and stops permanently on computer', async ({
+  test('Runs 50 unique <=15-char targets ONCE, decelerates smoothly, and stops permanently on computer', async ({
     page,
   }) => {
     const baseTime = new Date('2026-12-29T00:00:00Z');
@@ -67,10 +67,10 @@ test.describe('Landing page hero word rotator (100 targets, once per load, smoot
     const rotator = page.locator('#hero-rotator');
     await expect(rotator).toHaveText('computer');
 
-    // Run full initial dwell (1200ms) + all 99 transitions + extra 10,000ms to confirm permanent stop.
+    // Run full initial dwell (1200ms) + all 49 transitions + extra 10,000ms to confirm permanent stop.
     const totalRunMs =
       1200 +
-      Array.from({ length: 99 }, (_, i) => stepDurationMs(i)).reduce((a, b) => a + b, 0) +
+      Array.from({ length: 49 }, (_, i) => stepDurationMs(i)).reduce((a, b) => a + b, 0) +
       10000;
     await page.clock.runFor(totalRunMs);
 
@@ -79,11 +79,11 @@ test.describe('Landing page hero word rotator (100 targets, once per load, smoot
         (window as unknown as { __rotLog: Array<{ text: string; at: number }> }).__rotLog,
     );
 
-    // Strictly 100 mutations (0..99) — never loops!
-    expect(log).toHaveLength(100);
+    // Strictly 50 mutations (0..49) — never loops!
+    expect(log).toHaveLength(50);
     const seen = log.map((e) => e.text);
-    expect(new Set(seen.map((s) => s.toLowerCase())).size).toBe(100);
-    expect(seen[99]).toBe('computer');
+    expect(new Set(seen.map((s) => s.toLowerCase())).size).toBe(50);
+    expect(seen[49]).toBe('computer');
     for (const s of seen) {
       expect(s.length, `Target "${s}" should be <= 15 chars`).toBeLessThanOrEqual(15);
     }
@@ -96,17 +96,17 @@ test.describe('Landing page hero word rotator (100 targets, once per load, smoot
     const initialDwell = log[0]!.at - baseTime.getTime();
     expect(initialDwell).toBe(1200);
 
-    const intervals = Array.from({ length: 99 }, (_, i) => log[i + 1]!.at - log[i]!.at);
+    const intervals = Array.from({ length: 49 }, (_, i) => log[i + 1]!.at - log[i]!.at);
     expect(intervals[0]).toBe(520);
     expect(intervals[6]).toBe(185);
     const peakMin = Math.min(...intervals);
     expect(peakMin).toBeLessThanOrEqual(85);
     expect(peakMin).toBeGreaterThanOrEqual(70);
-    expect(intervals[98]).toBeGreaterThanOrEqual(350);
-    expect(intervals[98]!).toBeGreaterThan(peakMin * 4);
+    expect(intervals[48]).toBeGreaterThanOrEqual(350);
+    expect(intervals[48]!).toBeGreaterThan(peakMin * 4);
 
-    // Verify monotonic deceleration across final 20 words (79..98).
-    for (let i = 79; i < 99; i++) {
+    // Verify monotonic deceleration across final 14 transitions (35..48).
+    for (let i = 35; i < 49; i++) {
       expect(intervals[i], `Smooth deceleration at ${i}`).toBeGreaterThanOrEqual(intervals[i - 1]!);
     }
 
@@ -119,7 +119,7 @@ test.describe('Landing page hero word rotator (100 targets, once per load, smoot
     const finalCount = await page.evaluate(
       () => (window as unknown as { __rotLog: Array<{ text: string; at: number }> }).__rotLog.length,
     );
-    expect(finalCount).toBe(100);
+    expect(finalCount).toBe(50);
   });
 
   test('Stays static on "computer" under prefers-reduced-motion: reduce', async ({ page }) => {

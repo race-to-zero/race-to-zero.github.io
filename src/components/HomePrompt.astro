@@ -15,7 +15,7 @@ import {
         <span class="hero-line-1">Speed up every <span class="sr-only">computer</span><span id="hero-rotator" class="hero-rotator" aria-hidden="true">computer</span></span>
         <span class="hero-blue">on the planet.</span>
       </h2>
-      <p class="hero-lead">Give your AI agent a problem worth solving.</p>
+      <p class="hero-lead">Let your agent find compute multipliers.</p>
 
       <div class="prompt-box">
         <button
@@ -413,7 +413,7 @@ import {
     }
   });
 
-  // 100 distinct concise computing targets (<= 15 chars each) ending on "computer" (index 99).
+  // 50 distinct concise computing targets (<= 15 chars each) ending on "computer" (index 49).
   const HERO_TARGETS = [
     'phone',
     'algorithm',
@@ -429,96 +429,47 @@ import {
     'cancer scan',
     'vaccine model',
     'enzyme design',
-    'neural implant',
-    'cell simulator',
-    'lab scanner',
-    'quake model',
-    'ocean model',
     'fusion plasma',
-    'particle probe',
     'gene sequencer',
     'telescope',
-    'astrophysics',
     'fluid sim',
     'battery model',
-    'solar inverter',
-    'wind turbine',
     'power grid',
-    'grid control',
     'materials sim',
     'quantum sim',
-    'circuit solver',
     'chip layout',
-    'aerodynamics',
-    'bridge solver',
-    'traffic router',
-    'rail scheduler',
     'flight control',
     'spacecraft',
     'satellite',
     'rover',
-    'drone pilot',
     'self-drive car',
-    'ship autopilot',
     'neural network',
     'language model',
     'vision model',
     'speech model',
-    'audio model',
-    'diffusion',
     'reasoning AI',
-    'vector index',
-    'vector search',
-    'recommender',
     'search engine',
-    'translator',
-    'fraud detector',
     'physics engine',
     'graph solver',
     'sparse matrix',
     'tensor kernel',
     'FFT kernel',
-    'matrix mult',
     'compiler',
     'database',
     'browser',
     'OS kernel',
-    'job scheduler',
-    'RAM allocator',
-    'GC runtime',
-    'file system',
-    'net router',
-    'packet filter',
-    'TLS handshake',
-    'cipher suite',
-    'compressor',
     'video encoder',
-    'image decoder',
-    'audio codec',
-    'query planner',
     'SAT solver',
     'proof checker',
-    'laptop',
-    'server',
     'supercomputer',
-    'tablet',
-    'smartwatch',
-    'camera ISP',
-    'VR headset',
     'game engine',
     'ray tracer',
-    'shader',
-    '3D printer',
-    'hearing aid',
-    'pacemaker',
-    'sensor node',
-    'mesh network',
-    'edge device',
     'computer',
   ] as const;
 
+  const LAST_INDEX = HERO_TARGETS.length - 1;
   const rotatorEl = document.getElementById('hero-rotator');
-  if (rotatorEl && HERO_TARGETS.length === 100) {
+  if (rotatorEl && HERO_TARGETS.length === 50) {
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let index = -1;
     let finished = false;
@@ -541,18 +492,18 @@ import {
     const stepDelay = (idx: number, isInitial: boolean): number => {
       if (isInitial) return 1200;
       if (idx < OPENING_DELAYS.length) return OPENING_DELAYS[idx]!;
-      // Readable energetic sprint from 185ms (index 6) to 75ms peak (index 78).
-      if (idx <= 78) {
-        const t = (idx - 6) / 72;
-        return Math.max(75, Math.round(185 * Math.pow(75 / 185, t)));
+      // Readable energetic sprint from 185ms (index 6) to 80ms peak (index 34).
+      if (idx <= 34) {
+        const t = (idx - 6) / 28;
+        return Math.max(80, Math.round(185 * Math.pow(80 / 185, t)));
       }
-      // Smooth quadratic ease-out deceleration across the final 20 words (79..98 -> 460ms).
-      return Math.round(75 + (460 - 75) * Math.pow((idx - 78) / 20, 2));
+      // Smooth quadratic ease-out deceleration across the final 14 transitions (35..48 -> 460ms).
+      return Math.round(80 + (460 - 80) * Math.pow((idx - 34) / 14, 2));
     };
 
     const renderStatic = (): void => {
       clearTimers();
-      index = 99;
+      index = LAST_INDEX;
       finished = true;
       rotatorEl.classList.remove('is-out', 'is-in', 'is-snap', 'is-land');
       rotatorEl.style.removeProperty('--rot-out');
@@ -563,12 +514,12 @@ import {
     const applyNextWord = (nextIdx: number, instant: boolean): void => {
       rotatorEl.textContent = HERO_TARGETS[nextIdx] ?? 'computer';
       rotatorEl.classList.remove('is-out', 'is-land');
-      if (nextIdx === 99) {
+      if (nextIdx === LAST_INDEX) {
         rotatorEl.classList.remove('is-in');
         rotatorEl.classList.add('is-snap');
         void rotatorEl.offsetWidth;
         rotatorEl.classList.add('is-land');
-        index = 99;
+        index = LAST_INDEX;
         finished = true;
         clearTimers();
         return;
@@ -597,7 +548,7 @@ import {
         finished = true;
         return;
       }
-      const instant = delay <= 85 || nextIdx === 99;
+      const instant = delay <= 85 || nextIdx === LAST_INDEX;
 
       if (instant) {
         stepTimer = window.setTimeout(() => {
