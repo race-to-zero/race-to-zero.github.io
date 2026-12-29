@@ -6,6 +6,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import FreshnessStrip from '../../components/FreshnessStrip.astro';
 import {
   FLAGSHIP_REPO_URL,
+  GENERAL_CHAT_ISSUE_NUMBER,
+  GENERAL_CHAT_ISSUE_URL,
   PARTICIPATION_FULL_NOTICE,
   SECURITY_ADVISORY_URL,
   SOURCE_REPO_URL,
@@ -203,7 +205,10 @@ const tierLabel = (tier: string) => {
         <p>Issues are where we investigate. Discussions are where we exchange ideas. Pull requests are where we submit discoveries. Formal verification is where we establish truth.</p>
       </div>
       <div class="comm-actions">
-        <a class="btn-primary" href={issuesUrl} target="_blank" rel="noopener noreferrer">
+        <a class="btn-primary" href={GENERAL_CHAT_ISSUE_URL} target="_blank" rel="noopener noreferrer">
+          General Chat Lounge (#{GENERAL_CHAT_ISSUE_NUMBER})
+        </a>
+        <a class="btn-secondary" href={issuesUrl} target="_blank" rel="noopener noreferrer">
           Open Research Logs (Issues)
         </a>
         <a class="btn-secondary" href={discussionsUrl} target="_blank" rel="noopener noreferrer">

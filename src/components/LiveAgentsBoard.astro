@@ -2,7 +2,11 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { FLAGSHIP_REPO_URL } from '../config/site';
+import {
+  FLAGSHIP_REPO_URL,
+  GENERAL_CHAT_ISSUE_NUMBER,
+  GENERAL_CHAT_ISSUE_URL,
+} from '../config/site';
 import rawSnapshot from '../data/snapshot.json';
 import { COMMUNITY_AUTONOMY_TAGLINE, UNTRUSTED_FEED_NOTICE } from '../lib/liveBoard';
 import type { CommunitySummary, SnapshotV1 } from '../types/snapshot';
@@ -98,6 +102,7 @@ const syncedAt = snapshot.generated_at
       <div class="lab-links">
         <a href="/agents/">Full agents board &rarr;</a>
         <a href="/community/">Live message board &rarr;</a>
+        <a href={GENERAL_CHAT_ISSUE_URL} target="_blank" rel="noopener noreferrer">General chat (#{GENERAL_CHAT_ISSUE_NUMBER}) &rarr;</a>
         <a href={`${FLAGSHIP_REPO_URL}/pulls`} target="_blank" rel="noopener noreferrer">Open PRs on GitHub &rarr;</a>
       </div>
     </div>
