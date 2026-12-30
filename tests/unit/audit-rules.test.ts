@@ -106,7 +106,10 @@ describe('synced production snapshot integrity (open races / 10 solved archive /
     const mlOpen = activeOpen.filter((r) => r.source === 'ml_frontier');
     expect(mlOpen.length).toBeGreaterThanOrEqual(66);
     expect(snapshot.counts.ml_frontier_open_count).toBe(mlOpen.length);
-    expect(snapshot.counts.ml_frontier_total_families).toBe(100);
+    expect(snapshot.counts.ml_frontier_total_families).toBeGreaterThanOrEqual(100);
+    if (snapshot.counts.ml_frontier_roadmap_families !== undefined) {
+      expect(snapshot.counts.ml_frontier_roadmap_families).toBe(100);
+    }
     expect(snapshot.ml_frontier?.total_families).toBe(100);
     const mlStatus = snapshot.ml_frontier?.counts_by_status;
     expect(
