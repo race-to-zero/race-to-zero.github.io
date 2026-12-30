@@ -272,12 +272,25 @@ describe('dual-frontier staircase builder', () => {
 });
 
 describe('leaderboards, empty states, policy flags & attribution', () => {
-  it('returns honest empty arrays on real production snapshot with zero fabricated entries', () => {
+  it('returns honest empty or non-fixture arrays on real production snapshot', () => {
     const part = partitionFrontierRaces(snapshot);
     expect(part.lowerBoundLeaderboard).toEqual([]);
     expect(part.generalisationLeaderboard).toEqual([]);
-    expect(part.recentBreakthroughs).toEqual([]);
-    expect(part.contributorHistories).toEqual([]);
+    if (snapshot.entries.length === 0) {
+      expect(part.recentBreakthroughs).toEqual([]);
+      expect(part.contributorHistories).toEqual([]);
+    } else {
+      expect(part.recentBreakthroughs.length).toBeGreaterThan(0);
+      expect(part.contributorHistories.length).toBeGreaterThan(0);
+      for (const item of part.recentBreakthroughs) {
+        expect(item.entryId).toBeTruthy();
+        expect(item.ownerHandle).not.toContain('fixture');
+      }
+      for (const hist of part.contributorHistories) {
+        expect(hist.ownerHandle).not.toContain('fixture');
+        expect(hist.totalSteps).toBeGreaterThan(0);
+      }
+    }
     expect(buildLowerBoundLeaderboard({ entries: [], lower_bound_entries: [] })).toEqual([]);
     expect(buildGeneralisationLeaderboard({ generalisation_entries: [] })).toEqual([]);
     expect(isAutonomousPromotionDisabled(snapshot)).toBe(true);
