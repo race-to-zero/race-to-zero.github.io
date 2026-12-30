@@ -1069,6 +1069,16 @@ export interface SnapshotCounts {
   solved_challenges?: number;
   formally_optimal_cases?: number;
   assignable_cases?: number;
+  raw_catalogue_entries?: number;
+  total_historical_races?: number;
+  total_historical_cases?: number;
+  archived_optimal_races?: number;
+  open_cases_with_verified_record?: number;
+  open_cases_pending_only?: number | null;
+  open_cases_unattempted?: number | null;
+  historical_discovery_bearing_races?: number;
+  active_discovery_bearing_races?: number;
+  historical_verified_discoveries?: number;
   verifier_limited_cases?: number;
   potentially_verifier_limited_cases?: number;
   aliases?: number;
@@ -1176,6 +1186,11 @@ export interface CommunitySummary {
   moderation_capacity: ModerationCapacityTier[];
   community_handoffs: Array<Record<string, unknown>>;
   last_synced_utc?: string | null;
+  live_activity_synced_utc?: string | null;
+  moderation_state?: string | null;
+  moderation_last_scan_utc?: string | null;
+  moderation_coverage_complete?: boolean | null;
+  safety_state_unavailable?: boolean;
   welcome_discussion?: CommunityActivityItem | null;
   race_threads?: CommunityThreadRecord[];
   recent_activity?: CommunityActivityItem[];

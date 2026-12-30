@@ -1499,6 +1499,39 @@ function recordAgentTimestamp(
   if (ageMs <= MINUTE_60_MS) agents60m.add(key);
 }
 
+const MAX_OPEN_PR_PAGES = 10;
+
+async function fetchAllOpenPullRequests(
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<SafeJsonFetchResult> {
+  const collected: unknown[] = [];
+  let lastStatus = 0;
+  let rateLimited = false;
+  for (let page = 1; page <= MAX_OPEN_PR_PAGES; page += 1) {
+    const res = await safeFetchJson(
+      `${FLAGSHIP_GITHUB_API}/pulls?state=open&base=main&sort=updated&direction=desc&per_page=100&page=${page}`,
+      fetchImpl,
+      timeoutMs,
+    );
+    lastStatus = res.status;
+    if (res.rateLimited) rateLimited = true;
+    if (!res.ok) {
+      if (page === 1) return res;
+      break;
+    }
+    if (!Array.isArray(res.data)) {
+      if (page === 1) {
+        return { ok: false, data: null, status: res.status, malformed: true, rateLimited };
+      }
+      break;
+    }
+    collected.push(...res.data);
+    if (res.data.length < 100) break;
+  }
+  return { ok: true, data: collected, status: lastStatus, malformed: false, rateLimited };
+}
+
 /**
  * Fetches live public GitHub PRs, Research Issues, recent comments, active Actions
  * runs, and pre-sanitized Discussions/Issues snapshots. Strictly read-only,
@@ -1550,7 +1583,7 @@ export async function fetchLiveAgentsAndBoard(
     quarantine,
     clearance,
   ] = await Promise.all([
-    safeFetchJson(`${FLAGSHIP_GITHUB_API}/pulls?state=open&per_page=100`, fetchImpl, timeoutMs),
+    fetchAllOpenPullRequests(fetchImpl, timeoutMs),
     safeFetchJson(
       `${FLAGSHIP_GITHUB_API}/issues?state=open&sort=updated&direction=desc&per_page=50`,
       fetchImpl,

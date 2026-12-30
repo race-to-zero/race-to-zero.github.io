@@ -640,15 +640,15 @@ const generatedDisplay = snapshot.generated_at
               and fused transformer IO graphs — verified on CPU in pure core Lean 4.14.0.
               {mlFrontier && (
                 <>
-                  {' '}Only the <strong>{mlOpenRoadmapCount} open ML Frontier race{mlOpenRoadmapCount === 1 ? '' : 's'}</strong> are
-                  counted in Open races above; roadmap entries marked Needs New Verifier or Research Draft are tracked separately
-                  and never inflate open counts.
+                  {' '}Only the <strong>{openMlFrontierCount} active open ML Frontier race{openMlFrontierCount === 1 ? '' : 's'}</strong> are
+                  counted in Open races above ({mlOpenRoadmapCount} total opened including archived optimal families); roadmap entries
+                  marked Needs New Verifier or Research Draft are tracked separately and never inflate open counts.
                 </>
               )}
             </p>
           </div>
           <div class="ml-status-pills tabular" aria-label="ML Frontier roadmap status breakdown">
-            <span class="badge badge-open">Open: {mlOpenRoadmapCount}</span>
+            <span class="badge badge-open">Active Open: {openMlFrontierCount}{mlOpenRoadmapCount > openMlFrontierCount ? ` (${mlOpenRoadmapCount} opened)` : ''}</span>
             {mlFrontier && (
               <>
                 <span class="badge badge-review">Needs New Verifier: {mlNeedsVerifierCount}</span>

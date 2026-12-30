@@ -433,4 +433,100 @@ describe('progressData', () => {
     expect(map.find((c) => c.raceId === 'L04')?.status).toBe('recently_improved');
     expect(map.find((c) => c.raceId === 'A01')?.tags).toContain('ml');
   });
+
+  it('excludes PROVEN_OPTIMAL cases from open-cases bar denominator and classifies ML*/classical domains accurately', () => {
+    const snap = makeSnapshot([
+      makeEntry({
+        id: 'E-L04-v1-PR1',
+        race_id: 'L04',
+        case_id: 'L04-1',
+        work_cost: 40,
+        case_costs: { 'L04-1': 40 },
+      }),
+      makeEntry({
+        id: 'E-H08-v1-PR2',
+        race_id: 'H08',
+        case_id: 'H08-1',
+        work_cost: 6,
+        case_costs: { 'H08-1': 6 },
+      }),
+    ]);
+    // Add an ML Frontier race without a matching families entry, plus classical CL01/AD01/SP01.
+    snap.open_races.push(
+      {
+        id: 'ML099',
+        spec_version: 1,
+        title: 'ML Frontier test race',
+        family: 'ML Frontier',
+        source: 'ml_frontier',
+        status: 'open',
+        summary: '',
+        work_unit: 'ops',
+        baseline_cost: 10,
+        baseline_plan: null,
+        case_baselines: { 'ML099-1': 10 },
+        case_reference_incumbents: { 'ML099-1': 10 },
+        cases: [{ case_id: 'ML099-1', shape: {}, headroom_status: 'HEADROOM_DEMONSTRATED' }],
+        precision: 'exact',
+        device_target: 'cpu',
+        exclusions: [],
+        allowed_choices: '',
+        prompt_mode_default: 'text',
+        record_enabled: true,
+        dispatch_enabled: false,
+        approved_at: '2026-12-30T00:00:00Z',
+        difficulty_tier: 4,
+      },
+      {
+        id: 'CL01',
+        spec_version: 1,
+        title: 'Classical test race',
+        family: 'Classical',
+        source: 'classical',
+        status: 'open',
+        summary: '',
+        work_unit: 'ops',
+        baseline_cost: 10,
+        baseline_plan: null,
+        case_baselines: { 'CL01-1': 10 },
+        case_reference_incumbents: { 'CL01-1': 10 },
+        cases: [{ case_id: 'CL01-1', shape: {}, headroom_status: 'HEADROOM_DEMONSTRATED' }],
+        precision: 'exact',
+        device_target: 'cpu',
+        exclusions: [],
+        allowed_choices: '',
+        prompt_mode_default: 'text',
+        record_enabled: true,
+        dispatch_enabled: false,
+        approved_at: '2026-12-30T00:00:00Z',
+        difficulty_tier: 3,
+      },
+    );
+    snap.entries.push(
+      makeEntry({
+        id: 'E-ML099-v1-PR3',
+        race_id: 'ML099',
+        case_id: 'ML099-1',
+        work_cost: 8,
+        case_costs: { 'ML099-1': 8 },
+      }),
+    );
+
+    const bars = buildMilestoneProgressBars(snap);
+    const casesBar = bars.find((b) => b.kind === 'cases_improved');
+    // Open non-optimal cases: L04 (3) + A01 (1) + ML099 (1) + CL01 (1) = 6; H08-1 (PROVEN_OPTIMAL) excluded!
+    expect(casesBar?.denominator).toBe(6);
+    expect(casesBar?.target).toBe(6);
+    expect(casesBar?.current).toBe(2);
+
+    const dom = buildGlobalRaceData(snap, 'ml_vs_general', 'all', {
+      nowMs: Date.parse('2026-12-30T01:00:00Z'),
+    });
+    expect(dom.currentValue).toBe(1); // ML099 -> Machine learning
+    expect(dom.secondaryValue).toBe(2); // L04 + H08 -> General computing
+
+    const map = buildRaceMapCells(snap, { nowMs: Date.parse('2026-12-30T01:00:00Z') });
+    expect(map.find((c) => c.raceId === 'ML099')?.domain).toBe('Machine learning');
+    expect(map.find((c) => c.raceId === 'CL01')?.domain).toBe('General computing');
+  });
 });

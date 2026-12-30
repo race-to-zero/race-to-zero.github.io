@@ -453,14 +453,21 @@ function buildDomainAndFamilyMaps(snapshot: SnapshotV1): {
   }
   for (const race of snapshot.open_races || []) {
     const rid = String(race.id || '').toUpperCase();
-    if (!domainByRaceId.has(rid)) {
+    const isMl =
+      race.source === 'ml_frontier' ||
+      /^ML\d{3}$/i.test(rid) ||
+      String((race as { domain?: string }).domain || '').toLowerCase().includes('machine');
+    const isClassical = race.source === 'classical';
+    if (isMl) {
+      domainByRaceId.set(rid, 'Machine learning');
+    } else if (isClassical) {
+      domainByRaceId.set(rid, 'General computing');
+    } else if (!domainByRaceId.has(rid)) {
       const hint = `${race.id} ${race.family || ''} ${race.title || ''}`.toLowerCase();
-      const isMl =
-        /^ML\d{3}$/i.test(rid) ||
-        /\b(attention|transformer|softmax|sdpa|kv cache|llm|token|training|inference|embedding|moe|gemm|layer norm|rmsnorm|rope)\b/.test(
-          hint,
-        );
-      domainByRaceId.set(rid, isMl ? 'Machine learning' : 'General computing');
+      const hintMl = /\b(attention|transformer|softmax|sdpa|kv cache|llm|token|training|inference|embedding|moe|gemm|layer norm|rmsnorm|rope)\b/.test(
+        hint,
+      );
+      domainByRaceId.set(rid, hintMl ? 'Machine learning' : 'General computing');
     }
   }
   return { familyByRaceId, domainByRaceId };
@@ -1245,43 +1252,73 @@ export function buildCaseRecordCurve(
   };
 }
 
+export function getActiveOpenRaces(snapshot: SnapshotV1): SnapshotV1['open_races'] {
+  return (snapshot.open_races || []).filter(
+    (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
+  );
+}
+
 /**
- * Dynamic progress bars with explicit denominators.
+ * Dynamic progress bars with explicit, lifecycle-clean denominators.
+ * Never mixes formally optimal archived cases into the open competitive denominator.
  */
 export function buildMilestoneProgressBars(snapshot: SnapshotV1): MilestoneProgressBar[] {
   const eligible = getEligibleVerifiedEntries(snapshot);
   const histories = reconstructCaseHistories(snapshot);
-  const openRaces = snapshot.open_races || [];
-  const totalOpenCases = openRaces.reduce((acc, r) => acc + (r.cases?.length ?? 0), 0);
+  const allOpenRaces = snapshot.open_races || [];
+  const activeOpenRaces = getActiveOpenRaces(snapshot);
   const archivedSolved = (snapshot.solved_archive || []).length;
 
-  let improvedCases = 0;
+  const activeRaceKeys = new Set(
+    activeOpenRaces.map((r) => raceKey(r.id, Number(r.spec_version || 1))),
+  );
+  const histRaceKeys = new Set<string>([
+    ...allOpenRaces.map((r) => raceKey(r.id, Number(r.spec_version || 1))),
+    ...(snapshot.solved_archive || []).map((a) => raceKey(a.race_id, Number(a.spec_version || 1))),
+  ]);
+
+  let openCompetitiveCases = 0;
+  let improvedOpenCases = 0;
   let crossed10Pct = 0;
-  let optimalOpenCases = 0;
-  for (const r of openRaces) {
+  let optimalTotalCases = 0;
+  for (const r of allOpenRaces) {
     const rid = r.id.toUpperCase();
     const sv = Number(r.spec_version || 1);
+    const isActiveRace = activeRaceKeys.has(raceKey(rid, sv));
     for (const c of r.cases || []) {
       const ch = histories.get(caseKey(rid, sv, c.case_id));
+      const inc = r.case_incumbents?.[c.case_id];
+      const hr = String(inc?.headroom_status ?? c.headroom_status ?? '');
+      const ss = String(inc?.search_space_status ?? c.search_space_status ?? 'open').toLowerCase();
+      const isOptCase =
+        Boolean(ch?.isOptimal) ||
+        hr === 'PROVEN_OPTIMAL' ||
+        ss === 'formally_optimal' ||
+        ss === 'globally_optimal';
+      if (isOptCase) {
+        optimalTotalCases += 1;
+        continue;
+      }
+      if (!isActiveRace) continue;
+      openCompetitiveCases += 1;
       if (!ch) continue;
       const recSteps = ch.steps.filter((s) => s.kind === 'record');
       if (recSteps.length > 0) {
-        improvedCases += 1;
+        improvedOpenCases += 1;
         const lastRec = recSteps[recSteps.length - 1];
         const bestPct = lastRec ? lastRec.improvementOverRefPct : null;
         if (bestPct !== null && bestPct >= 10) crossed10Pct += 1;
       }
-      if (ch.isOptimal) optimalOpenCases += 1;
     }
   }
 
   const nextCollective =
     COLLECTIVE_MILESTONES.find((m) => m > eligible.length) ??
     Math.ceil((eligible.length + 1) / 1000) * 1000;
-  const openRaceCount = openRaces.length;
-  const solvedTotalDenom = Math.max(1, openRaceCount + archivedSolved);
-  const casesDenom = Math.max(1, totalOpenCases);
-  const cohortDenom = Math.max(1, improvedCases);
+  const totalHistoricalRaces = Math.max(activeOpenRaces.length + archivedSolved, histRaceKeys.size);
+  const solvedTotalDenom = Math.max(1, totalHistoricalRaces);
+  const casesDenom = Math.max(1, openCompetitiveCases);
+  const cohortDenom = Math.max(1, improvedOpenCases);
 
   return [
     {
@@ -1292,37 +1329,37 @@ export function buildMilestoneProgressBars(snapshot: SnapshotV1): MilestoneProgr
       target: nextCollective,
       denominator: nextCollective,
       pct: Math.min(100, round2((100 * eligible.length) / nextCollective)),
-      detail: `${eligible.length} / ${nextCollective} verified breakthroughs`,
+      detail: `${eligible.length} / ${nextCollective} historical verified breakthroughs`,
     },
     {
       id: 'cases-improved',
       kind: 'cases_improved',
-      label: 'Open cases with a community record',
-      current: improvedCases,
-      target: totalOpenCases,
+      label: 'Open competitive cases with a community record',
+      current: improvedOpenCases,
+      target: openCompetitiveCases,
       denominator: casesDenom,
-      pct: totalOpenCases > 0 ? Math.min(100, round2((100 * improvedCases) / totalOpenCases)) : 0,
-      detail: `${improvedCases} / ${totalOpenCases} open cases improved`,
+      pct: openCompetitiveCases > 0 ? Math.min(100, round2((100 * improvedOpenCases) / openCompetitiveCases)) : 0,
+      detail: `${improvedOpenCases} / ${openCompetitiveCases} open cases improved (${optimalTotalCases} optimal cases archived/closed separately)`,
     },
     {
       id: 'formally-solved',
       kind: 'formally_solved',
       label: 'Formally proved optimal races',
       current: archivedSolved,
-      target: openRaceCount + archivedSolved,
+      target: totalHistoricalRaces,
       denominator: solvedTotalDenom,
-      pct: Math.min(100, round2((100 * archivedSolved) / solvedTotalDenom)),
-      detail: `${archivedSolved} races closed optimal (${optimalOpenCases} individual open cases optimal)`,
+      pct: totalHistoricalRaces > 0 ? Math.min(100, round2((100 * archivedSolved) / solvedTotalDenom)) : 0,
+      detail: `${archivedSolved} / ${totalHistoricalRaces} races closed optimal (${optimalTotalCases} formally optimal cases total)`,
     },
     {
       id: 'milestone-cohort',
       kind: 'milestone_cohort',
-      label: 'Improved cases beating reference by ≥10%',
+      label: 'Improved open cases beating reference by ≥10%',
       current: crossed10Pct,
-      target: improvedCases,
+      target: improvedOpenCases,
       denominator: cohortDenom,
-      pct: improvedCases > 0 ? Math.min(100, round2((100 * crossed10Pct) / improvedCases)) : 0,
-      detail: `${crossed10Pct} / ${improvedCases} improved cases at ≥10% reduction vs shipped reference`,
+      pct: improvedOpenCases > 0 ? Math.min(100, round2((100 * crossed10Pct) / improvedOpenCases)) : 0,
+      detail: `${crossed10Pct} / ${improvedOpenCases} improved open cases at ≥10% reduction vs shipped reference`,
     },
   ];
 }

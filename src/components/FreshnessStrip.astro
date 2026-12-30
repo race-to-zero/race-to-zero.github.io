@@ -30,9 +30,23 @@ const verifiedRecordTs = (() => {
 
 const snapshotTs = snapshot.last_synced_utc ?? snapshot.generated_at ?? null;
 const communityTs =
+  snapshot.community?.live_activity_synced_utc ??
   snapshot.community?.last_synced_utc ??
   snapshot.community?.research_issues?.last_synced_utc ??
   null;
+const modState = snapshot.community?.moderation_state ?? null;
+const modStateLabel =
+  modState === 'fresh'
+    ? 'Moderation: fresh'
+    : modState === 'warning'
+      ? 'Moderation: warning'
+      : modState === 'stale'
+        ? 'Moderation: stale (fail-closed)'
+        : modState === 'incomplete'
+          ? 'Moderation: incomplete (fail-closed)'
+          : modState === 'unavailable'
+            ? 'Moderation: unavailable (fail-closed)'
+            : null;
 const siteBuiltIso = new Date().toISOString();
 
 const items = [
@@ -51,8 +65,8 @@ const items = [
   {
     label: 'Community synced',
     iso: communityTs,
-    display: formatUtc(communityTs) ?? 'Not yet synced',
-    muted: !communityTs,
+    display: (formatUtc(communityTs) ?? 'Not yet synced') + (modStateLabel ? ` · ${modStateLabel}` : ''),
+    muted: !communityTs || (modState !== null && modState !== 'fresh'),
   },
   {
     label: 'Site built',

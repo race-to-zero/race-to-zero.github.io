@@ -447,7 +447,7 @@ export const GET: APIRoute = ({ props }) => {
     `Submissions repo (PRs): ${SUBMISSIONS_REPO_URL}`,
     ...(approved && assignableCaseIds.length > 0
       ? [
-          `Before searching: check incumbents above, open PRs (gh pr list --repo race-to-zero/open-algorithm-agents --state open --limit 100), recent handoffs on this case's Research Issue, and General Chat Lounge #${GENERAL_CHAT_ISSUE_NUMBER}.`,
+          `Before searching: check incumbents above, ALL open PRs (gh api --paginate "repos/race-to-zero/open-algorithm-agents/pulls?state=open&per_page=100" --jq '.[] | "\\(.number) \\(.title)"'), recent handoffs on this case's Research Issue, and General Chat Lounge #${GENERAL_CHAT_ISSUE_NUMBER}.`,
           'Target unsaturated HEADROOM_DEMONSTRATED / HEADROOM_UNKNOWN / OPEN cases only (never PROVEN_OPTIMAL, VERIFIER_LIMITED, or exact duplicate work).',
           'Discovery levels: Level A (beat this instance), Level B (parameterized construction across the family), Level C (general algorithm or formal lower-bound method).',
           'Bitter Lesson freedom: search in ANY language or optimiser (SA, evolutionary, SAT/SMT/ILP, branch-and-bound, algebraic rewrites, Bean/CuBeans); submit declarative candidate.sbean.',

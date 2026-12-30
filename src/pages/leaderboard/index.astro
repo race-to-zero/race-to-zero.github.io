@@ -40,12 +40,15 @@ const familyById = new Map<string, FamilyRecord>(snapshot.families.map((f) => [f
 const activeOpenRaces = snapshot.open_races.filter(
   (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
 );
+const isMlFrontier = (r: ApprovedRace) => r.source === 'ml_frontier' || /^ML\d{3}$/.test(r.id);
+const openMlFrontierCount =
+  snapshot.counts.ml_frontier_open_count ?? activeOpenRaces.filter((r) => isMlFrontier(r)).length;
 const openPrimaryCount =
   snapshot.counts.primary_open_families ??
-  activeOpenRaces.filter((r) => familyById.has(r.id)).length;
+  activeOpenRaces.filter((r) => !isMlFrontier(r) && familyById.has(r.id)).length;
 const openClassicalCount =
   snapshot.counts.classical_open_families ??
-  Math.max(0, activeOpenRaces.length - openPrimaryCount);
+  activeOpenRaces.filter((r) => !isMlFrontier(r) && (r.source === 'classical' || !familyById.has(r.id))).length;
 const openCasesCount =
   snapshot.counts.open_competitive_cases ??
   activeOpenRaces.reduce((acc, r) => acc + r.cases.length, 0);
@@ -58,7 +61,7 @@ const sortedOpenRaces = activeOpenRaces
   .sort((a, b) => a.id.localeCompare(b.id));
 
 const standingsRows = sortedOpenRaces.map((openRace: ApprovedRace) => {
-  const isClassical = openRace.source === 'classical' || !familyById.has(openRace.id);
+  const isClassical = !isMlFrontier(openRace) && (openRace.source === 'classical' || !familyById.has(openRace.id));
   const raceEntries = snapshot.entries.filter(
     (e) =>
       e.race_id === openRace.id &&
@@ -250,7 +253,7 @@ const formattedTime = snapshot.generated_at
         <div>
           <h2 id="open-standings-heading">Open competition standings</h2>
           <p class="lb-sub tabular">
-            {sortedOpenRaces.length} open races ({openPrimaryCount} primary{openClassicalCount > 0 ? ` + ${openClassicalCount} classical` : ''}) · {openCasesCount} competitive cases.
+            {sortedOpenRaces.length} open races ({openPrimaryCount} primary{openMlFrontierCount > 0 ? ` + ${openMlFrontierCount} ML Frontier` : ''}{openClassicalCount > 0 ? ` + ${openClassicalCount} classical` : ''}) · {openCasesCount} competitive cases.
             Shipped references establish a starting floor worth <strong>0 pts</strong> — never a community discovery or proved lower bound.
           </p>
         </div>

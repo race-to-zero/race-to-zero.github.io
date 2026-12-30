@@ -42,10 +42,13 @@ function correctionBadgeClass(status: string): string {
   }
   return 'badge-review';
 }
+const activeOpenRaces = snapshot.open_races.filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
+);
 const latestAcceptedEntry = [...snapshot.entries]
   .reverse()
   .find((e) => e.decision === 'accepted_record' && e.status === 'verified' && snapshot.open_races.some((r) => r.id === e.race_id));
-const firstCommunityRace = snapshot.open_races.find((r) =>
+const firstCommunityRace = activeOpenRaces.find((r) =>
   Object.values(r.case_incumbents ?? {}).some((inc) => inc?.source === 'competitive_record'),
 );
 const selectedRace =
@@ -56,6 +59,7 @@ const selectedRace =
     ? snapshot.open_races.find((r) => r.id === latestAcceptedEntry.race_id)
     : undefined) ??
   firstCommunityRace ??
+  activeOpenRaces[0] ??
   snapshot.open_races[0] ??
   null;
 
@@ -78,15 +82,15 @@ const formattedTime = snapshot.generated_at
   : 'Unknown';
 const openCasesCount =
   snapshot.counts.open_competitive_cases ??
-  snapshot.open_races.reduce((acc, r) => acc + r.cases.length, 0);
+  activeOpenRaces.reduce((acc, r) => acc + r.cases.length, 0);
 
-// Featured open races for honest unmeasured state (Rule A: open races only, never draft races)
+// Featured open races for honest unmeasured state (Rule A: active open races only, never draft/archived races)
 const PREFERRED_PREVIEW_IDS = ['N03', 'O02', 'CL13'];
 const openPreviewRaces = [
-  ...PREFERRED_PREVIEW_IDS.map((id) => snapshot.open_races.find((r) => r.id === id)).filter(
+  ...PREFERRED_PREVIEW_IDS.map((id) => activeOpenRaces.find((r) => r.id === id)).filter(
     (r): r is NonNullable<typeof r> => Boolean(r),
   ),
-  ...snapshot.open_races.filter((r) => !PREFERRED_PREVIEW_IDS.includes(r.id)),
+  ...activeOpenRaces.filter((r) => !PREFERRED_PREVIEW_IDS.includes(r.id)),
 ].slice(0, 3);
 const pilotRaces = openPreviewRaces.map((r) => {
   const timingOnly = r.status === 'timing_only' || !r.record_enabled;
@@ -190,8 +194,8 @@ function decisionLabel(d: string): string {
         <h2>Competitive race status: unmeasured</h2>
         <p>
           {publicSummary}{' '}
-          {snapshot.open_races.length > 0
-            ? `${snapshot.open_races.length} competitive race${snapshot.open_races.length === 1 ? ' is' : 's are'} open across ${openCasesCount} cases (${snapshot.open_races.map((r) => `${r.id} v${r.spec_version}`).join(', ')}), and no verified entries exist in this snapshot yet.`
+          {activeOpenRaces.length > 0
+            ? `${activeOpenRaces.length} competitive race${activeOpenRaces.length === 1 ? ' is' : 's are'} open across ${openCasesCount} open cases, and no verified entries exist in this snapshot yet.`
             : 'No competitive race is open and no verified entries exist in this snapshot yet.'}
         </p>
         {gpuDisabledByPolicy && (
@@ -373,7 +377,7 @@ function decisionLabel(d: string): string {
                   Order 1,235 highlighted in vermilion (7 → 9 saved), {n03Summary.tiedOptimaCount} tied optima.
                 </p>
               </div>
-              <a class="btn-primary" href="/races/">Browse {snapshot.open_races.length} open races</a>
+              <a class="btn-primary" href="/races/">Browse {activeOpenRaces.length} open races</a>
             </div>
 
             <div class="practice-curve-n03">

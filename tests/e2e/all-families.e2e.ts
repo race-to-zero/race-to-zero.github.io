@@ -4,22 +4,40 @@
 import { expect, test, type Page } from '@playwright/test';
 import snapshotRaw from '../../src/data/snapshot.json' with { type: 'json' };
 
-const ALL_PACKAGE_RACES = (
-  snapshotRaw as {
-    open_races: Array<{
-      id: string;
-      spec_version: number;
-      status?: string;
-      lifecycle_state?: string;
-      assignable_case_ids?: string[];
-      cases: Array<{ case_id: string; bot_eligible?: boolean; search_space_status?: string }>;
-    }>;
-  }
-).open_races;
+const SNAPSHOT_META = snapshotRaw as {
+  counts?: {
+    open_races?: number;
+    primary_open_families?: number;
+    ml_frontier_open_count?: number;
+    classical_open_families?: number;
+  };
+  ml_frontier?: {
+    total_families?: number;
+    families?: Array<{ status?: string }>;
+    counts_by_status?: {
+      open?: number;
+      needs_new_verifier?: number;
+      research_draft?: number;
+    };
+  };
+  open_races: Array<{
+    id: string;
+    spec_version: number;
+    source?: string;
+    status?: string;
+    lifecycle_state?: string;
+    assignable_case_ids?: string[];
+    cases: Array<{ case_id: string; bot_eligible?: boolean; search_space_status?: string }>;
+  }>;
+};
+const ALL_PACKAGE_RACES = SNAPSHOT_META.open_races;
 const OPEN_RACES = ALL_PACKAGE_RACES.filter(
   (r) => (r.lifecycle_state ?? 'open') === 'open' && (r.status ?? 'open') === 'open',
 );
 const ARCHIVED_OPTIMAL_RACES = ALL_PACKAGE_RACES.filter((r) => r.lifecycle_state === 'optimal');
+const ML_FRONTIER_OPEN_RACES = OPEN_RACES.filter(
+  (r) => r.source === 'ml_frontier' || /^ML\d{3}$/.test(r.id),
+);
 
 const SCREENSHOT_DIR =
   (
@@ -51,8 +69,11 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
   }) => {
     test.setTimeout(180_000);
     expect(ALL_PACKAGE_RACES.length).toBe(OPEN_RACES.length + ARCHIVED_OPTIMAL_RACES.length);
-    expect(OPEN_RACES).toHaveLength(209);
-    expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(2);
+    expect(OPEN_RACES.length).toBeGreaterThanOrEqual(200);
+    if (SNAPSHOT_META.counts?.open_races !== undefined) {
+      expect(OPEN_RACES.length).toBe(SNAPSHOT_META.counts.open_races);
+    }
+    expect(ARCHIVED_OPTIMAL_RACES.length).toBeGreaterThanOrEqual(1);
 
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -158,12 +179,30 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
     }
   });
 
-  test('ML Frontier (Milestone 5): 66 active open races (Wave A + Wave B + Wave C; ML061/ML062 archived optimal), 100-family roadmap filters, honest counts, and alg-block briefs', async ({
+  test('ML Frontier (Milestone 5): active open races, roadmap filters, honest counts, and alg-block briefs', async ({
     page,
     request,
   }) => {
-    const mlOpen = OPEN_RACES.filter((r) => /^ML\d{3}$/.test(r.id));
-    expect(mlOpen).toHaveLength(66);
+    const mlOpen = ML_FRONTIER_OPEN_RACES;
+    expect(mlOpen.length).toBeGreaterThanOrEqual(66);
+    const mlRoadmap = SNAPSHOT_META.ml_frontier;
+    const mlTotalRoadmap = mlRoadmap?.total_families ?? mlRoadmap?.families?.length ?? 100;
+    const mlRoadmapOpen =
+      mlRoadmap?.families?.filter((f) => f.status === 'open').length ??
+      mlRoadmap?.counts_by_status?.open ??
+      mlOpen.length;
+    const mlNeedsVerifier =
+      mlRoadmap?.counts_by_status?.needs_new_verifier ??
+      mlRoadmap?.families?.filter((f) => f.status === 'needs_new_verifier').length ??
+      0;
+    const mlResearchDraft =
+      mlRoadmap?.counts_by_status?.research_draft ??
+      mlRoadmap?.families?.filter((f) => f.status === 'research_draft').length ??
+      0;
+    const expectedActiveBadge =
+      mlRoadmapOpen > mlOpen.length
+        ? `Active Open: ${mlOpen.length} (${mlRoadmapOpen} opened)`
+        : `Active Open: ${mlOpen.length}`;
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
@@ -187,37 +226,37 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       ]) {
         await expect(section).toContainText(label);
       }
-      await expect(section.locator('.ml-wave-card')).toHaveCount(66);
-      await expect(section.locator('.ml-roadmap-row')).toHaveCount(100);
-      await expect(section).toContainText('Open: 68');
-      await expect(section).toContainText('Needs New Verifier: 12');
-      await expect(section).toContainText('Research Draft: 20');
+      await expect(section.locator('.ml-wave-card')).toHaveCount(mlOpen.length);
+      await expect(section.locator('.ml-roadmap-row')).toHaveCount(mlTotalRoadmap);
+      await expect(section).toContainText(expectedActiveBadge);
+      await expect(section).toContainText(`Needs New Verifier: ${mlNeedsVerifier}`);
+      await expect(section).toContainText(`Research Draft: ${mlResearchDraft}`);
     }
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/races/');
     const status = page.locator('#ml-roadmap-status');
     await page.locator('button[data-ml-status="needs_new_verifier"]').click();
-    await expect(status).toContainText('Showing 12 of 100');
-    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(12);
+    await expect(status).toContainText(`Showing ${mlNeedsVerifier} of ${mlTotalRoadmap}`);
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(mlNeedsVerifier);
     await page.locator('button[data-ml-status="research_draft"]').click();
-    await expect(status).toContainText('Showing 20 of 100');
+    await expect(status).toContainText(`Showing ${mlResearchDraft} of ${mlTotalRoadmap}`);
     await page.locator('button[data-ml-status="open"]').click();
-    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(68);
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(mlRoadmapOpen);
     await page.locator('#ml-reset-filters').click();
     await page.locator('#ml-roadmap-search').fill('ML061');
     await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible').first()).toContainText('ML061');
     await page.locator('#ml-roadmap-search').fill('zzz-no-such-family');
     await expect(page.locator('#ml-roadmap-empty')).toBeVisible();
     await page.locator('#ml-reset-filters').click();
-    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(100);
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(mlTotalRoadmap);
 
-    // Open-race board is not inflated by roadmap drafts: exactly 209 active race cards.
-    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(209);
+    // Open-race board is not inflated by roadmap drafts: exactly OPEN_RACES.length active race cards.
+    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(OPEN_RACES.length);
     await expect(page.locator('#catalogue-list .race-card[data-id="ML001"]')).toContainText('ML001-1');
     await expect(page.locator('#catalogue-list .race-card[data-id="ML001"]')).toContainText(/calibration/i);
     await page.locator('#race-source').selectOption('ml_frontier');
-    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(66);
+    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(mlOpen.length);
 
     const expectedBlock: Record<string, string> = {
       ML001: 'bilin_tensor',

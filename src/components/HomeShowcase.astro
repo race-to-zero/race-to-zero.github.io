@@ -79,10 +79,14 @@ const openRaces = snapshot.open_races.filter(
   (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
 );
 const openCount = openRaces.length;
+const isMlFrontier = (r: ApprovedRace) => r.source === 'ml_frontier' || /^ML\d{3}$/.test(r.id);
+const openMlFrontierCount =
+  counts.ml_frontier_open_count ?? openRaces.filter((r) => isMlFrontier(r)).length;
 const openPrimaryCount =
-  counts.primary_open_families ?? openRaces.filter((r) => familyById.has(r.id)).length;
+  counts.primary_open_families ?? openRaces.filter((r) => !isMlFrontier(r) && familyById.has(r.id)).length;
 const openClassicalCount =
-  counts.classical_open_families ?? Math.max(0, openCount - openPrimaryCount);
+  counts.classical_open_families ??
+  openRaces.filter((r) => !isMlFrontier(r) && (r.source === 'classical' || !familyById.has(r.id))).length;
 const openCasesCount =
   counts.open_competitive_cases ?? openRaces.reduce((acc, r) => acc + r.cases.length, 0);
 const solvedCount = counts.solved_challenges ?? snapshot.solved_archive?.length ?? 0;
@@ -157,6 +161,9 @@ const racesWithRefBetterThanBaseline = racesWithNumericBaseline.filter(
     r.reference_total_cost < r.baseline_cost,
 );
 const racesWithCommunityRecord = new Set(verifiedEntries.map((e) => e.race_id)).size;
+const activeRacesWithCommunityRecord = new Set(
+  verifiedEntries.filter((e) => openRaceIdSet.has(e.race_id)).map((e) => e.race_id),
+).size;
 
 // Featured open competitive races — strictly drawn from snapshot.open_races (Rule A)
 const PREFERRED_OPEN_IDS = ['O02', 'N03', 'CL13', 'O01', 'S01', 'H07', 'K04', 'N06'];
@@ -179,7 +186,7 @@ for (const race of openRaces) {
 }
 
 const featuredCards = featuredOpenRaces.map((race) => {
-  const isClassical = race.source === 'classical' || !familyById.has(race.id);
+  const isClassical = !isMlFrontier(race) && (race.source === 'classical' || !familyById.has(race.id));
   const caseStatuses = race.cases.map((c) => ({
     caseId: c.case_id,
     status: race.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status,
@@ -269,7 +276,7 @@ function buildSparklinePath(points: Array<{ index: number; yPct: number; cost: n
           <span class="stat-label">Open races</span>
           <span class="stat-value tabular">{openCount}</span>
           <span class="stat-hint tabular">
-            {openPrimaryCount} primary{openClassicalCount > 0 ? ` + ${openClassicalCount} classical` : ''} · {openCasesCount} cases
+            {openPrimaryCount} primary{openMlFrontierCount > 0 ? ` + ${openMlFrontierCount} ML Frontier` : ''}{openClassicalCount > 0 ? ` + ${openClassicalCount} classical` : ''} · {openCasesCount} open cases
           </span>
         </div>
         <div class="stat-tile" role="listitem">
@@ -680,7 +687,7 @@ function buildSparklinePath(points: Array<{ index: number; yPct: number; cost: n
           </div>
           <div class="tier-card tier-community" role="listitem">
             <span class="tier-kicker">3 · Verified community records</span>
-            <strong class="tabular">{verifiedDiscoveriesCount} discoveries ({racesWithCommunityRecord} races)</strong>
+            <strong class="tabular">{verifiedDiscoveriesCount} discoveries ({activeRacesWithCommunityRecord === racesWithCommunityRecord ? `${racesWithCommunityRecord} races` : `${activeRacesWithCommunityRecord} active / ${racesWithCommunityRecord} total races`})</strong>
             <span>Strict reductions independently replayed in Lean 4.14.0.</span>
           </div>
         </div>
