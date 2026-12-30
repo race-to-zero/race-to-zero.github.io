@@ -141,6 +141,35 @@ export interface QuantLinearSummary {
   cost: number;
 }
 
+export interface PolyDagApproxSummary {
+  name: string;
+  outputs: number;
+  nodeCount: number;
+  mulCount: number;
+}
+
+export interface HierScheduleSummary {
+  name: string;
+  regCapacity: number;
+  sramCapacity: number;
+  allowRecompute: boolean;
+  instrCount: number;
+}
+
+export interface CommCompScheduleSummary {
+  name: string;
+  ranks: number;
+  chunks: number;
+  tasks: number;
+  eventCount: number;
+}
+
+export interface GraphElimSummary {
+  name: string;
+  mode: 'jacobian' | 'fill_in';
+  orderLen: number;
+}
+
 export interface SbeanAlgSummary {
   bitdag?: BitDagSummary;
   tropdag?: TropDagSummary;
@@ -150,6 +179,10 @@ export interface SbeanAlgSummary {
   bilinTensor?: BilinTensorSummary;
   polyApprox?: PolyApproxSummary;
   quantLinear?: QuantLinearSummary;
+  polyDagApprox?: PolyDagApproxSummary;
+  hierSchedule?: HierScheduleSummary;
+  commCompSchedule?: CommCompScheduleSummary;
+  graphElim?: GraphElimSummary;
 }
 
 export interface SbeanValidationResult {
@@ -283,7 +316,7 @@ const SHARED_BLOCKED_PATTERNS: readonly BlockedPattern[] = [
   { label: 'Infinity', regex: /\bInfinity\b/ },
 ];
 
-const RACE_ID_RE = /^(?:[A-Z][0-9]{2}|CL[0-9]{2}|ML[0-9]{3}|demo-spmv|demo-causal|demo-ternary)$/;
+const RACE_ID_RE = /^(?:[A-Z][0-9]{2}|(?:CL|AD|SP)[0-9]{2}|ML[0-9]{3}|demo-spmv|demo-causal|demo-ternary)$/;
 const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SPEC_VERSION_RE = /^[1-9][0-9]*$/;
 const ENTRY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -2554,6 +2587,250 @@ function validateSbeanAlg(
       continue;
     }
 
+    if (/^poly_dag_approx\b/.test(rest)) {
+      const pm = /^poly_dag_approx\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*outputs\s*:\s*([0-9]+)\s*\)\s*\{/.exec(rest);
+      if (!pm) {
+        errors.push(`${lc}: Invalid poly_dag_approx header. Expected "poly_dag_approx <name>(outputs: <K>) { ... }".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const pOpen = openIdx + 1 + pos + pm[0].length - 1;
+      const pClose = findMatchingBrace(cleaned, pOpen);
+      if (pClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in poly_dag_approx ${pm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.polyDagApprox) {
+        errors.push(`${lc}: Duplicate poly_dag_approx declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = pm[1]!;
+      const nOutputs = parseCanonNatToken(pm[2]!);
+      if (nOutputs === null || nOutputs < 1 || nOutputs > 16) {
+        errors.push(`${lc}: poly_dag_approx outputs (${pm[2]}) must be in 1..16.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(cleaned.slice(pOpen + 1, pClose), pOpen + 1, cleaned, baseLine, `poly_dag_approx ${name}`, errors);
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        let nodeCount = 0;
+        let mulCount = 0;
+        const assignedOuts = new Set<number>();
+        for (const { stmt, lc: slc } of stmts) {
+          const nm = /^n(0|[1-9][0-9]*)\s*=\s*(var|const|mul|lincomb)\s*\(([\s\S]*)\)$/.exec(stmt);
+          if (nm) {
+            const idx = Number(nm[1]);
+            const kind = nm[2]!;
+            if (idx !== nodeCount) {
+              errors.push(`${slc}: poly_dag_approx node index n${idx} must be sequential (expected n${nodeCount}).`);
+              markSyntax();
+            }
+            if (kind === 'mul') mulCount += 1;
+            if (kind === 'var' && nm[3]!.trim() !== '') {
+              errors.push(`${slc}: poly_dag_approx var() takes no arguments.`);
+              markSyntax();
+            }
+            nodeCount += 1;
+            if (nodeCount > 256) {
+              errors.push(`${slc}: poly_dag_approx node count exceeds max 256.`);
+              markLimit();
+              break;
+            }
+            continue;
+          }
+          const om = /^out\[\s*(0|[1-9][0-9]*)\s*\]\s*=\s*n(0|[1-9][0-9]*)$/.exec(stmt);
+          if (om) {
+            const oi = Number(om[1]);
+            const ni = Number(om[2]);
+            if (ni >= nodeCount) {
+              errors.push(`${slc}: poly_dag_approx out[${oi}] references undefined node n${ni}.`);
+              markSyntax();
+            }
+            if (assignedOuts.has(oi)) {
+              errors.push(`${slc}: poly_dag_approx duplicate output out[${oi}].`);
+              markSyntax();
+            } else {
+              assignedOuts.add(oi);
+            }
+            continue;
+          }
+          errors.push(`${slc}: Invalid statement inside poly_dag_approx ${name}: "${stmt.slice(0, 48)}".`);
+          markSyntax();
+        }
+        astNodes += 1 + nodeCount + assignedOuts.size;
+        algSummary.polyDagApprox = { name, outputs: nOutputs ?? 0, nodeCount, mulCount };
+      }
+      pos = pClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    if (/^hier_schedule\b/.test(rest)) {
+      const hm = /^hier_schedule\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*reg_capacity\s*:\s*([0-9]+)\s*,\s*sram_capacity\s*:\s*([0-9]+)\s*,\s*allow_recompute\s*:\s*(true|false)\s*\)\s*\{/.exec(rest);
+      if (!hm) {
+        errors.push(`${lc}: Invalid hier_schedule header. Expected "hier_schedule <name>(reg_capacity: <R>, sram_capacity: <S>, allow_recompute: <true|false>) { ... }".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const hOpen = openIdx + 1 + pos + hm[0].length - 1;
+      const hClose = findMatchingBrace(cleaned, hOpen);
+      if (hClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in hier_schedule ${hm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.hierSchedule) {
+        errors.push(`${lc}: Duplicate hier_schedule declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = hm[1]!;
+      const regCap = parseCanonNatToken(hm[2]!) ?? 0;
+      const sramCap = parseCanonNatToken(hm[3]!) ?? 0;
+      const allowRecompute = hm[4] === 'true';
+      if (regCap < 1 || sramCap < regCap || sramCap > 4096) {
+        errors.push(`${lc}: hier_schedule requires 1 <= reg_capacity (${regCap}) <= sram_capacity (${sramCap}) <= 4096.`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(cleaned.slice(hOpen + 1, hClose), hOpen + 1, cleaned, baseLine, `hier_schedule ${name}`, errors);
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        let instrCount = 0;
+        for (const { stmt, lc: slc } of stmts) {
+          const im = /^(hbm_load|hbm_store|sram_load|sram_store|compute|recompute|free_reg|free_sram)\s*\(\s*(0|[1-9][0-9]*)\s*\)$/.exec(stmt);
+          if (!im) {
+            errors.push(`${slc}: Invalid hier_schedule instruction: "${stmt.slice(0, 48)}".`);
+            markSyntax();
+            continue;
+          }
+          if (im[1] === 'recompute' && !allowRecompute) {
+            errors.push(`${slc}: recompute() is forbidden when allow_recompute is false.`);
+            markSyntax();
+          }
+          instrCount += 1;
+          if (instrCount > 1024) {
+            errors.push(`${slc}: hier_schedule instruction count exceeds max 1024.`);
+            markLimit();
+            break;
+          }
+        }
+        astNodes += 1 + instrCount;
+        algSummary.hierSchedule = { name, regCapacity: regCap, sramCapacity: sramCap, allowRecompute, instrCount };
+      }
+      pos = hClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    if (/^comm_comp_schedule\b/.test(rest)) {
+      const cm = /^comm_comp_schedule\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*ranks\s*:\s*([0-9]+)\s*,\s*chunks\s*:\s*([0-9]+)\s*,\s*tasks\s*:\s*([0-9]+)\s*\)\s*\{/.exec(rest);
+      if (!cm) {
+        errors.push(`${lc}: Invalid comm_comp_schedule header. Expected "comm_comp_schedule <name>(ranks: <R>, chunks: <C>, tasks: <T>) { ... }".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const cOpen = openIdx + 1 + pos + cm[0].length - 1;
+      const cClose = findMatchingBrace(cleaned, cOpen);
+      if (cClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in comm_comp_schedule ${cm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.commCompSchedule) {
+        errors.push(`${lc}: Duplicate comm_comp_schedule declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = cm[1]!;
+      const ranks = parseCanonNatToken(cm[2]!) ?? 0;
+      const chunks = parseCanonNatToken(cm[3]!) ?? 0;
+      const tasks = parseCanonNatToken(cm[4]!) ?? 0;
+      if (ranks < 1 || ranks > 32 || chunks < 1 || chunks > 64 || tasks > 256) {
+        errors.push(`${lc}: comm_comp_schedule dimensions out of bounds (ranks<=32, chunks<=64, tasks<=256).`);
+        markLimit();
+      }
+      const stmts = scanSemicolonStmts(cleaned.slice(cOpen + 1, cClose), cOpen + 1, cleaned, baseLine, `comm_comp_schedule ${name}`, errors);
+      if (stmts === null) {
+        markSyntax();
+      } else {
+        let eventCount = 0;
+        for (const { stmt, lc: slc } of stmts) {
+          const sm = /^send\s*\(\s*([0-9]+)\s*->\s*([0-9]+)\s*,\s*chunk\s*:\s*([0-9]+)\s*,\s*start\s*:\s*([0-9]+)\s*,\s*dur\s*:\s*([0-9]+)\s*\)$/.exec(stmt);
+          const em = /^exec\s*\(\s*rank\s*:\s*([0-9]+)\s*,\s*task\s*:\s*([0-9]+)\s*,\s*start\s*:\s*([0-9]+)\s*,\s*dur\s*:\s*([0-9]+)\s*\)$/.exec(stmt);
+          if (sm) {
+            const src = Number(sm[1]);
+            const dst = Number(sm[2]);
+            const dur = Number(sm[5]);
+            if (src === dst || src >= ranks || dst >= ranks || Number(sm[3]) >= chunks || dur < 1) {
+              errors.push(`${slc}: comm_comp_schedule send() out of bounds or self-loop.`);
+              markSyntax();
+            }
+          } else if (em) {
+            const rk = Number(em[1]);
+            const tid = Number(em[2]);
+            const dur = Number(em[4]);
+            if (tasks < 1 || rk >= ranks || tid >= tasks || dur < 1) {
+              errors.push(`${slc}: comm_comp_schedule exec() out of bounds.`);
+              markSyntax();
+            }
+          } else {
+            errors.push(`${slc}: Invalid comm_comp_schedule event: "${stmt.slice(0, 48)}".`);
+            markSyntax();
+          }
+          eventCount += 1;
+          if (eventCount > 1024) {
+            errors.push(`${slc}: comm_comp_schedule event count exceeds max 1024.`);
+            markLimit();
+            break;
+          }
+        }
+        astNodes += 1 + eventCount;
+        algSummary.commCompSchedule = { name, ranks, chunks, tasks, eventCount };
+      }
+      pos = cClose + 1 - (openIdx + 1);
+      continue;
+    }
+
+    if (/^graph_elim\b/.test(rest)) {
+      const gm = /^graph_elim\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*mode\s*:\s*(jacobian|fill_in)\s*\)\s*\{/.exec(rest);
+      if (!gm) {
+        errors.push(`${lc}: Invalid graph_elim header. Expected "graph_elim <name>(mode: <jacobian|fill_in>) { order [v0, ...]; }".`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      const gOpen = openIdx + 1 + pos + gm[0].length - 1;
+      const gClose = findMatchingBrace(cleaned, gOpen);
+      if (gClose < 0) {
+        errors.push(`${lc}: Unclosed "{" in graph_elim ${gm[1]}.`);
+        return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
+      }
+      if (algSummary.graphElim) {
+        errors.push(`${lc}: Duplicate graph_elim declaration inside alg module.`);
+        markSyntax();
+      }
+      const name = gm[1]!;
+      const mode = gm[2] as 'jacobian' | 'fill_in';
+      const stmts = scanSemicolonStmts(cleaned.slice(gOpen + 1, gClose), gOpen + 1, cleaned, baseLine, `graph_elim ${name}`, errors);
+      if (stmts === null || stmts.length !== 1) {
+        errors.push(`${lc}: graph_elim ${name} must contain exactly one "order [...];" statement.`);
+        markSyntax();
+      } else {
+        const om = /^order\s*\[\s*([^\]]*)\s*\]$/.exec(stmts[0]!.stmt);
+        if (!om || !om[1]!.trim()) {
+          errors.push(`${stmts[0]!.lc}: graph_elim ${name} requires a non-empty order [v0, v1, ...]; statement.`);
+          markSyntax();
+        } else {
+          const toks = om[1]!.split(',').map((t) => t.trim());
+          const seen = new Set<number>();
+          for (const tk of toks) {
+            const v = parseCanonNatToken(tk);
+            if (v === null || v >= 256 || seen.has(v)) {
+              errors.push(`${stmts[0]!.lc}: graph_elim ${name} invalid or duplicate vertex "${tk}".`);
+              markSyntax();
+              break;
+            }
+            seen.add(v);
+          }
+          astNodes += 1 + seen.size;
+          algSummary.graphElim = { name, mode, orderLen: seen.size };
+        }
+      }
+      pos = gClose + 1 - (openIdx + 1);
+      continue;
+    }
+
     errors.push(`${lc}: Unexpected declaration inside alg module: "${rest.slice(0, 48)}".`);
     return { astNodes, wireCount, rejectionCategory: 'invalid_syntax', algSummary };
   }
@@ -3135,7 +3412,11 @@ export function validateSbean(
       algRes.algSummary.dynMaskCover ||
       algRes.algSummary.bilinTensor ||
       algRes.algSummary.polyApprox ||
-      algRes.algSummary.quantLinear
+      algRes.algSummary.quantLinear ||
+      algRes.algSummary.polyDagApprox ||
+      algRes.algSummary.hierSchedule ||
+      algRes.algSummary.commCompSchedule ||
+      algRes.algSummary.graphElim
     ) {
       algSummary = algRes.algSummary;
     }

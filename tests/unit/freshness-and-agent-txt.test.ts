@@ -84,7 +84,13 @@ describe('agent.txt unattempted ML Frontier guidance & purity', () => {
     // eslint-disable-next-line no-control-regex
     expect(/^[\x00-\x7F]*$/.test(text)).toBe(true);
     expect(text).toContain('Remaining unattempted bot-eligible ML Frontier cases');
-    expect(text).toContain('Next ML challenge wave remains STAGED');
+    expect(text).toContain('STAGED');
+    expect(text).toContain('Wave D');
+    expect(text).toContain('AD01');
+    expect(text).toContain('SP01');
+    expect(text).toContain('PROVEN_OPTIMAL');
+    expect(text).toContain('GC01-GC05');
+    expect(text).toContain('GEN06');
     expect(text).toContain('MAP-Elites');
     expect(text).toContain('surrogate search');
     expect(text).toContain('PT-EMC');

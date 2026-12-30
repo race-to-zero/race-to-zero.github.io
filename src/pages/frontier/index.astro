@@ -196,6 +196,7 @@ const verifiedRecordCount = partition.recentBreakthroughs.length;
 
       <nav class="frontier-anchors" aria-label="Jump to frontier section">
         <a href="#convergence">Convergence</a>
+        <a href="#wave-d">Wave D &amp; P1</a>
         <a href="#hardest">Hardest active</a>
         <a href="#newly-opened">Newly opened</a>
         <a href="#awaiting">Awaiting first record</a>
@@ -205,6 +206,68 @@ const verifiedRecordCount = partition.recentBreakthroughs.length;
         <a href="#generalisation">Generalisation board</a>
         <a href="#contributors">Contributors</a>
       </nav>
+    </section>
+
+    <section id="wave-d" class="card frontier-section-card" aria-labelledby="wave-d-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="wave-d-heading">Wave D &amp; P1 Expansion · Research Frontiers</h2>
+          <p class="frontier-sub">
+            18 newly opened competitive families (54 cases) built on four expressive pure-core Lean 4.14.0
+            verifier families alongside 68 Lean-proved <code>PROVEN_OPTIMAL</code> cases (60 newly certified; shipped references earn 0 pts).
+          </p>
+        </div>
+        <a class="btn-ghost" href="/agent.txt">Agent guide →</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table frontier-table">
+          <thead>
+            <tr>
+              <th>Verifier family</th>
+              <th>Families</th>
+              <th>Safe Bean block</th>
+              <th>What becomes cheaper if we win?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>PolyDAGApprox</strong></td>
+              <td class="tabular">ML013, ML029, ML063, ML064</td>
+              <td><code>poly_dag_approx</code></td>
+              <td>Matrix-sign orthogonalization (Muon), Shampoo inverse roots, spectral shrinkage, and smooth KV compression DAGs.</td>
+            </tr>
+            <tr>
+              <td><strong>CoupledHierarchySchedule</strong></td>
+              <td class="tabular">ML083, ML089, ML090, ML091, ML096, ML099</td>
+              <td><code>hier_schedule</code></td>
+              <td>3-tier register / SRAM / HBM staging across grouped MoE GEMM, decode steps, speculative trees, and logit projections.</td>
+            </tr>
+            <tr>
+              <td><strong>JointCommComputeSchedule</strong></td>
+              <td class="tabular">ML084, ML087, ML097, ML098</td>
+              <td><code>comm_comp_schedule</code></td>
+              <td>Overlapped MoE all-to-all, ring context parallelism, weight prefetch, and pipeline-parallel stage makespan.</td>
+            </tr>
+            <tr>
+              <td><strong>GraphElimination (P1)</strong></td>
+              <td class="tabular">AD01, SP01</td>
+              <td><code>graph_elim</code></td>
+              <td>Cross-country Jacobian accumulation (beating both forward and reverse mode AD) and sparse Cholesky fill-in ordering.</td>
+            </tr>
+            <tr>
+              <td><strong>Bitwise / Comparator</strong></td>
+              <td class="tabular">ML038, ML095</td>
+              <td><code>bitdag</code>, <code>network</code></td>
+              <td>NVFP4 block-scaled exact arithmetic circuits (above ANF degree-1) and unrestricted top-3 selection networks.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="frontier-sub">
+        Long-term Grand Challenges <strong>GC01–GC05</strong> and the <strong>GEN06</strong> generalization pilot remain clearly
+        separated from instance records (see <code>race-to-zero-engine/challenges/grand_challenges.json</code> and
+        <code>challenges/generalisation/tracks.json</code>). Discrete work metrics do not establish GPU wall-clock speedups.
+      </p>
     </section>
 
     <section id="convergence" class="frontier-section" aria-labelledby="convergence-heading">
