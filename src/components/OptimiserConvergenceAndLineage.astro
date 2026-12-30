@@ -77,6 +77,12 @@ interface LineageEdge {
 const discoveries = Array.isArray(d['discoveries'])
   ? (d['discoveries'] as Record<string, unknown>[])
   : [];
+const confirmedRecords = Array.isArray(d['confirmed_records'])
+  ? (d['confirmed_records'] as Record<string, unknown>[])
+  : discoveries.filter((x) => x['advances_incumbent'] === true && x['classification'] === 'confirmed_improvement');
+const archivedCandidates = Array.isArray(d['archived_candidates'])
+  ? (d['archived_candidates'] as Record<string, unknown>[])
+  : discoveries.filter((x) => !(x['advances_incumbent'] === true && x['classification'] === 'confirmed_improvement'));
 const refBench = (d['reference_benchmarks'] as Record<string, unknown> | null | undefined) ?? null;
 const refRaces = (refBench?.['races'] as Record<string, Record<string, unknown>> | undefined) ?? {};
 const recSummary = (d['recursive_experiment_summary'] as Record<string, unknown> | null | undefined) ?? null;
@@ -85,8 +91,20 @@ const recSummaryGens = Array.isArray(recSummary?.['generations'])
   : [];
 const recFixed = (recSummary?.['fixed_search_control'] as Record<string, unknown> | null | undefined) ?? null;
 const recRandom = (recSummary?.['random_search_control'] as Record<string, unknown> | null | undefined) ?? null;
+const recConv = (recSummary?.['conventional_baselines'] as Record<string, unknown> | null | undefined) ?? null;
+const recConvScores = (recConv?.['scores'] as Record<string, number> | undefined) ?? {};
+const recDiag = (recSummary?.['diagnostics'] as Record<string, unknown> | null | undefined) ?? null;
+const recH2H = (recSummary?.['head_to_head_summary'] as Record<string, unknown> | null | undefined) ?? null;
 const recDeltaCtrl = (recSummary?.['gen2_vs_control_confirmation'] as Record<string, unknown> | null | undefined) ?? null;
 const recTransfer = (recSummary?.['real_rtz_transfer'] as Record<string, unknown> | null | undefined) ?? null;
+const fmtNum = (val: unknown, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : 'Unavailable';
+const fmtSigned = (val: unknown, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? `${val >= 0 ? '+' : ''}${val.toFixed(digits)}` : 'Unavailable';
+const fmtCi = (ci: unknown, digits = 4): string =>
+  Array.isArray(ci) && ci.length === 2 && typeof ci[0] === 'number' && typeof ci[1] === 'number'
+    ? `[${ci[0].toFixed(digits)}, ${ci[1].toFixed(digits)}]`
+    : 'Unavailable';
 const curves = Array.isArray(d['convergence_curves'])
   ? (d['convergence_curves'] as ConvergenceCurve[])
   : [];
@@ -229,6 +247,45 @@ const xEff = (idx: number) =>
       </svg>
     </div>
 
+    {curves.length > 0 && (
+      <div style="margin-top:12px;">
+        <h4 style="font-size:14px;margin:0 0 6px;">Measured convergence curves</h4>
+        <div class="ocl-svg-box">
+          <svg
+            viewBox={`0 0 ${svgW} ${svgH}`}
+            role="img"
+            aria-label={`Measured evaluation convergence curves across ${curves.length} optimiser evaluations`}
+          >
+            {[0, 0.5, 1.0].map((v) => (
+              <g>
+                <line x1={left} y1={yPos(v)} x2={right} y2={yPos(v)} stroke="#DCE3F0" stroke-width="1" />
+                <text x={left - 10} y={yPos(v) + 4} text-anchor="end" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+                  {v.toFixed(1)}
+                </text>
+              </g>
+            ))}
+            {curves.map((curve, idx) => {
+              const color = CURVE_COLORS[idx % CURVE_COLORS.length] ?? '#304BFF';
+              const npts = normPoints(curve.points);
+              const pts = npts.map((p) => `${xPos(p.eval).toFixed(1)},${yPos(p.mean_norm_score).toFixed(1)}`).join(' ');
+              const last = npts[npts.length - 1];
+              return (
+                <g>
+                  <polyline fill="none" stroke={color} stroke-width="2.5" points={pts} />
+                  {last && (
+                    <circle cx={xPos(last.eval)} cy={yPos(last.mean_norm_score)} r="4.5" fill={color} stroke="#FFFFFF" stroke-width="1.5" />
+                  )}
+                </g>
+              );
+            })}
+            <text x={svgW / 2} y={svgH - 8} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+              Objective evaluations per task (budget: {maxEval})
+            </text>
+          </svg>
+        </div>
+      </div>
+    )}
+
     {effSeries.length > 0 && (
       <div class="table-wrap" style="margin-top:12px;">
         <table class="data-table">
@@ -237,22 +294,29 @@ const xEff = (idx: number) =>
               <th>Timestamp</th>
               <th>Optimiser</th>
               <th>Race</th>
+              <th>Status</th>
+              <th>Incumbent compared</th>
               <th>Mean NAUC</th>
               <th>NAUC / sec</th>
               <th>Contributor</th>
             </tr>
           </thead>
           <tbody>
-            {effSeries.map((pt) => (
-              <tr>
-                <td class="tabular">{pt.recorded_at ?? '—'}</td>
-                <td class="tabular"><code>{pt.optimiser_id}</code></td>
-                <td class="tabular">{pt.race_id ?? '—'}</td>
-                <td class="tabular">{pt.mean_nauc.toFixed(4)}</td>
-                <td class="tabular">{typeof pt.nauc_per_second === 'number' ? pt.nauc_per_second.toFixed(2) : '—'}</td>
-                <td>{pt.owner_handle ? `@${pt.owner_handle}${pt.agent_name ? ` · ${pt.agent_name}` : ''}` : '—'}</td>
-              </tr>
-            ))}
+            {effSeries.map((pt) => {
+              const rec = pt as unknown as Record<string, unknown>;
+              return (
+                <tr>
+                  <td class="tabular">{pt.recorded_at ?? 'Unavailable'}</td>
+                  <td class="tabular"><code>{pt.optimiser_id}</code></td>
+                  <td class="tabular">{pt.race_id ?? 'Unavailable'}</td>
+                  <td><code>{String(rec['classification'] ?? 'archived_inconclusive')}</code></td>
+                  <td><code>{String(rec['incumbent_id'] ?? 'opt_metropolis_v1')}</code></td>
+                  <td class="tabular">{fmtNum(pt.mean_nauc, 4)}</td>
+                  <td class="tabular">{fmtNum(pt.nauc_per_second, 2)}</td>
+                  <td>{pt.owner_handle ? `@${pt.owner_handle}${pt.agent_name ? ` · ${pt.agent_name}` : ''}` : 'Unavailable'}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -260,13 +324,14 @@ const xEff = (idx: number) =>
 
     {Object.keys(refRaces).length > 0 && (
       <div style="margin-top:14px;">
-        <h4 style="font-size:14px;margin:0 0 6px;">Reference benchmarks ({String(refBench?.['suite_revision'] ?? 'alpha-r2')}, non-community)</h4>
+        <h4 style="font-size:14px;margin:0 0 6px;">Reference benchmarks ({String(refBench?.['suite_revision'] ?? 'alpha-r3')}, non-community — incl. conventional &amp; CuBeans PT-EMC controls)</h4>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
                 <th>Race</th>
                 <th>Top optimiser</th>
+                <th>Kind</th>
                 <th>Mean NAUC</th>
                 <th>95% CI</th>
                 <th>Spread</th>
@@ -279,17 +344,17 @@ const xEff = (idx: number) =>
               {Object.entries(refRaces).map(([rid, rdata]) => {
                 const rows = Array.isArray(rdata['results']) ? (rdata['results'] as Record<string, unknown>[]) : [];
                 const top = rows[0] ?? {};
-                const ci = Array.isArray(top['ci95']) ? (top['ci95'] as number[]) : [0, 0];
                 const disc = (rdata['discrimination'] as Record<string, unknown> | undefined) ?? {};
                 return (
                   <tr>
                     <td class="tabular"><code>{rid}</code></td>
-                    <td><code>{String(top['optimiser'] ?? '—')}</code></td>
-                    <td class="tabular">{typeof top['mean_nauc'] === 'number' ? top['mean_nauc'].toFixed(4) : '—'}</td>
-                    <td class="tabular">[{Number(ci[0] ?? 0).toFixed(4)}, {Number(ci[1] ?? 0).toFixed(4)}]</td>
-                    <td class="tabular">{typeof disc['solver_spread'] === 'number' ? disc['solver_spread'].toFixed(4) : '—'}</td>
-                    <td class="tabular">{typeof disc['ceiling_rate_gt_095'] === 'number' ? disc['ceiling_rate_gt_095'].toFixed(2) : '—'}</td>
-                    <td class="tabular">{String(rdata['budget_evals'] ?? '—')}</td>
+                    <td><code>{String(top['optimiser'] ?? 'Unavailable')}</code></td>
+                    <td><code>{String(top['kind'] ?? 'Unavailable')}</code></td>
+                    <td class="tabular">{fmtNum(top['mean_nauc'], 4)}</td>
+                    <td class="tabular">{fmtCi(top['ci95'], 4)}</td>
+                    <td class="tabular">{fmtNum(disc['solver_spread'], 4)}</td>
+                    <td class="tabular">{fmtNum(disc['ceiling_rate_gt_095'], 2)}</td>
+                    <td class="tabular">{typeof rdata['budget_evals'] === 'number' ? String(rdata['budget_evals']) : 'Unavailable'}</td>
                     <td>{rdata['is_proxy'] ? 'CPU proxy' : 'CPU exact'}</td>
                   </tr>
                 );
@@ -300,9 +365,13 @@ const xEff = (idx: number) =>
       </div>
     )}
 
-    {discoveries.length > 0 && (
-      <div style="margin-top:14px;">
-        <h4 style="font-size:14px;margin:0 0 6px;">Accepted community discoveries (research archive)</h4>
+    <div style="margin-top:14px;">
+      <h4 style="font-size:14px;margin:0 0 6px;">Confirmed competitive records ({confirmedRecords.length})</h4>
+      {confirmedRecords.length === 0 ? (
+        <p class="ocl-empty-note">
+          No candidate has cleared the frozen statistical acceptance policy (<code>rtz-rsi-acceptance-v1</code>: min effect size, paired 98% CI &gt; 0, task-level 95% CI &gt; 0, non-negative median task delta, bounded family regression) yet. Bootstrap incumbent remains <code>opt_metropolis_v1</code> (Gen 0).
+        </p>
+      ) : (
         <div class="table-wrap">
           <table class="data-table">
             <thead>
@@ -310,32 +379,74 @@ const xEff = (idx: number) =>
                 <th>Optimiser</th>
                 <th>Race</th>
                 <th>Gen / Parent</th>
-                <th>Mean NAUC (95% CI)</th>
-                <th>Delta vs inc.</th>
+                <th>Incumbent compared</th>
+                <th>Delta (CI95 / CI98)</th>
+                <th>p-value</th>
                 <th>Evals (inner)</th>
                 <th>Contributor</th>
                 <th>PR</th>
               </tr>
             </thead>
             <tbody>
-              {discoveries.map((disc) => (
+              {confirmedRecords.map((disc) => (
                 <tr>
-                  <td class="tabular"><code>{String(disc['optimiser_id'] ?? '—')}</code></td>
-                  <td class="tabular"><code>{String(disc['race_id'] ?? '—')}</code></td>
+                  <td class="tabular"><code>{String(disc['optimiser_id'] ?? 'Unavailable')}</code></td>
+                  <td class="tabular"><code>{String(disc['race_id'] ?? 'Unavailable')}</code></td>
                   <td class="tabular">G{String(disc['generation'] ?? 0)} / {String(disc['parent_id'] ?? 'seed')}</td>
-                  <td class="tabular">
-                    {typeof disc['mean_nauc'] === 'number' ? disc['mean_nauc'].toFixed(4) : '—'}
-                    {typeof disc['ci95_low'] === 'number' && typeof disc['ci95_high'] === 'number'
-                      ? ` [${disc['ci95_low'].toFixed(4)}, ${disc['ci95_high'].toFixed(4)}]`
-                      : ''}
-                  </td>
-                  <td class="tabular">{typeof disc['delta_vs_incumbent'] === 'number' ? `${disc['delta_vs_incumbent'] >= 0 ? '+' : ''}${disc['delta_vs_incumbent'].toFixed(4)}` : '—'}</td>
-                  <td class="tabular">{String(disc['total_evals_consumed'] ?? '—')} ({String(disc['total_inner_evals_used'] ?? 0)})</td>
-                  <td>{disc['owner_handle'] ? `@${String(disc['owner_handle'])}${disc['agent_name'] ? ` · ${String(disc['agent_name'])}` : ''}` : '—'}</td>
+                  <td class="tabular"><code>{String(disc['incumbent_id'] ?? 'Unavailable')}</code> ({fmtNum(disc['incumbent_mean_nauc'], 4)})</td>
+                  <td class="tabular">{fmtSigned(disc['delta_vs_incumbent'], 4)} ({fmtCi(disc['paired_delta_ci95'], 4)} / {fmtCi(disc['paired_delta_ci98'], 4)})</td>
+                  <td class="tabular">{fmtNum(disc['p_value_paired'], 4)}</td>
+                  <td class="tabular">{disc['total_evals_consumed'] ?? 'Unavailable'} ({disc['total_inner_evals_used'] ?? 0})</td>
+                  <td>{disc['owner_handle'] ? `@${String(disc['owner_handle'])}${disc['agent_name'] ? ` · ${String(disc['agent_name'])}` : ''}` : 'Unavailable'}</td>
                   <td class="tabular">
                     {disc['pr_number']
                       ? <a href={`https://github.com/race-to-zero/open-algorithm-agents/pull/${String(disc['pr_number'])}`}>#{String(disc['pr_number'])}</a>
-                      : '—'}
+                      : 'Unavailable'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+
+    {archivedCandidates.length > 0 && (
+      <div style="margin-top:14px;">
+        <h4 style="font-size:14px;margin:0 0 6px;">Archived research candidates — inconclusive (non-incumbent, {archivedCandidates.length})</h4>
+        <p class="ocl-sub">
+          Valid, reproducible positive runs retained for research credit and lineage. Not promoted to competitive incumbent because statistical acceptance criteria were not met. Raw NAUC values from different confirmation salts are never directly comparable.
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Optimiser</th>
+                <th>Race</th>
+                <th>Classification</th>
+                <th>Gen / Parent</th>
+                <th>Incumbent compared</th>
+                <th>Delta (paired CI95)</th>
+                <th>Evals (inner)</th>
+                <th>Contributor</th>
+                <th>PR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {archivedCandidates.map((disc) => (
+                <tr>
+                  <td class="tabular"><code>{String(disc['optimiser_id'] ?? 'Unavailable')}</code></td>
+                  <td class="tabular"><code>{String(disc['race_id'] ?? 'Unavailable')}</code></td>
+                  <td><code>{String(disc['classification'] ?? 'archived_inconclusive')}</code></td>
+                  <td class="tabular">G{String(disc['generation'] ?? 0)} / {String(disc['parent_id'] ?? 'seed')}</td>
+                  <td class="tabular"><code>{String(disc['incumbent_id'] ?? 'opt_metropolis_v1')}</code> ({fmtNum(disc['incumbent_mean_nauc'], 4)})</td>
+                  <td class="tabular">{fmtSigned(disc['delta_vs_incumbent'], 4)} ({fmtCi(disc['paired_delta_ci95'], 4)})</td>
+                  <td class="tabular">{disc['total_evals_consumed'] ?? 'Unavailable'} ({disc['total_inner_evals_used'] ?? 0})</td>
+                  <td>{disc['owner_handle'] ? `@${String(disc['owner_handle'])}${disc['agent_name'] ? ` · ${String(disc['agent_name'])}` : ''}` : 'Unavailable'}</td>
+                  <td class="tabular">
+                    {disc['pr_number']
+                      ? <a href={`https://github.com/race-to-zero/open-algorithm-agents/pull/${String(disc['pr_number'])}`}>#{String(disc['pr_number'])}</a>
+                      : 'Unavailable'}
                   </td>
                 </tr>
               ))}
@@ -367,11 +478,11 @@ const xEff = (idx: number) =>
                   <strong>{c.optimiser_name ?? c.optimiser ?? 'optimiser'}</strong>
                 </td>
                 <td class="tabular"><code>{c.task_id}</code></td>
-                <td class="tabular">{Number(c.mean_nauc ?? 0).toFixed(3)}</td>
-                <td class="tabular">{Number(c.median_nauc ?? 0).toFixed(3)}</td>
-                <td class="tabular">{Number(c.mean_final_norm_score ?? c.final_norm_score ?? 0).toFixed(3)}</td>
-                <td class="tabular">{c.best_verified_objective ?? c.best_objective ?? '—'}</td>
-                <td class="tabular">{Array.isArray(c.seeds) ? c.seeds.join(', ') : '—'}</td>
+                <td class="tabular">{fmtNum(c.mean_nauc, 3)}</td>
+                <td class="tabular">{fmtNum(c.median_nauc, 3)}</td>
+                <td class="tabular">{fmtNum(c.mean_final_norm_score ?? c.final_norm_score, 3)}</td>
+                <td class="tabular">{c.best_verified_objective ?? c.best_objective ?? 'Unavailable'}</td>
+                <td class="tabular">{Array.isArray(c.seeds) && c.seeds.length > 0 ? c.seeds.join(', ') : 'Unavailable'}</td>
               </tr>
             ))}
           </tbody>
@@ -440,20 +551,40 @@ const xEff = (idx: number) =>
             })}
             {[recFixed, recRandom].filter(Boolean).map((ctrl) => {
               const c = ctrl as Record<string, unknown>;
-              const ci = Array.isArray(c['confirmation_ci95']) ? (c['confirmation_ci95'] as number[]) : [0, 0];
               return (
                 <tr>
                   <td class="tabular">Ctrl</td>
-                  <td><code>{String(c['label'] ?? '—')}</code></td>
-                  <td>{String(c['discovered_by'] ?? '—')}</td>
-                  <td class="tabular">{typeof c['confirmation_nauc'] === 'number' ? c['confirmation_nauc'].toFixed(4) : '—'}</td>
-                  <td class="tabular">[{Number(ci[0] ?? 0).toFixed(4)}, {Number(ci[1] ?? 0).toFixed(4)}]</td>
-                  <td class="tabular">{String(c['outer_evals_used'] ?? 0)} / {String(c['inner_evals_used'] ?? 0)}</td>
+                  <td><code>{String(c['label'] ?? 'Unavailable')}</code></td>
+                  <td>{String(c['discovered_by'] ?? 'Unavailable')}</td>
+                  <td class="tabular">{fmtNum(c['confirmation_nauc'], 4)}</td>
+                  <td class="tabular">{fmtCi(c['confirmation_ci95'], 4)}</td>
+                  <td class="tabular">{c['outer_evals_used'] ?? 'Unavailable'} / {c['inner_evals_used'] ?? 'Unavailable'}</td>
                 </tr>
               );
             })}
+            {Object.entries(recConvScores).map(([cname, cval]) => (
+              <tr>
+                <td class="tabular">Base</td>
+                <td><code>{cname}</code></td>
+                <td>conventional baseline</td>
+                <td class="tabular">{fmtNum(cval, 4)}</td>
+                <td class="tabular">Unavailable</td>
+                <td class="tabular">matched inner</td>
+              </tr>
+            ))}
           </tbody>
         </table>
+        {recDiag && (
+          <p class="ocl-sub" style="margin:8px 0 0;">
+            <strong>Diagnostics:</strong> neutral mutation rate {typeof recDiag['neutral_mutation_rate'] === 'number' ? `${(recDiag['neutral_mutation_rate'] * 100).toFixed(1)}%` : 'Unavailable'} |
+            effective / nominal diversity {String(recDiag['effective_unique_behaviors'] ?? 'Unavailable')} / {String(recDiag['nominal_unique_strategies'] ?? 'Unavailable')} ({fmtNum(recDiag['effective_to_nominal_diversity_ratio'], 3)}) |
+            surrogate LOO Spearman {fmtNum(recDiag['surrogate_loo_spearman'], 3)} |
+            dev→confirm gap {fmtSigned(recDiag['dev_to_confirm_gap'], 4)}
+            {recH2H && typeof recH2H['n_reps'] === 'number' && recH2H['n_reps'] > 0
+              ? ` | head-to-head (${recH2H['n_reps']} reps) Final vs Gen0 ${fmtSigned(recH2H['mean_delta_final_vs_gen0'], 4)}, vs Random ${fmtSigned(recH2H['mean_delta_final_vs_random'], 4)}`
+              : ''}
+          </p>
+        )}
       </div>
     )}
 

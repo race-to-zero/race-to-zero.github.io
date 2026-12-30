@@ -41,8 +41,8 @@ const races = opt?.races ?? [
   { race_id: 'OPT-05', spec_version: 1, title: 'Meta-optimization of optimizers', category: 'meta', space_types: ['program'], description: 'Bounded .sbean v2 (#@kind opt) search over paired inner benchmarks with nested eval accounting.', cost_metric: '1.0 - paired_inner_mean_nauc', tracks: ['eval_count', 'wall_clock'], is_proxy: false, status: 'alpha_open' },
 ];
 const refOptimisers = opt?.reference_optimisers ?? [];
-const availCount = refOptimisers.filter((o) => o.availability === 'available').length;
-const discoveryCount = opt?.discoveries?.length ?? 0;
+const confirmedCount = opt?.confirmed_records?.length ?? (opt?.discoveries ?? []).filter((d) => d['advances_incumbent'] === true).length;
+const archivedCount = opt?.archived_candidates?.length ?? Math.max(0, (opt?.discoveries?.length ?? 0) - confirmedCount);
 const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it.`;
 ---
 <BaseLayout
@@ -86,9 +86,7 @@ const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it.`;
         <li><strong>Research archive only:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment into checkers, runners, or scoring.</li>
         <li><strong>Immutable rules:</strong> optimisers cannot edit evaluators, Lean verifiers, cost metrics, resource caps, or security policy.</li>
         <li><strong>Separate tracks:</strong> empirical eval-count and wall-clock NAUC stay strictly separate from Level 1 Lean records and Level 0 GPU timings (<code>T0</code>–<code>T3</code>).</li>
-        <li><strong>Production status:</strong> {discoveryCount === 0
-            ? '0 accepted Level 2 discoveries in production snapshot.'
-            : `${discoveryCount} accepted Level 2 discoveries recorded.`}</li>
+        <li><strong>Production status:</strong> {confirmedCount} confirmed competitive record(s), {archivedCount} archived inconclusive candidate(s) (non-incumbent).</li>
       </ul>
     </div>
 
@@ -123,16 +121,16 @@ const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it.`;
 
     <section class="stat-strip" aria-label="Live production optimiser snapshot counts">
       <div class="stat-tile">
-        <span class="stat-label">Accepted discoveries</span>
-        <span class="stat-value tabular">{discoveryCount}</span>
+        <span class="stat-label">Confirmed records</span>
+        <span class="stat-value tabular">{confirmedCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Archived (inconclusive)</span>
+        <span class="stat-value tabular">{archivedCount}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Reference optimisers</span>
         <span class="stat-value tabular">{refOptimisers.length}</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Available on CPU</span>
-        <span class="stat-value tabular">{availCount}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Auto-promotion</span>
@@ -162,7 +160,7 @@ const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it.`;
         <li>Author a bounded <code>.sbean</code> v2 file with <code>#@kind opt</code> (no external code or network; legacy <code>.obean</code> is rejected).</li>
         <li>Benchmark locally on matched seeds and equal budgets — invalid proposals always consume budget.</li>
         <li>Open a PR under <code>submissions/OPT-0X/v1/&lt;id&gt;/candidate.sbean</code> with <code>track: "optimiser"</code>.</li>
-        <li>Isolated CPU evaluation scores candidate vs incumbent on freshly salted confirmation instances; only strict improvements enter the research archive.</li>
+        <li>Isolated CPU evaluation scores candidate, active incumbent (dynamically resolved from the archive), and conventional baselines on identical freshly salted confirmation instances. Only <code>confirmed_improvement</code> advances the incumbent; valid positive runs with overlapping CIs are retained as <code>archived_inconclusive</code>.</li>
       </ol>
     </section>
 

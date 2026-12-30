@@ -845,6 +845,9 @@ export interface OptimiserDiscoverySummary {
   reference_benchmarks?: Record<string, unknown> | null;
   recursive_experiment_summary?: Record<string, unknown> | null;
   discoveries: Record<string, unknown>[];
+  confirmed_records?: Record<string, unknown>[];
+  archived_candidates?: Record<string, unknown>[];
+  confirmed_incumbents?: Record<string, Record<string, unknown>>;
   convergence_curves: Record<string, unknown>[];
   efficiency_over_time?: OptimiserEfficiencyPoint[];
   recursive_generations?: RecursiveGenerationEntry[];

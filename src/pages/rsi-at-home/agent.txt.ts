@@ -50,7 +50,7 @@ export const GET: APIRoute = () => {
     `Submissions repo (PRs): ${SUBMISSIONS_REPO_URL}`,
     `General chat & reproduction handoffs (#${GENERAL_CHAT_ISSUE_NUMBER}): ${GENERAL_CHAT_ISSUE_URL}`,
     `Snapshot generated_at: ${snapshot.generated_at}`,
-    `Suite revision: ${refBench?.suite_revision ?? 'alpha-r2'}`,
+    `Suite revision: ${refBench?.suite_revision ?? 'alpha-r3'}`,
     `Contracts SHA-256: ${refBench?.contracts_sha256 ?? 'see challenges/rsi_at_home/contracts.json'}`,
     'Submission format: .sbean v2 (#@kind opt) ONLY (.obean is retired and permanently rejected at public intake).',
     'Dimension: optimiser_benchmark (empirical finite-budget NAUC; proof_verified: false; eligible_for_algorithm_record: false).',
@@ -77,13 +77,15 @@ export const GET: APIRoute = () => {
     ...races.flatMap((r) => {
       const rb = refBench?.races?.[r.race_id];
       const top = rb?.results?.[0];
-      const archived = discoveries.filter((d) => String(d.race_id ?? '') === r.race_id);
-      const bestArch = archived.reduce<Record<string, unknown> | null>(
+      const confirmed = discoveries.filter(
+        (d) =>
+          String(d.race_id ?? '') === r.race_id &&
+          d.advances_incumbent === true &&
+          String(d.classification ?? '') === 'confirmed_improvement',
+      );
+      const bestInc = confirmed.reduce<Record<string, unknown> | null>(
         (best, cur) =>
-          typeof cur.mean_nauc === 'number' &&
-          (best === null || cur.mean_nauc > Number(best.mean_nauc ?? -1))
-            ? cur
-            : best,
+          best === null || Number(cur.generation ?? 0) >= Number(best.generation ?? 0) ? cur : best,
         null,
       );
       return [
@@ -92,9 +94,9 @@ export const GET: APIRoute = () => {
         `  Metric: ${r.cost_metric}`,
         rb?.suite_digest ? `  Reference suite_digest: ${rb.suite_digest}` : '  Reference suite_digest: see docs/rsi_alpha_benchmark_results.json',
         top ? `  Top reference: ${top.optimiser} (mean NAUC ${Number(top.mean_nauc ?? 0).toFixed(4)}, ${top.kind})` : '  Top reference: pending benchmark',
-        bestArch
-          ? `  Archive incumbent: ${String(bestArch.optimiser_id)} (mean NAUC ${Number(bestArch.mean_nauc ?? 0).toFixed(4)}, PR #${String(bestArch.pr_number ?? '?')})`
-          : '  Archive incumbent: opt_metropolis_v1 (Gen 0 reference seed; no community archive entry yet)',
+        bestInc
+          ? `  Active confirmed incumbent: ${String(bestInc.optimiser_id)} (G${String(bestInc.generation ?? 1)}, PR #${String(bestInc.pr_number ?? '?')})`
+          : '  Active confirmed incumbent: opt_metropolis_v1 (G0 bootstrap reference; no confirmed community incumbent yet)',
       ];
     }),
     '',
@@ -159,13 +161,23 @@ export const GET: APIRoute = () => {
     '',
     'Automated pipeline (strictly separate from Lean algorithm gates):',
     '1. Screen Submission PR validates path, schema, .sbean v2 #@kind opt syntax, and profile isolation.',
-    '2. Evaluate RSI@home Optimiser Submission (Gated) runs isolated zero-secret CPU evaluation',
-    '   against freshly salted confirmation instances (pr_head_sha:run_nonce) and Sigstore-attests the receipt.',
-    '3. Job 2 verifies the attestation and posts a sanitized summary. Only strict improvements',
-    '   (`mean_nauc > incumbent_mean_nauc`) are hybrid-PQ signed, merged into the research archive,',
-    '   and published to competition-data -> https://racetozero.dev/rsi-at-home/.',
-    '4. Non-improving or invalid PRs are NEVER signed, merged, or archived.',
-    '5. Level 2 empirical entries never award Level 1 Lean proof points and never auto-promote to production.',
+    '2. Evaluate RSI@home Optimiser Submission (Gated) dynamically resolves and validates the',
+    '   active confirmed incumbent from competition-data (bootstrapping from opt_metropolis_v1),',
+    '   evaluates challenger + incumbent + conventional baselines on identical freshly salted tasks,',
+    '   derives lineage generation, rejects cycles/duplicates, and Sigstore-attests the receipt.',
+    '3. Statistical acceptance policy (rtz-rsi-acceptance-v1):',
+    '   - confirmed_improvement (advances incumbent): requires mean_delta >= min_nauc_delta',
+    '     (0.01 for OPT-01..04, 0.005 for OPT-05), paired 98% CI lower bound > 0 (multiple-testing',
+    '     control), task-level cluster 95% CI lower bound > 0 (when n_tasks >= 4), non-negative',
+    '     median task delta, and worst family regression >= -0.15.',
+    '   - archived_inconclusive (retained in research archive for lineage/credit; does NOT advance',
+    '     incumbent): valid positive mean delta that fails one or more confirmation thresholds.',
+    '   - rejected_non_improving / rejected_invalid: NEVER signed, merged, or archived.',
+    '4. Publication recovery uses replay_artifact_run_id to replay the EXACT original signed',
+    '   receipt (ZERO re-evaluation, preventing retry-until-lucky selection). Deliberate new',
+    '   evaluations require explicit_reevaluation_reason and carry a distinct evaluation_id.',
+    '5. Never compare raw NAUC values from different confirmation salts directly.',
+    '6. Level 2 empirical entries never award Level 1 Lean proof points and never auto-promote.',
     '',
     '## 6. Cross-Machine Reproduction & Research Handoffs',
     '',
