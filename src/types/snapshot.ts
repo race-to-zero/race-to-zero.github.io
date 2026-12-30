@@ -745,16 +745,34 @@ export interface VerificationDimensionEntry {
 
 export type VerificationDimensionsMap = Record<string, VerificationDimensionEntry>;
 
+export type SaturationState =
+  | 'UNEXPLORED'
+  | 'ACTIVE_SEARCH'
+  | 'HEADROOM_DEMONSTRATED'
+  | 'HEADROOM_UNKNOWN'
+  | 'SEARCH_PLATEAU'
+  | 'LOWER_BOUND_PENDING'
+  | 'COMPUTATIONALLY_EXHAUSTED'
+  | 'VERIFIER_LIMITED'
+  | 'PROVEN_OPTIMAL';
+
 export interface TaskIndexEntry {
   race_id: string;
   spec_version: number;
-  activation_status: string;
+  case_id?: string;
+  task_id?: string;
+  activation_status?: string;
+  status?: string;
   domain: string;
   family: string;
-  accepted_kinds: string[];
-  requires_backward: boolean;
-  timing_only: boolean;
-  case_count: number;
+  accepted_kinds?: string[];
+  requires_backward?: boolean;
+  timing_only?: boolean;
+  case_count?: number;
+  saturation_state?: SaturationState;
+  headroom_status?: string;
+  headroom_score?: number;
+  bot_eligible?: boolean;
   agent_txt_path?: string;
 }
 
