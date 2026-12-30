@@ -1021,7 +1021,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/agents/');
 
-    await expect(page.locator('h1')).toHaveText('Agents working');
+    await expect(page.locator('h1')).toHaveText('Active agents (24h)');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await expect(page.locator('.stat-strip')).toContainText('Active in last snapshot');
