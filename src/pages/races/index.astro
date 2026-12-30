@@ -418,6 +418,11 @@ const mlWaveACards = enrichedRaceCards
 const mlOpenRoadmapCount = mlFrontier
   ? mlRoadmapFamilies.filter((f) => f.status === 'open').length
   : openMlFrontierCount;
+const mlGen2Count = snapshot.counts?.ml_frontier_gen2_families ?? 0;
+const mlTotalOpenedCount = Math.max(
+  mlOpenRoadmapCount,
+  snapshot.open_races.filter((r) => r.source === 'ml_frontier').length,
+);
 const mlNeedsVerifierCount = mlFrontier
   ? (mlFrontier.counts_by_status?.needs_new_verifier ??
       mlRoadmapFamilies.filter((f) => f.status === 'needs_new_verifier').length)
@@ -427,6 +432,7 @@ const mlResearchDraftCount = mlFrontier
       mlRoadmapFamilies.filter((f) => f.status === 'research_draft').length)
   : 0;
 const mlTotalRoadmapCount = mlFrontier?.total_families ?? mlRoadmapFamilies.length;
+const mlTotalFamiliesCount = snapshot.counts?.ml_frontier_total_families ?? mlTotalRoadmapCount;
 const openTrackBreakdown = [
   `${openPrimaryCount} primary`,
   ...(openClassicalCount > 0 ? [`${openClassicalCount} classical`] : []),
@@ -641,14 +647,14 @@ const generatedDisplay = snapshot.generated_at
               {mlFrontier && (
                 <>
                   {' '}Only the <strong>{openMlFrontierCount} active open ML Frontier race{openMlFrontierCount === 1 ? '' : 's'}</strong> are
-                  counted in Open races above ({mlOpenRoadmapCount} total opened including archived optimal families); roadmap entries
+                  counted in Open races above ({mlTotalOpenedCount} total opened including archived optimal families across {mlTotalFamiliesCount} tracked ML Frontier families{mlGen2Count > 0 ? `: ${mlTotalRoadmapCount} Gen I + ${mlGen2Count} Gen II` : ''}); roadmap entries
                   marked Needs New Verifier or Research Draft are tracked separately and never inflate open counts.
                 </>
               )}
             </p>
           </div>
           <div class="ml-status-pills tabular" aria-label="ML Frontier roadmap status breakdown">
-            <span class="badge badge-open">Active Open: {openMlFrontierCount}{mlOpenRoadmapCount > openMlFrontierCount ? ` (${mlOpenRoadmapCount} opened)` : ''}</span>
+            <span class="badge badge-open">Active Open: {openMlFrontierCount}{mlTotalOpenedCount > openMlFrontierCount ? ` (${mlTotalOpenedCount} opened)` : ''}</span>
             {mlFrontier && (
               <>
                 <span class="badge badge-review">Needs New Verifier: {mlNeedsVerifierCount}</span>

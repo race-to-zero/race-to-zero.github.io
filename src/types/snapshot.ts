@@ -1122,6 +1122,8 @@ export interface SnapshotCounts {
   ml_frontier_open_count?: number;
   ml_frontier_open_families?: number;
   ml_frontier_total_families?: number;
+  ml_frontier_roadmap_families?: number;
+  ml_frontier_gen2_families?: number;
   open_competitive_cases?: number;
   solved_challenges?: number;
   formally_optimal_cases?: number;
