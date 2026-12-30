@@ -284,11 +284,11 @@ describe('leaderboards, empty states, policy flags & attribution', () => {
       expect(part.contributorHistories.length).toBeGreaterThan(0);
       for (const item of part.recentBreakthroughs) {
         expect(item.entryId).toBeTruthy();
-        expect(item.ownerHandle).not.toContain('fixture');
+        expect(item.attribution).not.toContain('fixture');
       }
       for (const hist of part.contributorHistories) {
         expect(hist.ownerHandle).not.toContain('fixture');
-        expect(hist.totalSteps).toBeGreaterThan(0);
+        expect(hist.verifiedRecordCount).toBeGreaterThan(0);
       }
     }
     expect(buildLowerBoundLeaderboard({ entries: [], lower_bound_entries: [] })).toEqual([]);
