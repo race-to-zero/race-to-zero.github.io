@@ -7,7 +7,7 @@
 - **Executable scope:** Grouped MoE expert token tile-packing schedule across 6, 10, and 12 skewed experts with allowed tile heights [4, 8, 16, 32, 64] minimizing padded rows.
 - **Headroom note:** Open for algorithmic discovery; neither a tight Lean lower bound nor a strictly better valid candidate has been established yet.
 - **Verifier theorem:** `RaceToZero.Families.ExactTilingSchedule.checkGroupedPacking_sound` (pure core Lean 4.14.0, standard axioms only)
-- **Scope disclaimer:** Discrete padded-row packing plan only (tile_plan_only); excludes GEMM arithmetic and GPU all-to-all dispatch latency.
+- **Scope disclaimer:** Discrete padded-row packing plan only (tile_plan_only); excludes GEMM arithmetic, floating-point rounding, and GPU all-to-all dispatch latency.
 
 ## Frozen Executable Cases
 

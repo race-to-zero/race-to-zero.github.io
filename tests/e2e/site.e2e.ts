@@ -1183,7 +1183,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
     await expect(page.locator('body')).toContainText('Open competition standings');
-    await expect(page.locator('body')).toContainText('Solved archive (8)');
+    await expect(page.locator('body')).toContainText('Solved archive (10)');
     await expect(page.locator('body')).not.toContainText('disabled_by_policy');
 
     for (const id of ['N03', 'O02', 'O03', 'CL13', 'S01', 'O01']) {
@@ -1340,8 +1340,8 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     // /archive/ renders all 7 formally solved families (21 cases), 0 pts, replay command, and working .sbean download
     await page.goto('/archive/');
     await expect(page.locator('h1')).toHaveText('Archive of Solved Races');
-    await expect(page.locator('.archive-list .archive-card')).toHaveCount(8);
-    await expect(page.locator('body')).toContainText('24 cases formally closed');
+    await expect(page.locator('.archive-list .archive-card')).toHaveCount(10);
+    await expect(page.locator('body')).toContainText('30 cases formally closed');
     await expect(page.locator('body')).toContainText('Shipped reference (0 pts)');
     await expect(page.locator('body')).toContainText('lake build RaceToZero.LowerBoundCerts');
     const firstDownloadHref = await page

@@ -15,7 +15,7 @@
   "alg_submode": null,
   "contract_classification": "scheduling_abstraction",
   "executable_scope_note": "Grouped MoE expert token tile-packing schedule across 6, 10, and 12 skewed experts with allowed tile heights [4, 8, 16, 32, 64] minimizing padded rows.",
-  "scope_disclaimer": "Discrete padded-row packing plan only (tile_plan_only); excludes GEMM arithmetic and GPU all-to-all dispatch latency.",
+  "scope_disclaimer": "Discrete padded-row packing plan only (tile_plan_only); excludes GEMM arithmetic, floating-point rounding, and GPU all-to-all dispatch latency.",
   "equivalence_audit_note": "Distinct from V07/V08/P05 (4/6/8 experts, max tile height 32): ML081 scales to 6/10/12 skewed experts up to tile height 64.",
   "ml_frontier": {
     "ml_id": "ML081",
