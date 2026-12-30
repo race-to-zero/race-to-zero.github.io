@@ -693,3 +693,288 @@ export function resolveTransferSummary(data: Record<string, unknown>): TransferS
     note,
   };
 }
+
+export interface ResearchCampaignVerdictBadge {
+  normalized: string;
+  label: string;
+  badgeClass: string;
+  symbol: string;
+}
+
+export interface ResearchCampaignGenerationView {
+  generation: number;
+  label: string;
+  discoveredBy: string | null;
+  selectionDecision: string | null;
+  candidateDevNauc: number | null;
+  valMeanNauc: number | null;
+  confirmationNauc: number | null;
+  outerEvalsUsed: number | null;
+  innerEvalsUsed: number | null;
+  wallSeconds: number | null;
+  shortSha: string | null;
+}
+
+export interface ResearchCampaignComparisonView {
+  label: string;
+  nPairs: number | null;
+  meanDelta: number | null;
+  ci95: [number, number] | null;
+  cohensD: number | null;
+  wins: number | null;
+  ties: number | null;
+  losses: number | null;
+}
+
+export interface ResearchCampaignFactorialView {
+  label: string;
+  meanDelta: number | null;
+  ci95: [number, number] | null;
+  cohensD: number | null;
+  nPairs: number | null;
+  verdict: string | null;
+}
+
+export interface ResearchCampaignConfirmationView {
+  label: string;
+  nPairs: number | null;
+  meanNauc: number | null;
+  ci95: [number, number] | null;
+  meanOverheadS: number | null;
+  totalEvals: number | null;
+}
+
+export interface ResearchCampaignComputeView {
+  recursiveOuterEvals: number | null;
+  recursiveInnerEvals: number | null;
+  fixedG0OuterEvals: number | null;
+  fixedG0InnerEvals: number | null;
+  randomOuterEvals: number | null;
+  randomInnerEvals: number | null;
+  wallSecondsTotal: number | null;
+}
+
+export interface ResearchCampaignView {
+  id: string;
+  title: string;
+  suiteRevision: string;
+  generatedAtUtc: string | null;
+  verdict: ResearchCampaignVerdictBadge;
+  poolDisjoint: boolean | null;
+  poolCounts: { dev: number | null; validation: number | null; confirmation: number | null } | null;
+  generations: ResearchCampaignGenerationView[];
+  factorialComparisons: ResearchCampaignFactorialView[];
+  confirmationResults: ResearchCampaignConfirmationView[];
+  singleCoordConfirmations: ResearchCampaignConfirmationView[];
+  pairedComparisons: ResearchCampaignComparisonView[];
+  singleCoordComparisons: ResearchCampaignComparisonView[];
+  compute: ResearchCampaignComputeView | null;
+  note: string | null;
+  nonProduction: true;
+}
+
+export function getResearchCampaignVerdictBadge(rawVerdict: unknown): ResearchCampaignVerdictBadge {
+  const norm = typeof rawVerdict === 'string' ? rawVerdict.trim().toLowerCase() : '';
+  if (!norm) {
+    return {
+      normalized: 'unmeasured',
+      label: 'Unmeasured',
+      badgeClass: 'badge-draft',
+      symbol: '—',
+    };
+  }
+  if (norm === 'inconclusive' || norm === 'null' || norm === 'mixed' || norm === 'no_significant_difference') {
+    return {
+      normalized: norm,
+      label: norm.replace(/_/g, ' '),
+      badgeClass: 'badge-timing',
+      symbol: '○',
+    };
+  }
+  if (norm === 'negative' || norm === 'no_gain' || norm === 'regression' || norm === 'rejected' || norm === 'failed') {
+    return {
+      normalized: norm,
+      label: norm.replace(/_/g, ' '),
+      badgeClass: 'badge-retired',
+      symbol: '−',
+    };
+  }
+  if (norm === 'positive' || norm === 'confirmed_gain' || norm === 'confirmed_improvement') {
+    return {
+      normalized: norm,
+      label: `${norm.replace(/_/g, ' ')} (research only)`,
+      badgeClass: 'badge-open',
+      symbol: '●',
+    };
+  }
+  return {
+    normalized: norm,
+    label: norm.replace(/_/g, ' '),
+    badgeClass: 'badge-review',
+    symbol: '○',
+  };
+}
+
+function parseCiFromEntry(obj: Record<string, unknown>): [number, number] | null {
+  const explicit = asCiTuple(obj['ci95']);
+  if (explicit) return explicit;
+  const lo = asFiniteNumber(obj['ci95_low']);
+  const hi = asFiniteNumber(obj['ci95_high']);
+  return lo !== null && hi !== null ? [lo, hi] : null;
+}
+
+function parseKeyedOrArray(raw: unknown): Array<{ key: string; val: Record<string, unknown> }> {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item, idx) => {
+        const obj = asPlainObject(item);
+        if (!obj) return null;
+        const key = String(obj['label'] ?? obj['comparison'] ?? obj['factor'] ?? obj['name'] ?? `item_${idx}`);
+        return { key, val: obj };
+      })
+      .filter((x): x is { key: string; val: Record<string, unknown> } => x !== null);
+  }
+  const obj = asPlainObject(raw);
+  if (!obj) return [];
+  return Object.entries(obj)
+    .map(([k, v]) => {
+      const vo = asPlainObject(v);
+      return vo ? { key: k, val: vo } : null;
+    })
+    .filter((x): x is { key: string; val: Record<string, unknown> } => x !== null);
+}
+
+const isSingleCoordKey = (label: string): boolean =>
+  /1coord|1_over_d|single_coord/i.test(label);
+
+export function resolveResearchCampaigns(data: Record<string, unknown>): ResearchCampaignView[] {
+  const rawField = data['research_campaigns'];
+  const rawList: unknown[] = Array.isArray(rawField)
+    ? rawField
+    : asPlainObject(rawField)
+      ? [rawField]
+      : [];
+
+  const out: ResearchCampaignView[] = [];
+  for (let idx = 0; idx < rawList.length; idx += 1) {
+    const rec = asPlainObject(rawList[idx]);
+    if (!rec) continue;
+
+    const suiteRev =
+      typeof rec['suite_revision'] === 'string' && rec['suite_revision'].trim()
+        ? rec['suite_revision'].trim()
+        : 'alpha-r4';
+    const rawId =
+      typeof rec['campaign_id'] === 'string' && rec['campaign_id'].trim()
+        ? rec['campaign_id'].trim()
+        : `${suiteRev}-campaign-${idx + 1}`;
+    const rawTitle =
+      typeof rec['title'] === 'string' && rec['title'].trim()
+        ? stripLegacyOptimiserBranding(rec['title'].trim())
+        : `Bounded Recursive Campaign (${suiteRev})`;
+
+    const pool = asPlainObject(rec['pool_integrity']);
+    const poolDisjoint = typeof pool?.['disjoint'] === 'boolean' ? pool['disjoint'] : null;
+    const poolCounts = pool
+      ? {
+          dev: asFiniteNumber(pool['dev_count']),
+          validation: asFiniteNumber(pool['validation_count']),
+          confirmation: asFiniteNumber(pool['confirmation_count']),
+        }
+      : null;
+
+    const rawGens = Array.isArray(rec['generations']) ? rec['generations'] : [];
+    const generations: ResearchCampaignGenerationView[] = rawGens
+      .map((g) => asPlainObject(g))
+      .filter((g): g is Record<string, unknown> => g !== null && typeof g['generation'] === 'number')
+      .map((g) => {
+        const sha = typeof g['canonical_sha256'] === 'string' ? g['canonical_sha256'] : null;
+        return {
+          generation: Number(g['generation']),
+          label: typeof g['label'] === 'string' ? g['label'] : `G${Number(g['generation'])}`,
+          discoveredBy: typeof g['discovered_by'] === 'string' ? g['discovered_by'] : null,
+          selectionDecision: typeof g['selection_decision'] === 'string' ? g['selection_decision'] : null,
+          candidateDevNauc: asFiniteNumber(g['candidate_dev_nauc']),
+          valMeanNauc: asFiniteNumber(g['val_mean_nauc']),
+          confirmationNauc: asFiniteNumber(g['confirmation_nauc']),
+          outerEvalsUsed: asFiniteNumber(g['outer_evals_used']),
+          innerEvalsUsed: asFiniteNumber(g['inner_evals_used']),
+          wallSeconds: asFiniteNumber(g['wall_seconds']),
+          shortSha: sha ? sha.slice(0, 12) : null,
+        };
+      })
+      .sort((a, b) => a.generation - b.generation);
+
+    const factorialRaw = rec['factorial_2x2'] ?? rec['factorial_deltas'];
+    const factorialComparisons: ResearchCampaignFactorialView[] = parseKeyedOrArray(factorialRaw).map(
+      ({ key, val }) => ({
+        label: stripLegacyOptimiserBranding(String(val['label'] ?? val['factor'] ?? key)),
+        meanDelta: asFiniteNumber(val['mean_delta'] ?? val['delta']),
+        ci95: parseCiFromEntry(val),
+        cohensD: asFiniteNumber(val['cohens_d']),
+        nPairs: asFiniteNumber(val['n_pairs']),
+        verdict: typeof val['verdict'] === 'string' ? val['verdict'] : null,
+      }),
+    );
+
+    const confirmationResults: ResearchCampaignConfirmationView[] = parseKeyedOrArray(
+      rec['untouched_confirmation_results'],
+    ).map(({ key, val }) => ({
+      label: String(val['label'] ?? key),
+      nPairs: asFiniteNumber(val['n_pairs']),
+      meanNauc: asFiniteNumber(val['mean_nauc']),
+      ci95: parseCiFromEntry(val),
+      meanOverheadS: asFiniteNumber(val['mean_overhead_s']),
+      totalEvals: asFiniteNumber(val['total_evals']),
+    }));
+
+    const pairedComparisons: ResearchCampaignComparisonView[] = parseKeyedOrArray(
+      rec['paired_comparisons'],
+    ).map(({ key, val }) => ({
+      label: String(val['comparison'] ?? key),
+      nPairs: asFiniteNumber(val['n_pairs']),
+      meanDelta: asFiniteNumber(val['mean_delta'] ?? val['delta']),
+      ci95: parseCiFromEntry(val),
+      cohensD: asFiniteNumber(val['cohens_d']),
+      wins: asFiniteNumber(val['wins']),
+      ties: asFiniteNumber(val['ties']),
+      losses: asFiniteNumber(val['losses']),
+    }));
+
+    const compObj = asPlainObject(rec['compute_expenditure']);
+    const wallTotal = asFiniteNumber(rec['wall_seconds_total'] ?? compObj?.['wall_seconds_total']);
+    const compute: ResearchCampaignComputeView | null =
+      compObj || wallTotal !== null
+        ? {
+            recursiveOuterEvals: asFiniteNumber(compObj?.['recursive_outer_evals']),
+            recursiveInnerEvals: asFiniteNumber(compObj?.['recursive_inner_evals']),
+            fixedG0OuterEvals: asFiniteNumber(compObj?.['fixed_g0_outer_evals']),
+            fixedG0InnerEvals: asFiniteNumber(compObj?.['fixed_g0_inner_evals']),
+            randomOuterEvals: asFiniteNumber(compObj?.['random_outer_evals']),
+            randomInnerEvals: asFiniteNumber(compObj?.['random_inner_evals']),
+            wallSecondsTotal: wallTotal,
+          }
+        : null;
+
+    out.push({
+      id: rawId,
+      title: rawTitle,
+      suiteRevision: suiteRev,
+      generatedAtUtc: typeof rec['generated_at_utc'] === 'string' ? rec['generated_at_utc'] : null,
+      verdict: getResearchCampaignVerdictBadge(rec['verdict']),
+      poolDisjoint,
+      poolCounts,
+      generations,
+      factorialComparisons,
+      confirmationResults,
+      singleCoordConfirmations: confirmationResults.filter((r) => isSingleCoordKey(r.label)),
+      pairedComparisons,
+      singleCoordComparisons: pairedComparisons.filter((r) => isSingleCoordKey(r.label)),
+      compute,
+      note: typeof rec['note'] === 'string' ? stripLegacyOptimiserBranding(rec['note']) : null,
+      nonProduction: true,
+    });
+  }
+
+  return out;
+}

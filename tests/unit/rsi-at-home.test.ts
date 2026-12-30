@@ -6,8 +6,10 @@ import {
   BOOTSTRAP_INCUMBENT_ID,
   buildLineageTree,
   getReproductionStatus,
+  getResearchCampaignVerdictBadge,
   resolveChampions,
   resolveEfficiencyMilestones,
+  resolveResearchCampaigns,
   resolveRsiLevels,
   resolveRsiRaces,
   resolveTransferSummary,
@@ -225,5 +227,191 @@ describe('RSI@home board helpers', () => {
       tasks: [],
       note: null,
     });
+  });
+
+  it('returns empty research campaigns when absent so UI shows honest empty state', () => {
+    expect(resolveResearchCampaigns({})).toEqual([]);
+    expect(resolveResearchCampaigns({ research_campaigns: null })).toEqual([]);
+    expect(resolveResearchCampaigns({ research_campaigns: [] })).toEqual([]);
+    expect(getResearchCampaignVerdictBadge(undefined)).toMatchObject({
+      normalized: 'unmeasured',
+      label: 'Unmeasured',
+      badgeClass: 'badge-draft',
+    });
+    expect(getResearchCampaignVerdictBadge('negative')).toMatchObject({
+      normalized: 'negative',
+      badgeClass: 'badge-retired',
+    });
+    expect(getResearchCampaignVerdictBadge('inconclusive')).toMatchObject({
+      normalized: 'inconclusive',
+      badgeClass: 'badge-timing',
+    });
+  });
+
+  it('parses alpha-r4 research campaign report honestly without altering alpha-r3 champions', () => {
+    const data = {
+      discoveries: [],
+      confirmed_records: [],
+      research_campaigns: [
+        {
+          schema_version: 'rtz-rsi-recursive-campaign-v1',
+          generated_at_utc: '2026-12-30T21:22:44Z',
+          suite_revision: 'alpha-r4',
+          verdict: 'inconclusive',
+          wall_seconds_total: 16.0984,
+          pool_integrity: {
+            disjoint: true,
+            dev_count: 10,
+            validation_count: 10,
+            confirmation_count: 10,
+          },
+          generations: [
+            {
+              generation: 2,
+              label: 'G2',
+              canonical_sha256: '74429fdb34cbf5152b3919508bc70112',
+              selection_decision: 'retained_parent_on_dev_tie_or_regression',
+              candidate_dev_nauc: 0.499004,
+              val_mean_nauc: 0.427694,
+              outer_evals_used: 6,
+              inner_evals_used: 5760,
+              wall_seconds: 0.669,
+            },
+            {
+              generation: 0,
+              label: 'G0',
+              canonical_sha256: '6c37d3d580060b1d373824445dc56d4d',
+              selection_decision: 'bootstrap_seed',
+              val_mean_nauc: 0.419988,
+              outer_evals_used: 0,
+              inner_evals_used: 0,
+            },
+          ],
+          untouched_confirmation_results: {
+            control_1coord: {
+              label: 'control_1coord',
+              n_pairs: 60,
+              mean_nauc: 0.463146,
+              ci95: [0.413318, 0.514098],
+              mean_overhead_s: 0.002591,
+              total_evals: 2880,
+            },
+            control_1_over_d: {
+              label: 'control_1_over_d',
+              n_pairs: 60,
+              mean_nauc: 0.447887,
+              ci95: [0.418815, 0.475064],
+              mean_overhead_s: 0.003451,
+              total_evals: 2880,
+            },
+            G5_recursive: {
+              label: 'G5_recursive',
+              n_pairs: 60,
+              mean_nauc: 0.44235,
+              ci95: [0.400358, 0.499208],
+              mean_overhead_s: 0.002846,
+              total_evals: 2880,
+            },
+          },
+          paired_comparisons: {
+            G5_vs_G0_fixed_metropolis: {
+              n_pairs: 60,
+              mean_delta: 0.004128,
+              ci95_low: -0.023314,
+              ci95_high: 0.031588,
+              cohens_d: 0.0376,
+              wins: 23,
+              ties: 13,
+              losses: 24,
+            },
+            G5_vs_control_1coord: {
+              n_pairs: 60,
+              mean_delta: -0.020796,
+              ci95_low: -0.056969,
+              ci95_high: 0.011795,
+              cohens_d: -0.1468,
+              wins: 18,
+              ties: 12,
+              losses: 30,
+            },
+            G5_vs_control_1_over_d: {
+              n_pairs: 60,
+              mean_delta: -0.005537,
+              ci95_low: -0.040162,
+              ci95_high: 0.029392,
+              cohens_d: -0.04,
+              wins: 21,
+              ties: 11,
+              losses: 28,
+            },
+          },
+          compute_expenditure: {
+            recursive_outer_evals: 30,
+            recursive_inner_evals: 28800,
+            fixed_g0_outer_evals: 30,
+            fixed_g0_inner_evals: 28800,
+            random_outer_evals: 30,
+            random_inner_evals: 28800,
+          },
+        },
+      ],
+    };
+
+    const campaigns = resolveResearchCampaigns(data);
+    expect(campaigns).toHaveLength(1);
+    const c = campaigns[0]!;
+    expect(c.nonProduction).toBe(true);
+    expect(c.suiteRevision).toBe('alpha-r4');
+    expect(c.verdict.normalized).toBe('inconclusive');
+    expect(c.poolDisjoint).toBe(true);
+    expect(c.generations.map((g) => g.label)).toEqual(['G0', 'G2']);
+    expect(c.factorialComparisons).toEqual([]); // not present => never fabricated
+    expect(c.singleCoordConfirmations.map((r) => r.label)).toEqual(['control_1coord', 'control_1_over_d']);
+    expect(c.singleCoordComparisons.map((r) => r.label)).toEqual(['G5_vs_control_1coord', 'G5_vs_control_1_over_d']);
+    expect(c.compute?.recursiveInnerEvals).toBe(28800);
+    expect(c.compute?.wallSecondsTotal).toBeCloseTo(16.0984, 4);
+
+    // Must not promote anything in production alpha-r3 champions or milestones.
+    const races = resolveRsiRaces(undefined);
+    expect(resolveChampions(data, races).every((ch) => ch.isBootstrap)).toBe(true);
+    expect(resolveEfficiencyMilestones(data).every((m) => m.status === 'unmeasured')).toBe(true);
+  });
+
+  it('parses explicit 2x2 factorial deltas and CIs without fabricating missing fields', () => {
+    const campaigns = resolveResearchCampaigns({
+      research_campaigns: [
+        {
+          suite_revision: 'alpha-r4',
+          title: '2x2 Ablation (.obean v1 (MetaBean profile))',
+          verdict: 'negative',
+          factorial_2x2: [
+            {
+              label: 'Recursion ON vs OFF',
+              mean_delta: -0.0052,
+              ci95_low: -0.0378,
+              ci95_high: 0.0271,
+              n_pairs: 60,
+              verdict: 'inconclusive',
+            },
+            {
+              label: 'Surrogate ON vs OFF',
+              mean_delta: null,
+              n_pairs: 60,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(campaigns).toHaveLength(1);
+    const c = campaigns[0]!;
+    expect(c.title).not.toMatch(/metabean/i);
+    expect(c.verdict.badgeClass).toBe('badge-retired');
+    expect(c.factorialComparisons).toHaveLength(2);
+    expect(c.factorialComparisons[0]?.meanDelta).toBeCloseTo(-0.0052, 4);
+    expect(c.factorialComparisons[0]?.ci95).toEqual([-0.0378, 0.0271]);
+    expect(c.factorialComparisons[1]?.meanDelta).toBeNull();
+    expect(c.factorialComparisons[1]?.ci95).toBeNull();
+    expect(c.compute).toBeNull();
   });
 });

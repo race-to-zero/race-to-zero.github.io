@@ -9,6 +9,7 @@ import {
   isConfirmedRecord,
   resolveChampions,
   resolveEfficiencyMilestones,
+  resolveResearchCampaigns,
   resolveRsiRaces,
   resolveTransferSummary,
   type LineageEdge,
@@ -86,6 +87,7 @@ const champions = resolveChampions(d, races);
 const confirmedChampionCount = champions.filter((c) => !c.isBootstrap).length;
 const milestones = resolveEfficiencyMilestones(d);
 const transfer = resolveTransferSummary(d);
+const researchCampaigns = resolveResearchCampaigns(d);
 
 const discoveries = Array.isArray(d['discoveries'])
   ? (d['discoveries'] as Record<string, unknown>[])
@@ -1082,6 +1084,290 @@ const diamondPts = (cx: number, cy: number, r = 5) =>
       </div>
     )}
   </div>
+
+  <!-- 6. Research Campaigns (alpha-r4, non-production) — strictly separate from alpha-r3 -->
+  <div class="card ocl-research-card" aria-label="Research Campaigns alpha-r4 non-production">
+    <div class="line ocl-head">
+      <div>
+        <div class="ocl-research-eyebrow">Non-production · Strictly separate from production <code>alpha-r3</code> records</div>
+        <h3>6. Research Campaigns (<code>alpha-r4</code>, non-production)</h3>
+        <p class="ocl-sub" style="margin-bottom:0;">
+          Bounded recursive-optimisation experiments, 2×2 factorial ablations, single-coordinate controls, and compute expenditure. Negative and inconclusive verdicts are published honestly; nothing here promotes a production incumbent or counts as a Level 1 Lean proof.
+        </p>
+      </div>
+      <span class={`badge ${researchCampaigns.length > 0 ? 'badge-review' : 'badge-draft'}`}>
+        {researchCampaigns.length > 0
+          ? `${researchCampaigns.length} campaign(s) · research only`
+          : 'Not yet published'}
+      </span>
+    </div>
+
+    {researchCampaigns.length === 0 ? (
+      <div class="ocl-research-empty">
+        <strong>Not yet published / Unmeasured:</strong> no <code>alpha-r4</code> research campaign report is bundled in this snapshot. Generation trajectories, 2×2 factorial deltas &amp; 95% CIs, single-coordinate comparisons, and compute expenditure will appear here once published — zero numbers are fabricated.
+      </div>
+    ) : (
+      <div class="ocl-campaign-list">
+        {researchCampaigns.map((camp) => {
+          const genVals = camp.generations
+            .map((g) => ({ g: g.generation, label: g.label, v: g.valMeanNauc, dev: g.candidateDevNauc }))
+            .filter((x): x is { g: number; label: string; v: number; dev: number | null } => typeof x.v === 'number');
+          const cMaxGen = Math.max(1, ...camp.generations.map((g) => g.generation));
+          const cxGen = (g: number) => left + (g / cMaxGen) * (right - left);
+          return (
+            <article class="ocl-campaign">
+              <div class="line ocl-head">
+                <div>
+                  <h4 class="ocl-h4" style="margin:0 0 4px;">
+                    {camp.title} (<code>{camp.suiteRevision}</code>)
+                  </h4>
+                  <p class="ocl-cell-note" style="margin:0;">
+                    {camp.generatedAtUtc ? `Generated ${camp.generatedAtUtc}` : 'Timestamp unavailable'}
+                    {camp.poolDisjoint !== null ? (
+                      <>
+                        {' '}· Pool split:{' '}
+                        <strong>{camp.poolDisjoint ? 'disjoint' : 'NOT disjoint'}</strong>
+                        {camp.poolCounts
+                          ? ` (${camp.poolCounts.dev ?? '?'} dev / ${camp.poolCounts.validation ?? '?'} val / ${camp.poolCounts.confirmation ?? '?'} confirm)`
+                          : ''}
+                      </>
+                    ) : null}
+                    {camp.compute?.wallSecondsTotal !== null && camp.compute?.wallSecondsTotal !== undefined
+                      ? ` · Wall ${camp.compute.wallSecondsTotal.toFixed(2)}s`
+                      : ''}
+                  </p>
+                </div>
+                <span class={`badge ${camp.verdict.badgeClass}`}>
+                  <span aria-hidden="true">{camp.verdict.symbol}</span> Verdict: {camp.verdict.label}
+                </span>
+              </div>
+
+              {camp.note && <p class="ocl-sub" style="margin:0 0 10px;">{camp.note}</p>}
+
+              <div class="ocl-campaign-block">
+                <h5 class="ocl-h5">Generation trajectory (<code>G0</code>–<code>G{cMaxGen}</code>)</h5>
+                {genVals.length > 0 ? (
+                  <div class="ocl-svg-box" style="margin-bottom:10px;">
+                    <svg
+                      viewBox={`0 0 ${svgW} ${svgH}`}
+                      role="img"
+                      aria-label={`${camp.title} validation NAUC trajectory across ${genVals.length} generations`}
+                    >
+                      {[0, 0.5, 1.0].map((v) => (
+                        <g>
+                          <line x1={left} y1={yPos(v)} x2={right} y2={yPos(v)} class="ocl-grid-line" stroke-width="1" />
+                          <text x={left - 10} y={yPos(v) + 4} text-anchor="end" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
+                            {v.toFixed(1)}
+                          </text>
+                        </g>
+                      ))}
+                      {genVals.length > 1 && (
+                        <polyline
+                          fill="none"
+                          class="ocl-line-research"
+                          stroke-width="2.4"
+                          stroke-dasharray="6 3"
+                          points={genVals.map((pt) => `${cxGen(pt.g).toFixed(1)},${yPos(pt.v).toFixed(1)}`).join(' ')}
+                        />
+                      )}
+                      {genVals.map((pt) => (
+                        <circle cx={cxGen(pt.g)} cy={yPos(pt.v)} r="4.5" class="ocl-pt-research" stroke-width="2">
+                          <title>{`${pt.label}: val NAUC ${pt.v.toFixed(4)}`}</title>
+                        </circle>
+                      ))}
+                      <text x={svgW / 2} y={svgH - 8} text-anchor="middle" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
+                        Generation (validation mean NAUC · non-production research trajectory)
+                      </text>
+                    </svg>
+                  </div>
+                ) : null}
+
+                {camp.generations.length > 0 ? (
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Gen</th>
+                          <th scope="col">Decision</th>
+                          <th scope="col">Dev NAUC</th>
+                          <th scope="col">Val NAUC</th>
+                          <th scope="col">Outer / Inner evals</th>
+                          <th scope="col">Wall (s)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {camp.generations.map((g) => (
+                          <tr>
+                            <td class="tabular"><code>{g.label}</code></td>
+                            <td><code>{g.selectionDecision ?? 'Unavailable'}</code></td>
+                            <td class="tabular">{g.candidateDevNauc !== null ? g.candidateDevNauc.toFixed(4) : 'Unmeasured'}</td>
+                            <td class="tabular">{g.valMeanNauc !== null ? g.valMeanNauc.toFixed(4) : 'Unmeasured'}</td>
+                            <td class="tabular">{g.outerEvalsUsed ?? '—'} / {g.innerEvalsUsed ?? '—'}</td>
+                            <td class="tabular">{g.wallSeconds !== null ? g.wallSeconds.toFixed(3) : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p class="ocl-empty-note" style="margin:0;">Unmeasured — no generation entries attached.</p>
+                )}
+              </div>
+
+              <div class="ocl-campaign-block">
+                <h5 class="ocl-h5">2×2 factorial deltas &amp; 95% CIs</h5>
+                {camp.factorialComparisons.length > 0 ? (
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Factor / Contrast</th>
+                          <th scope="col">Mean Δ</th>
+                          <th scope="col">95% CI</th>
+                          <th scope="col">Cohen&apos;s d</th>
+                          <th scope="col">Pairs</th>
+                          <th scope="col">Verdict</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {camp.factorialComparisons.map((f) => (
+                          <tr>
+                            <td><code>{f.label}</code></td>
+                            <td class="tabular">{f.meanDelta !== null ? fmtSigned(f.meanDelta, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{f.ci95 ? fmtCi(f.ci95, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{f.cohensD !== null ? f.cohensD.toFixed(3) : '—'}</td>
+                            <td class="tabular">{f.nPairs ?? '—'}</td>
+                            <td>{f.verdict ? <code>{f.verdict}</code> : 'Unmeasured'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p class="ocl-empty-note" style="margin:0;">
+                    Not yet published / Unmeasured — no explicit 2×2 factorial delta table included in this campaign report.
+                  </p>
+                )}
+              </div>
+
+              <div class="ocl-campaign-block">
+                <h5 class="ocl-h5">Single-coordinate comparison (<code>1-coord</code>, <code>1/d</code>)</h5>
+                {camp.singleCoordConfirmations.length > 0 || camp.singleCoordComparisons.length > 0 ? (
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Control / Contrast</th>
+                          <th scope="col">Mean NAUC or Δ</th>
+                          <th scope="col">95% CI</th>
+                          <th scope="col">Cohen&apos;s d</th>
+                          <th scope="col">W/T/L</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {camp.singleCoordConfirmations.map((r) => (
+                          <tr>
+                            <td><code>{r.label}</code></td>
+                            <td class="tabular">{r.meanNauc !== null ? r.meanNauc.toFixed(4) : 'Unmeasured'}</td>
+                            <td class="tabular">{r.ci95 ? fmtCi(r.ci95, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">—</td>
+                            <td class="tabular">{r.nPairs !== null ? `${r.nPairs} pairs` : '—'}</td>
+                          </tr>
+                        ))}
+                        {camp.singleCoordComparisons.map((p) => (
+                          <tr>
+                            <td><code>{p.label}</code></td>
+                            <td class="tabular">{p.meanDelta !== null ? fmtSigned(p.meanDelta, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{p.ci95 ? fmtCi(p.ci95, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{p.cohensD !== null ? p.cohensD.toFixed(3) : '—'}</td>
+                            <td class="tabular">
+                              {p.wins !== null && p.ties !== null && p.losses !== null
+                                ? `${p.wins}/${p.ties}/${p.losses}`
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p class="ocl-empty-note" style="margin:0;">Unmeasured — no single-coordinate controls attached.</p>
+                )}
+              </div>
+
+              <div class="ocl-campaign-block">
+                <h5 class="ocl-h5">Compute expenditure</h5>
+                {camp.compute ? (
+                  <div class="ocl-compute-grid">
+                    <div class="ocl-compute-tile">
+                      <span class="ocl-cell-note">Recursive outer / inner</span>
+                      <strong class="tabular">
+                        {camp.compute.recursiveOuterEvals ?? '—'} / {camp.compute.recursiveInnerEvals ?? '—'}
+                      </strong>
+                    </div>
+                    <div class="ocl-compute-tile">
+                      <span class="ocl-cell-note">Fixed G0 outer / inner</span>
+                      <strong class="tabular">
+                        {camp.compute.fixedG0OuterEvals ?? '—'} / {camp.compute.fixedG0InnerEvals ?? '—'}
+                      </strong>
+                    </div>
+                    <div class="ocl-compute-tile">
+                      <span class="ocl-cell-note">Random outer / inner</span>
+                      <strong class="tabular">
+                        {camp.compute.randomOuterEvals ?? '—'} / {camp.compute.randomInnerEvals ?? '—'}
+                      </strong>
+                    </div>
+                    <div class="ocl-compute-tile">
+                      <span class="ocl-cell-note">Total wall time</span>
+                      <strong class="tabular">
+                        {camp.compute.wallSecondsTotal !== null ? `${camp.compute.wallSecondsTotal.toFixed(2)}s` : 'Unmeasured'}
+                      </strong>
+                    </div>
+                  </div>
+                ) : (
+                  <p class="ocl-empty-note" style="margin:0;">Unmeasured — compute expenditure not reported.</p>
+                )}
+              </div>
+
+              {camp.pairedComparisons.length > 0 && (
+                <details class="ocl-campaign-details">
+                  <summary>All paired confirmation deltas ({camp.pairedComparisons.length})</summary>
+                  <div class="table-wrap" style="margin-top:8px;">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Comparison</th>
+                          <th scope="col">Mean Δ</th>
+                          <th scope="col">95% CI</th>
+                          <th scope="col">Cohen&apos;s d</th>
+                          <th scope="col">W/T/L</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {camp.pairedComparisons.map((p) => (
+                          <tr>
+                            <td><code>{p.label}</code></td>
+                            <td class="tabular">{p.meanDelta !== null ? fmtSigned(p.meanDelta, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{p.ci95 ? fmtCi(p.ci95, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{p.cohensD !== null ? p.cohensD.toFixed(3) : '—'}</td>
+                            <td class="tabular">
+                              {p.wins !== null && p.ties !== null && p.losses !== null
+                                ? `${p.wins}/${p.ties}/${p.losses}`
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    )}
+  </div>
 </section>
 
 <style>
@@ -1321,6 +1607,120 @@ const diamondPts = (cx: number, cy: number, r = 5) =>
     line-height: 1.5;
   }
 
+  .ocl-research-card {
+    border-style: dashed;
+    border-width: 1.5px;
+    border-color: var(--card-border);
+    background: var(--paper);
+  }
+
+  .ocl-research-eyebrow {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .ocl-research-empty {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--white);
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .ocl-campaign-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .ocl-campaign {
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--white);
+    min-width: 0;
+  }
+
+  .ocl-campaign-block {
+    margin-top: 12px;
+  }
+
+  .ocl-h5 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 6px;
+  }
+
+  .ocl-line-research {
+    stroke: #5c4bd9;
+  }
+
+  .ocl-pt-research {
+    fill: var(--white);
+    stroke: #5c4bd9;
+  }
+
+  .ocl-compute-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ocl-compute-tile {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .ocl-campaign-details {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .ocl-campaign-details summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  :global(html[data-theme='dark']) .ocl-research-card {
+    border-color: #3b4b82;
+    background: #0f152b;
+  }
+
+  :global(html[data-theme='dark']) .ocl-research-empty,
+  :global(html[data-theme='dark']) .ocl-campaign {
+    border-color: #2a355c;
+    background: #141c38;
+  }
+
+  :global(html[data-theme='dark']) .ocl-compute-tile {
+    border-color: #2a355c;
+    background: #0f152b;
+  }
+
+  :global(html[data-theme='dark']) .ocl-line-research {
+    stroke: #a78bfa;
+  }
+
+  :global(html[data-theme='dark']) .ocl-pt-research {
+    fill: #141c38;
+    stroke: #a78bfa;
+  }
+
   :global(html[data-theme='dark']) .ocl-grid-line {
     stroke: #2a355c;
   }
@@ -1371,6 +1771,10 @@ const diamondPts = (cx: number, cy: number, r = 5) =>
   @media (max-width: 720px) {
     .ocl-milestones {
       grid-template-columns: 1fr;
+    }
+
+    .ocl-compute-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>
