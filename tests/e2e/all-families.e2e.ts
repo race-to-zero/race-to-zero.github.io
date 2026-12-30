@@ -237,7 +237,7 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       }
     }
     const root = await (await request.get('/agent.txt')).text();
-    expect(root).toContain('ML Frontier open races (Wave A + Wave B + Wave C; 66 active open');
+    expect(root).toContain(`ML Frontier & Wave D open races (Wave A + Wave B + Wave C + Wave D; ${mlOpen.length} active open`);
     expect(root).toMatch(/^[\x09\x0a\x0d\x20-\x7e]*$/);
     expect(errors).toEqual([]);
   });
