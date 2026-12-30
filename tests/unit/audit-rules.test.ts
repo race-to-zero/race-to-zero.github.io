@@ -113,7 +113,10 @@ describe('synced production snapshot integrity (open races / 10 solved archive /
       (mlStatus?.open ?? 0) + (mlStatus?.needs_new_verifier ?? 0) + (mlStatus?.research_draft ?? 0),
     ).toBe(100);
     expect(mlStatus?.open ?? 0).toBeGreaterThanOrEqual(68);
-    const archivedMlIds = new Set(solved.map((s) => s.race_id));
+    const activeOpenIds = new Set(activeOpen.map((r) => r.id));
+    const archivedMlIds = new Set(
+      solved.map((s) => s.race_id).filter((id) => !activeOpenIds.has(id)),
+    );
     expect(mlOpen.map((r) => r.id).sort()).toEqual(
       [
         ...(snapshot.ml_frontier?.ml_frontier_open_ids ?? [
