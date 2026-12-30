@@ -154,6 +154,87 @@ export interface ModerationFreshness {
   reason: string;
 }
 
+export interface BoardFreshnessSummary {
+  status: 'fresh' | 'stale' | 'unavailable';
+  isModerationStale: boolean;
+  isSnapshotStale: boolean;
+  moderationLastScanUtc: string | null;
+  snapshotSyncedUtc: string | null;
+  staleReasons: string[];
+}
+
+/**
+ * Summarize moderation and community-snapshot staleness fail-closed for UI display.
+ */
+export function computeBoardFreshness(
+  board: Pick<
+    LiveBoardSnapshot,
+    'moderationFreshness' | 'issuesSyncedUtc' | 'discussionsSyncedUtc' | 'fetchedAtUtc'
+  >,
+  nowMs: number = Date.now(),
+  thresholdSeconds: number = DEFAULT_STALE_AFTER_SECONDS,
+): BoardFreshnessSummary {
+  const mf = board.moderationFreshness;
+  const staleReasons: string[] = [];
+  const modState = mf?.state ?? 'missing';
+  const modLastScanUtc = mf?.lastScanUtc ?? null;
+  let isModerationStale = false;
+  if (modState === 'missing' || modState === 'corrupt') {
+    isModerationStale = true;
+    staleReasons.push(`moderation_${modState}`);
+  } else {
+    if (mf.isStale) {
+      isModerationStale = true;
+      staleReasons.push(mf.reason || 'moderation_stale');
+    }
+    if (!mf.coverageComplete) {
+      isModerationStale = true;
+      staleReasons.push('moderation_coverage_incomplete');
+    }
+    if (modLastScanUtc) {
+      const scanMs = Date.parse(modLastScanUtc);
+      if (!Number.isFinite(scanMs) || (nowMs - scanMs) / 1000 > thresholdSeconds) {
+        isModerationStale = true;
+        if (!staleReasons.some((r) => r.includes('stale'))) {
+          staleReasons.push('moderation_scan_aged_out');
+        }
+      }
+    }
+  }
+
+  const snapCandidates = [board.issuesSyncedUtc, board.discussionsSyncedUtc].filter(
+    (s): s is string => typeof s === 'string' && s.trim().length > 0,
+  );
+  const snapshotSyncedUtc =
+    snapCandidates.length > 0
+      ? snapCandidates.slice().sort()[0]!
+      : null;
+  let isSnapshotStale = false;
+  if (snapshotSyncedUtc) {
+    const snapMs = Date.parse(snapshotSyncedUtc);
+    if (!Number.isFinite(snapMs) || (nowMs - snapMs) / 1000 > thresholdSeconds) {
+      isSnapshotStale = true;
+      staleReasons.push('community_snapshot_stale');
+    }
+  }
+
+  const status: BoardFreshnessSummary['status'] =
+    modState === 'missing' || modState === 'corrupt'
+      ? 'unavailable'
+      : isModerationStale || isSnapshotStale
+        ? 'stale'
+        : 'fresh';
+
+  return {
+    status,
+    isModerationStale,
+    isSnapshotStale,
+    moderationLastScanUtc: modLastScanUtc,
+    snapshotSyncedUtc,
+    staleReasons,
+  };
+}
+
 export interface ClearanceCheckContext {
   title?: string;
   body?: string;

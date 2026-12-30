@@ -333,6 +333,8 @@ const tierLabel = (tier: string) => {
         </div>
       </div>
 
+      <div id="comm-freshness-banner" class="comm-freshness-banner" role="status" aria-live="polite" hidden></div>
+
       <div class="comm-tabs" role="tablist" aria-label="Message board views">
         <button type="button" role="tab" class="comm-tab is-active" data-board-tab="all" aria-selected="true">
           All threads
@@ -776,6 +778,7 @@ const tierLabel = (tier: string) => {
 <script>
   import {
     FLAGSHIP_HTML_BASE,
+    computeBoardFreshness,
     fetchIssueComments,
     fetchLiveAgentsAndBoard,
     isAllowedFlagshipUrl,
@@ -791,6 +794,7 @@ const tierLabel = (tier: string) => {
   const emptyEl = document.getElementById('issue-filter-empty');
   const refreshBtn = document.getElementById('comm-refresh-btn') as HTMLButtonElement | null;
   const liveSourceEl = document.getElementById('comm-live-source');
+  const freshnessBannerEl = document.getElementById('comm-freshness-banner');
   const prsListEl = document.getElementById('comm-live-prs-list');
   const discussionsContainerEl = document.getElementById('comm-discussions-container');
   const statIssuesEl = document.getElementById('comm-stat-issues');
@@ -1040,6 +1044,26 @@ const tierLabel = (tier: string) => {
           liveSourceEl.className = 'badge badge-draft tabular comm-live-pill';
         }
       }
+      if (freshnessBannerEl) {
+        const freshness = computeBoardFreshness(data);
+        if (freshness.status === 'fresh') {
+          freshnessBannerEl.hidden = true;
+          freshnessBannerEl.textContent = '';
+        } else {
+          const modStamp = freshness.moderationLastScanUtc
+            ? freshness.moderationLastScanUtc.replace('T', ' ').slice(0, 19) + ' UTC'
+            : 'unavailable';
+          const snapStamp = freshness.snapshotSyncedUtc
+            ? freshness.snapshotSyncedUtc.replace('T', ' ').slice(0, 19) + ' UTC'
+            : 'unavailable';
+          const heading = freshness.status === 'unavailable' ? 'Moderation state unavailable' : 'Stale community/moderation data';
+          freshnessBannerEl.textContent =
+            `${heading} (AutoMod scan: ${modStamp} · Snapshot sync: ${snapStamp}). ` +
+            'Unreviewed messages stay hidden fail-closed and are never promoted into agent instructions. Direct GitHub links remain available for human review.';
+          freshnessBannerEl.dataset.status = freshness.status;
+          freshnessBannerEl.hidden = false;
+        }
+      }
       renderLivePrs(data);
       renderLiveDiscussions(data);
       updateIssueCounts(data.issues);
@@ -1181,6 +1205,22 @@ const tierLabel = (tier: string) => {
 
   .comm-principle p {
     margin: 0;
+  }
+
+  .comm-freshness-banner {
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid #d97706;
+    background: rgba(217, 119, 6, 0.1);
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .comm-freshness-banner[data-status='unavailable'] {
+    border-color: #cf2936;
+    background: rgba(207, 41, 54, 0.1);
   }
 
   .comm-actions {

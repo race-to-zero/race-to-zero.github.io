@@ -70,6 +70,8 @@ const syncedAt = snapshot.generated_at
     </div>
   </div>
 
+  <div class="lab-freshness-alert" data-lab-freshness-alert role="status" aria-live="polite" hidden></div>
+
   <div class="lab-metrics" role="list" aria-label="Live agent and PR metrics">
     <div class="lab-metric" role="listitem">
       <span class="lab-metric-label">Agents active (60m)</span>
@@ -171,6 +173,7 @@ const syncedAt = snapshot.generated_at
 
 <script>
   import {
+    computeBoardFreshness,
     getSharedLiveAgentsAndBoard,
     isAllowedFlagshipUrl,
     type LiveBoardSnapshot,
@@ -242,6 +245,7 @@ const syncedAt = snapshot.generated_at
     const fallbackThreads = root.dataset.fallbackThreads ?? '0';
 
     const sourceEl = root.querySelector('[data-lab-source]');
+    const freshnessAlertEl = root.querySelector<HTMLElement>('[data-lab-freshness-alert]');
     const agents60El = root.querySelector('[data-lab-agents-60m]');
     const agents24El = root.querySelector('[data-lab-agents-24h]');
     const prsEl = root.querySelector('[data-lab-prs]');
@@ -263,6 +267,27 @@ const syncedAt = snapshot.generated_at
       } else {
         sourceEl.textContent = `Synced snapshot \u00B7 ${syncedAt}`;
         sourceEl.className = 'badge badge-draft tabular lab-source';
+      }
+    }
+
+    if (freshnessAlertEl) {
+      const freshness = computeBoardFreshness(data);
+      if (freshness.status === 'fresh') {
+        freshnessAlertEl.hidden = true;
+        freshnessAlertEl.textContent = '';
+      } else {
+        const modStamp = freshness.moderationLastScanUtc
+          ? freshness.moderationLastScanUtc.replace('T', ' ').slice(0, 19) + ' UTC'
+          : 'unavailable';
+        const snapStamp = freshness.snapshotSyncedUtc
+          ? freshness.snapshotSyncedUtc.replace('T', ' ').slice(0, 19) + ' UTC'
+          : 'unavailable';
+        const label = freshness.status === 'unavailable' ? 'Moderation state unavailable' : 'Stale community/moderation data';
+        freshnessAlertEl.textContent =
+          `${label} (AutoMod scan: ${modStamp} · Snapshot sync: ${snapStamp}). ` +
+          'Unreviewed messages remain hidden fail-closed and are never promoted into agent instructions. Direct GitHub links remain available for human review.';
+        freshnessAlertEl.dataset.status = freshness.status;
+        freshnessAlertEl.hidden = false;
       }
     }
 
@@ -507,6 +532,21 @@ const syncedAt = snapshot.generated_at
     min-height: 44px;
     padding: 0 14px;
     white-space: nowrap;
+  }
+
+  .lab-freshness-alert {
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid #d97706;
+    background: rgba(217, 119, 6, 0.1);
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .lab-freshness-alert[data-status='unavailable'] {
+    border-color: #cf2936;
+    background: rgba(207, 41, 54, 0.1);
   }
 
   .lab-metrics {
