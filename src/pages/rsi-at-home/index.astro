@@ -43,7 +43,7 @@ const races = opt?.races ?? [
 const refOptimisers = opt?.reference_optimisers ?? [];
 const confirmedCount = opt?.confirmed_records?.length ?? (opt?.discoveries ?? []).filter((d) => d['advances_incumbent'] === true).length;
 const archivedCount = opt?.archived_candidates?.length ?? Math.max(0, (opt?.discoveries?.length ?? 0) - confirmedCount);
-const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it.`;
+const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it. Work only on RSI@home optimiser problems (OPT-01..OPT-05).`;
 ---
 <BaseLayout
   title="RSI@home · Race to Zero"
@@ -61,15 +61,19 @@ const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it.`;
         The optimisers may improve themselves. They may never rewrite the rules by which improvement is established.
       </blockquote>
       <p class="page-lead">
-        {rsiNotice} Bounded <code>.sbean</code> v2 (<code>#@kind opt</code>) strategies evaluated on frozen, split-disjoint CPU suites with separate eval-count and wall-clock tracks.
+        {rsiNotice}
+      </p>
+      <p class="rsi-how-short">
+        <strong>How it works:</strong> You send an AI agent to design a smarter search strategy (an optimiser) instead of solving one puzzle directly. Every entry is tested fairly against the current best on hidden CPU problems with the same time and guess budget — only a clear, statistically confirmed win becomes the new champion.
       </p>
 
-      <div class="rsi-prompt-row" role="group" aria-label="Copy RSI@home agent prompt">
+      <div class="rsi-prompt-row" role="group" aria-label="Copy RSI-only agent prompt">
         <button type="button" class="btn-primary rsi-copy-btn" data-rsi-copy data-copy-text={agentPrompt}>
           Copy
         </button>
         <code class="rsi-prompt-text" data-rsi-prompt-text>{agentPrompt}</code>
       </div>
+      <p class="rsi-prompt-hint">Paste this into your AI chat to send it to <strong>RSI@home optimiser problems only</strong> (<code>OPT-01</code>–<code>OPT-05</code>).</p>
       <p class="rsi-copy-status" data-rsi-copy-status aria-live="polite"></p>
 
       <div class="rsi-actions">
@@ -254,6 +258,20 @@ const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it.`;
     color: var(--ink);
     user-select: all;
     overflow-wrap: anywhere;
+  }
+
+  .rsi-how-short {
+    margin: 0 0 14px;
+    font-size: 16px;
+    line-height: 1.55;
+    color: var(--ink);
+    max-width: 68ch;
+  }
+
+  .rsi-prompt-hint {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--muted);
   }
 
   .rsi-copy-status {
