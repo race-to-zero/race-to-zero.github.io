@@ -120,16 +120,24 @@ describe('synced production snapshot integrity (open races / 10 solved archive /
     const archivedMlIds = new Set(
       solved.map((s) => s.race_id).filter((id) => !activeOpenIds.has(id)),
     );
-    expect(mlOpen.map((r) => r.id).sort()).toEqual(
-      [
-        ...(snapshot.ml_frontier?.ml_frontier_open_ids ?? [
-          ...(snapshot.ml_frontier?.wave_a_open_ids ?? []),
-          ...(snapshot.ml_frontier?.wave_b_open_ids ?? []),
-        ]),
-      ]
-        .filter((id) => !archivedMlIds.has(id))
-        .sort(),
-    );
+    const roadmapOpenIds = [
+      ...(snapshot.ml_frontier?.ml_frontier_open_ids ?? [
+        ...(snapshot.ml_frontier?.wave_a_open_ids ?? []),
+        ...(snapshot.ml_frontier?.wave_b_open_ids ?? []),
+      ]),
+    ]
+      .filter((id) => !archivedMlIds.has(id))
+      .sort();
+    const mlOpenIds = mlOpen.map((r) => r.id).sort();
+    // Every active Gen I roadmap race must be present; Gen II+ races (ML101+) expand beyond the 100-family roadmap.
+    for (const id of roadmapOpenIds) {
+      expect(mlOpenIds).toContain(id);
+    }
+    const roadmapSet = new Set(roadmapOpenIds);
+    const extraGen2Ids = mlOpenIds.filter((id) => !roadmapSet.has(id));
+    for (const id of extraGen2Ids) {
+      expect(id).toMatch(/^ML(10[1-9]|1[1-9][0-9]|[2-9][0-9]{2,})$/);
+    }
     let openCompetitiveCases = 0;
     let assignableCases = 0;
     let formallyOptimalCases = 0;
