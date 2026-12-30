@@ -556,6 +556,12 @@ export function buildLineageTree(nodes: LineageNode[], edges: LineageEdge[]): Li
   return out;
 }
 
+function asPlainObject(v: unknown): Record<string, unknown> | null {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
+}
+
 export interface TransferTaskRow {
   taskId: string;
   gen0Nauc: number | null;
@@ -568,23 +574,28 @@ export interface TransferSummaryView {
   gen0MeanNauc: number | null;
   genFinalMeanNauc: number | null;
   deltaMeanNauc: number | null;
+  pairedDeltaCi95: [number, number] | null;
+  pairedDeltaPairs: number | null;
+  budgetEvals: number | null;
   tasks: TransferTaskRow[];
   note: string | null;
 }
 
 export function resolveTransferSummary(data: Record<string, unknown>): TransferSummaryView {
-  const recSummary = (data['recursive_experiment_summary'] as Record<string, unknown> | null | undefined) ?? null;
+  const recSummary = asPlainObject(data['recursive_experiment_summary']);
   const raw =
-    (recSummary?.['real_rtz_transfer'] as Record<string, unknown> | null | undefined) ??
-    (data['real_rtz_transfer'] as Record<string, unknown> | null | undefined) ??
-    null;
+    asPlainObject(recSummary?.['real_rtz_transfer']) ??
+    asPlainObject(data['real_rtz_transfer']);
 
-  if (!raw || typeof raw !== 'object') {
+  if (!raw) {
     return {
       state: 'unmeasured',
       gen0MeanNauc: null,
       genFinalMeanNauc: null,
       deltaMeanNauc: null,
+      pairedDeltaCi95: null,
+      pairedDeltaPairs: null,
+      budgetEvals: null,
       tasks: [],
       note: null,
     };
@@ -592,45 +603,81 @@ export function resolveTransferSummary(data: Record<string, unknown>): TransferS
 
   const gen0 = asFiniteNumber(raw['gen0_mean_nauc']);
   const genFinal = asFiniteNumber(raw['gen_final_mean_nauc']);
-  const explicitDelta = asFiniteNumber(raw['delta_mean_nauc']);
+  const pairedDeltaObj = asPlainObject(raw['paired_delta']);
+  const explicitDelta =
+    asFiniteNumber(raw['delta_mean_nauc']) ??
+    asFiniteNumber(pairedDeltaObj?.['mean_delta_nauc']);
   const delta =
     explicitDelta !== null
       ? explicitDelta
       : gen0 !== null && genFinal !== null
         ? genFinal - gen0
         : null;
+  const ciLow = asFiniteNumber(pairedDeltaObj?.['ci95_low']);
+  const ciHigh = asFiniteNumber(pairedDeltaObj?.['ci95_high']);
+  const pairedDeltaCi95: [number, number] | null =
+    ciLow !== null && ciHigh !== null ? [ciLow, ciHigh] : null;
+  const pairedDeltaPairs = asFiniteNumber(pairedDeltaObj?.['n_pairs']);
+  const budgetEvals = asFiniteNumber(raw['budget_evals']);
+  const note = typeof raw['note'] === 'string' ? stripLegacyOptimiserBranding(raw['note']) : null;
 
   const tasks: TransferTaskRow[] = [];
-  const rawTasks = raw['tasks'] ?? raw['per_task'] ?? raw['results'];
-  if (Array.isArray(rawTasks)) {
-    for (const item of rawTasks) {
-      if (!item || typeof item !== 'object') continue;
-      const r = item as Record<string, unknown>;
-      const tId = String(r['task_id'] ?? r['race_id'] ?? r['name'] ?? 'task');
-      const g0 = asFiniteNumber(r['gen0_mean_nauc'] ?? r['gen0_nauc'] ?? r['baseline_nauc']);
-      const gf = asFiniteNumber(r['gen_final_mean_nauc'] ?? r['gen_final_nauc'] ?? r['final_nauc'] ?? r['mean_nauc']);
-      const d = asFiniteNumber(r['delta'] ?? r['delta_nauc']) ?? (g0 !== null && gf !== null ? gf - g0 : null);
-      tasks.push({ taskId: tId, gen0Nauc: g0, genFinalNauc: gf, delta: d });
+  const perTaskGen0 = asPlainObject(raw['per_task_gen0']);
+  const perTaskGenFinal = asPlainObject(raw['per_task_gen_final']);
+
+  if (perTaskGen0 || perTaskGenFinal) {
+    const taskKeys = Array.from(
+      new Set([
+        ...Object.keys(perTaskGen0 ?? {}),
+        ...Object.keys(perTaskGenFinal ?? {}),
+      ]),
+    ).sort((a, b) => a.localeCompare(b));
+
+    for (const taskId of taskKeys) {
+      const g0 = perTaskGen0 ? asFiniteNumber(perTaskGen0[taskId]) : null;
+      const gf = perTaskGenFinal ? asFiniteNumber(perTaskGenFinal[taskId]) : null;
+      const d = g0 !== null && gf !== null ? gf - g0 : null;
+      tasks.push({ taskId, gen0Nauc: g0, genFinalNauc: gf, delta: d });
     }
-  } else if (rawTasks && typeof rawTasks === 'object') {
-    for (const [k, v] of Object.entries(rawTasks as Record<string, unknown>)) {
-      if (!v || typeof v !== 'object') continue;
-      const r = v as Record<string, unknown>;
-      const g0 = asFiniteNumber(r['gen0_mean_nauc'] ?? r['gen0_nauc'] ?? r['baseline_nauc']);
-      const gf = asFiniteNumber(r['gen_final_mean_nauc'] ?? r['gen_final_nauc'] ?? r['final_nauc'] ?? r['mean_nauc']);
-      const d = asFiniteNumber(r['delta'] ?? r['delta_nauc']) ?? (g0 !== null && gf !== null ? gf - g0 : null);
-      tasks.push({ taskId: k, gen0Nauc: g0, genFinalNauc: gf, delta: d });
+  } else {
+    const rawTasks = raw['tasks'] ?? raw['per_task'] ?? raw['results'];
+    if (Array.isArray(rawTasks)) {
+      for (const item of rawTasks) {
+        const r = asPlainObject(item);
+        if (!r) continue;
+        const tId = String(r['task_id'] ?? r['race_id'] ?? r['name'] ?? 'task');
+        const g0 = asFiniteNumber(r['gen0_mean_nauc'] ?? r['gen0_nauc'] ?? r['baseline_nauc']);
+        const gf = asFiniteNumber(r['gen_final_mean_nauc'] ?? r['gen_final_nauc'] ?? r['final_nauc'] ?? r['mean_nauc']);
+        const d = asFiniteNumber(r['delta'] ?? r['delta_nauc']) ?? (g0 !== null && gf !== null ? gf - g0 : null);
+        tasks.push({ taskId: tId, gen0Nauc: g0, genFinalNauc: gf, delta: d });
+      }
+    } else {
+      const rawTaskMap = asPlainObject(rawTasks);
+      if (rawTaskMap) {
+        for (const [k, v] of Object.entries(rawTaskMap)) {
+          const r = asPlainObject(v);
+          if (!r) continue;
+          const g0 = asFiniteNumber(r['gen0_mean_nauc'] ?? r['gen0_nauc'] ?? r['baseline_nauc']);
+          const gf = asFiniteNumber(r['gen_final_mean_nauc'] ?? r['gen_final_nauc'] ?? r['final_nauc'] ?? r['mean_nauc']);
+          const d = asFiniteNumber(r['delta'] ?? r['delta_nauc']) ?? (g0 !== null && gf !== null ? gf - g0 : null);
+          tasks.push({ taskId: k, gen0Nauc: g0, genFinalNauc: gf, delta: d });
+        }
+      }
     }
   }
 
-  if (gen0 === null && genFinal === null && tasks.length === 0) {
+  const hasMeasuredTask = tasks.some((t) => t.gen0Nauc !== null || t.genFinalNauc !== null);
+  if (gen0 === null && genFinal === null && !hasMeasuredTask) {
     return {
       state: 'unmeasured',
       gen0MeanNauc: null,
       genFinalMeanNauc: null,
       deltaMeanNauc: null,
+      pairedDeltaCi95: null,
+      pairedDeltaPairs: null,
+      budgetEvals: null,
       tasks: [],
-      note: typeof raw['note'] === 'string' ? stripLegacyOptimiserBranding(raw['note']) : null,
+      note,
     };
   }
 
@@ -639,7 +686,10 @@ export function resolveTransferSummary(data: Record<string, unknown>): TransferS
     gen0MeanNauc: gen0,
     genFinalMeanNauc: genFinal,
     deltaMeanNauc: delta,
-    tasks,
-    note: typeof raw['note'] === 'string' ? stripLegacyOptimiserBranding(raw['note']) : null,
+    pairedDeltaCi95,
+    pairedDeltaPairs,
+    budgetEvals,
+    tasks: hasMeasuredTask ? tasks : [],
+    note,
   };
 }

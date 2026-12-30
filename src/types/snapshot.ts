@@ -872,6 +872,27 @@ export interface VerifiedDiscoveryEnabled {
   recorded_at?: string | null;
 }
 
+export interface RealRtzTransferPairedDelta {
+  mean_delta_nauc?: number | null;
+  ci95_low?: number | null;
+  ci95_high?: number | null;
+  cohens_d?: number | null;
+  n_pairs?: number | null;
+}
+
+export interface RealRtzTransferSummary {
+  suite_digest?: string | null;
+  tasks?: string[] | Record<string, unknown>[];
+  budget_evals?: number | null;
+  gen0_mean_nauc?: number | null;
+  gen_final_mean_nauc?: number | null;
+  delta_mean_nauc?: number | null;
+  paired_delta?: RealRtzTransferPairedDelta | null;
+  per_task_gen0?: Record<string, number | null>;
+  per_task_gen_final?: Record<string, number | null>;
+  note?: string | null;
+}
+
 export interface OptimiserDiscoverySummary {
   fixture_mode: FixtureMode;
   banner: string | null;
@@ -881,7 +902,9 @@ export interface OptimiserDiscoverySummary {
   levels: OptimiserLevel[];
   reference_optimisers: ReferenceOptimiser[];
   reference_benchmarks?: Record<string, unknown> | null;
-  recursive_experiment_summary?: Record<string, unknown> | null;
+  recursive_experiment_summary?: (Record<string, unknown> & {
+    real_rtz_transfer?: RealRtzTransferSummary | null;
+  }) | null;
   compute_efficiency_milestones?: ComputeEfficiencyMilestone[];
   discoveries: Record<string, unknown>[];
   confirmed_records?: Record<string, unknown>[];

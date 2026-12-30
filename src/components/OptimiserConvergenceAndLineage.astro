@@ -156,6 +156,10 @@ const fmtCi = (ci: unknown, digits = 4): string =>
   Array.isArray(ci) && ci.length === 2 && typeof ci[0] === 'number' && typeof ci[1] === 'number'
     ? `[${ci[0].toFixed(digits)}, ${ci[1].toFixed(digits)}]`
     : 'Unavailable';
+const fmtTransferNum = (val: number | null, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : 'Not yet measured';
+const fmtTransferSigned = (val: number | null, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? `${val >= 0 ? '+' : ''}${val.toFixed(digits)}` : 'Not yet measured';
 
 const CURVE_COLORS = ['#304BFF', '#CF2936', '#00977F', '#5C4BD9', '#C97A00'];
 const svgW = 760;
@@ -995,12 +999,27 @@ const diamondPts = (cx: number, cy: number, r = 5) =>
       <div style="margin-bottom:14px;">
         <p class="ocl-sub" style="margin-bottom:8px;">
           Reference experiment transfer summary (non-production — not a formal Level 1 record):{' '}
-          G0 mean NAUC <strong class="tabular">{fmtNum(transfer.gen0MeanNauc, 4)}</strong> →
-          Final mean NAUC <strong class="tabular">{fmtNum(transfer.genFinalMeanNauc, 4)}</strong>{' '}
-          (<span class="tabular">{fmtSigned(transfer.deltaMeanNauc, 4)}</span>).
-          {transfer.note ? ` ${transfer.note}` : ''}
+          G0 mean NAUC <strong class="tabular">{fmtTransferNum(transfer.gen0MeanNauc, 4)}</strong> →
+          Final mean NAUC <strong class="tabular">{fmtTransferNum(transfer.genFinalMeanNauc, 4)}</strong>{' '}
+          (<span class="tabular">{fmtTransferSigned(transfer.deltaMeanNauc, 4)}</span>)
+          {transfer.pairedDeltaCi95 ? (
+            <>
+              {' '}· 95% CI <span class="tabular">{fmtCi(transfer.pairedDeltaCi95, 4)}</span>
+            </>
+          ) : null}
+          {transfer.pairedDeltaPairs !== null ? (
+            <>
+              {' '}· <span class="tabular">{transfer.pairedDeltaPairs}</span> pairs
+            </>
+          ) : null}
+          {transfer.budgetEvals !== null ? (
+            <>
+              {' '}· budget <span class="tabular">{transfer.budgetEvals}</span> evals
+            </>
+          ) : null}
+          .{transfer.note ? ` ${transfer.note}` : ''}
         </p>
-        {transfer.tasks.length > 0 && (
+        {transfer.tasks.length > 0 ? (
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -1015,14 +1034,18 @@ const diamondPts = (cx: number, cy: number, r = 5) =>
                 {transfer.tasks.map((t) => (
                   <tr>
                     <td class="tabular"><code>{t.taskId}</code></td>
-                    <td class="tabular">{fmtNum(t.gen0Nauc, 4)}</td>
-                    <td class="tabular">{fmtNum(t.genFinalNauc, 4)}</td>
-                    <td class="tabular">{fmtSigned(t.delta, 4)}</td>
+                    <td class="tabular">{fmtTransferNum(t.gen0Nauc, 4)}</td>
+                    <td class="tabular">{fmtTransferNum(t.genFinalNauc, 4)}</td>
+                    <td class="tabular">{fmtTransferSigned(t.delta, 4)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        ) : (
+          <p class="ocl-empty-note" style="margin-bottom:0;">
+            Per-task transfer breakdown: <strong>Not yet measured</strong>.
+          </p>
         )}
       </div>
     )}

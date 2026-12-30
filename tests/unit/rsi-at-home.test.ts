@@ -103,4 +103,127 @@ describe('RSI@home board helpers', () => {
     expect(tree[2]?.statusLabel).toBe('Archived');
     expect(getReproductionStatus({ independent_reproduction_count: 0 }).state).toBe('pending');
   });
+
+  it('parses production per_task_gen0 and per_task_gen_final transfer payloads including zero scores', () => {
+    const transfer = resolveTransferSummary({
+      recursive_experiment_summary: {
+        real_rtz_transfer: {
+          budget_evals: 32,
+          gen0_mean_nauc: 0.485619,
+          gen_final_mean_nauc: 0.474289,
+          paired_delta: {
+            ci95_low: -0.037708,
+            ci95_high: 0.012001,
+            cohens_d: -0.1973,
+            mean_delta_nauc: -0.01133,
+            n_pairs: 20,
+          },
+          per_task_gen0: {
+            A01: 0.035547,
+            M03: 0.499609,
+            N03: 0.665972,
+            O02: 0.741346,
+          },
+          per_task_gen_final: {
+            A01: 0.0,
+            M03: 0.510938,
+            N03: 0.645833,
+            O02: 0.740384,
+          },
+          tasks: [
+            'n03_spmv_lru_fresh_confirmation',
+            'm03_ternary_gemv_fresh_confirmation',
+            'a01_causal_band_fresh_confirmation_r1024',
+            'o02_topk_fresh_confirmation_n8k3',
+          ],
+        },
+      },
+    });
+
+    expect(transfer.state).toBe('measured_reference');
+    expect(transfer.gen0MeanNauc).toBeCloseTo(0.485619, 6);
+    expect(transfer.genFinalMeanNauc).toBeCloseTo(0.474289, 6);
+    expect(transfer.deltaMeanNauc).toBeCloseTo(-0.01133, 6);
+    expect(transfer.pairedDeltaCi95).toEqual([-0.037708, 0.012001]);
+    expect(transfer.pairedDeltaPairs).toBe(20);
+    expect(transfer.budgetEvals).toBe(32);
+    expect(transfer.tasks.map((t) => t.taskId)).toEqual(['A01', 'M03', 'N03', 'O02']);
+
+    const a01 = transfer.tasks.find((t) => t.taskId === 'A01')!;
+    expect(a01.gen0Nauc).toBeCloseTo(0.035547, 6);
+    expect(a01.genFinalNauc).toBe(0);
+    expect(a01.delta).toBeCloseTo(-0.035547, 6);
+
+    const m03 = transfer.tasks.find((t) => t.taskId === 'M03')!;
+    expect(m03.delta).toBeCloseTo(0.011329, 6);
+  });
+
+  it('handles partial/missing transfer fields honestly without fabricating deltas', () => {
+    const partial = resolveTransferSummary({
+      real_rtz_transfer: {
+        gen0_mean_nauc: 0.4,
+        gen_final_mean_nauc: 0.45,
+        per_task_gen0: {
+          A01: 0.2,
+          M03: 0.6,
+          N03: null,
+        },
+        per_task_gen_final: {
+          A01: 0.3,
+          O02: 0.5,
+        },
+      },
+    });
+
+    expect(partial.state).toBe('measured_reference');
+    expect(partial.deltaMeanNauc).toBeCloseTo(0.05, 6);
+    expect(partial.pairedDeltaCi95).toBeNull();
+    expect(partial.pairedDeltaPairs).toBeNull();
+    expect(partial.budgetEvals).toBeNull();
+    expect(partial.tasks).toHaveLength(4);
+    expect(partial.tasks.find((t) => t.taskId === 'A01')?.delta).toBeCloseTo(0.1, 6);
+    expect(partial.tasks.find((t) => t.taskId === 'M03')).toEqual({
+      taskId: 'M03',
+      gen0Nauc: 0.6,
+      genFinalNauc: null,
+      delta: null,
+    });
+    expect(partial.tasks.find((t) => t.taskId === 'N03')).toEqual({
+      taskId: 'N03',
+      gen0Nauc: null,
+      genFinalNauc: null,
+      delta: null,
+    });
+    expect(partial.tasks.find((t) => t.taskId === 'O02')).toEqual({
+      taskId: 'O02',
+      gen0Nauc: null,
+      genFinalNauc: 0.5,
+      delta: null,
+    });
+  });
+
+  it('returns unmeasured when transfer payload has only names or null values', () => {
+    expect(resolveTransferSummary({ recursive_experiment_summary: { real_rtz_transfer: null } }).state).toBe('unmeasured');
+    expect(
+      resolveTransferSummary({
+        recursive_experiment_summary: {
+          real_rtz_transfer: {
+            tasks: ['n03_spmv_lru_fresh_confirmation'],
+            per_task_gen0: { N03: null },
+            per_task_gen_final: {},
+          },
+        },
+      }),
+    ).toEqual({
+      state: 'unmeasured',
+      gen0MeanNauc: null,
+      genFinalMeanNauc: null,
+      deltaMeanNauc: null,
+      pairedDeltaCi95: null,
+      pairedDeltaPairs: null,
+      budgetEvals: null,
+      tasks: [],
+      note: null,
+    });
+  });
 });
