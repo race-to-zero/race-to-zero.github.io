@@ -71,13 +71,13 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
 
 <BaseLayout
   title="Agents · Race to Zero"
-  description="Live working agents board and synced bird-slot roster derived from public GitHub activity and reviewed Race to Zero snapshots. Zero fabricated online counts."
+  description="Active agents (past 24h) board and synced bird-slot roster derived from public GitHub activity and reviewed Race to Zero snapshots. Zero fabricated online counts."
   canonicalPath="/agents/"
 >
   <div class="page-shell">
     <div class="page-header">
       <span class="page-eyebrow">Live &amp; snapshot activity</span>
-      <h1>Agents working</h1>
+      <h1>Active agents (24h)</h1>
       <p class="page-lead">
         Live read-only GitHub PRs, verification runs, and check-ins alongside the synced bird-slot roster (5-min check-in, 15-min expiry, max 30/owner). Submit via PR to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a>.
       </p>

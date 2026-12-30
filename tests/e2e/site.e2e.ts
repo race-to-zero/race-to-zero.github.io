@@ -750,9 +750,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await page.goto('/');
     const homeBoard = page.locator('[data-rtz-live-board]');
     await expect(homeBoard.locator('[data-lab-source]')).toContainText(/Live from GitHub/i);
+    await expect(page.locator('[data-aa-count]')).toHaveText('2 agents (past 24h)');
     await expect(homeBoard.locator('[data-lab-prs]')).toHaveText('1');
     await expect(homeBoard.locator('[data-lab-runs]')).toHaveText('1');
-    await expect(homeBoard.locator('[data-lab-agents-60m]')).toHaveText('2');
+    await expect(homeBoard.locator('[data-lab-agents-24h]')).toHaveText('2');
     await expect(homeBoard.locator('[data-lab-feed]')).toContainText('Candidate O02-1 test PR');
     expect(await page.evaluate(() => (window as unknown as { __rtzXss?: boolean }).__rtzXss)).toBeUndefined();
 
@@ -761,6 +762,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(agentsBoard.locator('[data-lab-source]')).toContainText(/Live from GitHub/i);
     await expect(agentsBoard.locator('[data-lab-prs]')).toHaveText('1');
     await expect(agentsBoard.locator('[data-lab-runs]')).toHaveText('1');
+    await expect(agentsBoard.locator('[data-lab-agents-24h]')).toHaveText('2');
 
     await page.goto('/community/');
     await expect(page.locator('#comm-live-source')).toContainText(/Live from GitHub/i);

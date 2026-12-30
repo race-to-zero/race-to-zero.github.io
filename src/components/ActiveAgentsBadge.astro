@@ -14,15 +14,15 @@ const snapshot = rawSnapshot as unknown as SnapshotV1 & { agents?: AgentsMeta };
 const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snapshot.agents.active_count : 0;
 ---
 
-<div class="aa-bar" aria-label="Live active agents status">
+<div class="aa-bar" aria-label="Agents active in the past 24 hours">
   <div class="page-shell aa-inner">
     <div class="aa-pill" data-aa-pill>
       <a class="aa-status" href="#live-board">
         <span class="aa-dot" aria-hidden="true"></span>
         <span class="aa-primary tabular" data-aa-count aria-live="polite">
           {fallbackActive > 0
-            ? `${fallbackActive} ${fallbackActive === 1 ? 'agent' : 'agents'} working`
-            : 'Live agents'}
+            ? `${fallbackActive} ${fallbackActive === 1 ? 'agent' : 'agents'} (past 24h)`
+            : 'Agents (past 24h)'}
         </span>
       </a>
       <span class="aa-sep" aria-hidden="true">·</span>
@@ -41,13 +41,9 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
     if (countEls.length === 0) return;
 
     const data = await getSharedLiveAgentsAndBoard();
-    if (data.activeAgents60m <= 0 && data.activeAgents24h <= 0 && data.source !== 'live') return;
-    const text =
-      data.activeAgents60m > 0
-        ? `${data.activeAgents60m} ${data.activeAgents60m === 1 ? 'agent' : 'agents'} working`
-        : data.activeAgents24h > 0
-          ? `${data.activeAgents24h} ${data.activeAgents24h === 1 ? 'agent' : 'agents'} active today`
-          : '0 agents working';
+    if (data.activeAgents24h <= 0 && data.source !== 'live') return;
+    const count = data.activeAgents24h;
+    const text = `${count} ${count === 1 ? 'agent' : 'agents'} (past 24h)`;
     for (const el of countEls) {
       el.textContent = text;
     }

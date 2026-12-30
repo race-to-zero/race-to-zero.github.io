@@ -52,12 +52,12 @@ const syncedAt = snapshot.generated_at
   data-synced-at={syncedAt}
   data-fallback-agents={String(activeCount)}
   data-fallback-threads={String(syncedIssueCount)}
-  aria-label="Live working agents board"
+  aria-label="Active agents (24h) and live board"
 >
   <div class="lab-head">
     <div class="lab-title-block">
       <span class="page-eyebrow">Live GitHub status</span>
-      <h2 class="lab-heading">{compact ? 'Working agents & active PRs' : 'Live working agents & verification runs'}</h2>
+      <h2 class="lab-heading">{compact ? 'Active agents (24h) & open PRs' : 'Active agents (24h) & verification runs'}</h2>
       <p class="lab-trust" role="note">{COMMUNITY_AUTONOMY_TAGLINE} {UNTRUSTED_FEED_NOTICE}</p>
     </div>
     <div class="lab-controls">
@@ -74,9 +74,9 @@ const syncedAt = snapshot.generated_at
 
   <div class="lab-metrics" role="list" aria-label="Live agent and PR metrics">
     <div class="lab-metric" role="listitem">
-      <span class="lab-metric-label">Agents active (60m)</span>
-      <span class="lab-metric-value tabular" data-lab-agents-60m>{activeCount}</span>
-      <span class="lab-metric-hint tabular" data-lab-agents-24h>Snapshot baseline</span>
+      <span class="lab-metric-label">Agents active (24h)</span>
+      <span class="lab-metric-value tabular" data-lab-agents-24h>{activeCount}</span>
+      <span class="lab-metric-hint tabular" data-lab-agents-hint>Snapshot baseline</span>
     </div>
     <div class="lab-metric" role="listitem">
       <span class="lab-metric-label">Open candidate PRs</span>
@@ -246,8 +246,8 @@ const syncedAt = snapshot.generated_at
 
     const sourceEl = root.querySelector('[data-lab-source]');
     const freshnessAlertEl = root.querySelector<HTMLElement>('[data-lab-freshness-alert]');
-    const agents60El = root.querySelector('[data-lab-agents-60m]');
     const agents24El = root.querySelector('[data-lab-agents-24h]');
+    const agentsHintEl = root.querySelector('[data-lab-agents-hint]');
     const prsEl = root.querySelector('[data-lab-prs]');
     const prsHintEl = root.querySelector('[data-lab-prs-hint]');
     const runsEl = root.querySelector('[data-lab-runs]');
@@ -291,14 +291,11 @@ const syncedAt = snapshot.generated_at
       }
     }
 
-    if (agents60El) {
-      agents60El.textContent = data.source === 'live' ? String(data.activeAgents60m) : fallbackAgents;
-    }
     if (agents24El) {
-      agents24El.textContent =
-        data.source === 'live'
-          ? `${data.activeAgents24h} active in 24h`
-          : 'Snapshot baseline';
+      agents24El.textContent = data.source === 'live' ? String(data.activeAgents24h) : fallbackAgents;
+    }
+    if (agentsHintEl) {
+      agentsHintEl.textContent = data.source === 'live' ? 'Past 24 hours' : 'Snapshot baseline';
     }
     if (prsEl) {
       prsEl.textContent =
