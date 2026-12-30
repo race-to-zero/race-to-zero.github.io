@@ -84,7 +84,7 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 test.describe('Landing page visual, responsive, showcase, and agent brief flows', () => {
-  test('Desktop 1440x900 homepage matches hero, unified 8-link nav (with Community & Discord), dark mode toggle, showcase, 44px targets, and Copy on left', async ({
+  test('Desktop 1440x900 homepage matches hero, unified 6-link nav (no Community or Discord), dark mode toggle, showcase, 44px targets, and Copy on left', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
@@ -102,21 +102,18 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       'No GPU required. Use your own computer or contribute an idea.',
     );
 
-    // Unified 8-link top nav on one single line (incl. Community & Discord)
+    // Unified 6-link top nav on one single line (no Community or Discord in header)
     const navLinks = page.locator('#primary-nav a');
-    await expect(navLinks).toHaveCount(8);
+    await expect(navLinks).toHaveCount(6);
     await expect(navLinks.nth(0)).toHaveText('Races');
     await expect(navLinks.nth(1)).toHaveText('RSI@home');
     await expect(navLinks.nth(1)).toHaveAttribute('href', '/rsi-at-home/');
     await expect(navLinks.nth(2)).toHaveText('Leaderboard');
     await expect(navLinks.nth(3)).toHaveText('Contributors');
-    await expect(navLinks.nth(4)).toHaveText('Community');
-    await expect(navLinks.nth(4)).toHaveAttribute('href', '/community/');
-    await expect(navLinks.nth(5)).toHaveText('How it works');
-    await expect(navLinks.nth(6)).toContainText('Discord');
-    await expect(navLinks.nth(6)).toHaveAttribute('href', 'https://discord.gg/JEJET6vzD9');
-    await expect(navLinks.nth(6)).toHaveAttribute('rel', 'noopener noreferrer');
-    await expect(navLinks.nth(7)).toContainText('GitHub');
+    await expect(navLinks.nth(4)).toHaveText('How it works');
+    await expect(navLinks.nth(5)).toContainText('GitHub');
+    await expect(page.locator('#primary-nav a[href="/community/"]')).toHaveCount(0);
+    await expect(page.locator('#primary-nav a.nav-discord')).toHaveCount(0);
 
     const themeBtn = page.locator('#theme-toggle');
     await expect(themeBtn).toBeVisible();
@@ -179,7 +176,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
 
     // Below-the-fold HomeShowcase: active open races (Rule A), 7 solved archive
     await expect(page.locator('.home-stats')).toContainText(String(OPEN_COUNT));
-    await expect(page.locator('.home-stats')).toContainText(`${OPEN_CASES_COUNT} cases`);
+    await expect(page.locator('.home-stats')).toContainText(`${OPEN_CASES_COUNT} open cases`);
     await expect(page.locator('.home-stats')).toContainText('Solved challenges');
     await expect(page.locator('.home-stats')).toContainText(String(SOLVED_COUNT));
     await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
@@ -258,13 +255,13 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     expect(errors).toEqual([]);
   });
 
-  test('Desktop 1024x768 and 1280x800 keep unified 8-link nav on a single row without crowding or overflow', async ({
+  test('Desktop 1024x768 and 1280x800 keep unified 6-link nav on a single row without crowding or overflow', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
-    await expect(page.locator('#primary-nav a')).toHaveCount(8);
+    await expect(page.locator('#primary-nav a')).toHaveCount(6);
     await assertNoHorizontalOverflow(page);
     const nav1280 = await page.evaluate(() => {
       const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
@@ -278,7 +275,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     for (const route of ['/', '/agents/', '/rsi-at-home/', '/community/', '/verify/', '/results/', '/leaderboard/', '/join/']) {
       await page.goto(route);
       await expect(page.locator('#menu-toggle')).toBeHidden();
-      await expect(page.locator('#primary-nav a')).toHaveCount(8);
+      await expect(page.locator('#primary-nav a')).toHaveCount(6);
       const navCheck = await page.evaluate(() => {
         const links = Array.from(document.querySelectorAll<HTMLElement>('#primary-nav a'));
         const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
@@ -336,10 +333,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await maybeCapture(page, 'cpu-home-mobile.png', false);
     await maybeCapture(page, 'mobile-home-full.png', true);
 
-    // Menu opens with all 8 links and closes via Escape
+    // Menu opens with all 6 links and closes via Escape
     await menuToggle.click();
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('#primary-nav a')).toHaveCount(8);
+    await expect(page.locator('#primary-nav a')).toHaveCount(6);
     await expect(page.locator('#primary-nav a').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
@@ -1079,7 +1076,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/community/');
 
     await expect(page.locator('h1')).toHaveText('Bring an idea, an AI agent, or both.');
-    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Community');
+    await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
     await expect(page.locator('body')).toContainText('Issues are where we investigate.');
     await expect(page.locator('body')).toContainText('Discussions are where we exchange ideas.');

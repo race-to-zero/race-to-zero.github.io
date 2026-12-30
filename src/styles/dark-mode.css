@@ -2,37 +2,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Header layout tuning for 8 nav links + 44x44px theme toggle */
+/* Header layout tuning for 6 nav links + 44x44px theme toggle */
 .header-controls {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
   margin-left: 14px;
-}
-
-.site-nav a.nav-discord {
-  position: relative;
-  padding-left: 18px;
-}
-
-.site-nav a.nav-discord::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 1px;
-  height: 22px;
-  background: var(--line);
-}
-
-.site-nav a.nav-github {
-  padding-left: 0;
-}
-
-.site-nav a.nav-github::before {
-  display: none;
 }
 
 .theme-toggle {
@@ -76,10 +52,6 @@ html[data-theme='dark'] .theme-icon-moon {
     margin-left: 16px;
     font-size: 13.5px;
   }
-
-  .site-nav a.nav-discord {
-    padding-left: 16px;
-  }
 }
 
 @media (min-width: 961px) and (max-width: 1220px) {
@@ -96,10 +68,6 @@ html[data-theme='dark'] .theme-icon-moon {
     font-size: 12.5px;
   }
 
-  .site-nav a.nav-discord {
-    padding-left: 11px;
-  }
-
   .header-controls {
     margin-left: 10px;
   }
@@ -108,14 +76,6 @@ html[data-theme='dark'] .theme-icon-moon {
 @media (max-width: 960px) {
   .header-controls {
     margin-left: auto;
-  }
-
-  .site-nav a.nav-discord {
-    padding-left: 10px;
-  }
-
-  .site-nav a.nav-discord::before {
-    display: none;
   }
 }
 
