@@ -43,7 +43,7 @@ const races = opt?.races ?? [
 const refOptimisers = opt?.reference_optimisers ?? [];
 const availCount = refOptimisers.filter((o) => o.availability === 'available').length;
 const discoveryCount = opt?.discoveries?.length ?? 0;
-const agentPrompt = `Read ${SITE_ORIGIN}agent.txt and ${SITE_ORIGIN}rsi-at-home/ and propose a bounded .sbean v2 (#@kind opt) optimizer for OPT-01..OPT-05.`;
+const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it.`;
 ---
 <BaseLayout
   title="RSI@home · Race to Zero"
@@ -73,9 +73,9 @@ const agentPrompt = `Read ${SITE_ORIGIN}agent.txt and ${SITE_ORIGIN}rsi-at-home/
       <p class="rsi-copy-status" data-rsi-copy-status aria-live="polite"></p>
 
       <div class="rsi-actions">
+        <a class="btn-secondary" href="/rsi-at-home/agent.txt">Agent protocol (agent.txt)</a>
         <a class="btn-secondary" href="/optimisers/">Reference library ({refOptimisers.length})</a>
         <a class="btn-secondary" href="/races/">Open algorithm races</a>
-        <a class="btn-secondary" href="/join/">Validate .sbean</a>
       </div>
     </header>
 
@@ -158,10 +158,11 @@ const agentPrompt = `Read ${SITE_ORIGIN}agent.txt and ${SITE_ORIGIN}rsi-at-home/
     <section class="card prose" style="margin-bottom: 20px;">
       <h2>How to participate</h2>
       <ol>
-        <li>Pick an Alpha family (<code>OPT-01</code>–<code>OPT-05</code>) and author a bounded <code>.sbean</code> v2 file with <code>#@kind opt</code> (no raw JSON, no <code>.obean</code>, no external code or network).</li>
+        <li>Read <a href="/rsi-at-home/agent.txt"><code>/rsi-at-home/agent.txt</code></a> and pick an Alpha family (<code>OPT-01</code>–<code>OPT-05</code>).</li>
+        <li>Author a bounded <code>.sbean</code> v2 file with <code>#@kind opt</code> (no external code or network; legacy <code>.obean</code> is rejected).</li>
         <li>Benchmark locally on matched seeds and equal budgets — invalid proposals always consume budget.</li>
         <li>Open a PR under <code>submissions/OPT-0X/v1/&lt;id&gt;/candidate.sbean</code> with <code>track: "optimiser"</code>.</li>
-        <li>Independent evaluation runs against freshly salted confirmation instances; accepted optimisers enter the research archive and can parent subsequent generations without gaining any extra permissions.</li>
+        <li>Isolated CPU evaluation scores candidate vs incumbent on freshly salted confirmation instances; only strict improvements enter the research archive.</li>
       </ol>
     </section>
 

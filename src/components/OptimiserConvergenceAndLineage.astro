@@ -74,6 +74,19 @@ interface LineageEdge {
   relation: string;
 }
 
+const discoveries = Array.isArray(d['discoveries'])
+  ? (d['discoveries'] as Record<string, unknown>[])
+  : [];
+const refBench = (d['reference_benchmarks'] as Record<string, unknown> | null | undefined) ?? null;
+const refRaces = (refBench?.['races'] as Record<string, Record<string, unknown>> | undefined) ?? {};
+const recSummary = (d['recursive_experiment_summary'] as Record<string, unknown> | null | undefined) ?? null;
+const recSummaryGens = Array.isArray(recSummary?.['generations'])
+  ? (recSummary['generations'] as Record<string, unknown>[])
+  : [];
+const recFixed = (recSummary?.['fixed_search_control'] as Record<string, unknown> | null | undefined) ?? null;
+const recRandom = (recSummary?.['random_search_control'] as Record<string, unknown> | null | undefined) ?? null;
+const recDeltaCtrl = (recSummary?.['gen2_vs_control_confirmation'] as Record<string, unknown> | null | undefined) ?? null;
+const recTransfer = (recSummary?.['real_rtz_transfer'] as Record<string, unknown> | null | undefined) ?? null;
 const curves = Array.isArray(d['convergence_curves'])
   ? (d['convergence_curves'] as ConvergenceCurve[])
   : [];
@@ -245,6 +258,93 @@ const xEff = (idx: number) =>
       </div>
     )}
 
+    {Object.keys(refRaces).length > 0 && (
+      <div style="margin-top:14px;">
+        <h4 style="font-size:14px;margin:0 0 6px;">Reference benchmarks ({String(refBench?.['suite_revision'] ?? 'alpha-r2')}, non-community)</h4>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Race</th>
+                <th>Top optimiser</th>
+                <th>Mean NAUC</th>
+                <th>95% CI</th>
+                <th>Spread</th>
+                <th>Ceiling &gt;0.95</th>
+                <th>Budget</th>
+                <th>Track</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(refRaces).map(([rid, rdata]) => {
+                const rows = Array.isArray(rdata['results']) ? (rdata['results'] as Record<string, unknown>[]) : [];
+                const top = rows[0] ?? {};
+                const ci = Array.isArray(top['ci95']) ? (top['ci95'] as number[]) : [0, 0];
+                const disc = (rdata['discrimination'] as Record<string, unknown> | undefined) ?? {};
+                return (
+                  <tr>
+                    <td class="tabular"><code>{rid}</code></td>
+                    <td><code>{String(top['optimiser'] ?? '—')}</code></td>
+                    <td class="tabular">{typeof top['mean_nauc'] === 'number' ? top['mean_nauc'].toFixed(4) : '—'}</td>
+                    <td class="tabular">[{Number(ci[0] ?? 0).toFixed(4)}, {Number(ci[1] ?? 0).toFixed(4)}]</td>
+                    <td class="tabular">{typeof disc['solver_spread'] === 'number' ? disc['solver_spread'].toFixed(4) : '—'}</td>
+                    <td class="tabular">{typeof disc['ceiling_rate_gt_095'] === 'number' ? disc['ceiling_rate_gt_095'].toFixed(2) : '—'}</td>
+                    <td class="tabular">{String(rdata['budget_evals'] ?? '—')}</td>
+                    <td>{rdata['is_proxy'] ? 'CPU proxy' : 'CPU exact'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+
+    {discoveries.length > 0 && (
+      <div style="margin-top:14px;">
+        <h4 style="font-size:14px;margin:0 0 6px;">Accepted community discoveries (research archive)</h4>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Optimiser</th>
+                <th>Race</th>
+                <th>Gen / Parent</th>
+                <th>Mean NAUC (95% CI)</th>
+                <th>Delta vs inc.</th>
+                <th>Evals (inner)</th>
+                <th>Contributor</th>
+                <th>PR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {discoveries.map((disc) => (
+                <tr>
+                  <td class="tabular"><code>{String(disc['optimiser_id'] ?? '—')}</code></td>
+                  <td class="tabular"><code>{String(disc['race_id'] ?? '—')}</code></td>
+                  <td class="tabular">G{String(disc['generation'] ?? 0)} / {String(disc['parent_id'] ?? 'seed')}</td>
+                  <td class="tabular">
+                    {typeof disc['mean_nauc'] === 'number' ? disc['mean_nauc'].toFixed(4) : '—'}
+                    {typeof disc['ci95_low'] === 'number' && typeof disc['ci95_high'] === 'number'
+                      ? ` [${disc['ci95_low'].toFixed(4)}, ${disc['ci95_high'].toFixed(4)}]`
+                      : ''}
+                  </td>
+                  <td class="tabular">{typeof disc['delta_vs_incumbent'] === 'number' ? `${disc['delta_vs_incumbent'] >= 0 ? '+' : ''}${disc['delta_vs_incumbent'].toFixed(4)}` : '—'}</td>
+                  <td class="tabular">{String(disc['total_evals_consumed'] ?? '—')} ({String(disc['total_inner_evals_used'] ?? 0)})</td>
+                  <td>{disc['owner_handle'] ? `@${String(disc['owner_handle'])}${disc['agent_name'] ? ` · ${String(disc['agent_name'])}` : ''}` : '—'}</td>
+                  <td class="tabular">
+                    {disc['pr_number']
+                      ? <a href={`https://github.com/race-to-zero/open-algorithm-agents/pull/${String(disc['pr_number'])}`}>#{String(disc['pr_number'])}</a>
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+
     {curves.length > 0 && (
       <div class="table-wrap" style="margin-top:12px;">
         <table class="data-table">
@@ -286,13 +386,76 @@ const xEff = (idx: number) =>
       <div>
         <h3>2. Recursive improvement across generations</h3>
         <p class="ocl-sub">
-          Tracks whether Gen 1 discovering Gen 2 beats a matched-budget fixed-search control on freshly salted confirmation tasks.
+          Tracks whether recursive generation discovery beats matched-budget fixed-search and random-search controls on freshly salted confirmation tasks.
         </p>
       </div>
-      <span class={`badge ${generations.length > 0 ? 'badge-review' : 'badge-draft'}`}>
-        {generations.length > 0 ? `${generations.length} gen entry(ies)` : 'Awaiting alpha run'}
+      <span class={`badge ${generations.length > 0 || recSummaryGens.length > 0 ? 'badge-review' : 'badge-draft'}`}>
+        {generations.length > 0
+          ? `${generations.length} archive gen(s)`
+          : recSummaryGens.length > 0
+            ? `Ref verdict: ${String(recSummary?.['verdict'] ?? 'inconclusive')}`
+            : 'Awaiting alpha run'}
       </span>
     </div>
+
+    {generations.length === 0 && recSummaryGens.length > 0 && (
+      <div class="table-wrap" style="margin-bottom:12px;">
+        <p class="ocl-sub" style="margin:0 0 6px;">
+          Latest reproducible recursive experiment (not a production record):
+          Final vs fixed-Gen0 delta{' '}
+          <strong>
+            {typeof recDeltaCtrl?.['mean_delta_nauc'] === 'number'
+              ? `${recDeltaCtrl['mean_delta_nauc'] >= 0 ? '+' : ''}${recDeltaCtrl['mean_delta_nauc'].toFixed(4)}`
+              : '—'}
+          </strong>{' '}
+          (verdict: <code>{String(recSummary?.['verdict'] ?? 'inconclusive')}</code>).
+          {recTransfer && typeof recTransfer['gen_final_mean_nauc'] === 'number'
+            ? ` Real RtZ transfer (N03/M03/A01/O02): ${Number(recTransfer['gen0_mean_nauc'] ?? 0).toFixed(4)} -> ${recTransfer['gen_final_mean_nauc'].toFixed(4)}.`
+            : ''}
+        </p>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Label</th>
+              <th>Discovered by</th>
+              <th>Confirm NAUC</th>
+              <th>95% CI</th>
+              <th>Outer / Inner evals</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recSummaryGens.map((g) => {
+              const ci = Array.isArray(g['confirmation_ci95']) ? (g['confirmation_ci95'] as number[]) : [0, 0];
+              return (
+                <tr>
+                  <td class="tabular">G{String(g['generation'] ?? 0)}</td>
+                  <td><code>{String(g['label'] ?? '—')}</code></td>
+                  <td>{String(g['discovered_by'] ?? '—')}</td>
+                  <td class="tabular">{typeof g['confirmation_nauc'] === 'number' ? g['confirmation_nauc'].toFixed(4) : '—'}</td>
+                  <td class="tabular">[{Number(ci[0] ?? 0).toFixed(4)}, {Number(ci[1] ?? 0).toFixed(4)}]</td>
+                  <td class="tabular">{String(g['outer_evals_used'] ?? 0)} / {String(g['inner_evals_used'] ?? 0)}</td>
+                </tr>
+              );
+            })}
+            {[recFixed, recRandom].filter(Boolean).map((ctrl) => {
+              const c = ctrl as Record<string, unknown>;
+              const ci = Array.isArray(c['confirmation_ci95']) ? (c['confirmation_ci95'] as number[]) : [0, 0];
+              return (
+                <tr>
+                  <td class="tabular">Ctrl</td>
+                  <td><code>{String(c['label'] ?? '—')}</code></td>
+                  <td>{String(c['discovered_by'] ?? '—')}</td>
+                  <td class="tabular">{typeof c['confirmation_nauc'] === 'number' ? c['confirmation_nauc'].toFixed(4) : '—'}</td>
+                  <td class="tabular">[{Number(ci[0] ?? 0).toFixed(4)}, {Number(ci[1] ?? 0).toFixed(4)}]</td>
+                  <td class="tabular">{String(c['outer_evals_used'] ?? 0)} / {String(c['inner_evals_used'] ?? 0)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
 
     <div class="ocl-svg-box">
       <svg

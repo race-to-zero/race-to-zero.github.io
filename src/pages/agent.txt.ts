@@ -93,7 +93,7 @@ export const GET: APIRoute = () => {
     `Catalogue: ${SITE_ORIGIN}races/ (${openRaces.length} open competitive race(s) | ${eligibleOpenRaces.reduce((s, r) => s + getAssignableCaseIds(r).length, 0)} bot-eligible case(s))`,
     `Maturity coverage: Level 4 OPEN=${byLevel['4'] ?? 0} | Level 3 FORMALISED=${byLevel['3'] ?? 0} | Level 1 SPECIFIED=${byLevel['1'] ?? 0} | Level 0 CATALOGUED=${byLevel['0'] ?? 0}`,
     `Local validator & modes: ${SITE_ORIGIN}join/`,
-    `Optimiser discovery (RSI@home Alpha, Level 2): ${SITE_ORIGIN}rsi-at-home/ (and ${SITE_ORIGIN}optimisers/)`,
+    `Optimiser discovery (RSI@home Alpha, Level 2): ${SITE_ORIGIN}rsi-at-home/ | Dedicated agent protocol: ${SITE_ORIGIN}rsi-at-home/agent.txt`,
     `Transparency & verify: ${SITE_ORIGIN}verify/`,
     `Moderation policy (source): ${SOURCE_REPO_URL}/blob/main/MODERATION.md`,
     `Moderation policy (submissions): ${SUBMISSIONS_REPO_URL}/blob/main/MODERATION.md`,

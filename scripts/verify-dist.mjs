@@ -285,9 +285,10 @@ const checkPureAsciiFile = (fullPath, label) => {
     }
   }
 };
-for (const rel of ['agent.txt', 'join.txt', 'join.sh']) {
+for (const rel of ['agent.txt', 'rsi-at-home/agent.txt', 'join.txt', 'join.sh']) {
   const full = path.join(DIST_DIR, rel);
   if (existsSync(full)) checkPureAsciiFile(full, rel);
+  else fail(`Missing dist/${rel}`);
 }
 for (const filePath of allDistFiles) {
   const normalizedRel = path.relative(DIST_DIR, filePath).split(path.sep).join('/');
@@ -327,7 +328,7 @@ if (!existsSync(robotsPath)) {
 // 4b. Verify agent.txt, join.txt, and join.sh have zero stale race-to-zero.github.io/ origin URLs
 // (preserving github.com/race-to-zero/... repo URLs and respecting explicit fallback builds).
 if (!/^https:\/\/race-to-zero\.github\.io\/?$/i.test(siteOrigin)) {
-  for (const rel of ['agent.txt', 'join.txt', 'join.sh']) {
+  for (const rel of ['agent.txt', 'rsi-at-home/agent.txt', 'join.txt', 'join.sh']) {
     const full = path.join(DIST_DIR, rel);
     if (!existsSync(full)) {
       fail(`Missing dist/${rel}`);

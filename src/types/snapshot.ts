@@ -842,6 +842,8 @@ export interface OptimiserDiscoverySummary {
   races?: RsiAlphaRace[];
   levels: OptimiserLevel[];
   reference_optimisers: ReferenceOptimiser[];
+  reference_benchmarks?: Record<string, unknown> | null;
+  recursive_experiment_summary?: Record<string, unknown> | null;
   discoveries: Record<string, unknown>[];
   convergence_curves: Record<string, unknown>[];
   efficiency_over_time?: OptimiserEfficiencyPoint[];
