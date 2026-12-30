@@ -825,8 +825,26 @@ export interface OptimiserEfficiencyPoint {
   race_id?: string;
   mean_nauc: number;
   nauc_per_second?: number | null;
+  classification?: string | null;
+  advances_incumbent?: boolean;
+  incumbent_id?: string | null;
+  incumbent_mean_nauc?: number | null;
+  delta_vs_incumbent?: number | null;
+  paired_delta_ci95?: [number, number] | null;
+  total_evals_consumed?: number | null;
+  pr_number?: number | null;
   owner_handle?: string | null;
   agent_name?: string | null;
+}
+
+export interface ComputeEfficiencyMilestone {
+  label?: string;
+  factor: number;
+  status: 'achieved' | 'not_yet_achieved' | 'unmeasured' | string;
+  measured_factor?: number | null;
+  optimiser_id?: string | null;
+  race_id?: string | null;
+  basis?: string | null;
 }
 
 export interface RecursiveGenerationEntry {
@@ -834,6 +852,8 @@ export interface RecursiveGenerationEntry {
   generation: number;
   parent_id?: string | null;
   discovered_by?: string | null;
+  classification?: string | null;
+  advances_incumbent?: boolean;
   confirmation_nauc?: number | null;
   control_confirmation_nauc?: number | null;
   outer_evals_used?: number;
@@ -862,6 +882,7 @@ export interface OptimiserDiscoverySummary {
   reference_optimisers: ReferenceOptimiser[];
   reference_benchmarks?: Record<string, unknown> | null;
   recursive_experiment_summary?: Record<string, unknown> | null;
+  compute_efficiency_milestones?: ComputeEfficiencyMilestone[];
   discoveries: Record<string, unknown>[];
   confirmed_records?: Record<string, unknown>[];
   archived_candidates?: Record<string, unknown>[];
