@@ -1,0 +1,28 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+// Backwards-compatible redirect for legacy /evidence/?entry=<id> links -> /entries/<id>/.
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+<BaseLayout
+  title="Evidence redirect · Race to Zero"
+  description="Redirects legacy evidence entry links to canonical /entries/<id>/ pages."
+  canonicalPath="/entries/"
+>
+  <div class="page-shell" style="padding: 40px 0;">
+    <h1>Evidence moved</h1>
+    <p>Canonical discovery records live under <a href="/entries/">/entries/</a>.</p>
+  </div>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var id = params.get('entry') || '';
+    if (/^[A-Za-z0-9._-]+$/.test(id)) {
+      window.location.replace('/entries/' + encodeURIComponent(id) + '/');
+    } else {
+      window.location.replace('/entries/');
+    }
+  })();
+</script>

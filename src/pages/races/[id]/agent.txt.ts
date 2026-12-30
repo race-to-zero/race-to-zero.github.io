@@ -229,8 +229,10 @@ export const GET: APIRoute = ({ props }) => {
         search_space_status: family.search_space_status ?? 'open',
         cases: effectiveCases,
       };
-  const assignableCaseIds = headroomStatus === 'PROVEN_OPTIMAL' ? [] : getAssignableCaseIds(eligibilityInput);
-  const excludedCases = getExcludedCases(eligibilityInput);
+  const taskIndexByCaseId = new Map(
+    (snapshot.task_index?.tasks ?? []).map((t) => [`${t.race_id}:${t.case_id}`, t]),
+  );
+  const rawAssignableCaseIds = headroomStatus === 'PROVEN_OPTIMAL' ? [] : getAssignableCaseIds(eligibilityInput);
   const resolveCaseIncumbent = (
     caseId: string,
   ): { baseline: number | null; reference: number | null; cost: number | null; entryId: string | null } => {
@@ -259,6 +261,17 @@ export const GET: APIRoute = ({ props }) => {
     }
     return { baseline, reference, cost, entryId };
   };
+  const zeroCostCaseIds = new Set(
+    effectiveCases
+      .filter((c) => {
+        const res = resolveCaseIncumbent(c.case_id);
+        return res.cost !== null && res.cost <= 0;
+      })
+      .map((c) => c.case_id),
+  );
+  // Exclude impossible strict improvements (incumbent cost <= 0 on minimize metric) from automatic assignment.
+  const assignableCaseIds = rawAssignableCaseIds.filter((cid) => !zeroCostCaseIds.has(cid));
+  const excludedCases = getExcludedCases(eligibilityInput);
   const firstAssignableCase = assignableCaseIds[0] ?? null;
   const firstCaseIncumbent = firstAssignableCase ? resolveCaseIncumbent(firstAssignableCase) : null;
   const templateParent = firstCaseIncumbent?.entryId ?? 'baseline';
@@ -266,10 +279,15 @@ export const GET: APIRoute = ({ props }) => {
     const inc = approved?.case_incumbents?.[c.case_id];
     const st = inc?.search_space_status ?? c.search_space_status;
     const hr = inc?.headroom_status ?? c.headroom_status;
-    const isTarget = assignableCaseIds.includes(c.case_id);
+    const ti = taskIndexByCaseId.get(`${family.id}:${c.case_id}`);
+    const isExhausted = ti?.saturation_state === 'COMPUTATIONALLY_EXHAUSTED';
+    const isZeroCost = zeroCostCaseIds.has(c.case_id);
+    const isTarget = assignableCaseIds.includes(c.case_id) && !isZeroCost;
     const resolved = resolveCaseIncumbent(c.case_id);
     let incNote = '';
-    if (approved && isTarget) {
+    if (approved && isZeroCost) {
+      incNote = ` [incumbent=${resolved.cost}${resolved.entryId ? ` via ${resolved.entryId}` : ''}; strict improvement impossible -- lower-bound proof research only]`;
+    } else if (approved && isTarget) {
       const basePart = resolved.baseline !== null ? `baseline=${resolved.baseline}` : 'baseline=see contract';
       const refPart = resolved.reference !== null ? `, reference=${resolved.reference} (0 pts)` : '';
       if (resolved.entryId && resolved.cost !== null) {
@@ -280,7 +298,10 @@ export const GET: APIRoute = ({ props }) => {
         incNote = ` [${basePart}${refPart}, set #@parent baseline]`;
       }
     }
-    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}${hr ? ` [headroom: ${hr}]` : ''}${isTarget ? ' [BOT_ELIGIBLE: true]' : ' [EXCLUDED FROM SEARCH -- DO NOT TARGET]'}${incNote}`;
+    const satTag = isExhausted
+      ? ' [saturation: COMPUTATIONALLY_EXHAUSTED -- deprioritized; lower-bound proof welcome]'
+      : '';
+    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}${hr ? ` [headroom: ${hr}]` : ''}${satTag}${isTarget ? ' [BOT_ELIGIBLE: true]' : ' [BOT_ELIGIBLE: false -- DO NOT AUTO-TARGET]'}${incNote}`;
   });
   const hasVerifierLimited =
     ssSummary.limitedCases.length > 0 || ssSummary.potentialCases.length > 0;
