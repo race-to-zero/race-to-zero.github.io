@@ -216,7 +216,7 @@ export const GET: APIRoute = () => {
           ...(mlFrontierOpenRaces.length > 0
             ? [
                 '',
-                `ML Frontier open races (Wave A + Wave B; ${mlFrontierOpenRaces.length} live; pure core Lean 4.14.0 on CPU):`,
+                `ML Frontier open races (Wave A + Wave B + Wave C; ${mlFrontierOpenRaces.length} active open; pure core Lean 4.14.0 on CPU):`,
                 ...mlFrontierOpenRaces.map(
                   (r) =>
                     `- ${r.id} v${r.spec_version} [${r.checker_family ?? 'Verifier'} / ${r.alg_block ?? 'alg'}] (TARGET: ${getAssignableCaseIds(r).join(', ')}): ${SITE_ORIGIN}races/${r.id}/agent.txt`,
@@ -310,7 +310,7 @@ export const GET: APIRoute = () => {
     'Safe Bean v1 (#@sbean version=1, #@kind bean | cbean) remains supported for legacy fixtures.',
     'Typed algorithmic constructs for #@kind alg (never JSON disguised as .sbean):',
     '- perm, schedule (visit / restore identity), network (cmp(i, j)), dag, and acyclic cert DAG',
-    '- ML Frontier alg blocks (Wave A + Wave B; all verified in pure core Lean 4.14.0):',
+    '- ML Frontier alg blocks (Wave A + Wave B + Wave C; all verified in pure core Lean 4.14.0):',
     '  * bilin_tensor <name>(n_a: N, n_b: N, n_c: N, denom: D) { term([(i, c), ...], [...], [...]); ... }  [BilinearTensor: primary cost = rank R, bounded add_ops]',
     '  * poly_approx <name>(scale: S) { step(c0, c1, ...); ... }  [CertifiedPolyApprox: primary cost = sum step_matmuls, exact Lipschitz sup error proof]',
     '  * quant_linear <name>(inputs: N, outputs: M) { t0 = add/sub/neg/shl(...); out[i] = tK; }  [QuantizedLinear: primary cost = len(ops), bounded depth & L1 norm]',

@@ -1,0 +1,663 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import type { DualFrontierSeries, DualFrontierStepKind } from '../lib/frontier';
+
+export interface Props {
+  series: DualFrontierSeries;
+  compact?: boolean;
+  headingTag?: 'h2' | 'h3';
+}
+
+const { series, compact = false, headingTag = 'h3' } = Astro.props;
+const Heading = headingTag;
+
+const W = 760;
+const H = compact ? 236 : 276;
+const PAD_L = 62;
+const PAD_R = 112;
+const PAD_T = 26;
+const PAD_B = 38;
+const PLOT_W = W - PAD_L - PAD_R;
+const PLOT_H = H - PAD_T - PAD_B;
+
+const fmt = (n: number | null | undefined): string =>
+  typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('en-US') : '—';
+
+const allCosts = series.steps.flatMap((s) =>
+  [s.upperCost, s.lowerCost].filter((v): v is number => typeof v === 'number' && Number.isFinite(v)),
+);
+const maxCost = allCosts.length > 0 ? Math.max(...allCosts) : 1;
+const yMin = 0;
+const yMax = maxCost <= 0 ? 1 : maxCost * 1.12;
+
+const stepCount = series.steps.length;
+const xAt = (idx: number): number => {
+  if (stepCount <= 1) return PAD_L + PLOT_W * 0.25;
+  return PAD_L + (idx / (stepCount - 1)) * PLOT_W;
+};
+const yAt = (val: number): number =>
+  PAD_T + PLOT_H - ((Math.max(yMin, Math.min(yMax, val)) - yMin) / (yMax - yMin || 1)) * PLOT_H;
+
+// Build descending BLUE upper-bound staircase segments and ascending RED lower-bound staircase segments.
+interface StairPoint {
+  x: number;
+  y: number;
+  cost: number;
+  label: string;
+  stepIdx: number;
+}
+
+const upperTrace: StairPoint[] = [];
+const lowerTrace: StairPoint[] = [];
+for (const s of series.steps) {
+  if (s.upperCost !== null) {
+    upperTrace.push({
+      x: xAt(s.index),
+      y: yAt(s.upperCost),
+      cost: s.upperCost,
+      label: s.label,
+      stepIdx: s.index,
+    });
+  }
+  if (s.lowerCost !== null) {
+    lowerTrace.push({
+      x: xAt(s.index),
+      y: yAt(s.lowerCost),
+      cost: s.lowerCost,
+      label: s.label,
+      stepIdx: s.index,
+    });
+  }
+}
+
+function buildStaircasePath(pts: StairPoint[], endX: number): string {
+  if (pts.length === 0) return '';
+  let d = `M${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i]!;
+    d += `H${p.x.toFixed(1)}V${p.y.toFixed(1)}`;
+  }
+  if (endX > pts[pts.length - 1]!.x) {
+    d += `H${endX.toFixed(1)}`;
+  }
+  return d;
+}
+
+const plotEndX = PAD_L + PLOT_W;
+const upperPath = buildStaircasePath(upperTrace, plotEndX);
+const lowerPath = buildStaircasePath(lowerTrace, plotEndX);
+
+// Build subtle shaded region between upper and lower staircases whenever both exist and upper >= lower.
+let gapAreaPath = '';
+if (series.hasVerifiedLowerBound && !series.hasContradiction && upperTrace.length > 0 && lowerTrace.length > 0) {
+  const overlapStartX = Math.max(upperTrace[0]!.x, lowerTrace[0]!.x);
+  const topPts: Array<{ x: number; y: number }> = [];
+  const botPts: Array<{ x: number; y: number }> = [];
+
+  for (const s of series.steps) {
+    if (s.upperCost === null || s.lowerCost === null) continue;
+    const x = xAt(s.index);
+    if (x < overlapStartX) continue;
+    topPts.push({ x, y: yAt(s.upperCost) });
+    botPts.push({ x, y: yAt(s.lowerCost) });
+  }
+
+  if (topPts.length > 0 && botPts.length > 0) {
+    let d = `M${topPts[0]!.x.toFixed(1)} ${topPts[0]!.y.toFixed(1)}`;
+    for (let i = 1; i < topPts.length; i++) {
+      d += `H${topPts[i]!.x.toFixed(1)}V${topPts[i]!.y.toFixed(1)}`;
+    }
+    d += `H${plotEndX.toFixed(1)}`;
+    d += `V${botPts[botPts.length - 1]!.y.toFixed(1)}`;
+    for (let i = botPts.length - 1; i >= 1; i--) {
+      d += `H${botPts[i]!.x.toFixed(1)}V${botPts[i - 1]!.y.toFixed(1)}`;
+    }
+    d += `H${botPts[0]!.x.toFixed(1)}Z`;
+    gapAreaPath = d;
+  }
+}
+
+const yTicks = [0, 0.5, 1].map((ratio) => {
+  const val = yMin + (yMax - yMin) * ratio;
+  return {
+    y: yAt(val),
+    label: maxCost <= 0 ? val.toFixed(1) : Math.round(val).toLocaleString('en-US'),
+  };
+});
+
+const kindLabel = (kind: DualFrontierStepKind): string => {
+  if (kind === 'baseline') return 'Baseline';
+  if (kind === 'reference') return 'Shipped ref';
+  if (kind === 'upper_bound') return 'Upper bound';
+  if (kind === 'lower_bound') return 'Lower bound';
+  return 'Optimal met';
+};
+
+const kindBadgeClass = (kind: DualFrontierStepKind): string => {
+  if (kind === 'optimal') return 'badge badge-open';
+  if (kind === 'lower_bound') return 'badge badge-timing';
+  if (kind === 'upper_bound') return 'badge badge-review';
+  return 'badge badge-draft';
+};
+
+const chartTitleId = `dfc-title-${series.raceId}-${series.caseId ?? 'agg'}-${series.sourceKind}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+const chartDescId = `${chartTitleId}-desc`;
+const chartAriaSummary = series.hasVerifiedLowerBound
+  ? `${series.raceId}${series.caseId ? ` ${series.caseId}` : ''} dual-frontier chart: upper bound ${fmt(series.currentUpper)}, lower bound ${fmt(series.currentLower)}, ${series.gap.label}.`
+  : `${series.raceId}${series.caseId ? ` ${series.caseId}` : ''} dual-frontier chart: upper bound ${fmt(series.currentUpper)}, lower bound unknown.`;
+
+const endUpperY = upperTrace.length > 0 ? upperTrace[upperTrace.length - 1]!.y : null;
+const endLowerY = lowerTrace.length > 0 ? lowerTrace[lowerTrace.length - 1]!.y : null;
+const labelsCollide =
+  endUpperY !== null && endLowerY !== null && Math.abs(endUpperY - endLowerY) < 18;
+const upperLblY = endUpperY !== null ? (labelsCollide ? endUpperY - 6 : endUpperY + 4) : null;
+const lowerLblY = endLowerY !== null ? (labelsCollide ? endLowerY + 12 : endLowerY + 4) : null;
+---
+
+<article
+  class={`dfc-card${compact ? ' dfc-compact' : ''}${series.converged ? ' dfc-is-optimal' : ''}`}
+  aria-label={`${series.title} dual-frontier convergence`}
+>
+  <header class="dfc-head">
+    <div class="dfc-head-main">
+      <div class="dfc-kicker tabular">
+        <span>{series.raceId} v{series.specVersion}</span>
+        <span aria-hidden="true">·</span>
+        <span>{series.scopeLabel}</span>
+        {series.converged && (
+          <span class="dfc-optimal-badge" aria-label="Proven optimal">
+            <span aria-hidden="true">✓</span> OPTIMAL
+          </span>
+        )}
+        {series.hasContradiction && (
+          <span class="badge badge-timing">⚠ Integrity hold</span>
+        )}
+        {!series.hasVerifiedLowerBound && (
+          <span class="badge badge-draft">Lower bound unknown</span>
+        )}
+      </div>
+      <Heading class="dfc-title">
+        <a href={series.href}>{series.title}</a>
+      </Heading>
+      <p class="dfc-meta tabular">
+        {series.baselineCost !== null && <>Baseline {fmt(series.baselineCost)} · </>}
+        Upper <strong class="dfc-upper-ink">{fmt(series.currentUpper)}</strong> ·{' '}
+        Lower{' '}
+        {series.hasVerifiedLowerBound ? (
+          <strong class="dfc-lower-ink">{fmt(series.currentLower)}</strong>
+        ) : (
+          <span class="dfc-muted">Lower bound unknown</span>
+        )}
+        {series.workUnit ? ` (${series.workUnit})` : ''}
+      </p>
+    </div>
+
+    <div class="dfc-gap-pill tabular" data-gap-status={series.gap.status}>
+      {series.gap.label}
+    </div>
+  </header>
+
+  <div class="dfc-legend" aria-label="Dual-frontier chart legend">
+    <span><i class="dfc-swatch dfc-swatch-upper" aria-hidden="true"></i> Best verified upper bound (descending)</span>
+    <span><i class="dfc-swatch dfc-swatch-lower" aria-hidden="true"></i> Strongest verified lower bound (ascending)</span>
+    {series.hasVerifiedLowerBound && !series.converged && !series.hasContradiction && (
+      <span><i class="dfc-swatch dfc-swatch-gap" aria-hidden="true"></i> Unclosed optimality gap</span>
+    )}
+    {!series.hasVerifiedLowerBound && (
+      <span class="dfc-lb-unknown-inline">No proved lower bound yet — never plotted as 0</span>
+    )}
+  </div>
+
+  <div class="dfc-svg-wrap">
+    <svg
+      class="dfc-svg"
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      aria-labelledby={`${chartTitleId} ${chartDescId}`}
+    >
+      <title id={chartTitleId}>{series.title} dual-frontier convergence</title>
+      <desc id={chartDescId}>{chartAriaSummary}</desc>
+
+      {yTicks.map((t) => (
+        <g>
+          <line x1={PAD_L} y1={t.y} x2={plotEndX} y2={t.y} class="dfc-gridline" />
+          <text x={PAD_L - 8} y={t.y + 4} text-anchor="end" class="dfc-tick">{t.label}</text>
+        </g>
+      ))}
+
+      <line x1={PAD_L} y1={PAD_T} x2={PAD_L} y2={PAD_T + PLOT_H} class="dfc-axis" />
+      <line x1={PAD_L} y1={PAD_T + PLOT_H} x2={plotEndX} y2={PAD_T + PLOT_H} class="dfc-axis" />
+
+      {gapAreaPath && <path d={gapAreaPath} class="dfc-gap-area" />}
+
+      {upperPath && <path d={upperPath} class="dfc-upper-line" />}
+      {lowerPath && <path d={lowerPath} class="dfc-lower-line" />}
+
+      {series.upperPoints.map((pt, idx) => {
+        const s = series.steps[pt.stepIndex]!;
+        const isLast = idx === series.upperPoints.length - 1;
+        return (
+          <circle
+            cx={xAt(pt.stepIndex)}
+            cy={yAt(pt.cost)}
+            r={isLast ? 4.5 : 3.2}
+            class={s.kind === 'optimal' ? 'dfc-dot-optimal' : 'dfc-dot-upper'}
+          />
+        );
+      })}
+
+      {series.lowerPoints.map((pt, idx) => {
+        const s = series.steps[pt.stepIndex]!;
+        const isLast = idx === series.lowerPoints.length - 1;
+        return (
+          <circle
+            cx={xAt(pt.stepIndex)}
+            cy={yAt(pt.cost)}
+            r={isLast ? 4.5 : 3.2}
+            class={s.kind === 'optimal' ? 'dfc-dot-optimal' : 'dfc-dot-lower'}
+          />
+        );
+      })}
+
+      {!series.hasVerifiedLowerBound && (
+        <g>
+          <rect
+            x={PAD_L + 12}
+            y={PAD_T + PLOT_H - 30}
+            width="174"
+            height="22"
+            rx="6"
+            class="dfc-unknown-box"
+          />
+          <text x={PAD_L + 20} y={PAD_T + PLOT_H - 15} class="dfc-unknown-text">
+            Lower bound unknown
+          </text>
+        </g>
+      )}
+
+      {endUpperY !== null && upperLblY !== null && (
+        <text x={plotEndX + 8} y={upperLblY} class="dfc-lbl-upper">
+          UB {fmt(series.currentUpper)}
+        </text>
+      )}
+
+      {series.hasVerifiedLowerBound && endLowerY !== null && lowerLblY !== null ? (
+        <text x={plotEndX + 8} y={lowerLblY} class="dfc-lbl-lower">
+          LB {fmt(series.currentLower)}
+        </text>
+      ) : (
+        <text x={plotEndX + 8} y={PAD_T + PLOT_H - 4} class="dfc-lbl-muted">
+          LB unknown
+        </text>
+      )}
+
+      <text x={PAD_L} y={H - 10} class="dfc-tick">
+        {series.steps[0]?.kind === 'baseline' ? 'Baseline' : 'Start'}
+      </text>
+      <text x={plotEndX} y={H - 10} text-anchor="end" class="dfc-tick">
+        {stepCount} verified step{stepCount === 1 ? '' : 's'}
+      </text>
+    </svg>
+  </div>
+
+  <details class="dfc-table-details">
+    <summary>Calculation table ({stepCount} step{stepCount === 1 ? '' : 's'})</summary>
+    <div class="table-wrap dfc-table-wrap">
+      <table class="data-table dfc-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Frontier</th>
+            <th>Event</th>
+            <th>Upper bound</th>
+            <th>Lower bound</th>
+            <th>Gap</th>
+            <th>Provenance</th>
+            <th>Recorded</th>
+          </tr>
+        </thead>
+        <tbody>
+          {series.steps.length === 0 ? (
+            <tr>
+              <td colspan="8">No verified upper- or lower-bound events recorded yet.</td>
+            </tr>
+          ) : (
+            series.steps.map((s) => (
+              <tr>
+                <td class="tabular">{s.index + 1}</td>
+                <td><span class={kindBadgeClass(s.kind)}>{kindLabel(s.kind)}</span></td>
+                <td>
+                  <strong>{s.label}</strong>
+                  {s.theorem && <div class="dfc-sub-code"><code>{s.theorem}</code></div>}
+                </td>
+                <td class="tabular dfc-upper-ink">{fmt(s.upperCost)}</td>
+                <td class="tabular">
+                  {s.lowerCost !== null ? (
+                    <span class="dfc-lower-ink">{fmt(s.lowerCost)}</span>
+                  ) : (
+                    <span class="dfc-muted">Lower bound unknown</span>
+                  )}
+                </td>
+                <td class="tabular">{s.gap.label}</td>
+                <td>{s.provenance}</td>
+                <td class="tabular">
+                  {s.recordedAt ? (
+                    <time datetime={s.recordedAt}>{s.recordedAt.slice(0, 10)}</time>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</article>
+
+<style>
+  .dfc-card {
+    min-width: 0;
+    max-width: 100%;
+    padding: 18px 20px;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .dfc-card.dfc-is-optimal {
+    border-color: var(--ok-border);
+  }
+
+  .dfc-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 16px;
+  }
+
+  .dfc-head-main {
+    min-width: 0;
+    flex: 1 1 260px;
+  }
+
+  .dfc-kicker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font: 700 12px/1.3 var(--mono);
+    color: var(--muted);
+  }
+
+  .dfc-title {
+    margin: 4px 0 3px;
+    font: 700 19px/1.2 var(--display);
+    color: var(--ink);
+  }
+
+  .dfc-title a {
+    color: inherit;
+  }
+
+  .dfc-title a:hover {
+    color: var(--blue);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .dfc-meta {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .dfc-upper-ink {
+    color: var(--blue, #304BFF);
+  }
+
+  .dfc-lower-ink {
+    color: var(--red, #CF2936);
+  }
+
+  .dfc-muted {
+    color: var(--muted);
+  }
+
+  .dfc-optimal-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+    border: 1px solid var(--ok-border);
+    font: 700 11px/1.3 var(--mono);
+    letter-spacing: 0.04em;
+  }
+
+  .dfc-gap-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    color: var(--ink);
+    font: 700 12.5px/1.2 var(--mono);
+    white-space: nowrap;
+  }
+
+  .dfc-gap-pill[data-gap-status='optimal'] {
+    background: var(--ok-bg);
+    border-color: var(--ok-border);
+    color: var(--ok-ink);
+  }
+
+  .dfc-gap-pill[data-gap-status='contradiction'] {
+    background: var(--err-bg);
+    border-color: var(--err-border);
+    color: var(--err-ink);
+  }
+
+  .dfc-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .dfc-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dfc-swatch {
+    display: inline-block;
+    width: 12px;
+    height: 3px;
+    border-radius: 2px;
+  }
+
+  .dfc-swatch-upper {
+    background: var(--blue, #304BFF);
+  }
+
+  .dfc-swatch-lower {
+    background: var(--red, #CF2936);
+  }
+
+  .dfc-swatch-gap {
+    height: 9px;
+    background: rgba(48, 75, 255, 0.14);
+    border: 1px solid rgba(48, 75, 255, 0.3);
+  }
+
+  .dfc-lb-unknown-inline {
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .dfc-svg-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .dfc-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .dfc-gridline {
+    stroke: var(--line);
+    stroke-width: 1;
+  }
+
+  .dfc-axis {
+    stroke: var(--border);
+    stroke-width: 1.25;
+  }
+
+  .dfc-tick {
+    fill: var(--muted);
+    font: 500 11px/1 var(--mono);
+  }
+
+  .dfc-gap-area {
+    fill: var(--blue, #304BFF);
+    fill-opacity: 0.1;
+  }
+
+  .dfc-upper-line {
+    fill: none;
+    stroke: var(--blue, #304BFF);
+    stroke-width: 2.6;
+    stroke-linejoin: round;
+  }
+
+  .dfc-lower-line {
+    fill: none;
+    stroke: var(--red, #CF2936);
+    stroke-width: 2.6;
+    stroke-linejoin: round;
+  }
+
+  .dfc-dot-upper {
+    fill: var(--blue, #304BFF);
+    stroke: var(--white);
+    stroke-width: 1.8;
+  }
+
+  .dfc-dot-lower {
+    fill: var(--red, #CF2936);
+    stroke: var(--white);
+    stroke-width: 1.8;
+  }
+
+  .dfc-dot-optimal {
+    fill: var(--ok-ink);
+    stroke: var(--white);
+    stroke-width: 2;
+  }
+
+  .dfc-unknown-box {
+    fill: var(--paper);
+    stroke: var(--border);
+    stroke-dasharray: 4 3;
+    stroke-width: 1;
+  }
+
+  .dfc-unknown-text {
+    fill: var(--muted);
+    font: 600 11.5px/1 var(--sans);
+  }
+
+  .dfc-lbl-upper {
+    fill: var(--blue, #304BFF);
+    font: 700 11.5px/1 var(--mono);
+  }
+
+  .dfc-lbl-lower {
+    fill: var(--red, #CF2936);
+    font: 700 11.5px/1 var(--mono);
+  }
+
+  .dfc-lbl-muted {
+    fill: var(--muted);
+    font: 600 11px/1 var(--mono);
+  }
+
+  .dfc-table-details {
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+
+  .dfc-table-details summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--link);
+  }
+
+  .dfc-table-wrap {
+    margin-top: 8px;
+  }
+
+  .dfc-table {
+    min-width: 660px;
+    font-size: 13px;
+  }
+
+  .dfc-sub-code {
+    margin-top: 3px;
+    font-size: 11.5px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+
+  :global(html[data-theme='dark']) .dfc-gap-area {
+    fill-opacity: 0.16;
+  }
+
+  :global(html[data-theme='dark']) .dfc-swatch-gap {
+    background: rgba(82, 109, 255, 0.22);
+    border-color: rgba(82, 109, 255, 0.45);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dfc-optimal-badge,
+    .dfc-card {
+      transition: none;
+      animation: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .dfc-card {
+      padding: 14px;
+    }
+
+    .dfc-head {
+      gap: 8px;
+    }
+
+    .dfc-gap-pill {
+      white-space: normal;
+    }
+  }
+</style>

@@ -1,0 +1,230 @@
+#@sbean version=2
+#@kind alg
+#@race E07
+#@spec_version 1
+#@case E07-3
+#@parent none
+alg main {
+  commsched plan(ranks: 12, chunks: 6) {
+    round {
+      reduce 1 -> 2 chunk 0;
+      reduce 2 -> 3 chunk 1;
+      reduce 3 -> 4 chunk 2;
+    }
+    round {
+      reduce 4 -> 5 chunk 3;
+      reduce 5 -> 11 chunk 4;
+      reduce 11 -> 10 chunk 5;
+    }
+    round {
+      reduce 2 -> 3 chunk 0;
+      reduce 3 -> 4 chunk 1;
+      reduce 4 -> 5 chunk 2;
+    }
+    round {
+      reduce 5 -> 11 chunk 3;
+      reduce 11 -> 10 chunk 4;
+      reduce 10 -> 9 chunk 5;
+    }
+    round {
+      reduce 3 -> 4 chunk 0;
+      reduce 4 -> 5 chunk 1;
+      reduce 5 -> 11 chunk 2;
+    }
+    round {
+      reduce 11 -> 10 chunk 3;
+      reduce 10 -> 9 chunk 4;
+      reduce 9 -> 8 chunk 5;
+    }
+    round {
+      reduce 4 -> 5 chunk 0;
+      reduce 5 -> 11 chunk 1;
+      reduce 11 -> 10 chunk 2;
+    }
+    round {
+      reduce 10 -> 9 chunk 3;
+      reduce 9 -> 8 chunk 4;
+      reduce 8 -> 7 chunk 5;
+    }
+    round {
+      reduce 5 -> 11 chunk 0;
+      reduce 11 -> 10 chunk 1;
+      reduce 10 -> 9 chunk 2;
+    }
+    round {
+      reduce 9 -> 8 chunk 3;
+      reduce 8 -> 7 chunk 4;
+      reduce 7 -> 6 chunk 5;
+    }
+    round {
+      reduce 11 -> 10 chunk 0;
+      reduce 10 -> 9 chunk 1;
+      reduce 9 -> 8 chunk 2;
+    }
+    round {
+      reduce 8 -> 7 chunk 3;
+      reduce 7 -> 6 chunk 4;
+      reduce 6 -> 0 chunk 5;
+    }
+    round {
+      reduce 10 -> 9 chunk 0;
+      reduce 9 -> 8 chunk 1;
+      reduce 8 -> 7 chunk 2;
+    }
+    round {
+      reduce 7 -> 6 chunk 3;
+      reduce 6 -> 0 chunk 4;
+      reduce 0 -> 1 chunk 5;
+    }
+    round {
+      reduce 9 -> 8 chunk 0;
+      reduce 8 -> 7 chunk 1;
+      reduce 7 -> 6 chunk 2;
+    }
+    round {
+      reduce 6 -> 0 chunk 3;
+      reduce 0 -> 1 chunk 4;
+      reduce 1 -> 2 chunk 5;
+    }
+    round {
+      reduce 8 -> 7 chunk 0;
+      reduce 7 -> 6 chunk 1;
+      reduce 6 -> 0 chunk 2;
+    }
+    round {
+      reduce 0 -> 1 chunk 3;
+      reduce 1 -> 2 chunk 4;
+      reduce 2 -> 3 chunk 5;
+    }
+    round {
+      reduce 7 -> 6 chunk 0;
+      reduce 6 -> 0 chunk 1;
+      reduce 0 -> 1 chunk 2;
+    }
+    round {
+      reduce 1 -> 2 chunk 3;
+      reduce 2 -> 3 chunk 4;
+      reduce 3 -> 4 chunk 5;
+    }
+    round {
+      reduce 6 -> 0 chunk 0;
+      reduce 0 -> 1 chunk 1;
+      reduce 1 -> 2 chunk 2;
+    }
+    round {
+      reduce 2 -> 3 chunk 3;
+      reduce 3 -> 4 chunk 4;
+      reduce 4 -> 5 chunk 5;
+    }
+    round {
+      send 0 -> 1 chunk 0;
+      send 1 -> 2 chunk 1;
+      send 2 -> 3 chunk 2;
+    }
+    round {
+      send 3 -> 4 chunk 3;
+      send 4 -> 5 chunk 4;
+      send 5 -> 11 chunk 5;
+    }
+    round {
+      send 1 -> 2 chunk 0;
+      send 2 -> 3 chunk 1;
+      send 3 -> 4 chunk 2;
+    }
+    round {
+      send 4 -> 5 chunk 3;
+      send 5 -> 11 chunk 4;
+      send 11 -> 10 chunk 5;
+    }
+    round {
+      send 2 -> 3 chunk 0;
+      send 3 -> 4 chunk 1;
+      send 4 -> 5 chunk 2;
+    }
+    round {
+      send 5 -> 11 chunk 3;
+      send 11 -> 10 chunk 4;
+      send 10 -> 9 chunk 5;
+    }
+    round {
+      send 3 -> 4 chunk 0;
+      send 4 -> 5 chunk 1;
+      send 5 -> 11 chunk 2;
+    }
+    round {
+      send 11 -> 10 chunk 3;
+      send 10 -> 9 chunk 4;
+      send 9 -> 8 chunk 5;
+    }
+    round {
+      send 4 -> 5 chunk 0;
+      send 5 -> 11 chunk 1;
+      send 11 -> 10 chunk 2;
+    }
+    round {
+      send 10 -> 9 chunk 3;
+      send 9 -> 8 chunk 4;
+      send 8 -> 7 chunk 5;
+    }
+    round {
+      send 5 -> 11 chunk 0;
+      send 11 -> 10 chunk 1;
+      send 10 -> 9 chunk 2;
+    }
+    round {
+      send 9 -> 8 chunk 3;
+      send 8 -> 7 chunk 4;
+      send 7 -> 6 chunk 5;
+    }
+    round {
+      send 11 -> 10 chunk 0;
+      send 10 -> 9 chunk 1;
+      send 9 -> 8 chunk 2;
+    }
+    round {
+      send 8 -> 7 chunk 3;
+      send 7 -> 6 chunk 4;
+      send 6 -> 0 chunk 5;
+    }
+    round {
+      send 10 -> 9 chunk 0;
+      send 9 -> 8 chunk 1;
+      send 8 -> 7 chunk 2;
+    }
+    round {
+      send 7 -> 6 chunk 3;
+      send 6 -> 0 chunk 4;
+      send 0 -> 1 chunk 5;
+    }
+    round {
+      send 9 -> 8 chunk 0;
+      send 8 -> 7 chunk 1;
+      send 7 -> 6 chunk 2;
+    }
+    round {
+      send 6 -> 0 chunk 3;
+      send 0 -> 1 chunk 4;
+      send 1 -> 2 chunk 5;
+    }
+    round {
+      send 8 -> 7 chunk 0;
+      send 7 -> 6 chunk 1;
+      send 6 -> 0 chunk 2;
+    }
+    round {
+      send 0 -> 1 chunk 3;
+      send 1 -> 2 chunk 4;
+      send 2 -> 3 chunk 5;
+    }
+    round {
+      send 7 -> 6 chunk 0;
+      send 6 -> 0 chunk 1;
+      send 0 -> 1 chunk 2;
+    }
+    round {
+      send 1 -> 2 chunk 3;
+      send 2 -> 3 chunk 4;
+      send 3 -> 4 chunk 5;
+    }
+  }
+}

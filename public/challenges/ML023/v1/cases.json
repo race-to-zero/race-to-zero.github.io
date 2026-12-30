@@ -1,0 +1,1127 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML023",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "review",
+  "lifecycle_state": "open",
+  "difficulty": "FRONTIER",
+  "incumbent_provenance": "project_reference",
+  "workstream": "B",
+  "checker_family": "FusionRematDAG",
+  "lean_module": "RaceToZero.Families.FusionRematDAG",
+  "lean_theorem": "RaceToZero.Families.FusionRematDAG.checkFusionRematDAG_sound",
+  "alg_block": "fusion_remat_dag",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Weighted-SRAM MLA forward+backward DAG coupling latent down/up projection, decoupled RoPE key, and dW_down reduction across 3, 4, and 5 token tiles.",
+  "scope_disclaimer": "Discrete MLA training HBM-IO schedule abstraction only; does not verify floating-point attention arithmetic.",
+  "equivalence_audit_note": "Distinct from ML022 (decode-only) and ML052 (QKV+RoPE MHA): ML023 models MLA latent bottleneck training gradients.",
+  "ml_frontier": {
+    "ml_id": "ML023",
+    "priority": "A",
+    "wave": "C",
+    "workstream": "B",
+    "domain_key": "attention_kv_cache",
+    "impact_area": "cheaper_transformer_training",
+    "difficulty": "FRONTIER",
+    "incumbent_provenance": "project_reference",
+    "difficulty_tiers": [
+      "Tier 4",
+      "Tier 5"
+    ],
+    "discovery_levels": [
+      "A",
+      "B"
+    ],
+    "multi_objective_metrics": {
+      "primary": "Modeled fwd+bwd IO cost",
+      "secondary": [
+        "Peak SRAM slots"
+      ]
+    },
+    "generator_id": "wave_c_frontier_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "b42409ff750f7fca5e0731625e1440263cf2fc3f0d275393ce97b9614bd1c445",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML023-1",
+      "difficulty": "ADVANCED",
+      "difficulty_tier": "Tier 3",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 182,
+      "reference_cost": 50,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "FusionRematDAG",
+        "alg_block": "fusion_remat_dag",
+        "num_nodes": 24,
+        "capacity": 12,
+        "allow_recompute": true,
+        "max_instrs": 180,
+        "load_unit_cost": 2,
+        "store_unit_cost": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "size": 1,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [
+              3,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              3,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              6,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              8,
+              7
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 10,
+            "deps": [
+              9,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              10,
+              3
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              4,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              4,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              12,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              14,
+              13
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 16,
+            "deps": [
+              15,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 17,
+            "deps": [
+              16,
+              4,
+              11
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 18,
+            "deps": [
+              5,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 19,
+            "deps": [
+              5,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 20,
+            "deps": [
+              18,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 21,
+            "deps": [
+              20,
+              19
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 22,
+            "deps": [
+              21,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 23,
+            "deps": [
+              22,
+              5,
+              17
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 24,
+        "capacity": 12,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 50 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML023-2",
+      "difficulty": "EXPERT",
+      "difficulty_tier": "Tier 4",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 244,
+      "reference_cost": 54,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "FusionRematDAG",
+        "alg_block": "fusion_remat_dag",
+        "num_nodes": 31,
+        "capacity": 13,
+        "allow_recompute": true,
+        "max_instrs": 221,
+        "load_unit_cost": 2,
+        "store_unit_cost": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "size": 1,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [
+              3,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              3,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              7,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              9,
+              8
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 11,
+            "deps": [
+              10,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 12,
+            "deps": [
+              11,
+              3
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              4,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              4,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              13,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 16,
+            "deps": [
+              15,
+              14
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 17,
+            "deps": [
+              16,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 18,
+            "deps": [
+              17,
+              4,
+              12
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 19,
+            "deps": [
+              5,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 20,
+            "deps": [
+              5,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 21,
+            "deps": [
+              19,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 22,
+            "deps": [
+              21,
+              20
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 23,
+            "deps": [
+              22,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 24,
+            "deps": [
+              23,
+              5,
+              18
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 25,
+            "deps": [
+              6,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 26,
+            "deps": [
+              6,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 27,
+            "deps": [
+              25,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 28,
+            "deps": [
+              27,
+              26
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 29,
+            "deps": [
+              28,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 30,
+            "deps": [
+              29,
+              6,
+              24
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 31,
+        "capacity": 13,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 54 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML023-3",
+      "difficulty": "FRONTIER",
+      "difficulty_tier": "Tier 5",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 306,
+      "reference_cost": 66,
+      "search_space_status": "open",
+      "spec_data": {
+        "verifier_family": "FusionRematDAG",
+        "alg_block": "fusion_remat_dag",
+        "num_nodes": 38,
+        "capacity": 14,
+        "allow_recompute": true,
+        "max_instrs": 262,
+        "load_unit_cost": 2,
+        "store_unit_cost": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 1,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 2,
+            "deps": [],
+            "size": 1,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 3,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 4,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 5,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 6,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 7,
+            "deps": [],
+            "size": 2,
+            "recompute_cost": 0,
+            "is_input": true,
+            "is_output": false
+          },
+          {
+            "id": 8,
+            "deps": [
+              3,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 9,
+            "deps": [
+              3,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 10,
+            "deps": [
+              8,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 11,
+            "deps": [
+              10,
+              9
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 12,
+            "deps": [
+              11,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 13,
+            "deps": [
+              12,
+              3
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 14,
+            "deps": [
+              4,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 15,
+            "deps": [
+              4,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 16,
+            "deps": [
+              14,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 17,
+            "deps": [
+              16,
+              15
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 18,
+            "deps": [
+              17,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 19,
+            "deps": [
+              18,
+              4,
+              13
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 20,
+            "deps": [
+              5,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 21,
+            "deps": [
+              5,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 22,
+            "deps": [
+              20,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 23,
+            "deps": [
+              22,
+              21
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 24,
+            "deps": [
+              23,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 25,
+            "deps": [
+              24,
+              5,
+              19
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 26,
+            "deps": [
+              6,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 27,
+            "deps": [
+              6,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 28,
+            "deps": [
+              26,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 29,
+            "deps": [
+              28,
+              27
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 30,
+            "deps": [
+              29,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 31,
+            "deps": [
+              30,
+              6,
+              25
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 32,
+            "deps": [
+              7,
+              0
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 33,
+            "deps": [
+              7,
+              2
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 34,
+            "deps": [
+              32,
+              1
+            ],
+            "size": 3,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 35,
+            "deps": [
+              34,
+              33
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          },
+          {
+            "id": 36,
+            "deps": [
+              35,
+              1
+            ],
+            "size": 1,
+            "recompute_cost": 1,
+            "is_input": false,
+            "is_output": false
+          },
+          {
+            "id": 37,
+            "deps": [
+              36,
+              7,
+              31
+            ],
+            "size": 2,
+            "recompute_cost": 2,
+            "is_input": false,
+            "is_output": true
+          }
+        ]
+      },
+      "shape": {
+        "num_nodes": 38,
+        "capacity": 14,
+        "allow_recompute": "true"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 66 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML023-1",
+    "ML023-2",
+    "ML023-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

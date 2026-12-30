@@ -1,0 +1,45 @@
+#@sbean version=2
+#@kind alg
+#@race E06
+#@spec_version 1
+#@case E06-1
+#@parent baseline
+alg main {
+  memsched main(capacity: 5, allow_recompute: true) {
+    load(1);
+    load(3);
+    compute(4);
+    compute(5);
+    compute(6);
+    evict(5);
+    compute(7);
+    evict(4);
+    load(2);
+    evict(1);
+    compute(8);
+    evict(2);
+    compute(9);
+    store(7);
+    evict(7);
+    compute(10);
+    evict(9);
+    compute(11);
+    evict(10);
+    compute(12);
+    evict(8);
+    load(7);
+    evict(6);
+    compute(13);
+    evict(7);
+    load(0);
+    evict(3);
+    compute(14);
+    evict(13);
+    compute(15);
+    evict(14);
+    compute(16);
+    store(16);
+    evict(15);
+    compute(17);
+  }
+}

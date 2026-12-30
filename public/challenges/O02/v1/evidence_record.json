@@ -1,0 +1,25 @@
+{
+  "schema_version": "rtz-evidence-record-v1",
+  "race_id": "O02",
+  "version": "v1",
+  "recorded_at_utc": "2026-12-28T22:45:00Z",
+  "scope": "Clean-room Apache-2.0 competitive O02 v1 top-k comparator networks across O02-1 (16,3), O02-2 (32,5), O02-3 (64,8) verified via Knuth 0-1 Principle and compositional TopKCert soundness.",
+  "lean_version": "Lean (version 4.14.0, x86_64-unknown-linux-gnu, commit 410fab728470, Release)",
+  "theorem": "RaceToZero.O02TopK.checkO02Case_sound",
+  "allowed_axioms_observed": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "baseline_total": 663,
+  "improved_total": 429,
+  "recorded_checks": {
+    "reference_executed_ok": true,
+    "baseline_executed_ok": true,
+    "proof_replayed_ok": true,
+    "axioms_clean": true,
+    "independent_readiness_reviewed": true,
+    "reproduction_receipts_verified": false
+  },
+  "human_review_note": "Activated for Stage 2 CPU-only competition under bootstrap_founder_governed by @Chokyotager (39216971) on 2026-12-28T22:45:00Z. Clean-room Apache-2.0 spec; zero gm hold; zero independent multi-org reviewers registered yet."
+}

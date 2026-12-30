@@ -1,0 +1,119 @@
+{
+  "schema_version": "rtz-challenge-tests-v1",
+  "race_id": "N03",
+  "version": "v2",
+  "tests": [
+    {
+      "name": "sbean_baseline_n03_1",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_N03-1.sbean",
+      "expected_cost": 72,
+      "description": "Native .sbean v2 identity baseline for N03-1 (72 block transfers)."
+    },
+    {
+      "name": "sbean_baseline_n03_2",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_N03-2.sbean",
+      "expected_cost": 155,
+      "description": "Native .sbean v2 identity baseline for N03-2 (155 block transfers)."
+    },
+    {
+      "name": "sbean_baseline_n03_3",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_N03-3.sbean",
+      "expected_cost": 297,
+      "description": "Native .sbean v2 identity baseline for N03-3 (297 block transfers)."
+    },
+    {
+      "name": "sbean_improved_n03_1",
+      "kind": "positive",
+      "artifact": "../examples/improved_N03-1.sbean",
+      "expected_cost": 28,
+      "description": "Native .sbean v2 SA-discovered candidate for N03-1 (28 block transfers)."
+    },
+    {
+      "name": "sbean_improved_n03_2",
+      "kind": "positive",
+      "artifact": "../examples/improved_N03-2.sbean",
+      "expected_cost": 62,
+      "description": "Native .sbean v2 SA-discovered candidate for N03-2 (62 block transfers)."
+    },
+    {
+      "name": "sbean_improved_n03_3",
+      "kind": "positive",
+      "artifact": "../examples/improved_N03-3.sbean",
+      "expected_cost": 118,
+      "description": "Native .sbean v2 SA-discovered candidate for N03-3 (118 block transfers)."
+    },
+    {
+      "name": "sbean_duplicate_row",
+      "kind": "negative",
+      "artifact": "duplicate_row.sbean",
+      "expected_result": "reject",
+      "description": "Duplicate row index 14 inside perm must be rejected statically."
+    },
+    {
+      "name": "sbean_out_of_bounds",
+      "kind": "negative",
+      "artifact": "out_of_bounds.sbean",
+      "expected_result": "reject",
+      "description": "Row index 16 out of bounds [0, 15] must be rejected statically."
+    },
+    {
+      "name": "sbean_wrong_length",
+      "kind": "negative",
+      "artifact": "wrong_length.sbean",
+      "expected_result": "reject",
+      "description": "8-row schedule rejected during lowering for 16-row N03-1."
+    },
+    {
+      "name": "sbean_bad_restore",
+      "kind": "negative",
+      "artifact": "bad_restore.sbean",
+      "expected_result": "reject",
+      "description": "Non-identity restore clause rejected fail-closed for N03 v2."
+    },
+    {
+      "name": "sbean_json_disguised",
+      "kind": "negative",
+      "artifact": "json_disguised.sbean",
+      "expected_result": "reject",
+      "description": "Raw JSON payload disguised inside .sbean must be rejected."
+    },
+    {
+      "name": "legacy_duplicate_row",
+      "kind": "negative",
+      "artifact": "duplicate_row.json",
+      "expected_result": "reject",
+      "description": "Legacy regression fixture: duplicate row index 14 must be rejected."
+    },
+    {
+      "name": "legacy_out_of_bounds",
+      "kind": "negative",
+      "artifact": "out_of_bounds.json",
+      "expected_result": "reject",
+      "description": "Legacy regression fixture: row index 16 out of bounds [0, 15] must be rejected."
+    },
+    {
+      "name": "legacy_wrong_length",
+      "kind": "negative",
+      "artifact": "wrong_length.json",
+      "expected_result": "reject",
+      "description": "Legacy regression fixture: 8-row tutorial permutation rejected on 16-row N03-1."
+    },
+    {
+      "name": "legacy_missing_row",
+      "kind": "negative",
+      "artifact": "missing_row.json",
+      "expected_result": "reject",
+      "description": "Legacy regression fixture: 31-row truncated permutation rejected on 32-row N03-2."
+    },
+    {
+      "name": "legacy_underreported_cost",
+      "kind": "negative",
+      "artifact": "underreported_cost.json",
+      "expected_result": "reject",
+      "description": "Legacy regression fixture: claimed cost below exact LRU+reordering total rejected."
+    }
+  ]
+}

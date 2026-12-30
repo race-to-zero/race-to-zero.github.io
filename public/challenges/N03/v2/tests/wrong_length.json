@@ -1,0 +1,18 @@
+{
+  "race_id": "n03-competitive-v2",
+  "spec_version": 2,
+  "parent_id": null,
+  "plan": {
+    "case_id": "N03-1",
+    "order": [
+      0,
+      2,
+      6,
+      3,
+      4,
+      7,
+      1,
+      5
+    ]
+  }
+}

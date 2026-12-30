@@ -1,0 +1,94 @@
+#@sbean version=2
+#@kind alg
+#@race CL01
+#@spec_version 1
+#@case CL01-1
+#@parent none
+alg main {
+  tropdag main(inputs: 10, outputs: 10, semiring: min_plus) {
+    t0 = add(x0, 4);
+    t1 = add(x4, 3);
+    t2 = add(x5, 6);
+    t3 = add(x8, 6);
+    t4 = min(t0, t1);
+    t5 = min(t4, t2);
+    t6 = min(t5, t3);
+    t7 = add(x0, 10);
+    t8 = add(x4, 5);
+    t9 = add(x5, 7);
+    t10 = add(x8, 11);
+    t11 = min(t7, t8);
+    t12 = min(t11, t9);
+    t13 = min(t12, t10);
+    t14 = add(x2, 7);
+    t15 = add(x4, 3);
+    t16 = add(x8, 2);
+    t17 = add(x9, 3);
+    t18 = min(t14, t15);
+    t19 = min(t18, t16);
+    t20 = min(t19, t17);
+    t21 = add(x1, 1);
+    t22 = add(x3, 9);
+    t23 = add(x4, 6);
+    t24 = add(x6, 1);
+    t25 = min(t21, t22);
+    t26 = min(t25, t23);
+    t27 = min(t26, t24);
+    t28 = add(x0, 9);
+    t29 = add(x2, 9);
+    t30 = add(x4, 8);
+    t31 = add(x5, 11);
+    t32 = add(x8, 11);
+    t33 = min(t28, t29);
+    t34 = min(t33, t30);
+    t35 = min(t34, t31);
+    t36 = min(t35, t32);
+    t37 = add(x0, 18);
+    t38 = add(x4, 13);
+    t39 = add(x5, 15);
+    t40 = add(x8, 19);
+    t41 = min(t37, t38);
+    t42 = min(t41, t39);
+    t43 = min(t42, t40);
+    t44 = add(x2, 17);
+    t45 = add(x4, 13);
+    t46 = add(x7, 2);
+    t47 = add(x8, 12);
+    t48 = add(x9, 13);
+    t49 = min(t44, t45);
+    t50 = min(t49, t46);
+    t51 = min(t50, t47);
+    t52 = min(t51, t48);
+    t53 = add(x1, 4);
+    t54 = add(x3, 12);
+    t55 = add(x4, 9);
+    t56 = add(x6, 4);
+    t57 = min(t53, t54);
+    t58 = min(t57, t55);
+    t59 = min(t58, t56);
+    t60 = add(x0, 4);
+    t61 = add(x4, 3);
+    t62 = add(x5, 6);
+    t63 = add(x8, 13);
+    t64 = min(t60, t61);
+    t65 = min(t64, t62);
+    t66 = min(t65, t63);
+    t67 = add(x0, 10);
+    t68 = add(x2, 11);
+    t69 = add(x4, 5);
+    t70 = add(x8, 3);
+    t71 = min(t67, t68);
+    t72 = min(t71, t69);
+    t73 = min(t72, t70);
+    out[0] = t6;
+    out[1] = t13;
+    out[2] = t20;
+    out[3] = t27;
+    out[4] = t36;
+    out[5] = t43;
+    out[6] = t52;
+    out[7] = t59;
+    out[8] = t66;
+    out[9] = t73;
+  }
+}

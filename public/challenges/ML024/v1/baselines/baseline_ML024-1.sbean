@@ -1,0 +1,17 @@
+#@sbean version=2
+#@kind alg
+#@race ML024
+#@spec_version 1
+#@case ML024-1
+#@parent baseline
+alg ml024_1 {
+  tiles band_cover(rows: 14, cols: 14) {
+    tile(0, 4, 0, 4);
+    tile(4, 8, 0, 4);
+    tile(4, 8, 4, 8);
+    tile(8, 12, 4, 8);
+    tile(8, 12, 8, 12);
+    tile(12, 14, 8, 12);
+    tile(12, 14, 12, 14);
+  }
+}

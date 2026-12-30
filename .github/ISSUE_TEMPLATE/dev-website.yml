@@ -1,0 +1,56 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Website / Accessibility / UX Improvement"
+description: Suggest visual, chart, accessibility, mobile layout, or copy improvements on racetozero.dev.
+title: "[dev][website] "
+labels:
+  - dev:feature
+  - status:triage
+  - area:website
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** Report security flaws privately at https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new
+
+        > Note: `src/components/HomePrompt.astro` and `src/styles/global.css` are locked and require explicit founder authorisation to edit.
+        > Participation is unpaid. Points have no monetary value.
+
+  - type: input
+    id: page_ref
+    attributes:
+      label: Page or component
+      placeholder: "e.g. /frontier/, DualFrontierChart.astro, /races/<id>/"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Improvement type
+      options:
+        - Accessibility / keyboard / screen-reader
+        - Chart readability / tabular fallback
+        - Mobile / zoom layout (320px / 390px / 200%)
+        - Clarity / scientific honesty of copy
+        - Performance / static bundle size
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Proposed improvement
+      description: Explain how this preserves honest scientific separation (work records vs GPU timings vs optimiser benchmarks).
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: No secrets or exploit details are attached (use https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new for security reports).
+          required: true
+        - label: I understand participation is unpaid and fake counters/results are never allowed.
+          required: true

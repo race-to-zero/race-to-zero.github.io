@@ -1,0 +1,15 @@
+#@sbean version=2
+#@kind alg
+#@race O03
+#@spec_version 1
+#@case O03-3
+#@parent none
+alg o03_3_base {
+  network topk_net(width: 16, top_k: 16) {
+    cmp(0, 8); cmp(4, 12); cmp(4, 8); cmp(2, 10); cmp(6, 14); cmp(6, 10); cmp(2, 4); cmp(6, 8);
+    cmp(10, 12); cmp(1, 9); cmp(5, 13); cmp(5, 9); cmp(3, 11); cmp(7, 15); cmp(7, 11); cmp(3, 5);
+    cmp(7, 9); cmp(11, 13); cmp(1, 2); cmp(3, 4); cmp(5, 6); cmp(7, 8); cmp(9, 10); cmp(11, 12);
+    cmp(13, 14); cmp(0, 1); cmp(2, 3); cmp(4, 5); cmp(6, 7); cmp(8, 9); cmp(10, 11); cmp(12, 13);
+    cmp(14, 15);
+  }
+}

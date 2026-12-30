@@ -1,0 +1,22 @@
+#@sbean version=2
+#@kind alg
+#@race ML081
+#@spec_version 1
+#@case ML081-3
+#@parent baseline
+alg ml081_3 {
+  groups moe_pack(num_groups: 12) {
+    group(0, actual: 2, tile_height: 4, tile_count: 1);
+    group(1, actual: 37, tile_height: 8, tile_count: 5);
+    group(2, actual: 5, tile_height: 8, tile_count: 1);
+    group(3, actual: 0, tile_height: 4, tile_count: 0);
+    group(4, actual: 63, tile_height: 64, tile_count: 1);
+    group(5, actual: 14, tile_height: 16, tile_count: 1);
+    group(6, actual: 28, tile_height: 4, tile_count: 7);
+    group(7, actual: 9, tile_height: 4, tile_count: 3);
+    group(8, actual: 55, tile_height: 8, tile_count: 7);
+    group(9, actual: 0, tile_height: 4, tile_count: 0);
+    group(10, actual: 19, tile_height: 4, tile_count: 5);
+    group(11, actual: 41, tile_height: 4, tile_count: 11);
+  }
+}

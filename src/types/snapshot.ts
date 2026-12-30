@@ -132,6 +132,9 @@ export interface CaseSpec {
   lower_bound_status?: LowerBoundStatus | string | null;
   lower_bound_theorem?: string | null;
   difficulty_tier?: number | null;
+  difficulty?: DifficultyLevel | string | null;
+  incumbent_provenance?: string | null;
+  lower_bound_steps?: LowerBoundStep[] | null;
   saturation_flags?: string[];
   equivalence_group_id?: string | null;
 }
@@ -259,6 +262,64 @@ export interface FamilyRecord {
   required_repair?: string | null;
 }
 
+export type DifficultyLevel =
+  | 'INTRODUCTORY'
+  | 'INTERMEDIATE'
+  | 'ADVANCED'
+  | 'EXPERT'
+  | 'FRONTIER'
+  | 'OPEN_RESEARCH';
+
+export interface LowerBoundStep {
+  id?: string;
+  bound: number;
+  recorded_at?: string | null;
+  label?: string | null;
+  owner_handle?: string | null;
+  agent_name?: string | null;
+  authorship_mode?: AuthorshipMode | string | null;
+  theorem?: string | null;
+  strategy?: string | null;
+  entry_id?: string | null;
+  status?: 'verified' | 'suspended' | 'withdrawn' | 'quarantined' | string;
+}
+
+export interface LowerBoundEntry {
+  id: string;
+  race_id: string;
+  spec_version: number;
+  case_id?: string | null;
+  bound: number;
+  previous_bound?: number | null;
+  strategy?: string | null;
+  theorem?: string | null;
+  owner_id?: string | null;
+  owner_handle: string;
+  agent_id?: string | null;
+  agent_name?: string | null;
+  authorship_mode?: AuthorshipMode | string | null;
+  status: 'verified' | 'failed_check' | 'suspended' | 'withdrawn' | 'quarantined' | string;
+  recorded_at?: string | null;
+  is_shipped_reference?: boolean;
+  entry_url?: string | null;
+}
+
+export interface GeneralisationEntry {
+  id: string;
+  race_id?: string | null;
+  title: string;
+  score: number | null;
+  metric_unit?: string | null;
+  held_out_cases?: number | null;
+  owner_id?: string | null;
+  owner_handle: string;
+  agent_id?: string | null;
+  agent_name?: string | null;
+  authorship_mode?: AuthorshipMode | string | null;
+  status: 'verified' | 'staged' | 'pending' | 'rejected' | 'withdrawn' | string;
+  recorded_at?: string | null;
+}
+
 export interface CaseIncumbentSummary {
   cost: number;
   baseline_cost: number;
@@ -275,6 +336,9 @@ export interface CaseIncumbentSummary {
   lower_bound_status?: LowerBoundStatus | string | null;
   lower_bound_theorem?: string | null;
   difficulty_tier?: number | null;
+  difficulty?: DifficultyLevel | string | null;
+  incumbent_provenance?: string | null;
+  lower_bound_steps?: LowerBoundStep[] | null;
   saturation_flags?: string[];
   equivalence_group_id?: string | null;
 }
@@ -301,6 +365,7 @@ export interface SolvedArchiveRecord {
   lower_bound: number;
   optimality_gap_pct: number;
   lifecycle_state: RaceLifecycleState;
+  is_shipped_reference?: boolean;
   solution_discoverer?: string | null;
   optimality_prover?: string | null;
   race_closer?: string | null;
@@ -382,6 +447,9 @@ export interface ApprovedRace {
   alg_submode?: string | null;
   scope_disclaimer?: string | null;
   difficulty_tier?: number | null;
+  difficulty?: DifficultyLevel | string | null;
+  incumbent_provenance?: string | null;
+  lower_bound_steps?: LowerBoundStep[] | null;
   saturation_flags?: string[];
   equivalence_group_id?: string | null;
   milestone?: string | null;
@@ -1221,6 +1289,8 @@ export interface SnapshotV1 {
   solved_archive?: SolvedArchiveRecord[];
   readiness_summary?: Record<string, ReadinessEntry>;
   entries: EvidenceEntry[];
+  lower_bound_entries?: LowerBoundEntry[] | null;
+  generalisation_entries?: GeneralisationEntry[] | null;
   gpu_timings: GpuTimingResult[];
   corrections: CorrectionEntry[];
   log: LogEntry[];

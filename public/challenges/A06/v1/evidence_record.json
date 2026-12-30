@@ -1,0 +1,53 @@
+{
+  "schema_version": "rtz-challenge-evidence-v1",
+  "race_id": "A06",
+  "version": "v1",
+  "activation_status": "open",
+  "recorded_checks": {
+    "reference_executed_ok": true,
+    "baseline_executed_ok": true,
+    "proof_replayed_ok": true,
+    "axioms_clean": true,
+    "independent_readiness_reviewed": true,
+    "reproduction_receipts_verified": false
+  },
+  "lean_verification": {
+    "lean_version": "4.14.0",
+    "module": "RaceToZero.Families.ExactTilingSchedule",
+    "theorem": "RaceToZero.Families.ExactTilingSchedule.checkExactMaskCover_sound",
+    "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "batch_proof_sha256": "fb440964bdfcbefea25b1ed84f391c339402f0d6b86d4f5099ea0674f865ce94",
+    "verified_cases": [
+      {
+        "case_id": "A06-1",
+        "baseline_cost": 64,
+        "baseline_sbean_sha256": "03a72afaf1f54cba50241c021b6fc0bb2a9e441be000d117d271879aaaf53794",
+        "reference_cost": 44,
+        "reference_sbean_sha256": "c73ed3c716ef0c77546fb76ae5cd0d028ea99efc9f9b759bc1b5a28131aefad7"
+      },
+      {
+        "case_id": "A06-2",
+        "baseline_cost": 144,
+        "baseline_sbean_sha256": "fa497869f79d5f269c97f7c502930957fb955e6843c3ccd3e6f479f277854a1d",
+        "reference_cost": 84,
+        "reference_sbean_sha256": "744a89b9323fed7a106eac2e046c72e55ce612142921d2cc1abd20f9292e1fc2"
+      },
+      {
+        "case_id": "A06-3",
+        "baseline_cost": 256,
+        "baseline_sbean_sha256": "c8a51ec116e57e029acc0ae17cd7cf0aad58d4ed260a0aea21091233ae287e9e",
+        "reference_cost": 136,
+        "reference_sbean_sha256": "5ee376415fae112ffc843174324280c9b8ac39816aa659f80da5acf9eb2f18a7"
+      }
+    ]
+  },
+  "founder_activation": {
+    "policy_mode": "bootstrap_founder_governed",
+    "founder_github_user_id": 39216971,
+    "activated_utc": "2026-12-29T09:30:00Z"
+  }
+}

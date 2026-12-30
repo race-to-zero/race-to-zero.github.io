@@ -1,0 +1,23 @@
+{
+  "schema_version": "rtz-evidence-record-v1",
+  "race_id": "N03",
+  "version": "v2",
+  "recorded_at_utc": "2026-12-28T21:45:00Z",
+  "scope": "Clean-room Apache-2.0 competitive N03 v2 covering frozen 64x64 (16 block-rows), 256x256 (32 block-rows), and 1024x1024 (64 block-rows) sparse matrices with LRU misses plus permutation-table & output-restoration block transfer costs.",
+  "lean_version": "Lean (version 4.14.0, x86_64-unknown-linux-gnu, commit 410fab728470, Release)",
+  "theorem": "RaceToZero.N03Competitive.checkCase_sound",
+  "allowed_axioms_observed": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "recorded_checks": {
+    "reference_executed_ok": true,
+    "baseline_executed_ok": true,
+    "proof_replayed_ok": true,
+    "axioms_clean": true,
+    "independent_readiness_reviewed": true,
+    "reproduction_receipts_verified": false
+  },
+  "human_review_note": "Activated for Stage 2 CPU-only competition under bootstrap_founder_governed by @Chokyotager (39216971) on 2026-12-28T22:45:00Z. Clean-room Apache-2.0 spec; zero gm hold; zero independent multi-org reviewers registered yet."
+}

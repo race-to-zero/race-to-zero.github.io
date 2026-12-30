@@ -1,0 +1,56 @@
+{
+  "schema_version": "rtz-challenge-tests-v1",
+  "race_id": "CL13",
+  "version": "v1",
+  "tests": [
+    {
+      "name": "baseline_cl13-1",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_CL13-1.sbean",
+      "expected_cost": 28,
+      "description": "Frozen bubble-sort comparator baseline for CL13-1 (N=8)."
+    },
+    {
+      "name": "baseline_cl13-2",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_CL13-2.sbean",
+      "expected_cost": 45,
+      "description": "Frozen bubble-sort comparator baseline for CL13-2 (N=10)."
+    },
+    {
+      "name": "baseline_cl13-3",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_CL13-3.sbean",
+      "expected_cost": 66,
+      "description": "Frozen bubble-sort comparator baseline for CL13-3 (N=12)."
+    },
+    {
+      "name": "reference_cl13-1",
+      "kind": "positive",
+      "artifact": "../examples/reference_CL13-1.sbean",
+      "expected_cost": 22,
+      "description": "Odd-even/bitonic stable sorting network reference for CL13-1 (N=8)."
+    },
+    {
+      "name": "reference_cl13-2",
+      "kind": "positive",
+      "artifact": "../examples/reference_CL13-2.sbean",
+      "expected_cost": 35,
+      "description": "Odd-even/bitonic stable sorting network reference for CL13-2 (N=10)."
+    },
+    {
+      "name": "reference_cl13-3",
+      "kind": "positive",
+      "artifact": "../examples/reference_CL13-3.sbean",
+      "expected_cost": 47,
+      "description": "Odd-even/bitonic stable sorting network reference for CL13-3 (N=12)."
+    },
+    {
+      "name": "invalid_case1",
+      "kind": "negative",
+      "artifact": "invalid_case1.sbean",
+      "expected_result": "reject",
+      "description": "Truncated comparator network failing 0-1 stable sort check on CL13-1."
+    }
+  ]
+}

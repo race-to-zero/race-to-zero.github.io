@@ -1,0 +1,70 @@
+#@sbean version=2
+#@kind alg
+#@race L03
+#@spec_version 1
+#@case L03-3
+#@parent none
+alg main {
+  bitdag main(inputs: 6, outputs: 4, cost_mode: total) {
+    t0 = not(x0);
+    t1 = not(x1);
+    t2 = and(t0, t1);
+    t3 = and(x0, t1);
+    t4 = and(t0, x1);
+    t5 = and(x0, x1);
+    t6 = xor(x2, x3);
+    t7 = and(t2, x2);
+    t8 = and(t3, x3);
+    t9 = or(t7, t8);
+    t10 = and(t4, x2);
+    t11 = and(t5, t6);
+    t12 = or(t10, t11);
+    t13 = or(t9, t12);
+    t14 = not(x0);
+    t15 = not(x1);
+    t16 = and(t14, t15);
+    t17 = and(x0, t15);
+    t18 = and(t14, x1);
+    t19 = and(x0, x1);
+    t20 = xor(x3, x4);
+    t21 = and(t16, x3);
+    t22 = and(t17, x4);
+    t23 = or(t21, t22);
+    t24 = and(t18, x2);
+    t25 = and(t19, t20);
+    t26 = or(t24, t25);
+    t27 = or(t23, t26);
+    t28 = not(x0);
+    t29 = not(x1);
+    t30 = and(t28, t29);
+    t31 = and(x0, t29);
+    t32 = and(t28, x1);
+    t33 = and(x0, x1);
+    t34 = xor(x4, x5);
+    t35 = and(t30, x4);
+    t36 = and(t31, x5);
+    t37 = or(t35, t36);
+    t38 = and(t32, x2);
+    t39 = and(t33, t34);
+    t40 = or(t38, t39);
+    t41 = or(t37, t40);
+    t42 = not(x0);
+    t43 = not(x1);
+    t44 = and(t42, t43);
+    t45 = and(x0, t43);
+    t46 = and(t42, x1);
+    t47 = and(x0, x1);
+    t48 = xor(x5, x2);
+    t49 = and(t44, x5);
+    t50 = and(t45, x2);
+    t51 = or(t49, t50);
+    t52 = and(t46, x2);
+    t53 = and(t47, t48);
+    t54 = or(t52, t53);
+    t55 = or(t51, t54);
+    out[0] = t13;
+    out[1] = t27;
+    out[2] = t41;
+    out[3] = t55;
+  }
+}

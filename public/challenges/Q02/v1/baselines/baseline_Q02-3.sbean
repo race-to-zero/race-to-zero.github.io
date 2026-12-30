@@ -1,0 +1,52 @@
+#@sbean version=2
+#@kind alg
+#@race Q02
+#@spec_version 1
+#@case Q02-3
+#@parent none
+alg main {
+  bitdag main(inputs: 8, outputs: 8, cost_mode: total) {
+    t0 = not(x0);
+    t1 = and(x1, t0);
+    t2 = or(x0, x1);
+    t3 = not(t2);
+    t4 = and(x2, t3);
+    t5 = or(x0, x1);
+    t6 = or(t5, x2);
+    t7 = not(t6);
+    t8 = and(x3, t7);
+    t9 = or(x0, x1);
+    t10 = or(t9, x2);
+    t11 = or(t10, x3);
+    t12 = not(t11);
+    t13 = and(x4, t12);
+    t14 = or(x0, x1);
+    t15 = or(t14, x2);
+    t16 = or(t15, x3);
+    t17 = or(t16, x4);
+    t18 = not(t17);
+    t19 = and(x5, t18);
+    t20 = or(x0, x1);
+    t21 = or(t20, x2);
+    t22 = or(t21, x3);
+    t23 = or(t22, x4);
+    t24 = or(t23, x5);
+    t25 = not(t24);
+    t26 = and(x6, t25);
+    t27 = or(x0, x1);
+    t28 = or(t27, x2);
+    t29 = or(t28, x3);
+    t30 = or(t29, x4);
+    t31 = or(t30, x5);
+    t32 = or(t31, x6);
+    t33 = or(t32, x7);
+    out[0] = x0;
+    out[1] = t1;
+    out[2] = t4;
+    out[3] = t8;
+    out[4] = t13;
+    out[5] = t19;
+    out[6] = t26;
+    out[7] = t33;
+  }
+}

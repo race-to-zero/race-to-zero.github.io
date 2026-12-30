@@ -1,0 +1,71 @@
+#@sbean version=2
+#@kind alg
+#@race ML069
+#@spec_version 1
+#@case ML069-3
+#@parent baseline
+alg main {
+  dag expr(inputs: 14, outputs: 14) {
+    node t0 = sub(in[0], in[1]);
+    node t1 = sub(in[2], in[3]);
+    node t2 = add(in[0], in[1]);
+    node t3 = sub(in[4], in[5]);
+    node t4 = add(in[2], in[3]);
+    node t5 = sub(in[6], in[7]);
+    node t6 = add(in[4], in[5]);
+    node t7 = sub(in[8], in[9]);
+    node t8 = add(in[6], in[7]);
+    node t9 = sub(t0, t0);
+    node t10 = sub(t9, t0);
+    node t11 = add(t0, in[2]);
+    node t12 = sub(t0, t0);
+    node t13 = sub(t12, t0);
+    node t14 = sub(t13, t1);
+    node t15 = add(t0, t1);
+    node t16 = add(t15, in[4]);
+    node t17 = sub(t2, t1);
+    node t18 = sub(t17, t3);
+    node t19 = add(t1, t2);
+    node t20 = add(t19, t3);
+    node t21 = add(t20, in[6]);
+    node t22 = sub(t4, t0);
+    node t23 = sub(t22, t3);
+    node t24 = sub(t23, t5);
+    node t25 = add(t0, t3);
+    node t26 = add(t25, t4);
+    node t27 = add(t26, t5);
+    node t28 = add(t27, in[8]);
+    node t29 = sub(t6, t0);
+    node t30 = sub(t29, t1);
+    node t31 = sub(t30, t5);
+    node t32 = sub(t31, t7);
+    node t33 = add(t0, t1);
+    node t34 = add(t33, t5);
+    node t35 = add(t34, t6);
+    node t36 = add(t35, t7);
+    node t37 = add(t36, in[10]);
+    node t38 = add(t8, in[11]);
+    node t39 = sub(t38, t0);
+    node t40 = sub(t39, t1);
+    node t41 = sub(t40, t3);
+    node t42 = sub(t41, t7);
+    node t43 = sub(t42, in[10]);
+    node t44 = add(t0, t1);
+    node t45 = add(t44, t3);
+    node t46 = add(t45, t7);
+    node t47 = add(t46, t8);
+    node t48 = add(t47, in[10]);
+    node t49 = add(t48, in[12]);
+    node t50 = sub(t49, in[11]);
+    node t51 = add(in[8], in[9]);
+    node t52 = add(t51, in[11]);
+    node t53 = add(t52, in[13]);
+    node t54 = sub(t53, t0);
+    node t55 = sub(t54, t1);
+    node t56 = sub(t55, t3);
+    node t57 = sub(t56, t5);
+    node t58 = sub(t57, in[10]);
+    node t59 = sub(t58, in[12]);
+    out [in[0], t10, t11, t14, t16, t18, t21, t24, t28, t32, t37, t43, t50, t59];
+  }
+}

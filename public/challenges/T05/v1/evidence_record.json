@@ -1,0 +1,52 @@
+{
+  "schema_version": "rtz-challenge-evidence-v1",
+  "race_id": "T05",
+  "version": "v1",
+  "activation_status": "open",
+  "recorded_checks": {
+    "reference_executed_ok": true,
+    "baseline_executed_ok": true,
+    "proof_replayed_ok": true,
+    "axioms_clean": true,
+    "independent_readiness_reviewed": false,
+    "reproduction_receipts_verified": false
+  },
+  "lean_verification": {
+    "lean_version": "4.14.0",
+    "module": "RaceToZero.Families.MemorySchedule",
+    "theorem": "RaceToZero.Families.MemorySchedule.checkMemSchedule_sound",
+    "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "verified_cases": [
+      {
+        "case_id": "T05-1",
+        "baseline_cost": 211,
+        "baseline_sbean_sha256": "6ee51d8567029b4099c66ca5527480a7e28ad81d3aac1a8ead9f73e816df1816",
+        "reference_cost": 40,
+        "reference_sbean_sha256": "f2ef142caf25fa2dc84d55a33fcf9b09248859d2a0b3fcedd7a249fdca5d22ca"
+      },
+      {
+        "case_id": "T05-2",
+        "baseline_cost": 305,
+        "baseline_sbean_sha256": "74fa21b6d49a2b0e5ab763cfc2f1236779fe10b4e7c2fa7839da56ef4f05fde2",
+        "reference_cost": 31,
+        "reference_sbean_sha256": "fe2f74ceaa7c0bc3dc62145e7c82a7ff6f82afbe238ca9dfa7a201c9f0b52226"
+      },
+      {
+        "case_id": "T05-3",
+        "baseline_cost": 394,
+        "baseline_sbean_sha256": "3d20c8a27bcf1eba35c73f2d0152ad53b1834b2ab29bc252b96dbf30534d175b",
+        "reference_cost": 26,
+        "reference_sbean_sha256": "4fb7103e634e9e48f858440c18b274eb370722002c4caaa1a174db30bb6f4318"
+      }
+    ]
+  },
+  "founder_activation": {
+    "policy_mode": "bootstrap_founder_governed",
+    "founder_github_user_id": 39216971,
+    "activated_utc": "2026-12-29T16:00:00Z"
+  }
+}

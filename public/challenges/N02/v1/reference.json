@@ -1,0 +1,215 @@
+{
+  "race_id": "N02",
+  "case_id": "N02-1",
+  "cost": 14,
+  "ops": [
+    {
+      "op": "const",
+      "value": 8
+    },
+    {
+      "op": "mul",
+      "lhs": 2,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 7
+    },
+    {
+      "op": "add",
+      "lhs": 3,
+      "rhs": 4
+    },
+    {
+      "op": "mul",
+      "lhs": 5,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 6
+    },
+    {
+      "op": "add",
+      "lhs": 6,
+      "rhs": 7
+    },
+    {
+      "op": "mul",
+      "lhs": 8,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 5
+    },
+    {
+      "op": "add",
+      "lhs": 9,
+      "rhs": 10
+    },
+    {
+      "op": "mul",
+      "lhs": 11,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 4
+    },
+    {
+      "op": "add",
+      "lhs": 12,
+      "rhs": 13
+    },
+    {
+      "op": "mul",
+      "lhs": 14,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 3
+    },
+    {
+      "op": "add",
+      "lhs": 15,
+      "rhs": 16
+    },
+    {
+      "op": "mul",
+      "lhs": 17,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 2
+    },
+    {
+      "op": "add",
+      "lhs": 18,
+      "rhs": 19
+    },
+    {
+      "op": "mul",
+      "lhs": 20,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 1
+    },
+    {
+      "op": "add",
+      "lhs": 21,
+      "rhs": 22
+    },
+    {
+      "op": "const",
+      "value": 7
+    },
+    {
+      "op": "mul",
+      "lhs": 24,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 8
+    },
+    {
+      "op": "add",
+      "lhs": 25,
+      "rhs": 26
+    },
+    {
+      "op": "mul",
+      "lhs": 27,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 5
+    },
+    {
+      "op": "add",
+      "lhs": 28,
+      "rhs": 29
+    },
+    {
+      "op": "mul",
+      "lhs": 30,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 6
+    },
+    {
+      "op": "add",
+      "lhs": 31,
+      "rhs": 32
+    },
+    {
+      "op": "mul",
+      "lhs": 33,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 3
+    },
+    {
+      "op": "add",
+      "lhs": 34,
+      "rhs": 35
+    },
+    {
+      "op": "mul",
+      "lhs": 36,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 4
+    },
+    {
+      "op": "add",
+      "lhs": 37,
+      "rhs": 38
+    },
+    {
+      "op": "mul",
+      "lhs": 39,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 1
+    },
+    {
+      "op": "add",
+      "lhs": 40,
+      "rhs": 41
+    },
+    {
+      "op": "mul",
+      "lhs": 42,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 2
+    },
+    {
+      "op": "add",
+      "lhs": 43,
+      "rhs": 44
+    }
+  ],
+  "out": [
+    23,
+    45
+  ]
+}

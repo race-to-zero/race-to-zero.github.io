@@ -4,7 +4,7 @@
   "version": "v1",
   "spec_version": 1,
   "activation_status": "open",
-  "lifecycle_state": "open",
+  "lifecycle_state": "optimal",
   "checker_family": "CertifiedPolyApprox",
   "lean_module": "RaceToZero.Families.CertifiedPolyApprox",
   "lean_theorem": "RaceToZero.Families.CertifiedPolyApprox.checkPolyApproxSchedule_sound",
@@ -49,7 +49,7 @@
       "difficulty_tier": "Tier 3",
       "baseline_cost": 10,
       "reference_cost": 8,
-      "search_space_status": "open",
+      "search_space_status": "formally_optimal",
       "spec_data": {
         "verifier_family": "CertifiedPolyApprox",
         "alg_block": "poly_approx",
@@ -81,20 +81,20 @@
         "max_matmuls": 16,
         "odd_only": "true"
       },
-      "lifecycle_state": "open",
-      "headroom_status": "HEADROOM_DEMONSTRATED",
-      "headroom_note": "Strict improvement over shipped reference (8 -> 6) verified locally (Non-stationary Muon quintic/cubic polynomial composition strictly reducing certified matmul cost.).",
-      "bot_eligible": true,
-      "lower_bound": null,
-      "lower_bound_status": "unknown",
-      "lower_bound_theorem": null
+      "lifecycle_state": "optimal",
+      "headroom_status": "PROVEN_OPTIMAL",
+      "headroom_note": "Formally proved optimal in pure core Lean 4.14.0 (upper = lower = 5; Exact rational Lagrange-annihilation interval-ratio DP in pure core Lean 4.14.0 via checkPolyOptLowerBound_sound (ML061-1 PR #1033 incumbent = 5; scoped strictly to sequential oddOnly=true, maxDegree=9 composition; outside contract, degree-9 Paterson-Stockmeyer evaluates in 4 matmuls with error <= 0.048252720 <= 0.05).). Community contributor points preserved (PR #1033).",
+      "bot_eligible": false,
+      "lower_bound": 5,
+      "lower_bound_status": "proved",
+      "lower_bound_theorem": "RaceToZero.Families.PolyApproxLowerBound.ml061_1_lower_bound_5"
     },
     {
       "case_id": "ML061-2",
       "difficulty_tier": "Tier 4",
       "baseline_cost": 12,
       "reference_cost": 11,
-      "search_space_status": "open",
+      "search_space_status": "formally_optimal",
       "spec_data": {
         "verifier_family": "CertifiedPolyApprox",
         "alg_block": "poly_approx",
@@ -126,20 +126,20 @@
         "max_matmuls": 18,
         "odd_only": "true"
       },
-      "lifecycle_state": "open",
-      "headroom_status": "HEADROOM_DEMONSTRATED",
-      "headroom_note": "Strict improvement over shipped reference (11 -> 8) verified locally (Non-stationary Muon quintic/cubic polynomial composition strictly reducing certified matmul cost.).",
-      "bot_eligible": true,
-      "lower_bound": null,
-      "lower_bound_status": "unknown",
-      "lower_bound_theorem": null
+      "lifecycle_state": "optimal",
+      "headroom_status": "PROVEN_OPTIMAL",
+      "headroom_note": "Formally proved optimal in pure core Lean 4.14.0 (upper = lower = 5; Exact rational Lagrange-annihilation interval-ratio DP in pure core Lean 4.14.0 via checkPolyOptLowerBound_sound (ML061-2 PR #1036 incumbent = 5; scoped strictly to sequential oddOnly=true, maxDegree=9 composition).). Community contributor points preserved (PR #1036).",
+      "bot_eligible": false,
+      "lower_bound": 5,
+      "lower_bound_status": "proved",
+      "lower_bound_theorem": "RaceToZero.Families.PolyApproxLowerBound.ml061_2_lower_bound_5"
     },
     {
       "case_id": "ML061-3",
       "difficulty_tier": "Frontier",
       "baseline_cost": 14,
       "reference_cost": 12,
-      "search_space_status": "open",
+      "search_space_status": "formally_optimal",
       "spec_data": {
         "verifier_family": "CertifiedPolyApprox",
         "alg_block": "poly_approx",
@@ -171,22 +171,18 @@
         "max_matmuls": 20,
         "odd_only": "true"
       },
-      "lifecycle_state": "open",
-      "headroom_status": "HEADROOM_DEMONSTRATED",
-      "headroom_note": "Strict improvement over shipped reference (12 -> 9) verified locally (Non-stationary Muon quintic/cubic polynomial composition strictly reducing certified matmul cost.).",
-      "bot_eligible": true,
-      "lower_bound": null,
-      "lower_bound_status": "unknown",
-      "lower_bound_theorem": null
+      "lifecycle_state": "optimal",
+      "headroom_status": "PROVEN_OPTIMAL",
+      "headroom_note": "Formally proved optimal in pure core Lean 4.14.0 (upper = lower = 7; Exact rational Lagrange-annihilation interval-ratio DP in pure core Lean 4.14.0 via checkPolyOptLowerBound_sound (ML061-3 PR #1034 incumbent = 7; narrow margin +0.0012779229 vs eps=0.10; scoped strictly to sequential oddOnly=true, maxDegree=9 composition).). Community contributor points preserved (PR #1034).",
+      "bot_eligible": false,
+      "lower_bound": 7,
+      "lower_bound_status": "proved",
+      "lower_bound_theorem": "RaceToZero.Families.PolyApproxLowerBound.ml061_3_lower_bound_7"
     }
   ],
-  "headroom_status": "HEADROOM_DEMONSTRATED",
-  "bot_eligible": true,
-  "assignable_case_ids": [
-    "ML061-1",
-    "ML061-2",
-    "ML061-3"
-  ],
-  "lower_bound": null,
-  "lower_bound_status": "unknown"
+  "headroom_status": "PROVEN_OPTIMAL",
+  "bot_eligible": false,
+  "assignable_case_ids": [],
+  "lower_bound": 17,
+  "lower_bound_status": "proved"
 }

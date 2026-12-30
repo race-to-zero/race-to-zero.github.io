@@ -1,0 +1,55 @@
+#@sbean version=2
+#@kind alg
+#@race G05
+#@spec_version 1
+#@case G05-1
+#@parent baseline
+alg main {
+  tropdag main(inputs: 6, outputs: 6, semiring: min_plus) {
+    t0 = add(x0, 8);
+    t1 = add(x1, 7);
+    t2 = add(x2, 7);
+    t3 = add(x5, 5);
+    t4 = min(t0, t1);
+    t5 = min(t4, t2);
+    t6 = min(t5, t3);
+    t7 = add(x0, 6);
+    t8 = add(x3, 6);
+    t9 = add(x4, 4);
+    t10 = add(x5, 6);
+    t11 = min(t7, t8);
+    t12 = min(t11, t9);
+    t13 = min(t12, t10);
+    t14 = add(x2, 2);
+    t15 = add(x3, 7);
+    t16 = add(x5, 2);
+    t17 = min(t0, t14);
+    t18 = min(t17, t15);
+    t19 = min(t18, t16);
+    t20 = add(x0, 13);
+    t21 = add(x1, 12);
+    t22 = add(x2, 12);
+    t23 = add(x5, 10);
+    t24 = min(t20, t21);
+    t25 = min(t24, t22);
+    t26 = min(t25, t23);
+    t27 = add(x2, 4);
+    t28 = add(x3, 10);
+    t29 = add(x5, 4);
+    t30 = min(t7, t27);
+    t31 = min(t30, t28);
+    t32 = min(t31, t29);
+    t33 = add(x1, 9);
+    t34 = add(x2, 10);
+    t35 = add(x5, 7);
+    t36 = min(t0, t33);
+    t37 = min(t36, t34);
+    t38 = min(t37, t35);
+    out[0] = t13;
+    out[1] = t13;
+    out[2] = t19;
+    out[3] = t26;
+    out[4] = t32;
+    out[5] = t38;
+  }
+}

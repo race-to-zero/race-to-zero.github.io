@@ -1,0 +1,12 @@
+#@sbean version=2
+#@kind alg
+#@race ML031
+#@spec_version 1
+#@case ML031-1
+#@parent baseline
+alg main {
+  fusion_remat_dag plan(capacity: 15, allow_recompute: true) {
+    load(0);
+    compute(23);
+  }
+}

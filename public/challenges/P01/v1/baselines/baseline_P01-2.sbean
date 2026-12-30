@@ -1,0 +1,122 @@
+#@sbean version=2
+#@kind alg
+#@race P01
+#@spec_version 1
+#@case P01-2
+#@parent none
+alg main {
+  commsched plan(ranks: 8, chunks: 4) {
+    round {
+      reduce 1 -> 2 chunk 0;
+      reduce 2 -> 3 chunk 1;
+    }
+    round {
+      reduce 3 -> 7 chunk 2;
+      reduce 7 -> 6 chunk 3;
+    }
+    round {
+      reduce 2 -> 3 chunk 0;
+      reduce 3 -> 7 chunk 1;
+    }
+    round {
+      reduce 7 -> 6 chunk 2;
+      reduce 6 -> 5 chunk 3;
+    }
+    round {
+      reduce 3 -> 7 chunk 0;
+      reduce 7 -> 6 chunk 1;
+    }
+    round {
+      reduce 6 -> 5 chunk 2;
+      reduce 5 -> 4 chunk 3;
+    }
+    round {
+      reduce 7 -> 6 chunk 0;
+      reduce 6 -> 5 chunk 1;
+    }
+    round {
+      reduce 5 -> 4 chunk 2;
+      reduce 4 -> 0 chunk 3;
+    }
+    round {
+      reduce 6 -> 5 chunk 0;
+      reduce 5 -> 4 chunk 1;
+    }
+    round {
+      reduce 4 -> 0 chunk 2;
+      reduce 0 -> 1 chunk 3;
+    }
+    round {
+      reduce 5 -> 4 chunk 0;
+      reduce 4 -> 0 chunk 1;
+    }
+    round {
+      reduce 0 -> 1 chunk 2;
+      reduce 1 -> 2 chunk 3;
+    }
+    round {
+      reduce 4 -> 0 chunk 0;
+      reduce 0 -> 1 chunk 1;
+    }
+    round {
+      reduce 1 -> 2 chunk 2;
+      reduce 2 -> 3 chunk 3;
+    }
+    round {
+      send 0 -> 1 chunk 0;
+      send 1 -> 2 chunk 1;
+    }
+    round {
+      send 2 -> 3 chunk 2;
+      send 3 -> 7 chunk 3;
+    }
+    round {
+      send 1 -> 2 chunk 0;
+      send 2 -> 3 chunk 1;
+    }
+    round {
+      send 3 -> 7 chunk 2;
+      send 7 -> 6 chunk 3;
+    }
+    round {
+      send 2 -> 3 chunk 0;
+      send 3 -> 7 chunk 1;
+    }
+    round {
+      send 7 -> 6 chunk 2;
+      send 6 -> 5 chunk 3;
+    }
+    round {
+      send 3 -> 7 chunk 0;
+      send 7 -> 6 chunk 1;
+    }
+    round {
+      send 6 -> 5 chunk 2;
+      send 5 -> 4 chunk 3;
+    }
+    round {
+      send 7 -> 6 chunk 0;
+      send 6 -> 5 chunk 1;
+    }
+    round {
+      send 5 -> 4 chunk 2;
+      send 4 -> 0 chunk 3;
+    }
+    round {
+      send 6 -> 5 chunk 0;
+      send 5 -> 4 chunk 1;
+    }
+    round {
+      send 4 -> 0 chunk 2;
+      send 0 -> 1 chunk 3;
+    }
+    round {
+      send 5 -> 4 chunk 0;
+      send 4 -> 0 chunk 1;
+    }
+    round {
+      send 0 -> 1 chunk 2;
+      send 1 -> 2 chunk 3;
+    }
+  }
+}

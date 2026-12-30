@@ -1,0 +1,47 @@
+#@sbean version=2
+#@kind alg
+#@race ML065
+#@spec_version 1
+#@case ML065-1
+#@parent baseline
+alg main {
+  fusion_remat_dag plan(capacity: 13, allow_recompute: true) {
+    load(1);
+    compute(4);
+    load(2);
+    compute(5);
+    store(5);
+    load(3);
+    compute(6);
+    store(6);
+    compute(7);
+    evict(4);
+    load(0);
+    evict(2);
+    evict(3);
+    evict(5);
+    compute(8);
+    store(8);
+    evict(0);
+    load(10);
+    evict(1);
+    compute(13);
+    evict(7);
+    load(11);
+    compute(14);
+    store(14);
+    load(12);
+    evict(8);
+    compute(15);
+    store(15);
+    evict(13);
+    compute(16);
+    evict(6);
+    load(9);
+    evict(11);
+    evict(12);
+    evict(14);
+    compute(17);
+    store(17);
+  }
+}

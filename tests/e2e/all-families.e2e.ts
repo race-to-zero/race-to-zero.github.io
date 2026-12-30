@@ -51,8 +51,8 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
   }) => {
     test.setTimeout(180_000);
     expect(ALL_PACKAGE_RACES.length).toBe(OPEN_RACES.length + ARCHIVED_OPTIMAL_RACES.length);
-    expect(OPEN_RACES).toHaveLength(175);
-    expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(0);
+    expect(OPEN_RACES).toHaveLength(209);
+    expect(ARCHIVED_OPTIMAL_RACES).toHaveLength(2);
 
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -158,12 +158,12 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
     }
   });
 
-  test('ML Frontier (Milestone 5): 32 open races (Wave A + Wave B), 100-family roadmap filters, honest counts, and alg-block briefs', async ({
+  test('ML Frontier (Milestone 5): 66 active open races (Wave A + Wave B + Wave C; ML061/ML062 archived optimal), 100-family roadmap filters, honest counts, and alg-block briefs', async ({
     page,
     request,
   }) => {
     const mlOpen = OPEN_RACES.filter((r) => /^ML\d{3}$/.test(r.id));
-    expect(mlOpen).toHaveLength(32);
+    expect(mlOpen).toHaveLength(66);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
@@ -187,23 +187,23 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       ]) {
         await expect(section).toContainText(label);
       }
-      await expect(section.locator('.ml-wave-card')).toHaveCount(32);
+      await expect(section.locator('.ml-wave-card')).toHaveCount(66);
       await expect(section.locator('.ml-roadmap-row')).toHaveCount(100);
-      await expect(section).toContainText('Open: 32');
-      await expect(section).toContainText('Needs New Verifier: 27');
-      await expect(section).toContainText('Research Draft: 41');
+      await expect(section).toContainText('Open: 68');
+      await expect(section).toContainText('Needs New Verifier: 12');
+      await expect(section).toContainText('Research Draft: 20');
     }
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/races/');
     const status = page.locator('#ml-roadmap-status');
     await page.locator('button[data-ml-status="needs_new_verifier"]').click();
-    await expect(status).toContainText('Showing 27 of 100');
-    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(27);
+    await expect(status).toContainText('Showing 12 of 100');
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(12);
     await page.locator('button[data-ml-status="research_draft"]').click();
-    await expect(status).toContainText('Showing 41 of 100');
+    await expect(status).toContainText('Showing 20 of 100');
     await page.locator('button[data-ml-status="open"]').click();
-    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(32);
+    await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(68);
     await page.locator('#ml-reset-filters').click();
     await page.locator('#ml-roadmap-search').fill('ML061');
     await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible').first()).toContainText('ML061');
@@ -212,20 +212,18 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
     await page.locator('#ml-reset-filters').click();
     await expect(page.locator('#ml-roadmap-body .ml-roadmap-row:visible')).toHaveCount(100);
 
-    // Open-race board is not inflated by roadmap drafts: exactly 175 race cards.
-    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(175);
+    // Open-race board is not inflated by roadmap drafts: exactly 209 active race cards.
+    await expect(page.locator('#catalogue-list .race-card')).toHaveCount(209);
     await expect(page.locator('#catalogue-list .race-card[data-id="ML001"]')).toContainText('ML001-1');
     await expect(page.locator('#catalogue-list .race-card[data-id="ML001"]')).toContainText(/calibration/i);
     await page.locator('#race-source').selectOption('ml_frontier');
-    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(32);
+    await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(66);
 
     const expectedBlock: Record<string, string> = {
       ML001: 'bilin_tensor',
       ML014: 'bilin_tensor',
       ML005: 'quant_linear',
       ML034: 'quant_linear',
-      ML061: 'poly_approx',
-      ML062: 'poly_approx',
       ML017: 'fusion_remat_dag',
       ML025: 'dyn_mask_cover',
     };
@@ -239,7 +237,7 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       }
     }
     const root = await (await request.get('/agent.txt')).text();
-    expect(root).toContain('ML Frontier open races (Wave A + Wave B; 32 live');
+    expect(root).toContain('ML Frontier open races (Wave A + Wave B + Wave C; 66 active open');
     expect(root).toMatch(/^[\x09\x0a\x0d\x20-\x7e]*$/);
     expect(errors).toEqual([]);
   });

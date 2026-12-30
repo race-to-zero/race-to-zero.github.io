@@ -1,0 +1,108 @@
+#@sbean version=2
+#@kind alg
+#@race B02
+#@spec_version 1
+#@case B02-2
+#@parent none
+alg main {
+  dag expr(inputs: 14, outputs: 14) {
+    node t0 = add(in[3], in[4]);
+    node t1 = add(t0, in[6]);
+    node t2 = add(t1, in[7]);
+    node t3 = add(t2, in[10]);
+    node t4 = add(t3, in[12]);
+    node t5 = sub(t4, in[2]);
+    node t6 = sub(t5, in[9]);
+    node t7 = add(in[5], in[7]);
+    node t8 = add(t7, in[8]);
+    node t9 = add(t8, in[8]);
+    node t10 = add(t9, in[9]);
+    node t11 = add(t10, in[13]);
+    node t12 = sub(t11, in[6]);
+    node t13 = sub(t12, in[12]);
+    node t14 = add(in[8], in[10]);
+    node t15 = add(t14, in[12]);
+    node t16 = sub(t15, in[3]);
+    node t17 = sub(t16, in[4]);
+    node t18 = sub(t17, in[4]);
+    node t19 = sub(t18, in[5]);
+    node t20 = sub(t19, in[6]);
+    node t21 = add(in[0], in[1]);
+    node t22 = add(t21, in[5]);
+    node t23 = sub(t22, in[2]);
+    node t24 = sub(t23, in[3]);
+    node t25 = sub(t24, in[4]);
+    node t26 = sub(t25, in[11]);
+    node t27 = sub(t26, in[13]);
+    node t28 = add(in[1], in[6]);
+    node t29 = add(t28, in[7]);
+    node t30 = add(t29, in[8]);
+    node t31 = add(t30, in[10]);
+    node t32 = add(t31, in[11]);
+    node t33 = add(t32, in[12]);
+    node t34 = add(in[4], in[4]);
+    node t35 = add(t34, in[7]);
+    node t36 = add(t35, in[7]);
+    node t37 = add(t36, in[8]);
+    node t38 = sub(t37, in[3]);
+    node t39 = sub(t38, in[10]);
+    node t40 = sub(t39, in[12]);
+    node t41 = add(in[4], in[7]);
+    node t42 = add(t41, in[8]);
+    node t43 = add(t42, in[12]);
+    node t44 = sub(t43, in[6]);
+    node t45 = sub(t44, in[6]);
+    node t46 = sub(t45, in[9]);
+    node t47 = sub(t46, in[13]);
+    node t48 = add(in[1], in[8]);
+    node t49 = add(t48, in[8]);
+    node t50 = add(t49, in[12]);
+    node t51 = add(t50, in[13]);
+    node t52 = sub(t51, in[5]);
+    node t53 = sub(t52, in[5]);
+    node t54 = sub(t53, in[6]);
+    node t55 = add(in[7], in[7]);
+    node t56 = add(t55, in[9]);
+    node t57 = add(t56, in[11]);
+    node t58 = add(t57, in[13]);
+    node t59 = sub(t58, in[0]);
+    node t60 = sub(t59, in[1]);
+    node t61 = sub(t60, in[10]);
+    node t62 = add(in[5], in[6]);
+    node t63 = add(t62, in[6]);
+    node t64 = add(t63, in[7]);
+    node t65 = sub(t64, in[1]);
+    node t66 = sub(t65, in[10]);
+    node t67 = sub(t66, in[11]);
+    node t68 = sub(t67, in[12]);
+    node t69 = add(in[3], in[4]);
+    node t70 = add(t69, in[7]);
+    node t71 = add(t70, in[8]);
+    node t72 = add(t71, in[8]);
+    node t73 = add(t72, in[9]);
+    node t74 = sub(t73, in[10]);
+    node t75 = sub(t74, in[12]);
+    node t76 = add(in[4], in[4]);
+    node t77 = add(t76, in[7]);
+    node t78 = add(t77, in[7]);
+    node t79 = add(t78, in[8]);
+    node t80 = add(t79, in[9]);
+    node t81 = add(t80, in[13]);
+    node t82 = sub(t81, in[12]);
+    node t83 = sub(in[8], in[1]);
+    node t84 = sub(t83, in[2]);
+    node t85 = sub(t84, in[4]);
+    node t86 = sub(t85, in[5]);
+    node t87 = sub(t86, in[6]);
+    node t88 = sub(t87, in[6]);
+    node t89 = sub(t88, in[12]);
+    node t90 = add(in[0], in[1]);
+    node t91 = add(t90, in[5]);
+    node t92 = add(t91, in[5]);
+    node t93 = add(t92, in[11]);
+    node t94 = add(t93, in[13]);
+    node t95 = sub(t94, in[3]);
+    node t96 = sub(t95, in[10]);
+    out [t6, t13, t20, t27, t33, t40, t47, t54, t61, t68, t75, t82, t89, t96];
+  }
+}

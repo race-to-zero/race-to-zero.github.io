@@ -1,0 +1,7 @@
+#@sbean version=2
+#@kind alg
+#@race O02
+#@spec_version 1
+#@case O02-1
+#@parent baseline
+{"race_id": "o02-topk-v1", "spec_version": 1, "plan": {"case_id": "O02-1", "wires": [[0, 1]], "cert_nodes": []}}

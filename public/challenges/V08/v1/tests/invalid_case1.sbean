@@ -1,0 +1,14 @@
+#@sbean version=2
+#@kind alg
+#@race V08
+#@spec_version 1
+#@case V08-1
+#@parent baseline
+alg main {
+  groups pack(num_groups: 4) {
+    group(0, actual: 19, tile_height: 8, tile_count: 1);
+    group(1, actual: 13, tile_height: 8, tile_count: 2);
+    group(2, actual: 27, tile_height: 8, tile_count: 4);
+    group(3, actual: 9, tile_height: 8, tile_count: 2);
+  }
+}

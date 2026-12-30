@@ -1,0 +1,135 @@
+{
+  "schema_version": "rtz-clean-room-plan-v1",
+  "race_id": "v07-v1",
+  "spec_version": 1,
+  "role": "verified_reference",
+  "total_cost": 280,
+  "cases": {
+    "V07-1": {
+      "total_cost": 96,
+      "num_groups": 4,
+      "groups": [
+        {
+          "group_id": 0,
+          "actual_rows": 24,
+          "tile_height": 8,
+          "tile_count": 3
+        },
+        {
+          "group_id": 1,
+          "actual_rows": 16,
+          "tile_height": 8,
+          "tile_count": 2
+        },
+        {
+          "group_id": 2,
+          "actual_rows": 18,
+          "tile_height": 8,
+          "tile_count": 3
+        },
+        {
+          "group_id": 3,
+          "actual_rows": 26,
+          "tile_height": 8,
+          "tile_count": 4
+        }
+      ]
+    },
+    "V07-2": {
+      "total_cost": 104,
+      "num_groups": 6,
+      "groups": [
+        {
+          "group_id": 0,
+          "actual_rows": 6,
+          "tile_height": 8,
+          "tile_count": 1
+        },
+        {
+          "group_id": 1,
+          "actual_rows": 0,
+          "tile_height": 8,
+          "tile_count": 0
+        },
+        {
+          "group_id": 2,
+          "actual_rows": 17,
+          "tile_height": 8,
+          "tile_count": 3
+        },
+        {
+          "group_id": 3,
+          "actual_rows": 26,
+          "tile_height": 8,
+          "tile_count": 4
+        },
+        {
+          "group_id": 4,
+          "actual_rows": 8,
+          "tile_height": 8,
+          "tile_count": 1
+        },
+        {
+          "group_id": 5,
+          "actual_rows": 28,
+          "tile_height": 8,
+          "tile_count": 4
+        }
+      ]
+    },
+    "V07-3": {
+      "total_cost": 80,
+      "num_groups": 8,
+      "groups": [
+        {
+          "group_id": 0,
+          "actual_rows": 8,
+          "tile_height": 8,
+          "tile_count": 1
+        },
+        {
+          "group_id": 1,
+          "actual_rows": 0,
+          "tile_height": 8,
+          "tile_count": 0
+        },
+        {
+          "group_id": 2,
+          "actual_rows": 3,
+          "tile_height": 8,
+          "tile_count": 1
+        },
+        {
+          "group_id": 3,
+          "actual_rows": 4,
+          "tile_height": 8,
+          "tile_count": 1
+        },
+        {
+          "group_id": 4,
+          "actual_rows": 3,
+          "tile_height": 8,
+          "tile_count": 1
+        },
+        {
+          "group_id": 5,
+          "actual_rows": 14,
+          "tile_height": 8,
+          "tile_count": 2
+        },
+        {
+          "group_id": 6,
+          "actual_rows": 6,
+          "tile_height": 8,
+          "tile_count": 1
+        },
+        {
+          "group_id": 7,
+          "actual_rows": 18,
+          "tile_height": 8,
+          "tile_count": 3
+        }
+      ]
+    }
+  }
+}

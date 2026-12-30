@@ -1,0 +1,74 @@
+#@sbean version=2
+#@kind alg
+#@race O02
+#@spec_version 1
+#@case O02-3
+#@parent none
+alg o02_o02_3 {
+  network topk_net(width: 64, top_k: 8) {
+    cmp(0, 1); cmp(0, 2); cmp(0, 3); cmp(0, 4); cmp(0, 5); cmp(0, 6); cmp(0, 7); cmp(0, 8);
+    cmp(0, 9); cmp(0, 10); cmp(0, 11); cmp(0, 12); cmp(0, 13); cmp(0, 14); cmp(0, 15); cmp(0, 16);
+    cmp(0, 17); cmp(0, 18); cmp(0, 19); cmp(0, 20); cmp(0, 21); cmp(0, 22); cmp(0, 23); cmp(0, 24);
+    cmp(0, 25); cmp(0, 26); cmp(0, 27); cmp(0, 28); cmp(0, 29); cmp(0, 30); cmp(0, 31); cmp(0, 32);
+    cmp(0, 33); cmp(0, 34); cmp(0, 35); cmp(0, 36); cmp(0, 37); cmp(0, 38); cmp(0, 39); cmp(0, 40);
+    cmp(0, 41); cmp(0, 42); cmp(0, 43); cmp(0, 44); cmp(0, 45); cmp(0, 46); cmp(0, 47); cmp(0, 48);
+    cmp(0, 49); cmp(0, 50); cmp(0, 51); cmp(0, 52); cmp(0, 53); cmp(0, 54); cmp(0, 55); cmp(0, 56);
+    cmp(0, 57); cmp(0, 58); cmp(0, 59); cmp(0, 60); cmp(0, 61); cmp(0, 62); cmp(0, 63); cmp(1, 2);
+    cmp(1, 3); cmp(1, 4); cmp(1, 5); cmp(1, 6); cmp(1, 7); cmp(1, 8); cmp(1, 9); cmp(1, 10);
+    cmp(1, 11); cmp(1, 12); cmp(1, 13); cmp(1, 14); cmp(1, 15); cmp(1, 16); cmp(1, 17); cmp(1, 18);
+    cmp(1, 19); cmp(1, 20); cmp(1, 21); cmp(1, 22); cmp(1, 23); cmp(1, 24); cmp(1, 25); cmp(1, 26);
+    cmp(1, 27); cmp(1, 28); cmp(1, 29); cmp(1, 30); cmp(1, 31); cmp(1, 32); cmp(1, 33); cmp(1, 34);
+    cmp(1, 35); cmp(1, 36); cmp(1, 37); cmp(1, 38); cmp(1, 39); cmp(1, 40); cmp(1, 41); cmp(1, 42);
+    cmp(1, 43); cmp(1, 44); cmp(1, 45); cmp(1, 46); cmp(1, 47); cmp(1, 48); cmp(1, 49); cmp(1, 50);
+    cmp(1, 51); cmp(1, 52); cmp(1, 53); cmp(1, 54); cmp(1, 55); cmp(1, 56); cmp(1, 57); cmp(1, 58);
+    cmp(1, 59); cmp(1, 60); cmp(1, 61); cmp(1, 62); cmp(1, 63); cmp(2, 3); cmp(2, 4); cmp(2, 5);
+    cmp(2, 6); cmp(2, 7); cmp(2, 8); cmp(2, 9); cmp(2, 10); cmp(2, 11); cmp(2, 12); cmp(2, 13);
+    cmp(2, 14); cmp(2, 15); cmp(2, 16); cmp(2, 17); cmp(2, 18); cmp(2, 19); cmp(2, 20); cmp(2, 21);
+    cmp(2, 22); cmp(2, 23); cmp(2, 24); cmp(2, 25); cmp(2, 26); cmp(2, 27); cmp(2, 28); cmp(2, 29);
+    cmp(2, 30); cmp(2, 31); cmp(2, 32); cmp(2, 33); cmp(2, 34); cmp(2, 35); cmp(2, 36); cmp(2, 37);
+    cmp(2, 38); cmp(2, 39); cmp(2, 40); cmp(2, 41); cmp(2, 42); cmp(2, 43); cmp(2, 44); cmp(2, 45);
+    cmp(2, 46); cmp(2, 47); cmp(2, 48); cmp(2, 49); cmp(2, 50); cmp(2, 51); cmp(2, 52); cmp(2, 53);
+    cmp(2, 54); cmp(2, 55); cmp(2, 56); cmp(2, 57); cmp(2, 58); cmp(2, 59); cmp(2, 60); cmp(2, 61);
+    cmp(2, 62); cmp(2, 63); cmp(3, 4); cmp(3, 5); cmp(3, 6); cmp(3, 7); cmp(3, 8); cmp(3, 9);
+    cmp(3, 10); cmp(3, 11); cmp(3, 12); cmp(3, 13); cmp(3, 14); cmp(3, 15); cmp(3, 16); cmp(3, 17);
+    cmp(3, 18); cmp(3, 19); cmp(3, 20); cmp(3, 21); cmp(3, 22); cmp(3, 23); cmp(3, 24); cmp(3, 25);
+    cmp(3, 26); cmp(3, 27); cmp(3, 28); cmp(3, 29); cmp(3, 30); cmp(3, 31); cmp(3, 32); cmp(3, 33);
+    cmp(3, 34); cmp(3, 35); cmp(3, 36); cmp(3, 37); cmp(3, 38); cmp(3, 39); cmp(3, 40); cmp(3, 41);
+    cmp(3, 42); cmp(3, 43); cmp(3, 44); cmp(3, 45); cmp(3, 46); cmp(3, 47); cmp(3, 48); cmp(3, 49);
+    cmp(3, 50); cmp(3, 51); cmp(3, 52); cmp(3, 53); cmp(3, 54); cmp(3, 55); cmp(3, 56); cmp(3, 57);
+    cmp(3, 58); cmp(3, 59); cmp(3, 60); cmp(3, 61); cmp(3, 62); cmp(3, 63); cmp(4, 5); cmp(4, 6);
+    cmp(4, 7); cmp(4, 8); cmp(4, 9); cmp(4, 10); cmp(4, 11); cmp(4, 12); cmp(4, 13); cmp(4, 14);
+    cmp(4, 15); cmp(4, 16); cmp(4, 17); cmp(4, 18); cmp(4, 19); cmp(4, 20); cmp(4, 21); cmp(4, 22);
+    cmp(4, 23); cmp(4, 24); cmp(4, 25); cmp(4, 26); cmp(4, 27); cmp(4, 28); cmp(4, 29); cmp(4, 30);
+    cmp(4, 31); cmp(4, 32); cmp(4, 33); cmp(4, 34); cmp(4, 35); cmp(4, 36); cmp(4, 37); cmp(4, 38);
+    cmp(4, 39); cmp(4, 40); cmp(4, 41); cmp(4, 42); cmp(4, 43); cmp(4, 44); cmp(4, 45); cmp(4, 46);
+    cmp(4, 47); cmp(4, 48); cmp(4, 49); cmp(4, 50); cmp(4, 51); cmp(4, 52); cmp(4, 53); cmp(4, 54);
+    cmp(4, 55); cmp(4, 56); cmp(4, 57); cmp(4, 58); cmp(4, 59); cmp(4, 60); cmp(4, 61); cmp(4, 62);
+    cmp(4, 63); cmp(5, 6); cmp(5, 7); cmp(5, 8); cmp(5, 9); cmp(5, 10); cmp(5, 11); cmp(5, 12);
+    cmp(5, 13); cmp(5, 14); cmp(5, 15); cmp(5, 16); cmp(5, 17); cmp(5, 18); cmp(5, 19); cmp(5, 20);
+    cmp(5, 21); cmp(5, 22); cmp(5, 23); cmp(5, 24); cmp(5, 25); cmp(5, 26); cmp(5, 27); cmp(5, 28);
+    cmp(5, 29); cmp(5, 30); cmp(5, 31); cmp(5, 32); cmp(5, 33); cmp(5, 34); cmp(5, 35); cmp(5, 36);
+    cmp(5, 37); cmp(5, 38); cmp(5, 39); cmp(5, 40); cmp(5, 41); cmp(5, 42); cmp(5, 43); cmp(5, 44);
+    cmp(5, 45); cmp(5, 46); cmp(5, 47); cmp(5, 48); cmp(5, 49); cmp(5, 50); cmp(5, 51); cmp(5, 52);
+    cmp(5, 53); cmp(5, 54); cmp(5, 55); cmp(5, 56); cmp(5, 57); cmp(5, 58); cmp(5, 59); cmp(5, 60);
+    cmp(5, 61); cmp(5, 62); cmp(5, 63); cmp(6, 7); cmp(6, 8); cmp(6, 9); cmp(6, 10); cmp(6, 11);
+    cmp(6, 12); cmp(6, 13); cmp(6, 14); cmp(6, 15); cmp(6, 16); cmp(6, 17); cmp(6, 18); cmp(6, 19);
+    cmp(6, 20); cmp(6, 21); cmp(6, 22); cmp(6, 23); cmp(6, 24); cmp(6, 25); cmp(6, 26); cmp(6, 27);
+    cmp(6, 28); cmp(6, 29); cmp(6, 30); cmp(6, 31); cmp(6, 32); cmp(6, 33); cmp(6, 34); cmp(6, 35);
+    cmp(6, 36); cmp(6, 37); cmp(6, 38); cmp(6, 39); cmp(6, 40); cmp(6, 41); cmp(6, 42); cmp(6, 43);
+    cmp(6, 44); cmp(6, 45); cmp(6, 46); cmp(6, 47); cmp(6, 48); cmp(6, 49); cmp(6, 50); cmp(6, 51);
+    cmp(6, 52); cmp(6, 53); cmp(6, 54); cmp(6, 55); cmp(6, 56); cmp(6, 57); cmp(6, 58); cmp(6, 59);
+    cmp(6, 60); cmp(6, 61); cmp(6, 62); cmp(6, 63); cmp(7, 8); cmp(7, 9); cmp(7, 10); cmp(7, 11);
+    cmp(7, 12); cmp(7, 13); cmp(7, 14); cmp(7, 15); cmp(7, 16); cmp(7, 17); cmp(7, 18); cmp(7, 19);
+    cmp(7, 20); cmp(7, 21); cmp(7, 22); cmp(7, 23); cmp(7, 24); cmp(7, 25); cmp(7, 26); cmp(7, 27);
+    cmp(7, 28); cmp(7, 29); cmp(7, 30); cmp(7, 31); cmp(7, 32); cmp(7, 33); cmp(7, 34); cmp(7, 35);
+    cmp(7, 36); cmp(7, 37); cmp(7, 38); cmp(7, 39); cmp(7, 40); cmp(7, 41); cmp(7, 42); cmp(7, 43);
+    cmp(7, 44); cmp(7, 45); cmp(7, 46); cmp(7, 47); cmp(7, 48); cmp(7, 49); cmp(7, 50); cmp(7, 51);
+    cmp(7, 52); cmp(7, 53); cmp(7, 54); cmp(7, 55); cmp(7, 56); cmp(7, 57); cmp(7, 58); cmp(7, 59);
+    cmp(7, 60); cmp(7, 61); cmp(7, 62); cmp(7, 63);
+  }
+  cert topk_cert {
+    extract_max n0(width: 64, top_k: 8);
+    root n0;
+  }
+}

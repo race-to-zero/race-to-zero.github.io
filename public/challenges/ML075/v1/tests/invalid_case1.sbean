@@ -1,0 +1,27 @@
+#@sbean version=2
+#@kind alg
+#@race ML075
+#@spec_version 1
+#@case ML075-1
+#@parent baseline
+alg main {
+  dag expr(inputs: 10, outputs: 10) {
+    node t0 = add(in[0], in[1]);
+    node t1 = add(in[2], in[3]);
+    node t2 = add(t0, in[2]);
+    node t3 = add(t0, t1);
+    node t4 = add(t0, t1);
+    node t5 = add(t4, in[4]);
+    node t6 = sub(in[6], in[5]);
+    node t7 = add(in[5], in[7]);
+    node t8 = sub(t7, in[6]);
+    node t9 = add(in[6], in[8]);
+    node t10 = sub(t9, in[5]);
+    node t11 = sub(t10, in[7]);
+    node t12 = add(in[5], in[7]);
+    node t13 = add(t12, in[9]);
+    node t14 = sub(t13, in[6]);
+    node t15 = sub(t14, in[8]);
+    out [in[1], t0, t2, t3, t5, in[5], t6, t8, t11, t15];
+  }
+}

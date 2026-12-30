@@ -1,0 +1,26 @@
+#@sbean version=2
+#@kind alg
+#@race C05
+#@spec_version 1
+#@case C05-1
+#@parent baseline
+alg main {
+  bitdag main(inputs: 4, outputs: 5, cost_mode: nonlinear) {
+    t0 = not(x0);
+    t1 = and(x1, t0);
+    t2 = or(x0, x1);
+    t3 = not(t2);
+    t4 = and(x2, t3);
+    t5 = or(t2, x2);
+    t6 = not(t5);
+    t7 = and(x3, t6);
+    t8 = or(t5, x3);
+    t9 = or(t8, x3);
+    t10 = not(x0);
+    out[0] = t10;
+    out[1] = t1;
+    out[2] = t4;
+    out[3] = t7;
+    out[4] = t9;
+  }
+}

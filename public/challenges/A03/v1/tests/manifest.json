@@ -1,0 +1,45 @@
+{
+  "schema_version": "rtz-tests-manifest-v1",
+  "race_id": "A03",
+  "version": "v1",
+  "positive_cases": [
+    {
+      "file": "baselines/baseline_A03-1.sbean",
+      "case_id": "A03-1",
+      "expected_cost": 64
+    },
+    {
+      "file": "baselines/baseline_A03-2.sbean",
+      "case_id": "A03-2",
+      "expected_cost": 144
+    },
+    {
+      "file": "baselines/baseline_A03-3.sbean",
+      "case_id": "A03-3",
+      "expected_cost": 256
+    },
+    {
+      "file": "examples/reference_A03-1.sbean",
+      "case_id": "A03-1",
+      "expected_cost": 44
+    },
+    {
+      "file": "examples/reference_A03-2.sbean",
+      "case_id": "A03-2",
+      "expected_cost": 96
+    },
+    {
+      "file": "examples/reference_A03-3.sbean",
+      "case_id": "A03-3",
+      "expected_cost": 168
+    }
+  ],
+  "negative_cases": [
+    {
+      "file": "tests/invalid_case1.sbean",
+      "case_id": "A03-1",
+      "expected_valid": false,
+      "reason": "Perturbed semantic/output invariant must be rejected by Lean 4.14.0 verifier."
+    }
+  ]
+}

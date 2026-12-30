@@ -1,0 +1,60 @@
+#@sbean version=2
+#@kind alg
+#@race P03
+#@spec_version 1
+#@case P03-1
+#@parent none
+alg main {
+  commsched plan(ranks: 6, chunks: 6) {
+    round {
+      reduce 0 -> 1 chunk 5;
+      reduce 1 -> 2 chunk 0;
+      reduce 2 -> 3 chunk 1;
+    }
+    round {
+      reduce 3 -> 4 chunk 2;
+      reduce 4 -> 5 chunk 3;
+      reduce 5 -> 0 chunk 4;
+    }
+    round {
+      reduce 0 -> 1 chunk 4;
+      reduce 1 -> 2 chunk 5;
+      reduce 2 -> 3 chunk 0;
+    }
+    round {
+      reduce 3 -> 4 chunk 1;
+      reduce 4 -> 5 chunk 2;
+      reduce 5 -> 0 chunk 3;
+    }
+    round {
+      reduce 0 -> 1 chunk 3;
+      reduce 1 -> 2 chunk 4;
+      reduce 2 -> 3 chunk 5;
+    }
+    round {
+      reduce 3 -> 4 chunk 0;
+      reduce 4 -> 5 chunk 1;
+      reduce 5 -> 0 chunk 2;
+    }
+    round {
+      reduce 0 -> 1 chunk 2;
+      reduce 1 -> 2 chunk 3;
+      reduce 2 -> 3 chunk 4;
+    }
+    round {
+      reduce 3 -> 4 chunk 5;
+      reduce 4 -> 5 chunk 0;
+      reduce 5 -> 0 chunk 1;
+    }
+    round {
+      reduce 0 -> 1 chunk 1;
+      reduce 1 -> 2 chunk 2;
+      reduce 2 -> 3 chunk 3;
+    }
+    round {
+      reduce 3 -> 4 chunk 4;
+      reduce 4 -> 5 chunk 5;
+      reduce 5 -> 0 chunk 0;
+    }
+  }
+}

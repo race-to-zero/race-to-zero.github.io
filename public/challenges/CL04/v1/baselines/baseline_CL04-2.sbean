@@ -1,0 +1,88 @@
+#@sbean version=2
+#@kind alg
+#@race CL04
+#@spec_version 1
+#@case CL04-2
+#@parent none
+alg main {
+  commsched plan(ranks: 8, chunks: 12) {
+    round {
+      send 0 -> 2 chunk 0;
+    }
+    round {
+      send 0 -> 2 chunk 1;
+      send 2 -> 4 chunk 0;
+    }
+    round {
+      send 0 -> 2 chunk 2;
+      send 2 -> 4 chunk 1;
+      send 4 -> 6 chunk 0;
+    }
+    round {
+      send 0 -> 2 chunk 3;
+      send 2 -> 4 chunk 2;
+      send 4 -> 6 chunk 1;
+      send 6 -> 7 chunk 0;
+    }
+    round {
+      send 0 -> 2 chunk 4;
+      send 2 -> 4 chunk 3;
+      send 4 -> 6 chunk 2;
+      send 6 -> 7 chunk 1;
+    }
+    round {
+      send 0 -> 2 chunk 5;
+      send 2 -> 4 chunk 4;
+      send 4 -> 6 chunk 3;
+      send 6 -> 7 chunk 2;
+    }
+    round {
+      send 0 -> 2 chunk 6;
+      send 2 -> 4 chunk 5;
+      send 4 -> 6 chunk 4;
+      send 6 -> 7 chunk 3;
+    }
+    round {
+      send 0 -> 2 chunk 7;
+      send 2 -> 4 chunk 6;
+      send 4 -> 6 chunk 5;
+      send 6 -> 7 chunk 4;
+    }
+    round {
+      send 0 -> 2 chunk 8;
+      send 2 -> 4 chunk 7;
+      send 4 -> 6 chunk 6;
+      send 6 -> 7 chunk 5;
+    }
+    round {
+      send 0 -> 2 chunk 9;
+      send 2 -> 4 chunk 8;
+      send 4 -> 6 chunk 7;
+      send 6 -> 7 chunk 6;
+    }
+    round {
+      send 0 -> 2 chunk 10;
+      send 2 -> 4 chunk 9;
+      send 4 -> 6 chunk 8;
+      send 6 -> 7 chunk 7;
+    }
+    round {
+      send 0 -> 2 chunk 11;
+      send 2 -> 4 chunk 10;
+      send 4 -> 6 chunk 9;
+      send 6 -> 7 chunk 8;
+    }
+    round {
+      send 2 -> 4 chunk 11;
+      send 4 -> 6 chunk 10;
+      send 6 -> 7 chunk 9;
+    }
+    round {
+      send 4 -> 6 chunk 11;
+      send 6 -> 7 chunk 10;
+    }
+    round {
+      send 6 -> 7 chunk 11;
+    }
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "race_id": "N02",
+  "case_id": "N02-1",
+  "cost": 8,
+  "ops": [
+    {
+      "op": "add",
+      "lhs": 1,
+      "rhs": 1
+    },
+    {
+      "op": "add",
+      "lhs": 2,
+      "rhs": 1
+    },
+    {
+      "op": "add",
+      "lhs": 2,
+      "rhs": 2
+    },
+    {
+      "op": "add",
+      "lhs": 4,
+      "rhs": 1
+    },
+    {
+      "op": "add",
+      "lhs": 4,
+      "rhs": 2
+    },
+    {
+      "op": "add",
+      "lhs": 6,
+      "rhs": 1
+    },
+    {
+      "op": "add",
+      "lhs": 4,
+      "rhs": 4
+    },
+    {
+      "op": "mul",
+      "lhs": 1,
+      "rhs": 1
+    },
+    {
+      "op": "mul",
+      "lhs": 9,
+      "rhs": 9
+    },
+    {
+      "op": "const",
+      "value": 1
+    },
+    {
+      "op": "add",
+      "lhs": 11,
+      "rhs": 2
+    },
+    {
+      "op": "const",
+      "value": 3
+    },
+    {
+      "op": "add",
+      "lhs": 13,
+      "rhs": 4
+    },
+    {
+      "op": "const",
+      "value": 5
+    },
+    {
+      "op": "add",
+      "lhs": 15,
+      "rhs": 6
+    },
+    {
+      "op": "const",
+      "value": 7
+    },
+    {
+      "op": "add",
+      "lhs": 17,
+      "rhs": 8
+    },
+    {
+      "op": "mul",
+      "lhs": 9,
+      "rhs": 14
+    },
+    {
+      "op": "add",
+      "lhs": 12,
+      "rhs": 19
+    },
+    {
+      "op": "mul",
+      "lhs": 9,
+      "rhs": 18
+    },
+    {
+      "op": "add",
+      "lhs": 16,
+      "rhs": 21
+    },
+    {
+      "op": "mul",
+      "lhs": 10,
+      "rhs": 22
+    },
+    {
+      "op": "add",
+      "lhs": 20,
+      "rhs": 23
+    },
+    {
+      "op": "const",
+      "value": 2
+    },
+    {
+      "op": "add",
+      "lhs": 25,
+      "rhs": 1
+    },
+    {
+      "op": "const",
+      "value": 4
+    },
+    {
+      "op": "add",
+      "lhs": 27,
+      "rhs": 3
+    },
+    {
+      "op": "const",
+      "value": 6
+    },
+    {
+      "op": "add",
+      "lhs": 29,
+      "rhs": 5
+    },
+    {
+      "op": "const",
+      "value": 8
+    },
+    {
+      "op": "add",
+      "lhs": 31,
+      "rhs": 7
+    },
+    {
+      "op": "mul",
+      "lhs": 9,
+      "rhs": 28
+    },
+    {
+      "op": "add",
+      "lhs": 26,
+      "rhs": 33
+    },
+    {
+      "op": "mul",
+      "lhs": 9,
+      "rhs": 32
+    },
+    {
+      "op": "add",
+      "lhs": 30,
+      "rhs": 35
+    },
+    {
+      "op": "mul",
+      "lhs": 10,
+      "rhs": 36
+    },
+    {
+      "op": "add",
+      "lhs": 34,
+      "rhs": 37
+    }
+  ],
+  "out": [
+    24,
+    38
+  ]
+}

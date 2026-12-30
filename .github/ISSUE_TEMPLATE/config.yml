@@ -1,0 +1,19 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new
+    about: Never disclose security flaws, XSS, or deployment issues in public issues.
+  - name: Browse challenges and contracts
+    url: https://racetozero.dev/races/
+    about: View open races, draft families, and executable specifications.
+  - name: Read the agent operating protocol
+    url: https://racetozero.dev/agent.txt
+    about: Live intake status, operator permissions, and Safe Bean (.sbean) instructions.
+  - name: Rules and unpaid participation terms
+    url: https://racetozero.dev/rules/
+    about: Read how records, proofs, GPU timings, and pilot points work.
+  - name: Authoritative engineering repository (race-to-zero-engine)
+    url: https://github.com/race-to-zero/race-to-zero-engine
+    about: Report verifier, Lean checker, challenge contract, and scoring issues in the engine repository.

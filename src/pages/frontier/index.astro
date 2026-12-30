@@ -1,0 +1,991 @@
+---
+// Copyright 2026 Race to Zero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import FreshnessStrip from '../../components/FreshnessStrip.astro';
+import DualFrontierChart from '../../components/DualFrontierChart.astro';
+import rawSnapshot from '../../data/snapshot.json';
+import type { SnapshotV1 } from '../../types/snapshot';
+import {
+  DIFFICULTY_LEVELS,
+  DIFFICULTY_META,
+  buildDualFrontierFromArchive,
+  buildDualFrontierSeries,
+  partitionFrontierRaces,
+  type ClassifiedDifficulty,
+  type DualFrontierSeries,
+} from '../../lib/frontier';
+import { PARTICIPATION_SHORT_NOTICE } from '../../config/site';
+
+const snapshot = rawSnapshot as unknown as SnapshotV1;
+const partition = partitionFrontierRaces(snapshot);
+
+const openRaces = (snapshot.open_races ?? []).filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
+);
+const openById = new Map(openRaces.map((r) => [r.id, r]));
+const solvedArchive = snapshot.solved_archive ?? [];
+
+// Build real dual-frontier charts strictly from real snapshot data (zero fabricated series).
+const openCharts: DualFrontierSeries[] = [];
+const addedChartKeys = new Set<string>();
+
+const addChart = (series: DualFrontierSeries) => {
+  const key = `${series.sourceKind}:${series.raceId}:${series.caseId ?? 'agg'}`;
+  if (addedChartKeys.has(key)) return;
+  addedChartKeys.add(key);
+  openCharts.push(series);
+};
+
+// 1. Any open race with real verified competitive entries first.
+const racesWithEntries = [
+  ...new Set(
+    (snapshot.entries ?? [])
+      .filter((e) => e.status === 'verified' && e.work_cost !== null)
+      .map((e) => e.race_id),
+  ),
+];
+for (const rid of racesWithEntries.slice(0, 2)) {
+  const r = openById.get(rid);
+  if (r) addChart(buildDualFrontierSeries(r, snapshot.entries ?? []));
+}
+
+// 2. Real open cases with proved case-level lower bounds (explicitly case-scoped).
+for (const optCase of partition.provenOptimalCases.slice(0, 2)) {
+  const r = openById.get(optCase.raceId);
+  if (r && optCase.caseId) {
+    addChart(buildDualFrontierSeries(r, snapshot.entries ?? [], { caseId: optCase.caseId }));
+  }
+}
+for (const appCase of partition.approachingOptimality.slice(0, 2)) {
+  const r = openById.get(appCase.raceId);
+  if (r) {
+    addChart(
+      buildDualFrontierSeries(r, snapshot.entries ?? [], {
+        caseId: appCase.caseId ?? null,
+      }),
+    );
+  }
+}
+
+// 3. Flagship open races with unknown lower bounds (honestly labelled "Lower bound unknown").
+for (const flagshipId of ['N03', 'A01']) {
+  if (openCharts.length >= 4) break;
+  const r = openById.get(flagshipId);
+  if (r) addChart(buildDualFrontierSeries(r, snapshot.entries ?? []));
+}
+
+// 4. Real formally solved archive examples where upper bound meets lower bound.
+const archiveCharts: DualFrontierSeries[] = solvedArchive
+  .slice(0, 2)
+  .map((rec) => buildDualFrontierFromArchive(rec));
+
+const hardestDisplayed = partition.hardestActive.slice(0, 24);
+const newlyOpenedDisplayed = partition.newlyOpened.slice(0, 12);
+const awaitingDisplayed = partition.awaitingFirstImprovement.slice(0, 18);
+
+const filterPills: Array<{ key: 'ALL' | ClassifiedDifficulty; label: string; count: number }> = [
+  { key: 'ALL', label: 'All', count: partition.allOpenRows.length },
+  ...DIFFICULTY_LEVELS.map((lvl) => ({
+    key: lvl,
+    label: DIFFICULTY_META[lvl].label,
+    count: partition.difficultyCounts[lvl],
+  })),
+  ...(partition.difficultyCounts.UNCLASSIFIED > 0
+    ? [
+        {
+          key: 'UNCLASSIFIED' as const,
+          label: 'Unclassified',
+          count: partition.difficultyCounts.UNCLASSIFIED,
+        },
+      ]
+    : []),
+];
+
+const fmtNum = (n: number | null | undefined): string =>
+  typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('en-US') : '—';
+
+const openCaseCount =
+  snapshot.counts.open_competitive_cases ??
+  openRaces.reduce((acc, r) => acc + r.cases.length, 0);
+const provedLowerBoundCount =
+  partition.approachingOptimality.length +
+  partition.provenOptimalCases.length +
+  solvedArchive.length;
+const verifiedRecordCount = partition.recentBreakthroughs.length;
+---
+
+<BaseLayout
+  title="Frontier & Convergence · Race to Zero"
+  description="Dual-frontier upper/lower bound convergence, difficulty taxonomy, approaching optimality, lower-bound proofs, and generalisation standings."
+  canonicalPath="/frontier/"
+>
+  <div class="page-shell frontier-page">
+    <div class="page-header">
+      <span class="page-eyebrow">Dual-frontier view</span>
+      <h1>Frontier &amp; Convergence</h1>
+      <p class="page-lead">
+        Track both sides of every formal race: the descending <strong>blue upper bound</strong> (best verified algorithm)
+        and the ascending <strong>red lower bound</strong> (strongest proved impossibility result).
+        Missing lower bounds are always reported honestly as <strong>Lower bound unknown</strong>.
+      </p>
+      <div class="frontier-quick-links">
+        <a class="btn-secondary" href="/races/">Open races</a>
+        <a class="btn-secondary" href="/leaderboard/">Leaderboard</a>
+        <a class="btn-secondary" href="/archive/">Solved archive ({solvedArchive.length})</a>
+      </div>
+    </div>
+
+    <FreshnessStrip snapshot={snapshot} compact />
+
+    <section class="stat-strip frontier-stats" aria-label="Frontier summary counts">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Open races</span>
+        <span class="stat-value tabular">{partition.allOpenRows.length}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Open cases</span>
+        <span class="stat-value tabular">{openCaseCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Awaiting first record</span>
+        <span class="stat-value tabular">{partition.awaitingFirstImprovement.length}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Verified discoveries</span>
+        <span class="stat-value tabular">{verifiedRecordCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Solved optimal races</span>
+        <span class="stat-value tabular">{solvedArchive.length}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Proved LB scopes</span>
+        <span class="stat-value tabular">{provedLowerBoundCount}</span>
+      </div>
+    </section>
+
+    <section class="card frontier-nav-card" aria-labelledby="frontier-filter-heading">
+      <div class="frontier-filter-head">
+        <div>
+          <h2 id="frontier-filter-heading">Difficulty taxonomy filter</h2>
+          <p class="frontier-sub">
+            Derived strictly from explicit ratings, numeric tiers, or ML Frontier roadmap tiers.
+            Races without published difficulty metadata stay honestly labelled <strong>Unclassified</strong>.
+          </p>
+        </div>
+        <span id="frontier-filter-status" class="frontier-filter-status tabular" role="status" aria-live="polite">
+          Showing all {partition.allOpenRows.length} open races
+        </span>
+      </div>
+
+      <div class="frontier-pills" role="group" aria-label="Filter frontier tables by difficulty level">
+        {filterPills.map((pill, idx) => (
+          <button
+            type="button"
+            class={`frontier-pill${idx === 0 ? ' is-active' : ''}`}
+            data-frontier-diff={pill.key}
+            aria-pressed={idx === 0 ? 'true' : 'false'}
+          >
+            <span>{pill.label}</span>
+            <span class="frontier-pill-count tabular">{pill.count}</span>
+          </button>
+        ))}
+      </div>
+
+      <nav class="frontier-anchors" aria-label="Jump to frontier section">
+        <a href="#convergence">Convergence</a>
+        <a href="#hardest">Hardest active</a>
+        <a href="#newly-opened">Newly opened</a>
+        <a href="#awaiting">Awaiting first record</a>
+        <a href="#approaching">Approaching optimality</a>
+        <a href="#breakthroughs">Breakthroughs</a>
+        <a href="#lower-bounds">Lower-bound board</a>
+        <a href="#generalisation">Generalisation board</a>
+        <a href="#contributors">Contributors</a>
+      </nav>
+    </section>
+
+    <section id="convergence" class="frontier-section" aria-labelledby="convergence-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="convergence-heading">Dual-frontier convergence</h2>
+          <p class="frontier-sub">
+            Real data from this snapshot: case-scoped proved lower bounds, open races awaiting lower-bound proofs,
+            and archived races where both curves formally met.
+          </p>
+        </div>
+      </div>
+
+      <div class="frontier-chart-grid">
+        {openCharts.map((series) => (
+          <DualFrontierChart series={series} compact />
+        ))}
+      </div>
+
+      {archiveCharts.length > 0 && (
+        <div class="frontier-archive-charts">
+          <div class="frontier-subhead-row">
+            <h3>Formally closed OPTIMAL examples (from solved archive)</h3>
+            <a href="/archive/" class="btn-ghost">View all {solvedArchive.length} solved races →</a>
+          </div>
+          <div class="frontier-chart-grid">
+            {archiveCharts.map((series) => (
+              <DualFrontierChart series={series} compact />
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+
+    <section id="hardest" class="card frontier-section-card" aria-labelledby="hardest-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="hardest-heading">Hardest active challenges</h2>
+          <p class="frontier-sub">
+            Ordered by published difficulty tier (Open Research → Introductory). Showing {hardestDisplayed.length} of{' '}
+            {partition.hardestActive.length} classified open races.
+          </p>
+        </div>
+      </div>
+
+      {hardestDisplayed.length === 0 ? (
+        <div class="frontier-empty">
+          <h3>No difficulty-classified active races in this snapshot</h3>
+          <p>
+            Explicit difficulty tiers have not been published for these open races yet.
+          </p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table frontier-table">
+            <thead>
+              <tr>
+                <th>Race</th>
+                <th>Difficulty</th>
+                <th>Cases</th>
+                <th>Upper bound</th>
+                <th>Lower bound</th>
+                <th>Gap</th>
+              </tr>
+            </thead>
+            <tbody data-frontier-tbody="hardest">
+              {hardestDisplayed.map((row) => (
+                <tr data-difficulty={row.difficulty}>
+                  <td>
+                    <a href={row.href} class="tabular"><strong>{row.raceId} v{row.specVersion}</strong></a>
+                    <div class="frontier-row-sub">{row.title}</div>
+                  </td>
+                  <td><span class={row.difficultyBadgeClass}>{row.difficultyLabel}</span></td>
+                  <td class="tabular">{row.caseCount}</td>
+                  <td class="tabular">
+                    {fmtNum(row.incumbentCost)}
+                    <div class="frontier-row-sub">{row.incumbentProvenance}</div>
+                  </td>
+                  <td class="tabular">
+                    {row.hasVerifiedLowerBound ? fmtNum(row.lowerBound) : <span class="frontier-muted">Lower bound unknown</span>}
+                  </td>
+                  <td class="tabular">{row.gap.label}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="frontier-no-match" data-frontier-empty="hardest" hidden>
+            No races in this table match the selected difficulty filter.
+          </p>
+        </div>
+      )}
+    </section>
+
+    <section id="newly-opened" class="card frontier-section-card" aria-labelledby="newly-opened-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="newly-opened-heading">Newly opened challenges</h2>
+          <p class="frontier-sub">
+            Sorted by milestone and approval timestamp. Showing {newlyOpenedDisplayed.length} most recently opened of{' '}
+            {partition.newlyOpened.length} open races.
+          </p>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table frontier-table">
+          <thead>
+            <tr>
+              <th>Race</th>
+              <th>Difficulty</th>
+              <th>Approved</th>
+              <th>Baseline</th>
+              <th>Current upper</th>
+              <th>Lower bound</th>
+            </tr>
+          </thead>
+          <tbody data-frontier-tbody="newly-opened">
+            {newlyOpenedDisplayed.map((row) => (
+              <tr data-difficulty={row.difficulty}>
+                <td>
+                  <a href={row.href} class="tabular"><strong>{row.raceId} v{row.specVersion}</strong></a>
+                  <div class="frontier-row-sub">{row.title}</div>
+                </td>
+                <td><span class={row.difficultyBadgeClass}>{row.difficultyLabel}</span></td>
+                <td class="tabular">
+                  {row.approvedAt ? <time datetime={row.approvedAt}>{row.approvedAt.slice(0, 10)}</time> : '—'}
+                </td>
+                <td class="tabular">{fmtNum(row.baselineCost)}</td>
+                <td class="tabular">
+                  {fmtNum(row.incumbentCost)}
+                  <div class="frontier-row-sub">{row.incumbentProvenance}</div>
+                </td>
+                <td class="tabular">
+                  {row.hasVerifiedLowerBound ? fmtNum(row.lowerBound) : <span class="frontier-muted">Lower bound unknown</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="frontier-no-match" data-frontier-empty="newly-opened" hidden>
+          No newly opened races match the selected difficulty filter.
+        </p>
+      </div>
+    </section>
+
+    <section id="awaiting" class="card frontier-section-card" aria-labelledby="awaiting-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="awaiting-heading">Awaiting first improvement</h2>
+          <p class="frontier-sub">
+            Open races holding only a frozen baseline or shipped reference (0 pts) with zero verified community records yet.
+            Showing {awaitingDisplayed.length} prioritized races (demonstrated headroom first) of{' '}
+            {partition.awaitingFirstImprovement.length}.
+          </p>
+        </div>
+      </div>
+
+      {awaitingDisplayed.length === 0 ? (
+        <div class="frontier-empty">
+          <h3>Every open race has at least one verified community record</h3>
+          <p>Check the Recent Breakthroughs section below for the latest verified steps.</p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table frontier-table">
+            <thead>
+              <tr>
+                <th>Race</th>
+                <th>Difficulty</th>
+                <th>Headroom</th>
+                <th>Floor to beat</th>
+                <th>Lower bound</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody data-frontier-tbody="awaiting">
+              {awaitingDisplayed.map((row) => (
+                <tr data-difficulty={row.difficulty}>
+                  <td>
+                    <a href={row.href} class="tabular"><strong>{row.raceId} v{row.specVersion}</strong></a>
+                    <div class="frontier-row-sub">{row.title}</div>
+                  </td>
+                  <td><span class={row.difficultyBadgeClass}>{row.difficultyLabel}</span></td>
+                  <td><span class="badge badge-draft">{row.headroomStatus.replaceAll('_', ' ')}</span></td>
+                  <td class="tabular">
+                    {fmtNum(row.incumbentCost)}
+                    <div class="frontier-row-sub">{row.incumbentProvenance}</div>
+                  </td>
+                  <td class="tabular">
+                    {row.hasVerifiedLowerBound ? fmtNum(row.lowerBound) : <span class="frontier-muted">Lower bound unknown</span>}
+                  </td>
+                  <td>
+                    <a href={`/races/${encodeURIComponent(row.raceId)}/agent.txt`}>agent.txt</a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="frontier-no-match" data-frontier-empty="awaiting" hidden>
+            No races awaiting first improvement match the selected difficulty filter.
+          </p>
+        </div>
+      )}
+    </section>
+
+    <section id="approaching" class="card frontier-section-card" aria-labelledby="approaching-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="approaching-heading">Approaching proven optimality</h2>
+          <p class="frontier-sub">
+            Races or individual cases with a formally proved lower bound where a positive gap remains
+            (<code>upper &gt; lower</code>). Case-level proved optimal sub-cases are listed separately below.
+          </p>
+        </div>
+      </div>
+
+      {partition.approachingOptimality.length === 0 ? (
+        <div class="frontier-empty">
+          <h3>No open races currently have a positive verified optimality gap</h3>
+          <p>
+            A race appears here only once a formal lower bound over its admissible space is verified and remains
+            strictly below the current verified upper bound.
+          </p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table frontier-table">
+            <thead>
+              <tr>
+                <th>Race / Case</th>
+                <th>Scope</th>
+                <th>Upper bound</th>
+                <th>Lower bound</th>
+                <th>Gap</th>
+              </tr>
+            </thead>
+            <tbody>
+              {partition.approachingOptimality.map((row) => (
+                <tr>
+                  <td>
+                    <a href={row.href} class="tabular">
+                      <strong>{row.caseId ? `${row.raceId} · ${row.caseId}` : `${row.raceId} v${row.specVersion}`}</strong>
+                    </a>
+                    <div class="frontier-row-sub">{row.title}</div>
+                  </td>
+                  <td>{row.scopeNote}</td>
+                  <td class="tabular">{fmtNum(row.upperCost)}</td>
+                  <td class="tabular">{fmtNum(row.lowerBound)}</td>
+                  <td class="tabular"><strong>{row.gap.label}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {partition.provenOptimalCases.length > 0 && (
+        <div class="frontier-sub-block">
+          <h3>Case-level proved optimal sub-cases (parent races remain open)</h3>
+          <div class="table-wrap">
+            <table class="data-table frontier-table">
+              <thead>
+                <tr>
+                  <th>Case</th>
+                  <th>Upper = Lower</th>
+                  <th>Status</th>
+                  <th>Scope note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {partition.provenOptimalCases.map((row) => (
+                  <tr>
+                    <td>
+                      <a href={row.href} class="tabular"><strong>{row.caseId ?? row.raceId}</strong></a>
+                      <div class="frontier-row-sub">{row.title}</div>
+                    </td>
+                    <td class="tabular">{fmtNum(row.upperCost)} = {fmtNum(row.lowerBound)}</td>
+                    <td><span class="badge badge-open">✓ OPTIMAL</span></td>
+                    <td>{row.scopeNote}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+
+    <section id="breakthroughs" class="card frontier-section-card" aria-labelledby="breakthroughs-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="breakthroughs-heading">Recent breakthroughs</h2>
+          <p class="frontier-sub">
+            Latest formally verified upper-bound record improvements accepted into the immutable ledger.
+          </p>
+        </div>
+      </div>
+
+      {partition.recentBreakthroughs.length === 0 ? (
+        <div class="frontier-empty">
+          <h3>No verified community breakthroughs recorded yet</h3>
+          <p>
+            Verified entries from <code>race-to-zero/open-algorithm-agents</code> will appear here chronologically
+            once Lean 4.14.0 checks confirm strict reductions against the incumbent.
+          </p>
+          <a class="btn-primary" href="/races/">Explore open races</a>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table frontier-table">
+            <thead>
+              <tr>
+                <th>Entry</th>
+                <th>Race</th>
+                <th>Attribution</th>
+                <th>Verified cost</th>
+                <th>Change</th>
+                <th>Recorded</th>
+              </tr>
+            </thead>
+            <tbody>
+              {partition.recentBreakthroughs.slice(0, 20).map((b) => (
+                <tr>
+                  <td><a href={b.href} class="tabular"><strong>{b.entryId}</strong></a></td>
+                  <td class="tabular">{b.raceId} v{b.specVersion}{b.caseId ? ` · ${b.caseId}` : ''}</td>
+                  <td>{b.attribution}</td>
+                  <td class="tabular">{fmtNum(b.workCost)}</td>
+                  <td class="tabular">
+                    {b.deltaFromParent !== null ? `Δ ${fmtNum(b.deltaFromParent)}` : '—'}
+                    {b.savingsPct !== null ? ` (−${b.savingsPct.toFixed(1)}%)` : ''}
+                  </td>
+                  <td class="tabular">
+                    <time datetime={b.recordedAt}>{b.recordedAt.slice(0, 10)}</time>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section id="lower-bounds" class="card frontier-section-card" aria-labelledby="lower-bounds-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="lower-bounds-heading">Lower-bound leaderboard</h2>
+          <p class="frontier-sub">
+            Community contributors with independently verified impossibility proofs over full admissible spaces.
+            Shipped reference closures and automated checks earn 0 points and are excluded here.
+          </p>
+        </div>
+        <a class="btn-ghost" href="/leaderboard/">Team points leaderboard →</a>
+      </div>
+
+      {partition.lowerBoundLeaderboard.length === 0 ? (
+        <div class="frontier-empty">
+          <h3>No verified community lower-bound proofs yet</h3>
+          <p>
+            Formal lower-bound certificates contributed by humans or agents appear here once independently replayed
+            in Lean 4.14.0 without custom axioms.
+          </p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table frontier-table">
+            <thead>
+              <tr>
+                <th>Contributor</th>
+                <th>Verified proofs</th>
+                <th>Races</th>
+                <th>Strategies</th>
+                <th>Latest</th>
+              </tr>
+            </thead>
+            <tbody>
+              {partition.lowerBoundLeaderboard.map((row) => (
+                <tr>
+                  <td>
+                    {row.sampleEntryUrl ? (
+                      <a href={row.sampleEntryUrl}><strong>{row.attribution}</strong></a>
+                    ) : (
+                      <strong>{row.attribution}</strong>
+                    )}
+                  </td>
+                  <td class="tabular"><strong>{row.proofCount}</strong></td>
+                  <td class="tabular">{row.raceIds.join(', ')}</td>
+                  <td>{row.strategies.length > 0 ? row.strategies.join(', ') : '—'}</td>
+                  <td class="tabular">
+                    {row.latestRecordedAt ? (
+                      <time datetime={row.latestRecordedAt}>{row.latestRecordedAt.slice(0, 10)}</time>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section id="generalisation" class="card frontier-section-card" aria-labelledby="generalisation-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="generalisation-heading">Generalisation leaderboard</h2>
+          <p class="frontier-sub">
+            Cross-case and held-out evaluation track for discovered algorithms and optimisers.
+          </p>
+        </div>
+        <span class="badge badge-draft">Staged preview</span>
+      </div>
+
+      {partition.autonomousPromotionDisabled && (
+        <div class="notice-box frontier-policy-note" role="note">
+          <strong>Policy status:</strong> <code>autonomous_production_optimiser_promotion: disabled_by_policy</code>.{' '}
+          {partition.autonomousPromotionNotice}
+        </div>
+      )}
+
+      {partition.generalisationLeaderboard.length === 0 ? (
+        <div class="frontier-empty">
+          <h3>No verified generalisation entries published yet</h3>
+          <p>
+            Generalisation benchmarks run strictly offline against held-out case splits with no silent promotion.
+            Results will populate here after staged evaluation harnesses are independently reviewed.
+          </p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table frontier-table">
+            <thead>
+              <tr>
+                <th>Submission</th>
+                <th>Contributor</th>
+                <th>Race</th>
+                <th>Held-out cases</th>
+                <th>Score</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {partition.generalisationLeaderboard.map((row) => (
+                <tr>
+                  <td><strong>{row.title}</strong></td>
+                  <td>{row.attribution}</td>
+                  <td class="tabular">{row.raceId ?? 'Cross-race'}</td>
+                  <td class="tabular">{fmtNum(row.heldOutCases)}</td>
+                  <td class="tabular">
+                    {row.score !== null ? `${row.score}${row.metricUnit ? ` ${row.metricUnit}` : ''}` : '—'}
+                  </td>
+                  <td><span class="badge badge-draft">{row.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section id="contributors" class="card frontier-section-card" aria-labelledby="contributors-heading">
+      <div class="frontier-section-head">
+        <div>
+          <h2 id="contributors-heading">Contributor discovery histories</h2>
+          <p class="frontier-sub">
+            Unified human, AI-assisted, and autonomous-agent attribution rebuilt directly from reviewed ledger events.
+          </p>
+        </div>
+        <a class="btn-ghost" href="/contributors/">All contributor profiles →</a>
+      </div>
+
+      {partition.contributorHistories.length === 0 ? (
+        <div class="frontier-empty">
+          <h3>No contributor discovery histories yet</h3>
+          <p>
+            Once verified competitive records or assists are accepted into the snapshot, owner handles and assigned
+            bird slots appear here with exact authorship breakdowns.
+          </p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table frontier-table">
+            <thead>
+              <tr>
+                <th>Contributor · Bird slot(s)</th>
+                <th>Authorship</th>
+                <th>Verified records</th>
+                <th>Races</th>
+                <th>Points</th>
+                <th>Last active</th>
+              </tr>
+            </thead>
+            <tbody>
+              {partition.contributorHistories.map((c) => (
+                <tr>
+                  <td>
+                    <a href={c.href}><strong>{c.primaryLabel}</strong></a>
+                    {c.breakdownLines.length > 0 && (
+                      <div class="frontier-row-sub tabular">{c.breakdownLines.join(' · ')}</div>
+                    )}
+                  </td>
+                  <td><span class="badge badge-draft">{c.authorshipBadge}</span></td>
+                  <td class="tabular">{c.verifiedRecordCount}</td>
+                  <td class="tabular">{c.raceIds.length > 0 ? c.raceIds.join(', ') : '—'}</td>
+                  <td class="tabular"><strong>{c.totalPoints}</strong></td>
+                  <td class="tabular">
+                    {c.lastActiveAt ? <time datetime={c.lastActiveAt}>{c.lastActiveAt.slice(0, 10)}</time> : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <div class="notice-box frontier-footer-notice">
+      <strong>Participation notice:</strong> {PARTICIPATION_SHORT_NOTICE}
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  const buttons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-frontier-diff]'),
+  );
+  const statusEl = document.getElementById('frontier-filter-status');
+  const tbodyNames = ['hardest', 'newly-opened', 'awaiting'] as const;
+
+  function applyDifficultyFilter(selected: string): void {
+    for (const btn of buttons) {
+      const active = btn.dataset.frontierDiff === selected;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+
+    const totalBtn = buttons.find((b) => b.dataset.frontierDiff === selected);
+    const totalCount = totalBtn?.querySelector('.frontier-pill-count')?.textContent ?? '';
+    const label = totalBtn?.querySelector('span')?.textContent ?? selected;
+
+    for (const name of tbodyNames) {
+      const tbody = document.querySelector<HTMLElement>(`[data-frontier-tbody="${name}"]`);
+      const emptyEl = document.querySelector<HTMLElement>(`[data-frontier-empty="${name}"]`);
+      if (!tbody) continue;
+      let visible = 0;
+      for (const tr of tbody.querySelectorAll<HTMLTableRowElement>('tr[data-difficulty]')) {
+        const match = selected === 'ALL' || tr.dataset.difficulty === selected;
+        tr.hidden = !match;
+        if (match) visible += 1;
+      }
+      if (emptyEl) {
+        emptyEl.hidden = visible > 0;
+      }
+    }
+
+    if (statusEl) {
+      statusEl.textContent =
+        selected === 'ALL'
+          ? `Showing all ${totalCount} open races`
+          : `Filtered to ${label}: ${totalCount} open race${totalCount === '1' ? '' : 's'}`;
+    }
+  }
+
+  for (const btn of buttons) {
+    btn.addEventListener('click', () => {
+      applyDifficultyFilter(btn.dataset.frontierDiff ?? 'ALL');
+    });
+  }
+</script>
+
+<style>
+  .frontier-page {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .frontier-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .frontier-stats {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .frontier-nav-card,
+  .frontier-section-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .frontier-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .frontier-section-head,
+  .frontier-filter-head,
+  .frontier-subhead-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 16px;
+  }
+
+  .frontier-sub {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--muted);
+    max-width: 54rem;
+  }
+
+  .frontier-filter-status {
+    font: 700 12.5px/1.3 var(--mono);
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 12px;
+  }
+
+  .frontier-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .frontier-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--roboto);
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+
+  .frontier-pill:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  .frontier-pill.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #ffffff;
+  }
+
+  .frontier-pill-count {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(16, 22, 48, 0.08);
+  }
+
+  .frontier-pill.is-active .frontier-pill-count {
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .frontier-anchors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 13.5px;
+  }
+
+  .frontier-anchors a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .frontier-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .frontier-archive-charts {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 4px;
+  }
+
+  .frontier-table {
+    min-width: 680px;
+  }
+
+  .frontier-row-sub {
+    font-size: 12.5px;
+    color: var(--muted);
+    font-weight: 400;
+    margin-top: 2px;
+  }
+
+  .frontier-muted {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .frontier-empty {
+    padding: 18px;
+    border-radius: 12px;
+    border: 1px dashed var(--border);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .frontier-empty h3 {
+    font-size: 18px;
+  }
+
+  .frontier-empty p {
+    font-size: 14px;
+    color: var(--muted);
+    max-width: 46rem;
+  }
+
+  .frontier-no-match {
+    padding: 14px 0 4px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .frontier-sub-block {
+    margin-top: 6px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .frontier-policy-note {
+    font-size: 13.5px;
+  }
+
+  .frontier-footer-notice {
+    margin-top: 4px;
+  }
+
+  :global(html[data-theme='dark']) .frontier-pill-count {
+    background: rgba(237, 241, 255, 0.12);
+  }
+
+  @media (max-width: 1080px) {
+    .frontier-stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .frontier-chart-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .frontier-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .frontier-pill {
+      padding: 0 11px;
+      font-size: 13px;
+    }
+  }
+</style>

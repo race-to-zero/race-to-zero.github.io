@@ -1,0 +1,11 @@
+#@sbean version=2
+#@kind alg
+#@race A06
+#@spec_version 1
+#@case A06-1
+#@parent baseline
+alg a06_1_invalid {
+  tiles cover(rows: 8, cols: 8) {
+    tile(4, 8, 1, 8);
+  }
+}

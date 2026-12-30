@@ -1,0 +1,16 @@
+#@sbean version=2
+#@kind alg
+#@race ML081
+#@spec_version 1
+#@case ML081-1
+#@parent baseline
+alg ml081_1 {
+  groups moe_pack(num_groups: 6) {
+    group(0, actual: 3, tile_height: 4, tile_count: 1);
+    group(1, actual: 19, tile_height: 4, tile_count: 5);
+    group(2, actual: 0, tile_height: 4, tile_count: 0);
+    group(3, actual: 52, tile_height: 4, tile_count: 13);
+    group(4, actual: 7, tile_height: 8, tile_count: 1);
+    group(5, actual: 34, tile_height: 4, tile_count: 9);
+  }
+}

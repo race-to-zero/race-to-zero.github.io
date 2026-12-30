@@ -1,0 +1,41 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Infrastructure / Deployment Failure"
+description: Report CI, snapshot publication, artifact verification, or GitHub Pages build/smoke-test failures.
+title: "[dev][infra] "
+labels:
+  - dev:infrastructure
+  - status:triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** Do **not** disclose secrets, tokens, or deployment bypass details publicly. Report privately via https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new
+
+        > Participation is unpaid. Points have no monetary value.
+
+  - type: input
+    id: run_ref
+    attributes:
+      label: Workflow name and run URL/ID
+      placeholder: "e.g. publish-competition-snapshot.yml / run 123456789"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Failure details and affected artifacts/routes
+      description: Include `verify-dist.mjs` or `smoke-test-live-artifacts.mjs` output (sanitized).
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: No secrets or sensitive security flaws are disclosed (use https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new for security reports).
+          required: true
+        - label: I understand participation is unpaid and deployment remains gated by release checks.
+          required: true

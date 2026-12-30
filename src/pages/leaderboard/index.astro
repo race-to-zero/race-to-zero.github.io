@@ -255,6 +255,7 @@ const formattedTime = snapshot.generated_at
           </p>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <a class="btn-secondary" href="/frontier/">Dual-frontier view</a>
           <a class="btn-secondary" href="/archive/">
             {solvedCount > 0 ? `Solved archive (${solvedCount})` : 'Solved archive'}
           </a>
@@ -446,6 +447,10 @@ const formattedTime = snapshot.generated_at
           Confirmed bugs (50)
         </button>
       </div>
+      <p class="lb-sub" style="margin-top:-6px; margin-bottom:14px;">
+        Also view: <a href="/frontier/#lower-bounds">Lower-Bound Leaderboard →</a> ·{' '}
+        <a href="/frontier/#generalisation">Generalisation Leaderboard →</a>
+      </p>
 
       {snapshot.contributors.length === 0 ? (
         <div class="lb-empty">

@@ -1,0 +1,15 @@
+#@sbean version=2
+#@kind alg
+#@race O02
+#@spec_version 1
+#@case O02-1
+#@parent baseline
+alg o02_neg_swapped_wire {
+  network topk_net(width: 16, top_k: 3) {
+    cmp(3, 0);
+  }
+  cert topk_cert {
+    extract_max n0(width: 16, top_k: 3);
+    root n0;
+  }
+}

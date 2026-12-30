@@ -1,0 +1,13 @@
+#@sbean version=2
+#@kind alg
+#@race N03
+#@spec_version 2
+#@case N03-1
+#@parent baseline
+alg n03_neg_wrong_length {
+  perm row_order[8] = [0, 2, 6, 3, 4, 7, 1, 5];
+  schedule spmv_sched(rows: 8) {
+    visit row_order;
+    restore identity;
+  }
+}

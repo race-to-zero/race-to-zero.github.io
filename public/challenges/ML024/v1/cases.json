@@ -1,0 +1,149 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML024",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "review",
+  "lifecycle_state": "open",
+  "difficulty": "FRONTIER",
+  "incumbent_provenance": "project_reference",
+  "workstream": "B",
+  "checker_family": "ExactTilingSchedule",
+  "lean_module": "RaceToZero.Families.ExactTilingSchedule",
+  "lean_theorem": "RaceToZero.Families.ExactTilingSchedule.checkExactMaskCover_sound",
+  "alg_block": "tiles",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Exact lower-band sliding-window attention mask tiling for 14x14 (bw=4), 18x18 (bw=5), and 22x22 (bw=6) contrasting fixed 4x4 block tiling against tight bounded-tile covers.",
+  "scope_disclaimer": "Discrete tile-area cover plan only (tile_plan_only); does not verify floating-point softmax or GPU kernel latency.",
+  "equivalence_audit_note": "Distinct from A03 (explicit 8/12/16 window+prefix masks) and S04 (16x16 bw=5): ML024 targets pure lower_band sliding windows at 14x14, 18x18, and 22x22.",
+  "ml_frontier": {
+    "ml_id": "ML024",
+    "priority": "A",
+    "wave": "C",
+    "workstream": "B",
+    "domain_key": "attention_kv_cache",
+    "impact_area": "more_efficient_attention",
+    "difficulty": "FRONTIER",
+    "incumbent_provenance": "project_reference",
+    "difficulty_tiers": [
+      "Tier 2",
+      "Tier 3"
+    ],
+    "discovery_levels": [
+      "A",
+      "B"
+    ],
+    "multi_objective_metrics": {
+      "primary": "Exact active work slots",
+      "secondary": [
+        "Tile count"
+      ]
+    },
+    "generator_id": "wave_c_frontier_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "36a671b0656cdfcb75a516ca518b0c8d547d91f342432671ca78cf8b98fce35b",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML024-1",
+      "difficulty": "ADVANCED",
+      "difficulty_tier": "Tier 3",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 92,
+      "reference_cost": 50,
+      "search_space_status": "open",
+      "spec_data": {
+        "rows": 14,
+        "cols": 14,
+        "max_tiles": 30,
+        "mask_mode": "lower_band",
+        "band_width": 4
+      },
+      "shape": {
+        "rows": 14,
+        "cols": 14,
+        "band_width": 4,
+        "max_tiles": 30,
+        "mask_mode": "lower_band"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 50 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML024-2",
+      "difficulty": "EXPERT",
+      "difficulty_tier": "Tier 4",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 124,
+      "reference_cost": 80,
+      "search_space_status": "open",
+      "spec_data": {
+        "rows": 18,
+        "cols": 18,
+        "max_tiles": 34,
+        "mask_mode": "lower_band",
+        "band_width": 5
+      },
+      "shape": {
+        "rows": 18,
+        "cols": 18,
+        "band_width": 5,
+        "max_tiles": 34,
+        "mask_mode": "lower_band"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 80 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML024-3",
+      "difficulty": "FRONTIER",
+      "difficulty_tier": "Tier 5",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 212,
+      "reference_cost": 117,
+      "search_space_status": "open",
+      "spec_data": {
+        "rows": 22,
+        "cols": 22,
+        "max_tiles": 38,
+        "mask_mode": "lower_band",
+        "band_width": 6
+      },
+      "shape": {
+        "rows": 22,
+        "cols": 22,
+        "band_width": 6,
+        "max_tiles": 38,
+        "mask_mode": "lower_band"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 117 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML024-1",
+    "ML024-2",
+    "ML024-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

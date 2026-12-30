@@ -1,0 +1,751 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML079",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "review",
+  "lifecycle_state": "open",
+  "difficulty": "OPEN_RESEARCH",
+  "incumbent_provenance": "project_reference",
+  "workstream": "B",
+  "checker_family": "CommunicationSchedule",
+  "lean_module": "RaceToZero.Families.CommunicationSchedule",
+  "lean_theorem": "RaceToZero.Families.CommunicationSchedule.checkCommSchedule_sound",
+  "alg_block": "commsched",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Exact BSP ring+chord AllReduce schedules across 4, 6, and 8 ranks spanning latency-dominated (alpha=20) to bandwidth-heavy (link=4) regimes.",
+  "scope_disclaimer": "Discrete BSP collective schedule abstraction only; does not verify floating-point reductions or hardware NCCL timing.",
+  "equivalence_audit_note": "Distinct from P01 (2-island cost 8) and ML048 (vocab CE): ML079 models uniform-ring + long-chord AllReduce across 4/6/8 ranks.",
+  "ml_frontier": {
+    "ml_id": "ML079",
+    "priority": "B",
+    "wave": "C",
+    "workstream": "B",
+    "domain_key": "distributed_moe",
+    "impact_area": "cheaper_transformer_training",
+    "difficulty": "OPEN_RESEARCH",
+    "incumbent_provenance": "project_reference",
+    "difficulty_tiers": [
+      "Tier 3",
+      "Tier 4",
+      "Tier 5"
+    ],
+    "discovery_levels": [
+      "A",
+      "B"
+    ],
+    "multi_objective_metrics": {
+      "primary": "BSP collective cost",
+      "secondary": [
+        "Slow-link bytes"
+      ]
+    },
+    "generator_id": "wave_c_frontier_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "e9eaee083faa8d39367cec6c3616c70f7bceb1c123ca1a04965778741ea6e477",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML079-1",
+      "difficulty": "ADVANCED",
+      "difficulty_tier": "Tier 3",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 288,
+      "reference_cost": 168,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 4,
+        "num_chunks": 4,
+        "edges": [
+          [
+            0,
+            1,
+            2
+          ],
+          [
+            1,
+            2,
+            2
+          ],
+          [
+            2,
+            3,
+            2
+          ],
+          [
+            3,
+            0,
+            2
+          ],
+          [
+            1,
+            0,
+            2
+          ],
+          [
+            2,
+            1,
+            2
+          ],
+          [
+            3,
+            2,
+            2
+          ],
+          [
+            0,
+            3,
+            2
+          ],
+          [
+            0,
+            2,
+            3
+          ],
+          [
+            1,
+            3,
+            3
+          ],
+          [
+            2,
+            0,
+            3
+          ],
+          [
+            3,
+            1,
+            3
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 20,
+        "max_transfers": 40,
+        "alpha": 20,
+        "init_masks": [
+          [
+            1,
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8,
+            8
+          ]
+        ],
+        "target_masks": [
+          [
+            15,
+            15,
+            15,
+            15
+          ],
+          [
+            15,
+            15,
+            15,
+            15
+          ],
+          [
+            15,
+            15,
+            15,
+            15
+          ],
+          [
+            15,
+            15,
+            15,
+            15
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 4,
+        "num_chunks": 4,
+        "port_limit": 2,
+        "max_rounds": 20,
+        "max_transfers": 40,
+        "alpha": 20,
+        "num_edges": 12
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 168 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML079-2",
+      "difficulty": "EXPERT",
+      "difficulty_tier": "Tier 4",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 600,
+      "reference_cost": 320,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 6,
+        "num_chunks": 6,
+        "edges": [
+          [
+            0,
+            1,
+            3
+          ],
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            2,
+            3,
+            3
+          ],
+          [
+            3,
+            4,
+            3
+          ],
+          [
+            4,
+            5,
+            3
+          ],
+          [
+            5,
+            0,
+            3
+          ],
+          [
+            1,
+            0,
+            3
+          ],
+          [
+            2,
+            1,
+            3
+          ],
+          [
+            3,
+            2,
+            3
+          ],
+          [
+            4,
+            3,
+            3
+          ],
+          [
+            5,
+            4,
+            3
+          ],
+          [
+            0,
+            5,
+            3
+          ],
+          [
+            0,
+            3,
+            4
+          ],
+          [
+            1,
+            4,
+            4
+          ],
+          [
+            2,
+            5,
+            4
+          ],
+          [
+            3,
+            0,
+            4
+          ],
+          [
+            4,
+            1,
+            4
+          ],
+          [
+            5,
+            2,
+            4
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 38,
+        "max_transfers": 76,
+        "alpha": 14,
+        "init_masks": [
+          [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
+          [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          [
+            32,
+            32,
+            32,
+            32,
+            32,
+            32
+          ]
+        ],
+        "target_masks": [
+          [
+            63,
+            63,
+            63,
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63,
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63,
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63,
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63,
+            63,
+            63,
+            63
+          ],
+          [
+            63,
+            63,
+            63,
+            63,
+            63,
+            63
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 6,
+        "num_chunks": 6,
+        "port_limit": 2,
+        "max_rounds": 38,
+        "max_transfers": 76,
+        "alpha": 14,
+        "num_edges": 18
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 320 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML079-3",
+      "difficulty": "OPEN_RESEARCH",
+      "difficulty_tier": "Frontier",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 1120,
+      "reference_cost": 616,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_ranks": 8,
+        "num_chunks": 8,
+        "edges": [
+          [
+            0,
+            1,
+            4
+          ],
+          [
+            1,
+            2,
+            4
+          ],
+          [
+            2,
+            3,
+            4
+          ],
+          [
+            3,
+            4,
+            4
+          ],
+          [
+            4,
+            5,
+            4
+          ],
+          [
+            5,
+            6,
+            4
+          ],
+          [
+            6,
+            7,
+            4
+          ],
+          [
+            7,
+            0,
+            4
+          ],
+          [
+            1,
+            0,
+            4
+          ],
+          [
+            2,
+            1,
+            4
+          ],
+          [
+            3,
+            2,
+            4
+          ],
+          [
+            4,
+            3,
+            4
+          ],
+          [
+            5,
+            4,
+            4
+          ],
+          [
+            6,
+            5,
+            4
+          ],
+          [
+            7,
+            6,
+            4
+          ],
+          [
+            0,
+            7,
+            4
+          ],
+          [
+            0,
+            4,
+            5
+          ],
+          [
+            1,
+            5,
+            5
+          ],
+          [
+            2,
+            6,
+            5
+          ],
+          [
+            3,
+            7,
+            5
+          ],
+          [
+            4,
+            0,
+            5
+          ],
+          [
+            5,
+            1,
+            5
+          ],
+          [
+            6,
+            2,
+            5
+          ],
+          [
+            7,
+            3,
+            5
+          ]
+        ],
+        "port_limit": 2,
+        "max_rounds": 64,
+        "max_transfers": 128,
+        "alpha": 12,
+        "init_masks": [
+          [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          [
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
+          [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          [
+            32,
+            32,
+            32,
+            32,
+            32,
+            32,
+            32,
+            32
+          ],
+          [
+            64,
+            64,
+            64,
+            64,
+            64,
+            64,
+            64,
+            64
+          ],
+          [
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128
+          ]
+        ],
+        "target_masks": [
+          [
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255
+          ],
+          [
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255,
+            255
+          ]
+        ]
+      },
+      "shape": {
+        "num_ranks": 8,
+        "num_chunks": 8,
+        "port_limit": 2,
+        "max_rounds": 64,
+        "max_transfers": 128,
+        "alpha": 12,
+        "num_edges": 24
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 616 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML079-1",
+    "ML079-2",
+    "ML079-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

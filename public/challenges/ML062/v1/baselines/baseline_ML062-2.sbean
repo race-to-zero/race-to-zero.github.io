@@ -1,0 +1,17 @@
+#@sbean version=2
+#@kind alg
+#@race ML062
+#@spec_version 1
+#@case ML062-2
+#@parent none
+alg ml062_2 {
+  poly_approx ns_tight_c2(scale: 10000) {
+    step(0, 15000, 0, -5000);
+    step(0, 15000, 0, -5000);
+    step(0, 15000, 0, -5000);
+    step(0, 15000, 0, -5000);
+    step(0, 15000, 0, -5000);
+    step(0, 15000, 0, -5000);
+    step(0, 15000, 0, -5000);
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML081",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "review",
+  "lifecycle_state": "open",
+  "difficulty": "FRONTIER",
+  "incumbent_provenance": "project_reference",
+  "workstream": "B",
+  "checker_family": "ExactTilingSchedule",
+  "lean_module": "RaceToZero.Families.ExactTilingSchedule",
+  "lean_theorem": "RaceToZero.Families.ExactTilingSchedule.checkGroupedPacking_sound",
+  "alg_block": "groups",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Grouped MoE expert token tile-packing schedule across 6, 10, and 12 skewed experts with allowed tile heights [4, 8, 16, 32, 64] minimizing padded rows.",
+  "scope_disclaimer": "Discrete padded-row packing plan only (tile_plan_only); excludes GEMM arithmetic and GPU all-to-all dispatch latency.",
+  "equivalence_audit_note": "Distinct from V07/V08/P05 (4/6/8 experts, max tile height 32): ML081 scales to 6/10/12 skewed experts up to tile height 64.",
+  "ml_frontier": {
+    "ml_id": "ML081",
+    "priority": "B",
+    "wave": "C",
+    "workstream": "B",
+    "domain_key": "distributed_moe",
+    "impact_area": "cheaper_transformer_training",
+    "difficulty": "FRONTIER",
+    "incumbent_provenance": "project_reference",
+    "difficulty_tiers": [
+      "Tier 2",
+      "Tier 3"
+    ],
+    "discovery_levels": [
+      "A",
+      "B"
+    ],
+    "multi_objective_metrics": {
+      "primary": "Exact work slots",
+      "secondary": [
+        "Padding"
+      ]
+    },
+    "generator_id": "wave_c_frontier_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "bbe86ddd12e88bc0b223f2ee8ba57f29f45495fe7b016c0f0f8de4c4184066cb",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML081-1",
+      "difficulty": "ADVANCED",
+      "difficulty_tier": "Tier 3",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 224,
+      "reference_cost": 120,
+      "search_space_status": "open",
+      "spec_data": {
+        "allowed_heights": [
+          4,
+          8,
+          16,
+          32,
+          64
+        ],
+        "expected_counts": [
+          3,
+          19,
+          0,
+          52,
+          7,
+          34
+        ]
+      },
+      "shape": {
+        "num_groups": 6,
+        "total_items": 115,
+        "allowed_heights": "4,8,16,32,64"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 120 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML081-2",
+      "difficulty": "EXPERT",
+      "difficulty_tier": "Tier 4",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 352,
+      "reference_cost": 220,
+      "search_space_status": "open",
+      "spec_data": {
+        "allowed_heights": [
+          4,
+          8,
+          16,
+          32,
+          64
+        ],
+        "expected_counts": [
+          5,
+          0,
+          29,
+          61,
+          12,
+          3,
+          44,
+          17,
+          0,
+          35
+        ]
+      },
+      "shape": {
+        "num_groups": 10,
+        "total_items": 206,
+        "allowed_heights": "4,8,16,32,64"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 220 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML081-3",
+      "difficulty": "FRONTIER",
+      "difficulty_tier": "Tier 5",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 448,
+      "reference_cost": 292,
+      "search_space_status": "open",
+      "spec_data": {
+        "allowed_heights": [
+          4,
+          8,
+          16,
+          32,
+          64
+        ],
+        "expected_counts": [
+          2,
+          37,
+          5,
+          0,
+          63,
+          14,
+          28,
+          9,
+          55,
+          0,
+          19,
+          41
+        ]
+      },
+      "shape": {
+        "num_groups": 12,
+        "total_items": 273,
+        "allowed_heights": "4,8,16,32,64"
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 292 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML081-1",
+    "ML081-2",
+    "ML081-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

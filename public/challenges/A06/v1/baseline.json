@@ -1,0 +1,48 @@
+{
+  "schema_version": "rtz-clean-room-plan-v1",
+  "race_id": "a06-v1",
+  "spec_version": 1,
+  "role": "frozen_baseline",
+  "total_cost": 464,
+  "cases": {
+    "A06-1": {
+      "total_cost": 64,
+      "rows": 8,
+      "cols": 8,
+      "tiles": [
+        [
+          0,
+          8,
+          0,
+          8
+        ]
+      ]
+    },
+    "A06-2": {
+      "total_cost": 144,
+      "rows": 12,
+      "cols": 12,
+      "tiles": [
+        [
+          0,
+          12,
+          0,
+          12
+        ]
+      ]
+    },
+    "A06-3": {
+      "total_cost": 256,
+      "rows": 16,
+      "cols": 16,
+      "tiles": [
+        [
+          0,
+          16,
+          0,
+          16
+        ]
+      ]
+    }
+  }
+}

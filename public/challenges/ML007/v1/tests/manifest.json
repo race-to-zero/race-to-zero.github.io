@@ -1,0 +1,14 @@
+{
+  "schema_version": "rtz-negative-tests-v1",
+  "race_id": "ML007",
+  "version": "v1",
+  "tests": [
+    {
+      "id": "ml007_v1_invalid_case1",
+      "file": "tests/invalid_case1.sbean",
+      "case_id": "ML007-1",
+      "expected_valid": false,
+      "reason": "Adversarial invalid artifact must be rejected by pure-core Lean 4.14.0 verifier."
+    }
+  ]
+}

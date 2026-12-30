@@ -1,0 +1,41 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Feature Proposal"
+description: Propose a new static site capability, data view, or contributor UX enhancement for race-to-zero.github.io.
+title: "[dev][feature] "
+labels:
+  - dev:feature
+  - status:triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** Do **not** disclose vulnerabilities or secrets publicly. Report security flaws privately at https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new
+
+        > Participation is unpaid. Points have no monetary value.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: Explain what visitors, contributors, or auditors need that is missing today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed design and acceptance criteria
+      description: Note static-only constraints, accessible table fallbacks, and locked-file respect (`HomePrompt.astro`, `global.css`).
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: No secrets or exploit details are included (use https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new for security reports).
+          required: true
+        - label: I understand participation is unpaid and this repo carries zero verification/backend authority.
+          required: true

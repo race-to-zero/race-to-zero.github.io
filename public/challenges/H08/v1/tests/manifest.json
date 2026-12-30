@@ -1,0 +1,56 @@
+{
+  "schema_version": "rtz-challenge-tests-v1",
+  "race_id": "H08",
+  "version": "v1",
+  "tests": [
+    {
+      "name": "baseline_h08-1",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_H08-1.sbean",
+      "expected_cost": 10,
+      "description": "Native .sbean v2 frozen baseline for H08-1."
+    },
+    {
+      "name": "baseline_h08-2",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_H08-2.sbean",
+      "expected_cost": 15,
+      "description": "Native .sbean v2 frozen baseline for H08-2."
+    },
+    {
+      "name": "baseline_h08-3",
+      "kind": "positive",
+      "artifact": "../baselines/baseline_H08-3.sbean",
+      "expected_cost": 20,
+      "description": "Native .sbean v2 frozen baseline for H08-3."
+    },
+    {
+      "name": "reference_h08-1",
+      "kind": "positive",
+      "artifact": "../examples/reference_H08-1.sbean",
+      "expected_cost": 6,
+      "description": "Native .sbean v2 Lean-verified reference for H08-1."
+    },
+    {
+      "name": "reference_h08-2",
+      "kind": "positive",
+      "artifact": "../examples/reference_H08-2.sbean",
+      "expected_cost": 9,
+      "description": "Native .sbean v2 Lean-verified reference for H08-2."
+    },
+    {
+      "name": "reference_h08-3",
+      "kind": "positive",
+      "artifact": "../examples/reference_H08-3.sbean",
+      "expected_cost": 12,
+      "description": "Native .sbean v2 Lean-verified reference for H08-3."
+    },
+    {
+      "name": "invalid_case1",
+      "kind": "negative",
+      "artifact": "invalid_case1.sbean",
+      "expected_result": "reject",
+      "description": "Crafted invalid .sbean v2 submission for H08-1 must be rejected."
+    }
+  ]
+}

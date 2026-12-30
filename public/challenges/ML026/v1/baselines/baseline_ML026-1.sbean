@@ -1,0 +1,61 @@
+#@sbean version=2
+#@kind alg
+#@race ML026
+#@spec_version 1
+#@case ML026-1
+#@parent baseline
+alg ml026_1 {
+  dyn_mask_cover dmc(num_q: 16, num_k: 16) {
+    full(0, 0, 1, 1);
+    full(1, 0, 1, 1);
+    full(1, 1, 1, 1);
+    full(2, 0, 1, 1);
+    full(2, 1, 1, 1);
+    full(2, 2, 1, 1);
+    full(3, 0, 1, 1);
+    full(3, 1, 1, 1);
+    full(3, 2, 1, 1);
+    full(3, 3, 1, 1);
+    full(4, 0, 1, 1);
+    full(4, 1, 1, 1);
+    full(4, 2, 1, 1);
+    full(4, 3, 1, 1);
+    full(4, 4, 1, 1);
+    full(5, 5, 1, 1);
+    full(6, 5, 1, 1);
+    full(6, 6, 1, 1);
+    full(7, 5, 1, 1);
+    full(7, 6, 1, 1);
+    full(7, 7, 1, 1);
+    full(8, 5, 1, 1);
+    full(8, 6, 1, 1);
+    full(8, 7, 1, 1);
+    full(8, 8, 1, 1);
+    full(9, 5, 1, 1);
+    full(9, 6, 1, 1);
+    full(9, 7, 1, 1);
+    full(9, 8, 1, 1);
+    full(9, 9, 1, 1);
+    full(10, 5, 1, 1);
+    full(10, 6, 1, 1);
+    full(10, 7, 1, 1);
+    full(10, 8, 1, 1);
+    full(10, 9, 1, 1);
+    full(10, 10, 1, 1);
+    full(11, 11, 1, 1);
+    full(12, 11, 1, 1);
+    full(12, 12, 1, 1);
+    full(13, 11, 1, 1);
+    full(13, 12, 1, 1);
+    full(13, 13, 1, 1);
+    full(14, 11, 1, 1);
+    full(14, 12, 1, 1);
+    full(14, 13, 1, 1);
+    full(14, 14, 1, 1);
+    full(15, 11, 1, 1);
+    full(15, 12, 1, 1);
+    full(15, 13, 1, 1);
+    full(15, 14, 1, 1);
+    full(15, 15, 1, 1);
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": "rtz-negative-tests-v1",
+  "race_id": "N06",
+  "version": "v2",
+  "tests": [
+    {
+      "id": "n06_v2_invalid_case1",
+      "file": "tests/invalid_case1.sbean",
+      "case_id": "N06-1",
+      "expected_valid": false,
+      "reason": "Perturbed semantic/output invariant must be rejected by Lean 4.14.0 verifier."
+    }
+  ]
+}

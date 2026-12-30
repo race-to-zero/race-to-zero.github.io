@@ -1,0 +1,917 @@
+{
+  "schema_version": "rtz-challenge-cases-v1",
+  "race_id": "ML094",
+  "version": "v1",
+  "spec_version": 1,
+  "activation_status": "review",
+  "lifecycle_state": "open",
+  "difficulty": "FRONTIER",
+  "incumbent_provenance": "project_reference",
+  "workstream": "B",
+  "checker_family": "PermutationCache",
+  "lean_module": "RaceToZero.Families.PermutationCache",
+  "lean_theorem": "RaceToZero.Families.PermutationCache.checkPermCache_sound",
+  "alg_block": "perm_schedule",
+  "alg_submode": null,
+  "contract_classification": "scheduling_abstraction",
+  "executable_scope_note": "Offline tree-structured multi-turn prefix-cache request reordering over 24, 32, and 40 requests sharing a common 2-page root prompt plus 4 branch prefixes under LRU cache (capacities 6, 7, 8).",
+  "scope_disclaimer": "Offline discrete LRU page-cache reordering model only (no online future-blindness constraint or GPU serving timing).",
+  "equivalence_audit_note": "Distinct from ML028 (disjoint flat prefixes, cap 5/6/6) and ML093 (variable-length buckets): ML094 models hierarchical root+branch+turn prefix trees.",
+  "ml_frontier": {
+    "ml_id": "ML094",
+    "priority": "B",
+    "wave": "C",
+    "workstream": "B",
+    "domain_key": "high_impact_inference",
+    "impact_area": "lower_cost_llm_inference",
+    "difficulty": "FRONTIER",
+    "incumbent_provenance": "project_reference",
+    "difficulty_tiers": [
+      "Tier 3",
+      "Tier 4"
+    ],
+    "discovery_levels": [
+      "A",
+      "B"
+    ],
+    "multi_objective_metrics": {
+      "primary": "Cache misses / recompute",
+      "secondary": [
+        "Memory cap"
+      ]
+    },
+    "generator_id": "wave_c_frontier_generator",
+    "generator_version": "1.0.0",
+    "generator_digest": "e389dd04b292a22df125001c8efebd41746a5ed6bcf2ffa52eb3f885e1925a64",
+    "auto_activated": false
+  },
+  "cases": [
+    {
+      "case_id": "ML094-1",
+      "difficulty": "ADVANCED",
+      "difficulty_tier": "Tier 3",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 95,
+      "reference_cost": 31,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_rows": 24,
+        "cache_capacity": 6,
+        "perm_table_blocks": 1,
+        "restore_rows_per_block": 4,
+        "rows": [
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            23
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            24
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            20
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            23
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            23
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            24
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            23
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            20
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            25
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            24
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            20
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            23
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            23
+          ]
+        ]
+      },
+      "shape": {
+        "num_rows": 24,
+        "cache_capacity": 6,
+        "perm_table_blocks": 1,
+        "restore_rows_per_block": 4
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 31 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML094-2",
+      "difficulty": "EXPERT",
+      "difficulty_tier": "Tier 4",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 126,
+      "reference_cost": 37,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_rows": 32,
+        "cache_capacity": 7,
+        "perm_table_blocks": 1,
+        "restore_rows_per_block": 4,
+        "rows": [
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            24
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            20
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            22
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            23
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            23
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            20
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            20
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            20
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            25
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            22
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            20
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            20
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            25
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            22
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            25
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            22
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            25
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            21
+          ]
+        ]
+      },
+      "shape": {
+        "num_rows": 32,
+        "cache_capacity": 7,
+        "perm_table_blocks": 1,
+        "restore_rows_per_block": 4
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 37 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    },
+    {
+      "case_id": "ML094-3",
+      "difficulty": "FRONTIER",
+      "difficulty_tier": "Tier 5",
+      "incumbent_provenance": "project_reference",
+      "baseline_cost": 156,
+      "reference_cost": 38,
+      "search_space_status": "open",
+      "spec_data": {
+        "num_rows": 40,
+        "cache_capacity": 8,
+        "perm_table_blocks": 1,
+        "restore_rows_per_block": 4,
+        "rows": [
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            23
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            24
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            25
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            20
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            24
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            20
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            23
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            22
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            25
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            24
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            21
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            24
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            22
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            23
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            22
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            22
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            25
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            20
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            10,
+            21
+          ],
+          [
+            0,
+            1,
+            4,
+            5,
+            11,
+            22
+          ],
+          [
+            0,
+            1,
+            6,
+            7,
+            10,
+            25
+          ],
+          [
+            0,
+            1,
+            8,
+            9,
+            11,
+            25
+          ]
+        ]
+      },
+      "shape": {
+        "num_rows": 40,
+        "cache_capacity": 8,
+        "perm_table_blocks": 1,
+        "restore_rows_per_block": 4
+      },
+      "lifecycle_state": "open",
+      "headroom_status": "HEADROOM_UNKNOWN",
+      "headroom_note": "Neither a universal Lean lower bound matching 38 nor a strictly better valid candidate has been established yet; open for discovery.",
+      "bot_eligible": true,
+      "lower_bound": null,
+      "lower_bound_status": "unknown",
+      "lower_bound_theorem": null
+    }
+  ],
+  "headroom_status": "HEADROOM_UNKNOWN",
+  "bot_eligible": true,
+  "assignable_case_ids": [
+    "ML094-1",
+    "ML094-2",
+    "ML094-3"
+  ],
+  "lower_bound": null,
+  "lower_bound_status": "unknown"
+}

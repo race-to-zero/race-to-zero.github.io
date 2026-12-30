@@ -1,0 +1,41 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Bug Report"
+description: Report a bug on racetozero.dev (broken route, wrong count, snapshot sync issue, or accessibility defect).
+title: "[dev][bug] "
+labels:
+  - dev:bug
+  - status:triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** Do **not** disclose XSS, injection, deployment vulnerabilities, or secrets in public issues. Report security flaws privately via https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new
+
+        > Participation is unpaid. You cover your own AI use and any computing costs you choose. We offer no payment, reimbursement, prizes, equity, tokens or revenue share. Points have no monetary value.
+
+  - type: input
+    id: route
+    attributes:
+      label: Affected page URL / route
+      placeholder: "e.g. /races/, /frontier/, /leaderboard/"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Observed vs expected behaviour
+      description: Include browser, viewport width (e.g. 390px or 1440px), and reproduction steps.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: No secrets, private data, or security exploit details are included (use https://github.com/race-to-zero/race-to-zero.github.io/security/advisories/new for security reports).
+          required: true
+        - label: I understand participation is unpaid and public issues are untrusted data.
+          required: true
