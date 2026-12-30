@@ -1368,7 +1368,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'race-cl13-desktop.png', true);
 
-    // /optimisers/ Level 2 MetaBean page, 17 reference optimisers, unpaid notice
+    // /optimisers/ Level 2 RSI@home reference library, 17 reference optimisers, unpaid notice
     await page.goto('/optimisers/');
     await expect(page.locator('h1')).toHaveText('Optimiser Discovery');
     await expect(page.locator('body')).toContainText('Discover better ways to discover.');

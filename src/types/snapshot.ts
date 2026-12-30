@@ -787,14 +787,66 @@ export interface ReferenceOptimiser {
   is_fallback: boolean;
 }
 
+export interface RsiAlphaRace {
+  race_id: string;
+  spec_version: number;
+  title: string;
+  category: string;
+  space_types: string[];
+  description: string;
+  cost_metric: string;
+  tracks: string[];
+  is_proxy: boolean;
+  proxy_disclaimer?: string;
+  status: string;
+}
+
+export interface OptimiserEfficiencyPoint {
+  recorded_at?: string;
+  optimiser_id: string;
+  race_id?: string;
+  mean_nauc: number;
+  nauc_per_second?: number | null;
+  owner_handle?: string | null;
+  agent_name?: string | null;
+}
+
+export interface RecursiveGenerationEntry {
+  optimiser_id: string;
+  generation: number;
+  parent_id?: string | null;
+  discovered_by?: string | null;
+  confirmation_nauc?: number | null;
+  control_confirmation_nauc?: number | null;
+  outer_evals_used?: number;
+  inner_evals_used?: number;
+  verdict?: string | null;
+  recorded_at?: string | null;
+}
+
+export interface VerifiedDiscoveryEnabled {
+  entry_id: string;
+  race_id: string;
+  case_id?: string | null;
+  optimiser_id: string;
+  work_cost: number | null;
+  owner_handle?: string | null;
+  recorded_at?: string | null;
+}
+
 export interface OptimiserDiscoverySummary {
   fixture_mode: FixtureMode;
   banner: string | null;
   disclaimer: string;
+  submission_format?: string;
+  races?: RsiAlphaRace[];
   levels: OptimiserLevel[];
   reference_optimisers: ReferenceOptimiser[];
   discoveries: Record<string, unknown>[];
   convergence_curves: Record<string, unknown>[];
+  efficiency_over_time?: OptimiserEfficiencyPoint[];
+  recursive_generations?: RecursiveGenerationEntry[];
+  verified_discoveries_enabled?: VerifiedDiscoveryEnabled[];
   lineage: {
     nodes: Record<string, unknown>[];
     edges: Record<string, unknown>[];

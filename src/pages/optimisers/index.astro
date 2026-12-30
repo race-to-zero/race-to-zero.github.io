@@ -16,22 +16,22 @@ const rsiNotice =
 const levels = opt?.levels ?? [
   { level: 0, name: 'Implementation', artifact_kind: 'schedule / .sbean cbean', record_rule: 'Empirical timing only (T0–T3); never earns a formal work record.' },
   { level: 1, name: 'Algorithm', artifact_kind: '.sbean bean/cbean or bounded JSON plan', record_rule: 'Formally proved strict reduction via pinned Lean kernel earns a record.' },
-  { level: 2, name: 'Optimiser', artifact_kind: '.obean v1 (MetaBean profile)', record_rule: 'Separate empirical NAUC tracks (eval-count vs wall-clock); never conflated with Level 1 records.' },
+  { level: 2, name: 'Optimiser (RSI@home)', artifact_kind: '.sbean v2 (#@kind opt)', record_rule: 'Separate empirical NAUC tracks (eval-count vs wall-clock); never conflated with Level 1 records.' },
 ];
 const refOptimisers = opt?.reference_optimisers ?? [];
 const availableCount = refOptimisers.filter((o) => o.availability === 'available').length;
 ---
 <BaseLayout
   title="Optimiser Discovery · Race to Zero"
-  description="Discover better ways to discover. Level 2 optimiser discovery (.obean v1 / MetaBean), 17 reference optimisers, benchmark suites, and anti-circular lineage."
+  description="Discover better ways to discover. Level 2 optimiser discovery (.sbean v2 #@kind opt / RSI@home), 17 reference optimisers, benchmark suites, and anti-circular lineage."
   canonicalPath="/optimisers/"
 >
   <div class="page-shell">
     <div class="page-header">
-      <div class="page-eyebrow">Level 2 · MetaBean</div>
+      <div class="page-eyebrow">Level 2 · RSI@home</div>
       <h1>Optimiser Discovery</h1>
       <p class="page-lead">
-        <strong>Discover better ways to discover.</strong> {rsiNotice} Bounded <code>.obean</code> v1 search strategies scored on separate eval-count and wall-clock tracks.
+        <strong>Discover better ways to discover.</strong> {rsiNotice} Bounded <code>.sbean</code> v2 (<code>#@kind opt</code>) search strategies scored on separate eval-count and wall-clock tracks.
       </p>
       <p style="font-size: 14.5px; color: var(--ink); margin-top: 10px;">
         <strong>RSI@home principle:</strong> The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.{' '}

@@ -4,7 +4,7 @@
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import OptimiserConvergenceAndLineage from '../../components/OptimiserConvergenceAndLineage.astro';
-import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
+import { PARTICIPATION_FULL_NOTICE, SITE_ORIGIN } from '../../config/site';
 import type { SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
@@ -28,38 +28,54 @@ const levels = opt?.levels ?? [
   },
   {
     level: 2,
-    name: 'Optimiser',
-    artifact_kind: '.obean v1 (MetaBean profile)',
+    name: 'Optimiser (RSI@home)',
+    artifact_kind: '.sbean v2 (#@kind opt)',
     record_rule: 'Separate empirical NAUC tracks (eval-count vs wall-clock); never conflated with Level 1 records.',
   },
+];
+const races = opt?.races ?? [
+  { race_id: 'OPT-01', spec_version: 1, title: 'Continuous black-box optimization', category: 'continuous', space_types: ['continuous'], description: 'Shifted/rotated non-convex continuous functions under equal evaluation budgets.', cost_metric: 'NAUC (eval-count & wall-clock)', tracks: ['eval_count', 'wall_clock'], is_proxy: false, status: 'alpha_open' },
+  { race_id: 'OPT-02', spec_version: 1, title: 'Discrete, permutation, and combinatorial optimization', category: 'discrete', space_types: ['permutation', 'discrete'], description: 'Split-disjoint N03-style LRU cache ordering, scheduling, bin packing, and graph coloring.', cost_metric: 'NAUC (eval-count & wall-clock)', tracks: ['eval_count', 'wall_clock'], is_proxy: false, status: 'alpha_open' },
+  { race_id: 'OPT-03', spec_version: 1, title: 'Algorithm and program optimization', category: 'program', space_types: ['program'], description: 'Split-disjoint M03-style ternary GEMV DAGs and shared-pair linear CSE.', cost_metric: 'NAUC (eval-count & wall-clock)', tracks: ['eval_count', 'wall_clock'], is_proxy: false, status: 'alpha_open' },
+  { race_id: 'OPT-04', spec_version: 1, title: 'ML scheduling and data movement (CPU analytical proxy)', category: 'gpu_schedule_proxy', space_types: ['discrete'], description: 'Analytical tile/HBM cost proxy only — never real GPU wall-clock timing.', cost_metric: 'NAUC (analytical proxy only)', tracks: ['eval_count', 'wall_clock'], is_proxy: true, status: 'alpha_open' },
+  { race_id: 'OPT-05', spec_version: 1, title: 'Meta-optimization of optimizers', category: 'meta', space_types: ['program'], description: 'Bounded .sbean v2 (#@kind opt) search over paired inner benchmarks with nested eval accounting.', cost_metric: '1.0 - paired_inner_mean_nauc', tracks: ['eval_count', 'wall_clock'], is_proxy: false, status: 'alpha_open' },
 ];
 const refOptimisers = opt?.reference_optimisers ?? [];
 const availCount = refOptimisers.filter((o) => o.availability === 'available').length;
 const discoveryCount = opt?.discoveries?.length ?? 0;
+const agentPrompt = `Read ${SITE_ORIGIN}agent.txt and ${SITE_ORIGIN}rsi-at-home/ and propose a bounded .sbean v2 (#@kind opt) optimizer for OPT-01..OPT-05.`;
 ---
 <BaseLayout
   title="RSI@home · Race to Zero"
-  description="Help computers get better at getting better. Bounded recursive self-improvement (MetaBean / .obean v1) where optimisers evolve search strategies without ever rewriting evaluation rules."
+  description="Help computers get better at getting better. RSI@home Alpha — discover bounded .sbean v2 (#@kind opt) optimisers without ever rewriting evaluation rules."
   canonicalPath="/rsi-at-home/"
 >
   <div class="page-shell">
     <header class="rsi-hero">
-      <div class="page-eyebrow">Bounded Recursive Self-Improvement · MetaBean / .obean v1</div>
+      <div class="page-eyebrow">RSI@home Alpha · .sbean v2 (#@kind opt)</div>
       <h1>RSI@home</h1>
       <p class="rsi-mission">
         <span class="blue">Help computers get better at getting better.</span>
       </p>
       <blockquote class="rsi-principle">
-        The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.
+        The optimisers may improve themselves. They may never rewrite the rules by which improvement is established.
       </blockquote>
       <p class="page-lead">
-        {rsiNotice} Bounded <code>.obean</code> v1 search strategies scored on immutable external benchmarks.
+        {rsiNotice} Bounded <code>.sbean</code> v2 (<code>#@kind opt</code>) strategies evaluated on frozen, split-disjoint CPU suites with separate eval-count and wall-clock tracks.
       </p>
+
+      <div class="rsi-prompt-row" role="group" aria-label="Copy RSI@home agent prompt">
+        <button type="button" class="btn-primary rsi-copy-btn" data-rsi-copy data-copy-text={agentPrompt}>
+          Copy
+        </button>
+        <code class="rsi-prompt-text" data-rsi-prompt-text>{agentPrompt}</code>
+      </div>
+      <p class="rsi-copy-status" data-rsi-copy-status aria-live="polite"></p>
+
       <div class="rsi-actions">
-        <a class="btn-primary" href="/optimisers/">Explore optimisers</a>
-        <a class="btn-secondary" href="/races/">Browse 144 families</a>
+        <a class="btn-secondary" href="/optimisers/">Reference library ({refOptimisers.length})</a>
+        <a class="btn-secondary" href="/races/">Open algorithm races</a>
         <a class="btn-secondary" href="/join/">Validate .sbean</a>
-        <a class="btn-ghost" href="/how/">How it works</a>
       </div>
     </header>
 
@@ -69,12 +85,64 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
       <ul>
         <li><strong>Research archive only:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment into checkers, runners, or scoring.</li>
         <li><strong>Immutable rules:</strong> optimisers cannot edit evaluators, Lean verifiers, cost metrics, resource caps, or security policy.</li>
-        <li><strong>Separate tracks:</strong> eval-count and wall-clock NAUC stay separate from Level 1 Lean records and Level 0 GPU timings (<code>T0</code>–<code>T3</code>).</li>
-        <li><strong>Status:</strong> {discoveryCount === 0
+        <li><strong>Separate tracks:</strong> empirical eval-count and wall-clock NAUC stay strictly separate from Level 1 Lean records and Level 0 GPU timings (<code>T0</code>–<code>T3</code>).</li>
+        <li><strong>Production status:</strong> {discoveryCount === 0
             ? '0 accepted Level 2 discoveries in production snapshot.'
             : `${discoveryCount} accepted Level 2 discoveries recorded.`}</li>
       </ul>
     </div>
+
+    <section class="card" style="margin-bottom: 20px;" aria-labelledby="rsi-races-heading">
+      <div class="page-eyebrow">Alpha scope</div>
+      <h2 id="rsi-races-heading">Five RSI@home race families (<code>OPT-01</code>–<code>OPT-05</code>)</h2>
+      <div class="table-wrap" style="margin-top: 10px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Race</th>
+              <th>Focus</th>
+              <th>Spaces</th>
+              <th>Metric</th>
+              <th>Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            {races.map((r) => (
+              <tr>
+                <td class="tabular"><code>{r.race_id} v{r.spec_version}</code></td>
+                <td><strong>{r.title}</strong></td>
+                <td>{r.space_types.join(', ')}</td>
+                <td>{r.cost_metric}</td>
+                <td>{r.is_proxy ? 'CPU analytical proxy only' : 'CPU-evaluated'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="stat-strip" aria-label="Live production optimiser snapshot counts">
+      <div class="stat-tile">
+        <span class="stat-label">Accepted discoveries</span>
+        <span class="stat-value tabular">{discoveryCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Reference optimisers</span>
+        <span class="stat-value tabular">{refOptimisers.length}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Available on CPU</span>
+        <span class="stat-value tabular">{availCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Auto-promotion</span>
+        <span class="stat-value" style="font-size: 20px;">Disabled</span>
+      </div>
+    </section>
+
+    <section style="margin-bottom: 20px;">
+      <OptimiserConvergenceAndLineage data={(opt ?? null) as unknown as Record<string, unknown> | null} />
+    </section>
 
     <section class="grid-3" style="margin-bottom: 20px;" aria-label="Three levels targeted by RSI@home">
       {levels.map((lvl) => (
@@ -87,52 +155,15 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
       ))}
     </section>
 
-    <section class="stat-strip" aria-label="Live production optimiser snapshot counts">
-      <div class="stat-tile">
-        <span class="stat-label">Accepted discoveries</span>
-        <span class="stat-value">{discoveryCount}</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Reference optimisers</span>
-        <span class="stat-value">{refOptimisers.length}</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Available on CPU</span>
-        <span class="stat-value">{availCount}</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Auto-promotion</span>
-        <span class="stat-value" style="font-size: 20px;">Disabled</span>
-      </div>
+    <section class="card prose" style="margin-bottom: 20px;">
+      <h2>How to participate</h2>
+      <ol>
+        <li>Pick an Alpha family (<code>OPT-01</code>–<code>OPT-05</code>) and author a bounded <code>.sbean</code> v2 file with <code>#@kind opt</code> (no raw JSON, no <code>.obean</code>, no external code or network).</li>
+        <li>Benchmark locally on matched seeds and equal budgets — invalid proposals always consume budget.</li>
+        <li>Open a PR under <code>submissions/OPT-0X/v1/&lt;id&gt;/candidate.sbean</code> with <code>track: "optimiser"</code>.</li>
+        <li>Independent evaluation runs against freshly salted confirmation instances; accepted optimisers enter the research archive and can parent subsequent generations without gaining any extra permissions.</li>
+      </ol>
     </section>
-
-    <section style="margin-bottom: 20px;">
-      <OptimiserConvergenceAndLineage data={(opt ?? null) as unknown as Record<string, unknown> | null} />
-    </section>
-
-    <div class="grid-2" style="margin-bottom: 20px;">
-      <section class="card prose">
-        <h2>How bounded recursive self-improvement works</h2>
-        <ol>
-          <li>Freeze an immutable contract and benchmark suite.</li>
-          <li>Propose a bounded <code>.obean</code> v1 strategy locally (no network or host hooks).</li>
-          <li>Score eval-count and wall-clock budgets — invalid proposals consume budget.</li>
-          <li>Preserve ancestor lineage with zero circular credit.</li>
-        </ol>
-      </section>
-
-      <section class="card prose">
-        <h2>Founding maxim</h2>
-        <div class="maxim-inline" role="note" aria-label="Founding maxim">
-          <p><strong>Contributors provide discoveries.</strong></p>
-          <p><strong>Independent operators establish performance.</strong></p>
-          <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
-        </div>
-        <p style="font-size: 14px; color: var(--muted); margin-top: 12px;">
-          {opt?.disclaimer ?? 'Level 2 optimiser benchmarks measure empirical search efficiency on frozen suites. They never earn Level 1 formal work records or Level 0 GPU speed claims.'}
-        </p>
-      </section>
-    </div>
 
     <section class="card prose">
       <h2>Unpaid participation notice</h2>
@@ -141,19 +172,34 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
   </div>
 </BaseLayout>
 
+<script>
+  const btn = document.querySelector<HTMLButtonElement>('[data-rsi-copy]');
+  const statusEl = document.querySelector<HTMLElement>('[data-rsi-copy-status]');
+  const textEl = document.querySelector<HTMLElement>('[data-rsi-prompt-text]');
+  btn?.addEventListener('click', async () => {
+    const val = btn.dataset.copyText ?? textEl?.textContent ?? '';
+    try {
+      await navigator.clipboard.writeText(val);
+      if (statusEl) statusEl.textContent = 'Copied RSI@home agent prompt.';
+    } catch {
+      if (textEl) {
+        const range = document.createRange();
+        range.selectNodeContents(textEl);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
+      if (statusEl) statusEl.textContent = 'Select and copy the prompt manually.';
+    }
+  });
+</script>
+
 <style>
   .rsi-hero {
     padding: 28px 0 22px;
     max-width: 78ch;
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-
-  .rsi-hero code,
-  .safety-boundary code,
-  .rsi-principle {
-    overflow-wrap: anywhere;
-    word-break: break-word;
   }
 
   .rsi-hero h1 {
@@ -184,11 +230,45 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
     border-radius: 0 12px 12px 0;
   }
 
+  .rsi-prompt-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 8px 12px 8px 8px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--white);
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .rsi-copy-btn {
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+
+  .rsi-prompt-text {
+    font-family: 'Roboto', system-ui, sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    user-select: all;
+    overflow-wrap: anywhere;
+  }
+
+  .rsi-copy-status {
+    min-height: 1.2em;
+    font-size: 13px;
+    color: var(--muted);
+    margin: 6px 0 0;
+  }
+
   .rsi-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 16px;
+    margin-top: 14px;
   }
 
   .safety-boundary {

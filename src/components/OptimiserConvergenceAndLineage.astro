@@ -16,20 +16,57 @@ interface CurvePoint {
   mean_norm_score: number;
 }
 interface ConvergenceCurve {
-  optimiser_name: string;
+  optimiser_name?: string;
+  optimiser?: string;
   task_id: string;
-  budget_evals: number;
+  budget_evals?: number;
   seeds: number[];
   mean_nauc: number;
   median_nauc: number;
-  mean_final_norm_score: number;
-  best_verified_objective: number;
-  points: CurvePoint[];
+  mean_final_norm_score?: number;
+  final_norm_score?: number;
+  best_verified_objective?: number;
+  best_objective?: number;
+  points: CurvePoint[] | Array<[number, number | null, number]>;
+}
+interface EfficiencyPoint {
+  recorded_at?: string;
+  optimiser_id: string;
+  race_id?: string;
+  mean_nauc: number;
+  nauc_per_second?: number | null;
+  owner_handle?: string | null;
+  agent_name?: string | null;
+}
+interface GenerationEntry {
+  optimiser_id: string;
+  generation: number;
+  parent_id?: string | null;
+  discovered_by?: string | null;
+  confirmation_nauc?: number | null;
+  control_confirmation_nauc?: number | null;
+  outer_evals_used?: number;
+  inner_evals_used?: number;
+  verdict?: string | null;
+  recorded_at?: string | null;
+}
+interface VerifiedEnabled {
+  entry_id: string;
+  race_id: string;
+  case_id?: string | null;
+  optimiser_id: string;
+  work_cost: number | null;
+  owner_handle?: string | null;
+  recorded_at?: string | null;
 }
 interface LineageNode {
   id: string;
   label: string;
   level: number;
+  generation?: number;
+  owner_handle?: string | null;
+  agent_name?: string | null;
+  nauc?: number | null;
 }
 interface LineageEdge {
   from: string;
@@ -40,44 +77,69 @@ interface LineageEdge {
 const curves = Array.isArray(d['convergence_curves'])
   ? (d['convergence_curves'] as ConvergenceCurve[])
   : [];
+const effSeries = Array.isArray(d['efficiency_over_time'])
+  ? (d['efficiency_over_time'] as EfficiencyPoint[])
+  : [];
+const generations = Array.isArray(d['recursive_generations'])
+  ? (d['recursive_generations'] as GenerationEntry[]).slice().sort((a, b) => a.generation - b.generation)
+  : [];
+const verifiedEnabled = Array.isArray(d['verified_discoveries_enabled'])
+  ? (d['verified_discoveries_enabled'] as VerifiedEnabled[])
+  : [];
 const lineageRaw = (d['lineage'] as { nodes?: LineageNode[]; edges?: LineageEdge[] } | undefined) ?? {};
 const nodes = Array.isArray(lineageRaw.nodes) ? lineageRaw.nodes : [];
 const edges = Array.isArray(lineageRaw.edges) ? lineageRaw.edges : [];
 
 const CURVE_COLORS = ['#304BFF', '#CF2936', '#00977F', '#5C4BD9', '#C97A00'];
 const svgW = 760;
-const svgH = 230;
+const svgH = 220;
 const left = 58;
 const right = 730;
-const top = 22;
-const bottom = 186;
+const top = 20;
+const bottom = 178;
+
+const normPoints = (pts: ConvergenceCurve['points']): CurvePoint[] =>
+  (pts ?? []).map((p) =>
+    Array.isArray(p)
+      ? { eval: Number(p[0]), mean_norm_score: Number(p[2]) }
+      : { eval: Number(p.eval), mean_norm_score: Number(p.mean_norm_score) },
+  );
 
 const maxEval = Math.max(
   10,
-  ...curves.flatMap((c) => [c.budget_evals ?? 0, ...(c.points ?? []).map((p) => p.eval)]),
+  ...curves.flatMap((c) => [c.budget_evals ?? 0, ...normPoints(c.points).map((p) => p.eval)]),
 );
-
-const xPos = (ev: number) => left + ((ev / maxEval) * (right - left));
+const xPos = (ev: number) => left + (ev / maxEval) * (right - left);
 const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bottom - top);
+
+const maxGen = Math.max(2, ...generations.map((g) => g.generation));
+const xGen = (g: number) => left + (maxGen > 0 ? (g / maxGen) * (right - left) : 0);
+const xEff = (idx: number) =>
+  effSeries.length <= 1 ? (left + right) / 2 : left + (idx / (effSeries.length - 1)) * (right - left);
 ---
 
-<section class="ocl-wrap" aria-label="Optimiser convergence curves and lineage">
+<section class="ocl-wrap" aria-label="RSI@home visualisations">
   {isNonProd && (
     <div class="ocl-warning" role="alert">
       <strong>Synthetic non-production preview:</strong> {banner ?? 'NOT REAL optimiser benchmark results.'}
     </div>
   )}
 
+  <!-- 1. Discovery efficiency over time + eval-count convergence -->
   <div class="card">
     <div class="line ocl-head">
       <div>
-        <h3>Convergence curves (frozen NAUC, eval-count track)</h3>
+        <h3>1. Discovery efficiency over time</h3>
         <p class="ocl-sub">
-          Separate from wall-clock track and formally proved Lean work records. Frozen bounds <code>[f_baseline, f_target]</code> prevent post-hoc gaming.
+          Empirical NAUC (frozen <code>[f_baseline, f_target]</code>, eval-count track vs wall-clock track) — strictly separate from Lean 4.14.0 proofs.
         </p>
       </div>
-      <span class={`badge ${curves.length > 0 ? 'badge-review' : 'badge-draft'}`}>
-        {curves.length > 0 ? `${curves.length} curve(s)` : 'Unmeasured'}
+      <span class={`badge ${effSeries.length > 0 || curves.length > 0 ? 'badge-review' : 'badge-draft'}`}>
+        {effSeries.length > 0
+          ? `${effSeries.length} evaluation(s)`
+          : curves.length > 0
+            ? `${curves.length} curve(s)`
+            : 'Unmeasured'}
       </span>
     </div>
 
@@ -85,9 +147,11 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
       <svg
         viewBox={`0 0 ${svgW} ${svgH}`}
         role="img"
-        aria-label={curves.length > 0
-          ? `Optimiser convergence curves for ${curves.length} strategies over up to ${maxEval} evaluations`
-          : 'Unmeasured optimiser convergence chart frame: awaiting first verified Level 2 benchmark run'}
+        aria-label={effSeries.length > 0
+          ? `Discovery efficiency trend across ${effSeries.length} benchmark evaluations`
+          : curves.length > 0
+            ? `Optimiser convergence curves for ${curves.length} strategies`
+            : 'Unmeasured discovery efficiency chart: awaiting first verified RSI@home evaluation'}
       >
         {[0, 0.5, 1.0].map((v) => (
           <g>
@@ -105,36 +169,81 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
             </text>
           </g>
         ))}
-        <text x={svgW / 2} y={svgH - 8} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
-          Objective evaluations (budget: {maxEval})
-        </text>
 
-        {curves.length === 0 ? (
+        {effSeries.length > 0 ? (
           <g>
-            <rect x="175" y="74" width="430" height="58" rx="12" fill="#FFFFFF" stroke="#C8D3ED" stroke-width="1.5" />
-            <text x="390" y="108" text-anchor="middle" fill="#101630" font-size="15" font-weight="700" font-family="Arial, sans-serif">
-              No Level 2 optimiser discoveries verified yet
+            <polyline
+              fill="none"
+              stroke="#304BFF"
+              stroke-width="2.5"
+              points={effSeries.map((pt, i) => `${xEff(i).toFixed(1)},${yPos(pt.mean_nauc).toFixed(1)}`).join(' ')}
+            />
+            {effSeries.map((pt, i) => (
+              <circle cx={xEff(i)} cy={yPos(pt.mean_nauc)} r="4.5" fill="#304BFF" stroke="#FFFFFF" stroke-width="1.5" />
+            ))}
+            <text x={svgW / 2} y={svgH - 8} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+              Chronological confirmed evaluations ({effSeries.length})
+            </text>
+          </g>
+        ) : curves.length > 0 ? (
+          <g>
+            {curves.map((curve, idx) => {
+              const color = CURVE_COLORS[idx % CURVE_COLORS.length] ?? '#304BFF';
+              const npts = normPoints(curve.points);
+              const pts = npts.map((p) => `${xPos(p.eval).toFixed(1)},${yPos(p.mean_norm_score).toFixed(1)}`).join(' ');
+              const last = npts[npts.length - 1];
+              return (
+                <g>
+                  <polyline fill="none" stroke={color} stroke-width="2.5" points={pts} />
+                  {last && (
+                    <circle cx={xPos(last.eval)} cy={yPos(last.mean_norm_score)} r="4.5" fill={color} stroke="#FFFFFF" stroke-width="1.5" />
+                  )}
+                </g>
+              );
+            })}
+            <text x={svgW / 2} y={svgH - 8} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+              Objective evaluations (budget: {maxEval})
             </text>
           </g>
         ) : (
-          curves.map((curve, idx) => {
-            const color = CURVE_COLORS[idx % CURVE_COLORS.length] ?? '#304BFF';
-            const pts = (curve.points ?? [])
-              .map((p) => `${xPos(p.eval).toFixed(1)},${yPos(p.mean_norm_score).toFixed(1)}`)
-              .join(' ');
-            const last = curve.points?.[curve.points.length - 1];
-            return (
-              <g>
-                <polyline fill="none" stroke={color} stroke-width="2.5" points={pts} />
-                {last && (
-                  <circle cx={xPos(last.eval)} cy={yPos(last.mean_norm_score)} r="4.5" fill={color} stroke="#FFFFFF" stroke-width="1.5" />
-                )}
-              </g>
-            );
-          })
+          <g>
+            <rect x="170" y="70" width="440" height="58" rx="12" fill="#FFFFFF" stroke="#C8D3ED" stroke-width="1.5" />
+            <text x="390" y="104" text-anchor="middle" fill="#101630" font-size="14.5" font-weight="700" font-family="Arial, sans-serif">
+              No production RSI@home evaluations recorded yet
+            </text>
+          </g>
         )}
       </svg>
     </div>
+
+    {effSeries.length > 0 && (
+      <div class="table-wrap" style="margin-top:12px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Optimiser</th>
+              <th>Race</th>
+              <th>Mean NAUC</th>
+              <th>NAUC / sec</th>
+              <th>Contributor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {effSeries.map((pt) => (
+              <tr>
+                <td class="tabular">{pt.recorded_at ?? '—'}</td>
+                <td class="tabular"><code>{pt.optimiser_id}</code></td>
+                <td class="tabular">{pt.race_id ?? '—'}</td>
+                <td class="tabular">{pt.mean_nauc.toFixed(4)}</td>
+                <td class="tabular">{typeof pt.nauc_per_second === 'number' ? pt.nauc_per_second.toFixed(2) : '—'}</td>
+                <td>{pt.owner_handle ? `@${pt.owner_handle}${pt.agent_name ? ` · ${pt.agent_name}` : ''}` : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
 
     {curves.length > 0 && (
       <div class="table-wrap" style="margin-top:12px;">
@@ -155,14 +264,14 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
               <tr>
                 <td>
                   <span class="ocl-swatch" style={`background:${CURVE_COLORS[idx % CURVE_COLORS.length]};`} aria-hidden="true"></span>
-                  <strong>{c.optimiser_name}</strong>
+                  <strong>{c.optimiser_name ?? c.optimiser ?? 'optimiser'}</strong>
                 </td>
                 <td class="tabular"><code>{c.task_id}</code></td>
-                <td class="tabular">{c.mean_nauc.toFixed(3)}</td>
-                <td class="tabular">{c.median_nauc.toFixed(3)}</td>
-                <td class="tabular">{c.mean_final_norm_score.toFixed(3)}</td>
-                <td class="tabular">{c.best_verified_objective}</td>
-                <td class="tabular">{c.seeds.join(', ')}</td>
+                <td class="tabular">{Number(c.mean_nauc ?? 0).toFixed(3)}</td>
+                <td class="tabular">{Number(c.median_nauc ?? 0).toFixed(3)}</td>
+                <td class="tabular">{Number(c.mean_final_norm_score ?? c.final_norm_score ?? 0).toFixed(3)}</td>
+                <td class="tabular">{c.best_verified_objective ?? c.best_objective ?? '—'}</td>
+                <td class="tabular">{Array.isArray(c.seeds) ? c.seeds.join(', ') : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -171,23 +280,113 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
     )}
   </div>
 
+  <!-- 2. Recursive improvement across generations -->
   <div class="card">
-    <h3>Evolutionary lineage graph (bounded research archive)</h3>
-    <p class="ocl-sub">
-      Level 2 discoveries never auto-deploy to production, never modify evaluators or limits, and earn zero circular credit.
-    </p>
-    {nodes.length === 0 ? (
-      <p class="ocl-empty-note">
-        No verified optimiser lineage entries in this snapshot yet. Seed strategies remain in the reference library below.
-      </p>
-    ) : (
-      <div class="table-wrap">
+    <div class="line ocl-head">
+      <div>
+        <h3>2. Recursive improvement across generations</h3>
+        <p class="ocl-sub">
+          Tracks whether Gen 1 discovering Gen 2 beats a matched-budget fixed-search control on freshly salted confirmation tasks.
+        </p>
+      </div>
+      <span class={`badge ${generations.length > 0 ? 'badge-review' : 'badge-draft'}`}>
+        {generations.length > 0 ? `${generations.length} gen entry(ies)` : 'Awaiting alpha run'}
+      </span>
+    </div>
+
+    <div class="ocl-svg-box">
+      <svg
+        viewBox={`0 0 ${svgW} ${svgH}`}
+        role="img"
+        aria-label={generations.length > 0
+          ? `Recursive generation progression across ${generations.length} entries`
+          : 'Empty recursive improvement chart awaiting confirmed generation lineage'}
+      >
+        {[0, 0.5, 1.0].map((v) => (
+          <g>
+            <line x1={left} y1={yPos(v)} x2={right} y2={yPos(v)} stroke="#DCE3F0" stroke-width="1" />
+            <text x={left - 10} y={yPos(v) + 4} text-anchor="end" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+              {v.toFixed(1)}
+            </text>
+          </g>
+        ))}
+        <text x={svgW / 2} y={svgH - 8} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+          Generation (0 = seed, 1 = Gen 0 search, 2 = Gen 1 recursive search)
+        </text>
+
+        {generations.length === 0 ? (
+          <g>
+            <rect x="170" y="70" width="440" height="58" rx="12" fill="#FFFFFF" stroke="#C8D3ED" stroke-width="1.5" />
+            <text x="390" y="104" text-anchor="middle" fill="#101630" font-size="14.5" font-weight="700" font-family="Arial, sans-serif">
+              No confirmed recursive generations in ledger yet
+            </text>
+          </g>
+        ) : (
+          <g>
+            <polyline
+              fill="none"
+              stroke="#304BFF"
+              stroke-width="2.5"
+              points={generations
+                .filter((g) => typeof g.confirmation_nauc === 'number')
+                .map((g) => `${xGen(g.generation).toFixed(1)},${yPos(g.confirmation_nauc as number).toFixed(1)}`)
+                .join(' ')}
+            />
+            {generations.map((g) => (
+              <g>
+                {typeof g.confirmation_nauc === 'number' && (
+                  <circle cx={xGen(g.generation)} cy={yPos(g.confirmation_nauc)} r="5" fill="#304BFF" stroke="#FFFFFF" stroke-width="1.5" />
+                )}
+                {typeof g.control_confirmation_nauc === 'number' && (
+                  <circle cx={xGen(g.generation)} cy={yPos(g.control_confirmation_nauc)} r="4.5" fill="#CF2936" stroke="#FFFFFF" stroke-width="1.5" />
+                )}
+              </g>
+            ))}
+          </g>
+        )}
+      </svg>
+    </div>
+
+    {generations.length > 0 && (
+      <div class="table-wrap" style="margin-top:12px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Gen</th>
+              <th>Optimiser</th>
+              <th>Discovered by</th>
+              <th>Confirm NAUC</th>
+              <th>Control NAUC</th>
+              <th>Outer / Inner evals</th>
+              <th>Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            {generations.map((g) => (
+              <tr>
+                <td class="tabular">G{g.generation}</td>
+                <td class="tabular"><code>{g.optimiser_id}</code></td>
+                <td>{g.discovered_by ?? '—'}</td>
+                <td class="tabular">{typeof g.confirmation_nauc === 'number' ? g.confirmation_nauc.toFixed(4) : '—'}</td>
+                <td class="tabular">{typeof g.control_confirmation_nauc === 'number' ? g.control_confirmation_nauc.toFixed(4) : '—'}</td>
+                <td class="tabular">{g.outer_evals_used ?? 0} / {g.inner_evals_used ?? 0}</td>
+                <td>{g.verdict ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    {nodes.length > 0 && (
+      <div class="table-wrap" style="margin-top:12px;">
         <table class="data-table">
           <thead>
             <tr>
               <th>Node ID</th>
-              <th>Label</th>
-              <th>Level</th>
+              <th>Gen</th>
+              <th>NAUC</th>
+              <th>Owner</th>
               <th>Incoming edges</th>
             </tr>
           </thead>
@@ -197,8 +396,9 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
               return (
                 <tr>
                   <td class="tabular"><code>{node.id}</code></td>
-                  <td>{node.label}</td>
-                  <td class="tabular">L{node.level}</td>
+                  <td class="tabular">G{node.generation ?? 0}</td>
+                  <td class="tabular">{typeof node.nauc === 'number' ? node.nauc.toFixed(4) : '—'}</td>
+                  <td>{node.owner_handle ? `@${node.owner_handle}${node.agent_name ? ` · ${node.agent_name}` : ''}` : '—'}</td>
                   <td>
                     {incoming.length === 0
                       ? 'Root seed'
@@ -212,9 +412,60 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
       </div>
     )}
   </div>
+
+  <!-- 3. Formally verified RtZ discoveries enabled by evolved optimisers -->
+  <div class="card">
+    <div class="line ocl-head">
+      <div>
+        <h3>3. Formally verified RtZ discoveries enabled by evolved optimisers</h3>
+        <p class="ocl-sub">
+          Cross-links accepted Level 1 Lean 4.14.0 records back to the Level 2 evolved optimiser that produced them.
+        </p>
+      </div>
+      <span class={`badge ${verifiedEnabled.length > 0 ? 'badge-open' : 'badge-draft'}`}>
+        {verifiedEnabled.length > 0 ? `${verifiedEnabled.length} Lean record(s)` : '0 linked yet'}
+      </span>
+    </div>
+    {verifiedEnabled.length === 0 ? (
+      <p class="ocl-empty-note">
+        No Level 1 Lean-verified records cite an accepted RSI@home evolved optimiser yet. Empirical optimiser scores never substitute for Lean proof records.
+      </p>
+    ) : (
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Entry</th>
+              <th>Race / Case</th>
+              <th>Enabled by optimiser</th>
+              <th>Verified cost</th>
+              <th>Contributor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {verifiedEnabled.map((row) => (
+              <tr>
+                <td class="tabular"><a href={`/entries/${encodeURIComponent(row.entry_id)}/`}>{row.entry_id}</a></td>
+                <td class="tabular"><a href={`/races/${encodeURIComponent(row.race_id)}/`}>{row.case_id ?? row.race_id}</a></td>
+                <td class="tabular"><code>{row.optimiser_id}</code></td>
+                <td class="tabular">{row.work_cost ?? '—'}</td>
+                <td>{row.owner_handle ? `@${row.owner_handle}` : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
 </section>
 
 <style>
+  .ocl-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
   .ocl-warning {
     padding: 12px 16px;
     border-radius: 12px;
@@ -222,7 +473,6 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
     background: var(--err-bg);
     color: var(--err-ink);
     font-size: 14px;
-    margin-bottom: 14px;
   }
 
   .ocl-head {
