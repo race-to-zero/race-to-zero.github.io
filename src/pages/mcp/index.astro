@@ -325,5 +325,21 @@ const clients = [
       font-weight: 700;
       color: var(--link);
     }
+    :global(html[data-theme='dark']) .mcp-copy-btn {
+      background: #1f2a4d;
+      border-color: #6f8eff;
+      color: #edf1ff;
+    }
+    :global(html[data-theme='dark']) .mcp-copy-btn:hover,
+    :global(html[data-theme='dark']) .mcp-copy-btn:focus-visible {
+      background: #2b3a6a;
+      color: #ffffff;
+    }
+    :global(html[data-theme='dark']) .mcp-pre,
+    :global(html[data-theme='dark']) .mcp-prompt-box {
+      background: #0d1328;
+      border-color: var(--line);
+      color: #edf1ff;
+    }
   </style>
 </BaseLayout>

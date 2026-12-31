@@ -737,4 +737,17 @@ const diamondPts = (cx: number, cy: number, r = 5) =>
       padding: 12px 14px;
     }
   }
+
+  :global(html[data-theme='dark']) .rsi-prompt-row {
+    background: #141c38;
+    border-color: var(--line);
+  }
+
+  :global(html[data-theme='dark']) .rsi-prompt-text {
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .rsi-copy-status {
+    color: #b4c0dc;
+  }
 </style>

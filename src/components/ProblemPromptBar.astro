@@ -198,4 +198,33 @@ const validateHref = `/join/?race=${safeId}&version=${specVersion}`;
       font-size: 13px;
     }
   }
+
+  :global(html[data-theme='dark']) .ppb-card {
+    background: #141c38;
+    border-color: var(--line);
+  }
+
+  :global(html[data-theme='dark']) .ppb-prompt {
+    background: #0d1328;
+    border-color: var(--line);
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .ppb-label {
+    color: #b4c0dc;
+  }
+
+  :global(html[data-theme='dark']) .ppb-link {
+    color: #7ea0ff;
+  }
+
+  :global(html[data-theme='dark']) .ppb-status {
+    color: #86efac;
+  }
+
+  :global(html[data-theme='dark']) .ppb-fallback textarea {
+    background: #0d1328;
+    border-color: var(--line);
+    color: #edf1ff;
+  }
 </style>

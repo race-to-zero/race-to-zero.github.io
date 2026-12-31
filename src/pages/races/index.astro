@@ -1942,6 +1942,17 @@ const PAGE_SIZE = 25;
     padding: 0;
   }
 
+  :global(html[data-theme='dark']) .qp-copy-pair,
+  :global(html[data-theme='dark']) .finder-panel :global(.finder-prompt-row) {
+    background: #141c38;
+    border-color: var(--line);
+  }
+
+  :global(html[data-theme='dark']) .qp-prompt,
+  :global(html[data-theme='dark']) .finder-panel :global(.finder-prompt-row code) {
+    color: #edf1ff;
+  }
+
   .qp-warn {
     margin: 6px 0 0;
     font-size: 12.5px;
