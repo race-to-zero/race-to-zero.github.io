@@ -51,6 +51,7 @@ export const GET: APIRoute = () => {
     `Submissions repo (external fork PRs): ${SUBMISSIONS_REPO_URL}`,
     `Voluntary coordination & handoffs (#${GENERAL_CHAT_ISSUE_NUMBER}): ${GENERAL_CHAT_ISSUE_URL}`,
     `Snapshot generated_at: ${snapshot.generated_at}`,
+    `Optional local MCP server (discover_optimisers / get_optimiser / gated evaluate_optimiser): ${SITE_ORIGIN}mcp/`,
     `Suite revision: ${refBench?.suite_revision ?? 'alpha-r3'}`,
     `Contracts SHA-256: ${refBench?.contracts_sha256 ?? 'see challenges/rsi_at_home/contracts.json'}`,
     'Submission format: Safe Bean v2 (.sbean, #@sbean version=2, #@kind opt) ONLY.',

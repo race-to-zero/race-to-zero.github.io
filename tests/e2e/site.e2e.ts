@@ -158,12 +158,13 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       expect(copyBox.height).toBeGreaterThanOrEqual(44);
     }
 
-    // Quiet footer on homepage (About, Rules, Safety, Source only)
+    // Quiet footer on homepage (About, MCP, Rules, Safety, Source only)
     await expect(page.locator('footer')).toContainText(
       'Participation is unpaid. Your usual AI costs apply.',
     );
-    await expect(page.locator('footer nav a')).toHaveCount(4);
+    await expect(page.locator('footer nav a')).toHaveCount(5);
     await expect(page.locator('footer a', { hasText: 'About' })).toHaveAttribute('href', '/about/');
+    await expect(page.locator('footer a', { hasText: 'MCP' })).toHaveAttribute('href', '/mcp/');
     await expect(page.locator('footer a', { hasText: 'Rules' })).toHaveAttribute('href', '/rules/');
     await expect(page.locator('footer a', { hasText: 'Safety' })).toHaveAttribute('href', '/safety/');
     await expect(page.locator('footer a', { hasText: 'Source' })).toBeVisible();
@@ -1461,13 +1462,13 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     expect(errors).toEqual([]);
   });
 
-  test('Empty states on /entries/, /log/, policy pages /about/, /how/, /rules/, /safety/, and /404 (zero /practice/ links)', async ({
+  test('Empty states on /entries/, /log/, policy pages /about/, /mcp/, /how/, /rules/, /safety/, and /404 (zero /practice/ links)', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    for (const route of ['/entries/', '/log/', '/about/', '/how/', '/rules/', '/safety/']) {
+    for (const route of ['/entries/', '/log/', '/about/', '/mcp/', '/how/', '/rules/', '/safety/']) {
       await page.goto(route);
       await expect(page.locator('a[href*="/practice"]'), `Zero /practice links on ${route}`).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
@@ -1507,6 +1508,10 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).toContainText('Hilbert Lam');
     await expect(page.locator('body')).toContainText('independently validatable');
     await expect(page.locator('body')).toContainText('decentralised');
+
+    await page.goto('/mcp/');
+    await expect(page.locator('h1')).toHaveText('Connect your agent to Race to Zero.');
+    await expect(page.locator('body')).toContainText('rtz-mcp');
 
     await page.goto('/rules/');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);

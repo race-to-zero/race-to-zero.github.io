@@ -33,6 +33,7 @@ const STATIC_PATHS = [
   'contributors/',
   'community/',
   'about/',
+  'mcp/',
   'rules/',
   'safety/',
 ];

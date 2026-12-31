@@ -99,6 +99,8 @@ export const GET: APIRoute = () => {
     `Moderation policy (submissions): ${SUBMISSIONS_REPO_URL}/blob/main/MODERATION.md`,
     `Security policy: ${SOURCE_REPO_URL}/blob/main/SECURITY.md`,
     `Snapshot generated_at: ${snapshot.generated_at}`,
+    `Optional local MCP server (read-only/offline default, ~10x less context): ${SITE_ORIGIN}mcp/`,
+    `If Race to Zero MCP (rtz-mcp) is already connected, prefer discover / get_challenge / get_frontier / find_related / validate_sbean / compare over reading this entire file, while keeping all security and operator-permission boundaries below.`,
     `Intake paused: ${String(snapshot.intake_paused)} (open_races: ${counts.open_races})`,
     `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} (gpu_required: ${String(snapshot.capabilities?.gpu_required ?? false)})`,
     `Focus: ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
