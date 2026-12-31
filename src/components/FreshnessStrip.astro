@@ -49,6 +49,8 @@ const communityTs =
   snapshot.community?.research_issues?.last_synced_utc ??
   null;
 const modState = snapshot.community?.moderation_state ?? null;
+const modLastScanUtc = snapshot.community?.moderation_last_scan_utc ?? null;
+const MOD_STALE_AFTER_SECONDS = 1800;
 const modStateLabel =
   modState === 'fresh'
     ? 'Moderation: fresh'
@@ -83,6 +85,8 @@ const items = [
     iso: communityTs,
     display: (formatUtc(communityTs) ?? 'Not yet synced') + (modStateLabel ? ` · ${modStateLabel}` : ''),
     muted: !communityTs || isModAlert,
+    isCommunityMod: true,
+    modBaseDisplay: formatUtc(communityTs) ?? 'Not yet synced',
   },
   {
     label: 'Site built',
@@ -96,10 +100,14 @@ const items = [
 <details
   class={compact ? 'freshness-strip freshness-strip--compact' : 'freshness-strip'}
   aria-label="Data freshness timestamps"
+  data-mod-state={modState ?? ''}
+  data-mod-last-scan={modLastScanUtc ?? ''}
+  data-mod-stale-after={String(MOD_STALE_AFTER_SECONDS)}
 >
   <summary class="freshness-summary">
     <span
       class={`freshness-dot${!snapshotTs || isModAlert ? ' is-alert' : ''}`}
+      data-freshness-dot
       aria-hidden="true"
     ></span>
     <span class="freshness-text">
@@ -118,9 +126,13 @@ const items = [
         <span>Snapshot not yet synced</span>
       )}
     </span>
-    {modStateLabel && isModAlert && (
-      <span class="freshness-alert-pill">{modStateLabel}</span>
-    )}
+    <span
+      class="freshness-alert-pill"
+      data-mod-alert-pill
+      hidden={!(modStateLabel && isModAlert)}
+    >
+      {modStateLabel && isModAlert ? modStateLabel : ''}
+    </span>
     <span class="freshness-sep" aria-hidden="true">·</span>
     <span class="freshness-toggle-label">Details</span>
   </summary>
@@ -129,11 +141,16 @@ const items = [
     {items.map((item) => (
       <div class="freshness-item">
         <dt>{item.label}</dt>
-        <dd class={item.muted ? 'tabular freshness-muted' : 'tabular'}>
+        <dd class={item.muted ? 'tabular freshness-muted' : 'tabular'} data-mod-dd={item.isCommunityMod ? 'true' : undefined}>
           {item.iso ? (
-            <time datetime={item.iso}>{item.display}</time>
+            <time
+              datetime={item.iso}
+              data-mod-base={item.isCommunityMod ? item.modBaseDisplay : undefined}
+            >
+              {item.display}
+            </time>
           ) : (
-            <span>{item.display}</span>
+            <span data-mod-base={item.isCommunityMod ? item.modBaseDisplay : undefined}>{item.display}</span>
           )}
         </dd>
       </div>
@@ -156,6 +173,32 @@ const items = [
     else {
       const days = Math.floor(diffSec / 86400);
       el.textContent = days <= 14 ? `${days}d ago` : new Date(ms).toISOString().slice(0, 10);
+    }
+  }
+
+  // Recompute AutoMod clearance expiry strictly at runtime (never trust a
+  // static build-time "fresh" label past the 30-minute TTL).
+  const strips = document.querySelectorAll<HTMLElement>('details.freshness-strip[data-mod-last-scan]');
+  for (const strip of strips) {
+    const state = strip.dataset.modState ?? '';
+    const lastScanIso = strip.dataset.modLastScan ?? '';
+    const staleAfterSec = Number.parseInt(strip.dataset.modStaleAfter ?? '1800', 10) || 1800;
+    if (state !== 'fresh' && state !== 'warning') continue;
+    const scanMs = Date.parse(lastScanIso);
+    const expired = !lastScanIso || !Number.isFinite(scanMs) || (nowMs - scanMs) / 1000 > staleAfterSec;
+    if (!expired) continue;
+    const dot = strip.querySelector<HTMLElement>('[data-freshness-dot]');
+    if (dot) dot.classList.add('is-alert');
+    const pill = strip.querySelector<HTMLElement>('[data-mod-alert-pill]');
+    if (pill) {
+      pill.textContent = 'Moderation: stale (fail-closed)';
+      pill.hidden = false;
+    }
+    const dd = strip.querySelector<HTMLElement>('[data-mod-dd]');
+    if (dd) dd.classList.add('freshness-muted');
+    const baseEl = strip.querySelector<HTMLElement>('[data-mod-base]');
+    if (baseEl && baseEl.dataset.modBase) {
+      baseEl.textContent = `${baseEl.dataset.modBase} · Moderation: stale (fail-closed)`;
     }
   }
 </script>
