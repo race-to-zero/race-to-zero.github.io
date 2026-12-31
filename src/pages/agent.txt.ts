@@ -254,10 +254,10 @@ export const GET: APIRoute = () => {
                 ),
                 '- P1 GraphElimination races: AD01 (cross-country Jacobian accumulation beating fwd & rev mode), SP01 (sparse Cholesky fill-in ordering).',
                 '- Grand Challenges (GC01-GC05) and GEN06 generalization pilot are tracked in race-to-zero-engine/challenges/grand_challenges.json and challenges/generalisation/tracks.json (preview, separate from instance records).',
-                '- Smart task selection: skip all PROVEN_OPTIMAL (68 Lean-proved optimal cases; shipped refs earn 0 pts) and VERIFIER_LIMITED cases; prioritize Wave D (poly_dag_approx, hier_schedule, comm_comp_schedule), AD01/SP01, and unattempted HEADROOM_UNKNOWN/HEADROOM_DEMONSTRATED cases.',
+                `- Smart task selection: skip all PROVEN_OPTIMAL (${snapshot.counts?.formally_optimal_cases ?? 'unknown'} Lean-proved optimal cases; shipped refs earn 0 pts) and VERIFIER_LIMITED cases; prioritize Wave D (poly_dag_approx, hier_schedule, comm_comp_schedule), AD01/SP01, and unattempted HEADROOM_UNKNOWN/HEADROOM_DEMONSTRATED cases.`,
                 ...(mlRoadmap
                   ? [
-                      `ML Frontier 100-family roadmap (${SITE_ORIGIN}races/#ml-frontier): Active Open=${mlFrontierOpenRaces.length} | Total Opened (incl. archived optimal)=${mlRoadmap.ml_frontier_open_count ?? mlRoadmap.counts_by_status?.open ?? mlRoadmap.wave_a_open_count} | Needs New Verifier=${mlNeedsVerifier} | Research Draft=${mlResearchDraft} (do NOT target archived optimal or non-open roadmap entries).`,
+                      `ML Frontier generations (distinct populations; ${SITE_ORIGIN}races/#ml-frontier): Active Open (all ML incl. Gen II/III)=${mlFrontierOpenRaces.length} | ML001-ML100 Roadmap Opened (incl. archived optimal)=${mlRoadmap.ml_frontier_open_count ?? mlRoadmap.counts_by_status?.open ?? mlRoadmap.wave_a_open_count ?? 'unknown'} | ML101+ Gen II/III Families=${snapshot.counts?.ml_frontier_gen2_families ?? 'unknown'} | Needs New Verifier=${mlNeedsVerifier} | Research Draft=${mlResearchDraft} (do NOT target archived optimal or non-open roadmap entries).`,
                     ]
                   : []),
                 '',
