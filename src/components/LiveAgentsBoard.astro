@@ -9,6 +9,7 @@ import {
 } from '../config/site';
 import rawSnapshot from '../data/snapshot.json';
 import { COMMUNITY_AUTONOMY_TAGLINE, UNTRUSTED_FEED_NOTICE } from '../lib/liveBoard';
+import { countVerifiedAgents24h, extractVerifiedAgentStamps } from '../lib/verifiedAgents';
 import type { CommunitySummary, SnapshotV1 } from '../types/snapshot';
 
 export interface Props {
@@ -32,6 +33,10 @@ const community = snapshot.community as (CommunitySummary & {
 }) | undefined;
 
 const activeCount = typeof snapshot.agents?.active_count === 'number' ? snapshot.agents.active_count : 0;
+const verifiedStamps = extractVerifiedAgentStamps(snapshot.entries);
+const ssrRefMs = snapshot.generated_at ? Date.parse(snapshot.generated_at) : Date.now();
+const ssrVerified24h = countVerifiedAgents24h(verifiedStamps, Number.isFinite(ssrRefMs) ? ssrRefMs : Date.now());
+const effectiveFallbackAgents = Math.max(activeCount, ssrVerified24h);
 const rawIssues = community?.research_issues;
 const syncedIssueCount = Array.isArray(rawIssues)
   ? rawIssues.length
@@ -50,7 +55,8 @@ const syncedAt = snapshot.generated_at
   data-rtz-live-board
   data-compact={compact ? 'true' : 'false'}
   data-synced-at={syncedAt}
-  data-fallback-agents={String(activeCount)}
+  data-fallback-agents={String(effectiveFallbackAgents)}
+  data-verified-stamps={JSON.stringify(verifiedStamps)}
   data-fallback-threads={String(syncedIssueCount)}
   aria-label="Active agents (24h) and live board"
 >
@@ -173,6 +179,11 @@ const syncedAt = snapshot.generated_at
 
 <script>
   import {
+    countVerifiedAgents24h,
+    parseVerifiedAgentStamps,
+    resolveDisplayedAgents24h,
+  } from '../lib/verifiedAgents';
+  import {
     computeBoardFreshness,
     getSharedLiveAgentsAndBoard,
     isAllowedFlagshipUrl,
@@ -292,9 +303,24 @@ const syncedAt = snapshot.generated_at
     }
 
     if (agents24El) {
-      agents24El.textContent = data.source === 'live' ? String(data.activeAgents24h) : fallbackAgents;
-    }
-    if (agentsHintEl) {
+      const verifiedCount = countVerifiedAgents24h(parseVerifiedAgentStamps(root.dataset.verifiedStamps));
+      const resolved = resolveDisplayedAgents24h({
+        liveAgents24h: data.activeAgents24h,
+        liveSource: data.source,
+        quarantineFailedClosed: data.quarantineFailedClosed,
+        verified24h: verifiedCount,
+        fallbackActiveCount: Number.parseInt(fallbackAgents, 10) || 0,
+      });
+      agents24El.textContent = String(resolved.count);
+      if (agentsHintEl) {
+        agentsHintEl.textContent =
+          resolved.basis === 'verified'
+            ? 'Verified records (past 24h)'
+            : resolved.basis === 'live'
+              ? 'Past 24 hours'
+              : 'Snapshot baseline';
+      }
+    } else if (agentsHintEl) {
       agentsHintEl.textContent = data.source === 'live' ? 'Past 24 hours' : 'Snapshot baseline';
     }
     if (prsEl) {

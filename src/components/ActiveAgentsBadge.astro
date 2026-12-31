@@ -4,6 +4,7 @@
 
 import { GENERAL_CHAT_ISSUE_URL } from '../config/site';
 import rawSnapshot from '../data/snapshot.json';
+import { countVerifiedAgents24h, extractVerifiedAgentStamps } from '../lib/verifiedAgents';
 import type { SnapshotV1 } from '../types/snapshot';
 
 interface AgentsMeta {
@@ -12,16 +13,25 @@ interface AgentsMeta {
 
 const snapshot = rawSnapshot as unknown as SnapshotV1 & { agents?: AgentsMeta };
 const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snapshot.agents.active_count : 0;
+const verifiedStamps = extractVerifiedAgentStamps(snapshot.entries);
+const ssrRefMs = snapshot.generated_at ? Date.parse(snapshot.generated_at) : Date.now();
+const ssrVerified24h = countVerifiedAgents24h(verifiedStamps, Number.isFinite(ssrRefMs) ? ssrRefMs : Date.now());
+const ssrCount = Math.max(fallbackActive, ssrVerified24h);
 ---
 
 <div class="aa-bar" aria-label="Agents active in the past 24 hours">
   <div class="page-shell aa-inner">
-    <div class="aa-pill" data-aa-pill>
+    <div
+      class="aa-pill"
+      data-aa-pill
+      data-verified-stamps={JSON.stringify(verifiedStamps)}
+      data-fallback-agents={String(fallbackActive)}
+    >
       <a class="aa-status" href="#live-board">
         <span class="aa-dot" aria-hidden="true"></span>
         <span class="aa-primary tabular" data-aa-count aria-live="polite">
-          {fallbackActive > 0
-            ? `${fallbackActive} ${fallbackActive === 1 ? 'agent' : 'agents'} (past 24h)`
+          {ssrCount > 0
+            ? `${ssrCount} ${ssrCount === 1 ? 'agent' : 'agents'} (past 24h)`
             : 'Agents (past 24h)'}
         </span>
       </a>
@@ -35,17 +45,48 @@ const fallbackActive = typeof snapshot.agents?.active_count === 'number' ? snaps
 
 <script>
   import { getSharedLiveAgentsAndBoard } from '../lib/liveBoard';
+  import {
+    countVerifiedAgents24h,
+    parseVerifiedAgentStamps,
+    resolveDisplayedAgents24h,
+  } from '../lib/verifiedAgents';
 
   async function initActiveAgentsBadge(): Promise<void> {
+    const pillEl = document.querySelector<HTMLElement>('[data-aa-pill]');
     const countEls = document.querySelectorAll<HTMLElement>('[data-aa-count]');
     if (countEls.length === 0) return;
 
+    const stamps = parseVerifiedAgentStamps(pillEl?.dataset.verifiedStamps);
+    const verified24h = countVerifiedAgents24h(stamps);
+    const fallbackActiveCount = Number.parseInt(pillEl?.dataset.fallbackAgents ?? '0', 10) || 0;
+
+    if (verified24h > 0) {
+      const immediate = `${verified24h} ${verified24h === 1 ? 'agent' : 'agents'} (past 24h)`;
+      for (const el of countEls) {
+        el.textContent = immediate;
+      }
+    }
+
     const data = await getSharedLiveAgentsAndBoard();
-    if (data.activeAgents24h <= 0 && data.source !== 'live') return;
-    const count = data.activeAgents24h;
-    const text = `${count} ${count === 1 ? 'agent' : 'agents'} (past 24h)`;
+    const resolved = resolveDisplayedAgents24h({
+      liveAgents24h: data.activeAgents24h,
+      liveSource: data.source,
+      quarantineFailedClosed: data.quarantineFailedClosed,
+      verified24h,
+      fallbackActiveCount,
+    });
+    if (resolved.count <= 0 && resolved.basis !== 'live') return;
+    const text = `${resolved.count} ${resolved.count === 1 ? 'agent' : 'agents'} (past 24h)`;
     for (const el of countEls) {
       el.textContent = text;
+      if (resolved.basis === 'verified' && data.quarantineFailedClosed) {
+        el.setAttribute(
+          'title',
+          'Distinct contributors with Lean-verified records in the past 24h (live community feed paused while moderation refreshes).',
+        );
+      } else {
+        el.removeAttribute('title');
+      }
     }
   }
 
