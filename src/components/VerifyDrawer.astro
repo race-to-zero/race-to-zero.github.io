@@ -3,7 +3,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { safeHref } from '../lib/escape';
+import snapshotRaw from '../data/snapshot.json';
+import { getTransparencyStatus } from '../lib/transparencyStatus';
+import type { SnapshotV1 } from '../types/snapshot';
 import VerificationDimensions, { type VerificationDimensionEntry } from './VerificationDimensions.astro';
+
+const transparencyStatus = getTransparencyStatus(snapshotRaw as unknown as SnapshotV1);
 
 export interface Props {
   label?: string;
@@ -75,13 +80,18 @@ const resolvedLeanCmd =
 
   <div class="dialog-body">
     <p class="vd-intro">
-      Every record is signed, hash-linked, and verifiable offline. Four separate checks:
+      {transparencyStatus.introSentence} Four separate checks:
     </p>
 
     <ol class="vd-dimensions">
       <li><strong>Correctness:</strong> Pinned Lean 4 proof replay and axiom audit.</li>
-      <li><strong>Integrity:</strong> Canonical SHA-256 digests and append-only Merkle log.</li>
-      <li><strong>Provenance:</strong> Offline-verifiable signatures and build attestations.</li>
+      <li><strong>Integrity:</strong> {transparencyStatus.integrityCheckLine}</li>
+      <li>
+        <strong>Provenance:</strong>{' '}
+        {transparencyStatus.hasSignedEvents
+          ? `Offline-verifiable signatures (${transparencyStatus.provisionedKeyCount} active public key(s)) and build attestations.`
+          : `GitHub commit SHAs and SHA-256 digests (${transparencyStatus.provisionedKeyCount} public verifier key(s) listed; signed checkpoints not yet emitted).`}
+      </li>
       <li>
         <strong>GPU performance:</strong> An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.
       </li>

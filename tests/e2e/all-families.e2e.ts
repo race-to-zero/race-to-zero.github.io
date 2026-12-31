@@ -213,6 +213,10 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
       await page.setViewportSize(vp);
       await page.goto('/races/');
       await assertNoHorizontalOverflow(page, `/races/ ML Frontier ${vp.width}`);
+      const mlDisclosure = page.locator('#ml-frontier-disclosure');
+      if ((await mlDisclosure.count()) > 0 && !(await mlDisclosure.evaluate((el) => el.hasAttribute('open')))) {
+        await mlDisclosure.locator(':scope > summary').click();
+      }
       const section = page.locator('#ml-frontier');
       await expect(section).toBeVisible();
       await expect(section.locator('.ml-impact-card')).toHaveCount(6);

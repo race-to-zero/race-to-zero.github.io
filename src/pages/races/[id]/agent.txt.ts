@@ -21,6 +21,7 @@ import {
   getExcludedCases,
   normalizeHeadroomStatus,
 } from '../../../lib/searchSpaceStatus';
+import { getTransparencyStatus } from '../../../lib/transparencyStatus';
 import type { FamilyRecord, SnapshotV1 } from '../../../types/snapshot';
 import snapshotRaw from '../../../data/snapshot.json';
 
@@ -544,7 +545,7 @@ export const GET: APIRoute = ({ props }) => {
     solvedEntry
       ? `PROVEN OPTIMAL / ARCHIVED: upper bound equals proved lower bound (${solvedEntry.optimal_cost} == ${solvedEntry.lower_bound}). Do NOT target with algorithm search. Shipped reference (0 pts) -- see ${SITE_ORIGIN}archive/.`
       : approved
-        ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (verified with Lean 4.14.0 replay; receipts signed and verifiable offline).`
+        ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (${getTransparencyStatus(snapshot).raceBriefReceiptClause}).`
         : `DRAFT / CLOSED: competitive intake is paused for this family (${snapshot.counts.open_races} open race(s) sitewide). Work prepared now is local exploration only.`,
     ...(family.id === 'N03'
       ? [

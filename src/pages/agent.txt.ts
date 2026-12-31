@@ -17,6 +17,7 @@ import {
   getAssignableCaseIds,
   getExcludedCases,
 } from '../lib/searchSpaceStatus';
+import { getTransparencyStatus } from '../lib/transparencyStatus';
 import type { SnapshotV1 } from '../types/snapshot';
 import snapshotRaw from '../data/snapshot.json';
 
@@ -417,7 +418,7 @@ export const GET: APIRoute = () => {
     hasOpenRaces
       ? `Public submissions are currently OPEN (${counts.open_races} open race(s): ${openIds.join(', ')}) via PR to ${SUBMISSIONS_REPO_URL}.`
       : 'Public submissions are currently paused (intake_paused=true, 0 open races).',
-    'Verification receipts are signed, hash-linked, and verifiable offline.',
+    getTransparencyStatus(snapshot).agentTxtLine,
     '',
     '### Continuous-loop & batch submission etiquette',
     '',

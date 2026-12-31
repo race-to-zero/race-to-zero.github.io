@@ -1138,7 +1138,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
 
     await expect(page.locator('h1')).toHaveText('Contributors');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Contributors');
-    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    await expect(page.locator('footer')).toContainText('Participation is unpaid. Your usual AI costs apply.');
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
     // 4-pillar summary cards match synced snapshot dynamically (survives new PR merges automatically)
@@ -1187,6 +1187,11 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).toContainText('Solved archive (10)');
     await expect(page.locator('body')).not.toContainText('disabled_by_policy');
 
+    // Contributors tab is default; switch to Race records tab to verify open standings & links.
+    const racesTabBtn = page.getByRole('tab', { name: /Race records/i });
+    if (await racesTabBtn.count()) {
+      await racesTabBtn.click();
+    }
     for (const id of ['N03', 'O02', 'O03', 'CL13', 'S01', 'O01']) {
       await expect(page.locator(`a[href="/races/${id}/"]`).first()).toBeVisible();
     }
@@ -1211,7 +1216,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('.verify-open-btn').first().click();
     const drawer = page.locator('dialog.verify-dialog[open]');
     await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText('Offline-verifiable signatures and build attestations.');
+    await expect(drawer).toContainText('unsigned_genesis');
     await expect(drawer).toContainText(BENCHMARK_DISCLAIMER);
     expect((await drawer.textContent()) ?? '').not.toMatch(/\b(cryptocurrenc\w*|blockchain\w*|wallets?)\b/i);
     await drawer.locator('[data-verify-close]').first().click();
@@ -1325,6 +1330,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
       'true',
     );
 
+    await page.locator('#race-search').fill('');
     await page.locator('#race-source').selectOption('classical');
     await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(8);
     await expect(page.locator('article.race-card[data-id="CL13"]')).toBeVisible();
@@ -1430,6 +1436,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('#qp-copy-btn').click();
     await expect(page.locator('#qp-status')).toContainText(/Copied/i);
 
+    await page.locator('#race-search').fill('O02');
     await page.locator('article.race-card[data-id="O02"] .card-prompt-btn').click();
     const racesClip = await page.evaluate(() => {
       const w = window as unknown as { __written: string[]; __readCount: number };
