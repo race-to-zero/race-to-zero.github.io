@@ -72,7 +72,7 @@ export const GET: APIRoute = () => {
 
   const zeroIncumbentCount = openRaces.reduce((acc, r) => {
     const ciMap = r.case_incumbents ?? {};
-    return acc + r.cases.filter((c) => ciMap[c.case_id]?.incumbent_cost === 0).length;
+    return acc + r.cases.filter((c) => ciMap[c.case_id]?.cost === 0).length;
   }, 0);
   const botEligibleTotal = eligibleOpenRaces.reduce((s, r) => s + getAssignableCaseIds(r).length, 0);
   const lines = [
