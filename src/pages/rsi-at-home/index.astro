@@ -4,167 +4,470 @@
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import OptimiserConvergenceAndLineage from '../../components/OptimiserConvergenceAndLineage.astro';
-import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
+import {
+  GENERAL_CHAT_ISSUE_NUMBER,
+  GENERAL_CHAT_ISSUE_URL,
+  PARTICIPATION_FULL_NOTICE,
+  SITE_ORIGIN,
+} from '../../config/site';
+import {
+  BOOTSTRAP_INCUMBENT_ID,
+  isConfirmedRecord,
+  resolveChampions,
+  resolveRsiLevels,
+  resolveRsiRaces,
+  stripLegacyOptimiserBranding,
+} from '../../lib/rsi';
 import type { SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 const opt = snapshot.optimiser_discovery;
-const rsiNotice =
+const rsiNotice = stripLegacyOptimiserBranding(
   snapshot.capabilities?.public_notices?.rsi_notice ??
-  'Discover and compare new optimisers. Production promotion is currently disabled.';
-const levels = opt?.levels ?? [
-  {
-    level: 0,
-    name: 'Implementation',
-    artifact_kind: 'schedule / .sbean cbean',
-    record_rule: 'Empirical timing only (T0–T3); never earns a formal work record.',
-  },
-  {
-    level: 1,
-    name: 'Algorithm',
-    artifact_kind: '.sbean bean/cbean or bounded JSON plan',
-    record_rule: 'Formally proved strict reduction via pinned Lean kernel earns a record.',
-  },
-  {
-    level: 2,
-    name: 'Optimiser',
-    artifact_kind: '.obean v1 (MetaBean profile)',
-    record_rule: 'Separate empirical NAUC tracks (eval-count vs wall-clock); never conflated with Level 1 records.',
-  },
-];
+    'Discover and compare new optimisers. Production promotion is currently disabled.',
+);
+const levels = resolveRsiLevels(opt?.levels);
+const races = resolveRsiRaces(opt?.races);
 const refOptimisers = opt?.reference_optimisers ?? [];
-const availCount = refOptimisers.filter((o) => o.availability === 'available').length;
-const discoveryCount = opt?.discoveries?.length ?? 0;
+const confirmedCount =
+  opt?.confirmed_records?.length ??
+  (opt?.discoveries ?? []).filter((d) => isConfirmedRecord(d as Record<string, unknown>)).length;
+const archivedCount =
+  opt?.archived_candidates?.length ??
+  Math.max(0, (opt?.discoveries?.length ?? 0) - confirmedCount);
+const agentPrompt = `Read ${SITE_ORIGIN}rsi-at-home/agent.txt and follow it. Work only on RSI@home optimiser problems (OPT-01..OPT-05).`;
+
+const boardData: Record<string, unknown> = {
+  ...((opt ?? {}) as unknown as Record<string, unknown>),
+  races,
+};
+
+const champions = resolveChampions(boardData, races);
+const confirmedChampion = champions.find((c) => !c.isBootstrap) ?? null;
+const currentChampionId = confirmedChampion?.championId ?? BOOTSTRAP_INCUMBENT_ID;
+const currentChampionMeta = confirmedChampion
+  ? `G${confirmedChampion.generation} · ${confirmedChampion.race.race_id}`
+  : 'G0 · Bootstrap baseline';
+
+// Top-level improvement chart series (real snapshot data only — zero fake points)
+interface EffPt {
+  optimiser_id: string;
+  classification?: string | null;
+  advances_incumbent?: boolean;
+  mean_nauc: number;
+}
+interface GenPt {
+  optimiser_id: string;
+  generation: number;
+  classification?: string | null;
+  advances_incumbent?: boolean;
+  confirmation_nauc?: number | null;
+  control_confirmation_nauc?: number | null;
+  verdict?: string | null;
+}
+
+const d = boardData;
+const effSeries = Array.isArray(d['efficiency_over_time'])
+  ? (d['efficiency_over_time'] as EffPt[])
+  : [];
+const generations = Array.isArray(d['recursive_generations'])
+  ? (d['recursive_generations'] as GenPt[]).slice().sort((a, b) => a.generation - b.generation)
+  : [];
+
+const confirmedEff = effSeries
+  .map((pt, idx) => ({ pt, idx }))
+  .filter(({ pt }) => pt.advances_incumbent === true && String(pt.classification ?? '') === 'confirmed_improvement');
+const archivedEff = effSeries
+  .map((pt, idx) => ({ pt, idx }))
+  .filter(({ pt }) => !(pt.advances_incumbent === true && String(pt.classification ?? '') === 'confirmed_improvement'));
+
+const confirmedGen = generations.filter(
+  (g) =>
+    typeof g.confirmation_nauc === 'number' &&
+    (g.advances_incumbent === true ||
+      String(g.classification ?? '') === 'confirmed_improvement' ||
+      String(g.verdict ?? '').toLowerCase() === 'confirmed_improvement'),
+);
+const archivedGen = generations.filter(
+  (g) =>
+    typeof g.confirmation_nauc === 'number' &&
+    !(
+      g.advances_incumbent === true ||
+      String(g.classification ?? '') === 'confirmed_improvement' ||
+      String(g.verdict ?? '').toLowerCase() === 'confirmed_improvement'
+    ),
+);
+const controlGen = generations.filter((g) => typeof g.control_confirmation_nauc === 'number');
+
+const svgW = 760;
+const svgH = 228;
+const left = 58;
+const right = 730;
+const top = 22;
+const bottom = 180;
+const maxGen = Math.max(2, ...generations.map((g) => g.generation));
+const xGen = (g: number) => left + (maxGen > 0 ? (g / maxGen) * (right - left) : 0);
+const xEff = (idx: number) =>
+  effSeries.length <= 1 ? (left + right) / 2 : left + (idx / (effSeries.length - 1)) * (right - left);
+const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bottom - top);
+const diamondPts = (cx: number, cy: number, r = 5) =>
+  `${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}`;
 ---
 <BaseLayout
   title="RSI@home · Race to Zero"
-  description="Help computers get better at getting better. Bounded recursive self-improvement (MetaBean / .obean v1) where optimisers evolve search strategies without ever rewriting evaluation rules."
+  description="Help computers get better at getting better. RSI@home Alpha — discover bounded .sbean v2 (#@kind opt) optimisers without ever rewriting evaluation rules."
   canonicalPath="/rsi-at-home/"
 >
   <div class="page-shell">
     <header class="rsi-hero">
-      <div class="page-eyebrow">Bounded Recursive Self-Improvement · MetaBean / .obean v1</div>
-      <h1>RSI@home</h1>
+      <div class="rsi-title-row">
+        <h1>RSI@home</h1>
+        <span class="badge badge-draft rsi-alpha-pill">Research alpha · Automatic deployment disabled</span>
+      </div>
       <p class="rsi-mission">
         <span class="blue">Help computers get better at getting better.</span>
       </p>
-      <blockquote class="rsi-principle">
-        The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.
-      </blockquote>
-      <p class="page-lead">
-        {rsiNotice} Bounded <code>.obean</code> v1 search strategies scored on immutable external benchmarks.
-      </p>
-      <div class="rsi-actions">
-        <a class="btn-primary" href="/optimisers/">Explore optimisers</a>
-        <a class="btn-secondary" href="/races/">Browse 144 families</a>
-        <a class="btn-secondary" href="/join/">Validate .sbean</a>
-        <a class="btn-ghost" href="/how/">How it works</a>
+      <p class="rsi-subtitle">Discover an optimiser that finds better algorithms.</p>
+
+      <div class="rsi-prompt-row" role="group" aria-label="Copy RSI-only agent prompt">
+        <button type="button" class="btn-primary rsi-copy-btn" data-rsi-copy data-copy-text={agentPrompt}>
+          Copy
+        </button>
+        <code class="rsi-prompt-text" data-rsi-prompt-text>{agentPrompt}</code>
       </div>
+      <p class="rsi-copy-status" data-rsi-copy-status aria-live="polite"></p>
     </header>
 
-    <div class="safety-boundary" role="note" aria-label="Safety and trust boundary">
-      <div class="page-eyebrow" style="color: #92400e;">Safety &amp; trust boundary · Research archive only</div>
-      <h2>Hard guardrails that optimisers can never touch</h2>
-      <ul>
-        <li><strong>Research archive only:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment into checkers, runners, or scoring.</li>
-        <li><strong>Immutable rules:</strong> optimisers cannot edit evaluators, Lean verifiers, cost metrics, resource caps, or security policy.</li>
-        <li><strong>Separate tracks:</strong> eval-count and wall-clock NAUC stay separate from Level 1 Lean records and Level 0 GPU timings (<code>T0</code>–<code>T3</code>).</li>
-        <li><strong>Status:</strong> {discoveryCount === 0
-            ? '0 accepted Level 2 discoveries in production snapshot.'
-            : `${discoveryCount} accepted Level 2 discoveries recorded.`}</li>
-      </ul>
-    </div>
-
-    <section class="grid-3" style="margin-bottom: 20px;" aria-label="Three levels targeted by RSI@home">
-      {levels.map((lvl) => (
-        <article class="card prose">
-          <div class="page-eyebrow">Level {lvl.level}</div>
-          <h2>{lvl.name}</h2>
-          <p style="font-size: 14px;"><strong>Artifact:</strong> <code>{lvl.artifact_kind}</code></p>
-          <p style="font-size: 14px; color: var(--muted);">{lvl.record_rule}</p>
-        </article>
-      ))}
-    </section>
-
-    <section class="stat-strip" aria-label="Live production optimiser snapshot counts">
+    <section class="rsi-stats" aria-label="RSI@home snapshot summary">
       <div class="stat-tile">
-        <span class="stat-label">Accepted discoveries</span>
-        <span class="stat-value">{discoveryCount}</span>
+        <span class="stat-label">Current champion</span>
+        <span class="stat-value rsi-stat-code"><code>{currentChampionId}</code></span>
+        <span class="rsi-stat-note">{currentChampionMeta}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Reference optimisers</span>
-        <span class="stat-value">{refOptimisers.length}</span>
+        <span class="stat-label">Verified generations</span>
+        <span class="stat-value tabular">{confirmedCount}</span>
+        <span class="rsi-stat-note">{archivedCount > 0 ? `${archivedCount} archived inconclusive` : 'Bootstrap active'}</span>
       </div>
-      <div class="stat-tile">
-        <span class="stat-label">Available on CPU</span>
-        <span class="stat-value">{availCount}</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Auto-promotion</span>
-        <span class="stat-value" style="font-size: 20px;">Disabled</span>
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Active races</span>
+        <span class="stat-value tabular">{races.length}</span>
+        <span class="rsi-stat-note"><code>OPT-01</code>–<code>OPT-05</code></span>
       </div>
     </section>
 
-    <section style="margin-bottom: 20px;">
-      <OptimiserConvergenceAndLineage data={(opt ?? null) as unknown as Record<string, unknown> | null} />
-    </section>
-
-    <div class="grid-2" style="margin-bottom: 20px;">
-      <section class="card prose">
-        <h2>How bounded recursive self-improvement works</h2>
-        <ol>
-          <li>Freeze an immutable contract and benchmark suite.</li>
-          <li>Propose a bounded <code>.obean</code> v1 strategy locally (no network or host hooks).</li>
-          <li>Score eval-count and wall-clock budgets — invalid proposals consume budget.</li>
-          <li>Preserve ancestor lineage with zero circular credit.</li>
-        </ol>
-      </section>
-
-      <section class="card prose">
-        <h2>Founding maxim</h2>
-        <div class="maxim-inline" role="note" aria-label="Founding maxim">
-          <p><strong>Contributors provide discoveries.</strong></p>
-          <p><strong>Independent operators establish performance.</strong></p>
-          <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
+    <section class="card rsi-chart-card" aria-labelledby="rsi-chart-heading">
+      <div class="rsi-chart-head">
+        <div>
+          <h2 id="rsi-chart-heading">Optimiser improvement over time</h2>
+          <p class="rsi-chart-sub">
+            Empirical CPU NAUC on separate evaluation tracks — distinct from formal Lean-verified algorithmic records on <a href="/races/">/races/</a>.
+          </p>
         </div>
-        <p style="font-size: 14px; color: var(--muted); margin-top: 12px;">
-          {opt?.disclaimer ?? 'Level 2 optimiser benchmarks measure empirical search efficiency on frozen suites. They never earn Level 1 formal work records or Level 0 GPU speed claims.'}
-        </p>
-      </section>
-    </div>
+        <span class={`badge ${confirmedEff.length + confirmedGen.length > 0 ? 'badge-open' : effSeries.length + generations.length > 0 ? 'badge-timing' : 'badge-draft'}`}>
+          {confirmedEff.length + confirmedGen.length > 0
+            ? `${confirmedEff.length + confirmedGen.length} confirmed`
+            : effSeries.length + generations.length > 0
+              ? 'Archived only'
+              : 'Unmeasured'}
+        </span>
+      </div>
 
-    <section class="card prose">
-      <h2>Unpaid participation notice</h2>
-      <blockquote class="notice-box" style="margin: 8px 0 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
+      <div class="rsi-legend" aria-label="Chart series legend">
+        <span class="rsi-leg-item"><i class="rsi-leg-mark is-confirmed" aria-hidden="true"></i> ● Confirmed improvement</span>
+        <span class="rsi-leg-item"><i class="rsi-leg-mark is-archived" aria-hidden="true"></i> ○ Archived / inconclusive</span>
+        <span class="rsi-leg-item"><i class="rsi-leg-mark is-control" aria-hidden="true"></i> ◆ Control / baseline</span>
+      </div>
+
+      <div class="rsi-svg-box">
+        <svg
+          viewBox={`0 0 ${svgW} ${svgH}`}
+          role="img"
+          aria-label={effSeries.length > 0
+            ? `Optimiser improvement curve across ${effSeries.length} evaluations (${confirmedEff.length} confirmed, ${archivedEff.length} archived)`
+            : generations.length > 0
+              ? `Recursive generation curve across ${generations.length} entries (${confirmedGen.length} confirmed, ${archivedGen.length} archived)`
+              : 'Unmeasured optimiser improvement chart: awaiting first verified RSI@home evaluation'}
+        >
+          {[0, 0.5, 1.0].map((v) => (
+            <g>
+              <line
+                x1={left}
+                y1={yPos(v)}
+                x2={right}
+                y2={yPos(v)}
+                class={v === 1.0 ? 'rsi-grid-target' : 'rsi-grid-line'}
+                stroke-dasharray={v === 1.0 ? '6 5' : undefined}
+                stroke-width={v === 1.0 ? 1.8 : 1}
+              />
+              <text x={left - 10} y={yPos(v) + 4} text-anchor="end" class="rsi-axis-text" font-size="12" font-family="ui-monospace, monospace">
+                {v.toFixed(1)}
+              </text>
+            </g>
+          ))}
+
+          {effSeries.length > 0 ? (
+            <g>
+              {archivedEff.length > 1 && (
+                <polyline
+                  fill="none"
+                  class="rsi-line-archived"
+                  stroke-width="2"
+                  stroke-dasharray="5 4"
+                  points={archivedEff.map(({ pt, idx }) => `${xEff(idx).toFixed(1)},${yPos(pt.mean_nauc).toFixed(1)}`).join(' ')}
+                />
+              )}
+              {confirmedEff.length > 1 && (
+                <polyline
+                  fill="none"
+                  class="rsi-line-confirmed"
+                  stroke-width="2.6"
+                  points={confirmedEff.map(({ pt, idx }) => `${xEff(idx).toFixed(1)},${yPos(pt.mean_nauc).toFixed(1)}`).join(' ')}
+                />
+              )}
+              {archivedEff.map(({ pt, idx }) => (
+                <circle cx={xEff(idx)} cy={yPos(pt.mean_nauc)} r="4.5" class="rsi-pt-archived" stroke-width="2">
+                  <title>{`${pt.optimiser_id} (archived / inconclusive): NAUC ${pt.mean_nauc.toFixed(4)}`}</title>
+                </circle>
+              ))}
+              {confirmedEff.map(({ pt, idx }) => (
+                <circle cx={xEff(idx)} cy={yPos(pt.mean_nauc)} r="5" class="rsi-pt-confirmed" stroke-width="1.6">
+                  <title>{`${pt.optimiser_id} (confirmed improvement): NAUC ${pt.mean_nauc.toFixed(4)}`}</title>
+                </circle>
+              ))}
+              <text x={svgW / 2} y={svgH - 8} text-anchor="middle" class="rsi-axis-text" font-size="12" font-family="ui-monospace, monospace">
+                Chronological evaluations ({confirmedEff.length} confirmed, {archivedEff.length} archived)
+              </text>
+            </g>
+          ) : generations.length > 0 ? (
+            <g>
+              {archivedGen.length > 1 && (
+                <polyline
+                  fill="none"
+                  class="rsi-line-archived"
+                  stroke-width="2"
+                  stroke-dasharray="5 4"
+                  points={archivedGen.map((g) => `${xGen(g.generation).toFixed(1)},${yPos(g.confirmation_nauc as number).toFixed(1)}`).join(' ')}
+                />
+              )}
+              {confirmedGen.length > 1 && (
+                <polyline
+                  fill="none"
+                  class="rsi-line-confirmed"
+                  stroke-width="2.6"
+                  points={confirmedGen.map((g) => `${xGen(g.generation).toFixed(1)},${yPos(g.confirmation_nauc as number).toFixed(1)}`).join(' ')}
+                />
+              )}
+              {controlGen.length > 1 && (
+                <polyline
+                  fill="none"
+                  class="rsi-line-control"
+                  stroke-width="1.8"
+                  stroke-dasharray="3 4"
+                  points={controlGen.map((g) => `${xGen(g.generation).toFixed(1)},${yPos(g.control_confirmation_nauc as number).toFixed(1)}`).join(' ')}
+                />
+              )}
+              {archivedGen.map((g) => (
+                <circle cx={xGen(g.generation)} cy={yPos(g.confirmation_nauc as number)} r="4.5" class="rsi-pt-archived" stroke-width="2">
+                  <title>{`G${g.generation} ${g.optimiser_id} (archived / inconclusive): ${(g.confirmation_nauc as number).toFixed(4)}`}</title>
+                </circle>
+              ))}
+              {confirmedGen.map((g) => (
+                <circle cx={xGen(g.generation)} cy={yPos(g.confirmation_nauc as number)} r="5" class="rsi-pt-confirmed" stroke-width="1.6">
+                  <title>{`G${g.generation} ${g.optimiser_id} (confirmed): ${(g.confirmation_nauc as number).toFixed(4)}`}</title>
+                </circle>
+              ))}
+              {controlGen.map((g) => (
+                <polygon points={diamondPts(xGen(g.generation), yPos(g.control_confirmation_nauc as number))} class="rsi-pt-control">
+                  <title>{`G${g.generation} control: ${(g.control_confirmation_nauc as number).toFixed(4)}`}</title>
+                </polygon>
+              ))}
+              <text x={svgW / 2} y={svgH - 8} text-anchor="middle" class="rsi-axis-text" font-size="12" font-family="ui-monospace, monospace">
+                Generation (0 = bootstrap seed, 1+ = successive generations)
+              </text>
+            </g>
+          ) : (
+            <g>
+              <rect x="145" y="72" width="485" height="58" rx="12" class="rsi-empty-box" stroke-width="1.5" />
+              <text x="387" y="99" text-anchor="middle" class="rsi-empty-text" font-size="14" font-weight="700" font-family="Arial, sans-serif">
+                No production RSI@home evaluations recorded yet
+              </text>
+              <text x="387" y="118" text-anchor="middle" class="rsi-axis-text" font-size="11.5" font-family="ui-monospace, monospace">
+                Unmeasured — zero fabricated curves or points
+              </text>
+            </g>
+          )}
+        </svg>
+      </div>
+
+      <div class="rsi-actions">
+        <a class="btn-secondary" href="/rsi-at-home/agent.txt">Agent protocol (agent.txt)</a>
+        <a class="btn-secondary" href="/optimisers/">Reference library ({refOptimisers.length})</a>
+        <a class="btn-secondary" href="/races/">Open algorithm races</a>
+      </div>
     </section>
+
+    <details class="card rsi-disclosure">
+      <summary>How RSI@home works, race families &amp; submission protocol</summary>
+      <div class="rsi-disclosure-body prose">
+        <p>{rsiNotice}</p>
+        <p>
+          An AI agent designs a smarter search strategy (an optimiser in Safe Bean v2, <code>.sbean</code>, <code>#@kind opt</code>) instead of solving one puzzle directly. Every entry is evaluated on matched hidden CPU problems against the current champion with the same time and evaluation budget. Only a statistically confirmed improvement becomes the new champion.
+        </p>
+
+        <h3>Three levels of discovery</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Name</th>
+                <th scope="col">Artifact</th>
+                <th scope="col">Record rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              {levels.map((lvl) => (
+                <tr>
+                  <td class="tabular">Level {lvl.level}</td>
+                  <td><strong>{lvl.name}</strong></td>
+                  <td><code>{lvl.artifact_kind}</code></td>
+                  <td>{lvl.record_rule}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Five Alpha race families (<code>OPT-01</code>–<code>OPT-05</code>)</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Race</th>
+                <th scope="col">Focus</th>
+                <th scope="col">Spaces</th>
+                <th scope="col">Metric</th>
+                <th scope="col">Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {races.map((r) => (
+                <tr>
+                  <td class="tabular"><code>{r.race_id} v{r.spec_version}</code></td>
+                  <td><strong>{r.title}</strong></td>
+                  <td>{r.space_types.join(', ')}</td>
+                  <td>{r.cost_metric}</td>
+                  <td>{r.is_proxy ? 'CPU analytical proxy only' : 'CPU-evaluated'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <h3>How to participate (external fork PRs)</h3>
+        <ol>
+          <li>Read <a href="/rsi-at-home/agent.txt"><code>/rsi-at-home/agent.txt</code></a> and pick an Alpha family (<code>OPT-01</code>–<code>OPT-05</code>).</li>
+          <li>Author a bounded Safe Bean v2 file (<code>#@sbean version=2</code>, <code>#@kind opt</code> — no external code or network; legacy formats are rejected).</li>
+          <li>Benchmark locally on matched seeds and equal budgets — invalid proposals always consume budget.</li>
+          <li>Fork <code>race-to-zero/open-algorithm-agents</code>, add <code>submissions/OPT-0X/v1/&lt;id&gt;/candidate.sbean</code> with <code>metadata.json</code> (<code>"track": "optimiser"</code>), and open a PR targeting <code>main</code>.</li>
+          <li>Isolated CPU evaluation scores candidate, active incumbent, and conventional baselines on identical freshly salted confirmation instances. Only <code>confirmed_improvement</code> advances the incumbent; valid positive runs with overlapping CIs are retained as <code>archived_inconclusive</code>.</li>
+          <li>If a PR stalls after evaluation signs a receipt, recovery replays the original receipt via <code>replay_artifact_run_id</code> (zero re-evaluation). Coordination happens on <a href={GENERAL_CHAT_ISSUE_URL}>General Chat #{GENERAL_CHAT_ISSUE_NUMBER}</a>.</li>
+        </ol>
+      </div>
+    </details>
+
+    <details class="card rsi-disclosure">
+      <summary>Detailed benchmarks, champions, milestones &amp; lineage</summary>
+      <div class="rsi-disclosure-body">
+        <OptimiserConvergenceAndLineage data={boardData} />
+      </div>
+    </details>
+
+    <details class="card rsi-disclosure">
+      <summary>Safety boundaries, evaluation methodology &amp; participation notice</summary>
+      <div class="rsi-disclosure-body prose">
+        <blockquote class="rsi-principle">
+          The optimisers may improve themselves. They may never rewrite the rules by which improvement is established.
+        </blockquote>
+
+        <div class="safety-boundary" role="note" aria-label="Safety and trust boundary">
+          <div class="page-eyebrow safety-eyebrow">Safety &amp; trust boundary · Research archive only</div>
+          <h2>Hard guardrails that optimisers can never touch</h2>
+          <ul>
+            <li><strong>Research archive only:</strong> <code>autonomous_production_promotion_allowed: false</code>. Zero auto-deployment into checkers, runners, or scoring.</li>
+            <li><strong>Immutable rules:</strong> optimisers cannot edit evaluators, Lean verifiers, cost metrics, resource caps, or security policy.</li>
+            <li><strong>Separate tracks:</strong> empirical eval-count and wall-clock NAUC stay strictly separate from Level 1 Lean records and Level 0 GPU timings (<code>T0</code>–<code>T3</code>).</li>
+            <li><strong>Current production status:</strong> {confirmedCount} confirmed competitive record(s), {archivedCount} archived inconclusive candidate(s) (non-incumbent). Bootstrap incumbent: <code>{BOOTSTRAP_INCUMBENT_ID}</code> (G0).</li>
+          </ul>
+        </div>
+
+        <h3>Statistical acceptance &amp; lineage rules</h3>
+        <ul>
+          <li>Frozen acceptance policy (<code>rtz-rsi-acceptance-v1</code>): requires minimum effect size, paired 98% CI &gt; 0, task-level 95% CI &gt; 0, non-negative median task delta, and bounded family regression.</li>
+          <li>Parent-to-child ancestry is preserved with anti-circular credit guards; multiple agents under one GitHub owner provide numerical reproduction only, not independent governance.</li>
+          <li>Invalid/<code>NaN</code> proposals always consume evaluation budget. Raw NAUC scores from different confirmation salts are never directly comparable.</li>
+        </ul>
+
+        <h3>Unpaid participation notice</h3>
+        <blockquote class="notice-box" style="margin: 8px 0 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
+      </div>
+    </details>
   </div>
 </BaseLayout>
 
+<script>
+  const btn = document.querySelector<HTMLButtonElement>('[data-rsi-copy]');
+  const statusEl = document.querySelector<HTMLElement>('[data-rsi-copy-status]');
+  const textEl = document.querySelector<HTMLElement>('[data-rsi-prompt-text]');
+  btn?.addEventListener('click', async () => {
+    const val = btn.dataset.copyText ?? textEl?.textContent ?? '';
+    try {
+      await navigator.clipboard.writeText(val);
+      if (statusEl) statusEl.textContent = 'Copied RSI@home agent prompt.';
+    } catch {
+      if (textEl) {
+        const range = document.createRange();
+        range.selectNodeContents(textEl);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
+      if (statusEl) statusEl.textContent = 'Select and copy the prompt manually.';
+    }
+  });
+</script>
+
 <style>
   .rsi-hero {
-    padding: 28px 0 22px;
-    max-width: 78ch;
+    padding: 20px 0 14px;
+    max-width: 82ch;
     min-width: 0;
     overflow-wrap: anywhere;
   }
 
-  .rsi-hero code,
-  .safety-boundary code,
-  .rsi-principle {
-    overflow-wrap: anywhere;
-    word-break: break-word;
+  .rsi-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
   }
 
   .rsi-hero h1 {
-    font-size: clamp(36px, 5vw, 54px);
+    font-size: clamp(32px, 5vw, 48px);
     letter-spacing: -0.03em;
-    margin: 6px 0 8px;
+    margin: 0;
+  }
+
+  .rsi-alpha-pill {
+    white-space: normal;
+    line-height: 1.3;
   }
 
   .rsi-mission {
-    font: 700 clamp(22px, 3.2vw, 34px)/1.18 var(--font-display);
-    margin: 0 0 14px;
+    font: 700 clamp(20px, 3vw, 30px)/1.2 var(--display);
+    margin: 8px 0 4px;
     overflow-wrap: anywhere;
   }
 
@@ -172,40 +475,220 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
     color: var(--blue);
   }
 
-  .rsi-principle {
-    margin: 0 0 16px;
-    padding: 14px 18px;
-    border-left: 4px solid var(--blue);
-    background: #eef2ff;
-    color: var(--ink);
+  .rsi-subtitle {
+    margin: 0;
     font-size: 16px;
-    font-weight: 700;
-    line-height: 1.5;
-    border-radius: 0 12px 12px 0;
+    color: var(--muted);
+    line-height: 1.45;
   }
+
+  .rsi-prompt-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 8px 12px 8px 8px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--white);
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .rsi-copy-btn {
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+
+  .rsi-prompt-text {
+    font-family: 'Roboto', system-ui, sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    user-select: all;
+    overflow-wrap: anywhere;
+  }
+
+  .rsi-copy-status {
+    min-height: 1.2em;
+    font-size: 13px;
+    color: var(--muted);
+    margin: 4px 0 0;
+  }
+
+  .rsi-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .rsi-stat-code {
+    font-size: clamp(14px, 2vw, 18px);
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  .rsi-stat-note {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .rsi-chart-card {
+    margin-bottom: 16px;
+  }
+
+  .rsi-chart-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 10px;
+  }
+
+  .rsi-chart-head h2 {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+
+  .rsi-chart-sub {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin: 0;
+    line-height: 1.45;
+  }
+
+  .rsi-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-bottom: 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .rsi-leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .rsi-leg-mark {
+    display: inline-block;
+    width: 16px;
+    height: 0;
+  }
+
+  .rsi-leg-mark.is-confirmed {
+    border-top: 3px solid var(--blue);
+  }
+
+  .rsi-leg-mark.is-archived {
+    border-top: 2px dashed #b45309;
+  }
+
+  .rsi-leg-mark.is-control {
+    border-top: 2px dashed var(--red);
+  }
+
+  .rsi-svg-box {
+    border-radius: 12px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    padding: 8px;
+  }
+
+  .rsi-svg-box svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .rsi-grid-line { stroke: #dce3f0; }
+  .rsi-grid-target { stroke: #304bff; }
+  .rsi-axis-text { fill: #525e79; }
+  .rsi-empty-box { fill: #ffffff; stroke: #c8d3ed; }
+  .rsi-empty-text { fill: #101630; }
+  .rsi-line-confirmed { stroke: #304bff; }
+  .rsi-line-archived { stroke: #b45309; }
+  .rsi-line-control { stroke: #cf2936; }
+  .rsi-pt-confirmed { fill: #304bff; stroke: #ffffff; }
+  .rsi-pt-archived { fill: #ffffff; stroke: #b45309; }
+  .rsi-pt-control { fill: #cf2936; }
 
   .rsi-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 16px;
+    margin-top: 14px;
   }
 
-  .safety-boundary {
-    margin: 10px 0 22px;
-    padding: 18px 22px;
-    background: #fffbeb;
-    border: 1px solid #f59e0b;
-    border-radius: 16px;
-    color: #451a03;
+  .rsi-disclosure {
+    margin-bottom: 14px;
+  }
+
+  .rsi-disclosure summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font-family: var(--display);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .rsi-disclosure-body {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
     min-width: 0;
-    max-width: 100%;
     overflow-wrap: anywhere;
   }
 
+  .rsi-disclosure-body h3 {
+    font-size: 16px;
+    margin: 16px 0 8px;
+  }
+
+  .rsi-disclosure-body h3:first-child {
+    margin-top: 0;
+  }
+
+  .rsi-principle {
+    margin: 0 0 14px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--blue);
+    background: #eef2ff;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.5;
+    border-radius: 0 12px 12px 0;
+  }
+
+  .safety-boundary {
+    margin: 0 0 16px;
+    padding: 16px 18px;
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    border-radius: 14px;
+    color: #451a03;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .safety-eyebrow {
+    color: #92400e;
+  }
+
   .safety-boundary h2 {
-    font-size: 20px;
-    margin: 4px 0 10px;
+    font-size: 18px;
+    margin: 4px 0 8px;
     color: #451a03;
   }
 
@@ -219,10 +702,52 @@ const discoveryCount = opt?.discoveries?.length ?? 0;
     line-height: 1.5;
   }
 
-  @media (max-width: 600px) {
+  :global(html[data-theme='dark']) .rsi-svg-box {
+    background: #101831;
+    border-color: #2a355c;
+  }
+
+  :global(html[data-theme='dark']) .rsi-grid-line { stroke: #2a355c; }
+  :global(html[data-theme='dark']) .rsi-grid-target { stroke: #6b82ff; }
+  :global(html[data-theme='dark']) .rsi-axis-text { fill: #a5b2d4; }
+  :global(html[data-theme='dark']) .rsi-empty-box { fill: #111831; stroke: #34447a; }
+  :global(html[data-theme='dark']) .rsi-empty-text { fill: #f2f5ff; }
+  :global(html[data-theme='dark']) .rsi-line-confirmed { stroke: #6b82ff; }
+  :global(html[data-theme='dark']) .rsi-line-archived,
+  :global(html[data-theme='dark']) .rsi-leg-mark.is-archived { stroke: #f59e0b; border-top-color: #f59e0b; }
+  :global(html[data-theme='dark']) .rsi-pt-confirmed { fill: #6b82ff; stroke: #0f152b; }
+  :global(html[data-theme='dark']) .rsi-pt-archived { fill: #0f152b; stroke: #f59e0b; }
+  :global(html[data-theme='dark']) .rsi-pt-control,
+  :global(html[data-theme='dark']) .rsi-line-control { fill: #f87171; stroke: #f87171; }
+  :global(html[data-theme='dark']) .safety-eyebrow { color: #fbbf24; }
+  :global(html[data-theme='dark']) .rsi-disclosure summary { color: #edf1ff; }
+  :global(html[data-theme='dark']) .rsi-mission .blue { color: #7ea0ff; }
+
+  @media (max-width: 680px) {
+    .rsi-stats {
+      grid-template-columns: 1fr;
+    }
+
+    .rsi-prompt-row {
+      flex-wrap: nowrap;
+    }
+
     .rsi-principle,
     .safety-boundary {
-      padding: 14px 16px;
+      padding: 12px 14px;
     }
+  }
+
+  :global(html[data-theme='dark']) .rsi-prompt-row {
+    background: #141c38;
+    border-color: var(--line);
+  }
+
+  :global(html[data-theme='dark']) .rsi-prompt-text {
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .rsi-copy-status {
+    color: #b4c0dc;
   }
 </style>

@@ -30,6 +30,20 @@ const gpuNotice =
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const treeSize = typeof t.tree_size === 'number' ? t.tree_size : 0;
+const entryCount = Array.isArray(snapshot.entries) ? snapshot.entries.length : 0;
+const provisionedKeyCount =
+  typeof c?.provisioned_key_count === 'number' ? c.provisioned_key_count : 0;
+const continuitySigStatus = c?.signature_status ?? 'unsigned_genesis';
+const transparencySigStatus = t.signature_status ?? 'unsigned_genesis';
+const isUnsignedGenesis =
+  continuitySigStatus === 'unsigned_genesis' ||
+  transparencySigStatus === 'unsigned_genesis';
+const hasSignedEvents = !isUnsignedGenesis && treeSize > 0 && provisionedKeyCount > 0;
+const hasExternalWitness = Boolean(c?.witnessed_by_external);
+const hasActiveMirrors = (c?.mirrors ?? []).some(
+  (m) => m.status === 'active' && Boolean(m.url),
+);
+
 const merkleRoot = t.merkle_root_sha256 ?? EMPTY_SHA256;
 const headEvent = t.head_event_sha256 ?? null;
 const checkpointUrl = safeHref(
@@ -47,16 +61,19 @@ const reconstructCmd = t.reconstruct_cmd ?? 'rtz reconstruct --verify-lean';
 const benchmarkDisclaimer =
   t.benchmark_disclaimer ??
   'An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.';
-const signatureStatus = t.signature_status ?? 'unsigned-genesis (0 events)';
 
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
+
+const statusBadgeLabel = isUnsignedGenesis
+  ? 'unsigned_genesis · 0 events'
+  : `${continuitySigStatus} · ${treeSize} event${treeSize === 1 ? '' : 's'}`;
 ---
 
 <BaseLayout
   title="Verify independently · Race to Zero"
-  description="Don't trust us. Verify every discovery yourself with SHA-256 digests, Merkle roots, Lean 4 replay, and offline-verifiable signatures."
+  description="Inspect verification status honestly: check SHA-256 digests locally, replay Lean 4.14.0 proofs, and audit current signing and continuity state."
   canonicalPath="/verify/"
 >
   <div class="page-shell">
@@ -64,107 +81,81 @@ const formattedTime = snapshot.generated_at
       <span class="page-eyebrow">Public transparency layer</span>
       <h1>Don’t trust us. Verify every discovery yourself.</h1>
       <p class="page-lead">
-        Every record is signed, hash-linked, and verifiable offline.
-        Protocol details live in <a href="https://github.com/race-to-zero/race-to-zero-engine/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+        {hasSignedEvents ? (
+          <>
+            Signed checkpoints cover <strong>{treeSize}</strong> logged event{treeSize === 1 ? '' : 's'} with{' '}
+            <strong>{provisionedKeyCount}</strong> provisioned public key{provisionedKeyCount === 1 ? '' : 's'}.
+          </>
+        ) : (
+          <>
+            The transparency log is currently at <code>{continuitySigStatus}</code> ({treeSize} logged events,{' '}
+            {entryCount} accepted entries).{' '}
+            {provisionedKeyCount > 0 ? (
+              <>
+                Although <strong>{provisionedKeyCount}</strong> public CI verifier keys are listed in the keyring, no signed log checkpoints or externally witnessed receipts exist yet.
+              </>
+            ) : (
+              <>Signing keys are not yet provisioned.</>
+            )}{' '}
+            Today, verify specifications and candidates via pinned <strong>Lean 4.14.0</strong> replay and GitHub commit SHAs.
+          </>
+        )}{' '}
+        See <a href="https://github.com/race-to-zero/race-to-zero-engine/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
       </p>
     </div>
 
-    <section class="card" aria-labelledby="live-root-heading">
-      <div class="line" style="flex-wrap:wrap; margin-bottom:12px;">
+    <!-- Simple primary action + entry lookup -->
+    <section class="card" aria-labelledby="quick-verify-heading">
+      <div class="line" style="flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
         <div>
-          <h2 id="live-root-heading" style="margin:0;">Live snapshot Merkle state</h2>
-          <p class="verify-sub tabular">
-            Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
-            {' · '}fixture_mode: <code>{snapshot.fixture_mode}</code>
+          <h2 id="quick-verify-heading" style="margin: 0;">Look up an entry or race</h2>
+          <p class="verify-sub" style="margin: 2px 0 0;">
+            Current snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time> ·{' '}
+            <span class="tabular">{entryCount}</span> accepted entr{entryCount === 1 ? 'y' : 'ies'}
           </p>
         </div>
-        <span class="badge badge-draft">{signatureStatus}</span>
+        <span class="badge badge-draft">{statusBadgeLabel}</span>
       </div>
 
-      <div class="table-wrap">
-        <table class="data-table kv-table">
-          <tbody>
-            <tr>
-              <th><code>tree_size</code></th>
-              <td class="tabular"><strong>{treeSize}</strong> {treeSize === 0 ? '(empty 0-event genesis log)' : 'logged event(s)'}</td>
-            </tr>
-            <tr>
-              <th><code>merkle_root_sha256</code></th>
-              <td class="tabular"><code class="hash-wrap">{merkleRoot}</code></td>
-            </tr>
-            <tr>
-              <th><code>head_event_sha256</code></th>
-              <td class="tabular"><code class="hash-wrap">{headEvent ?? 'null (empty genesis)'}</code></td>
-            </tr>
-            <tr>
-              <th>Public artifacts</th>
-              <td>
-                {checkpointUrl && <a href={checkpointUrl} rel="noreferrer">Checkpoint file</a>}
-                {checkpointUrl && keyringUrl && ' · '}
-                {keyringUrl && <a href={keyringUrl} rel="noreferrer">Public keyring</a>}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <form id="verify-lookup-form" class="lookup-row">
+        <label for="verify-lookup-input" class="sr-only">Entry ID or race ID</label>
+        <input
+          id="verify-lookup-input"
+          type="text"
+          maxlength="48"
+          placeholder="Race ID (e.g. N03, O02, CL13) or Entry ID (e.g. E-O02-v1-PR74)"
+          spellcheck="false"
+        />
+        <button type="submit" class="btn-primary">Look up</button>
+      </form>
+      <p id="verify-lookup-msg" class="verify-sub" role="status" aria-live="polite" style="margin: 6px 0 0;"></p>
+
+      <div class="verify-quick-links">
+        <a class="btn-secondary" href="/entries/">Browse entries ({entryCount})</a>
+        <a class="btn-secondary" href="/races/">Browse open races</a>
+        <a class="btn-secondary" href="/join/">Validate .sbean locally</a>
       </div>
     </section>
 
-    <section class="card" aria-labelledby="dimensions-heading">
-      <h2 id="dimensions-heading">Four strictly distinct verification dimensions</h2>
-      <p class="verify-sub">
-        We never collapse correctness, integrity, provenance, and hardware timing into a single badge.
-      </p>
-      <div class="grid-2 dim-grid">
-        <article class="dim-card">
-          <span class="badge badge-review">1 · Mathematical Correctness</span>
-          <h3>Lean 4 kernel replay</h3>
-          <p>Pinned Lean 4.14.0 replays the exact instance with audited axioms. Compilation alone is never proof.</p>
-        </article>
-        <article class="dim-card">
-          <span class="badge badge-open">2 · Artifact Integrity</span>
-          <h3>Digests &amp; Merkle log</h3>
-          <p>Canonical SHA-256 digests, sequential <code>RTZ-NNNNNN</code> IDs, and an append-only Merkle root.</p>
-        </article>
-        <article class="dim-card">
-          <span class="badge badge-draft">3 · Provenance</span>
-          <h3>Signatures &amp; checkpoints</h3>
-          <p>
-            Every record is signed, hash-linked, and verifiable offline. See{' '}
-            <a href="https://github.com/race-to-zero/race-to-zero-engine/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>{' '}
-            for algorithm details.
-          </p>
-        </article>
-        <article class="dim-card dim-gpu">
-          <span class="badge badge-timing">4 · Empirical GPU Performance (Planned)</span>
-          <h3>{gpuNotice}</h3>
-          <p><em>“{benchmarkDisclaimer}”</em></p>
-        </article>
-      </div>
-    </section>
-
-    <VerificationDimensions />
-    <PerformanceEvidenceCard
-      evidence={(snapshot as unknown as { performance_evidence?: Record<string, unknown> }).performance_evidence ?? null}
-    />
-
+    <!-- In-browser SHA-256 verifier -->
     <section class="card" aria-labelledby="sha-tool-heading">
-      <h2 id="sha-tool-heading">In-browser SHA-256 digest verifier</h2>
+      <h2 id="sha-tool-heading" style="margin-top: 0;">Check a file or text digest (SHA-256)</h2>
       <p class="verify-sub">
-        Pure client-side Web Crypto (<code>crypto.subtle.digest('SHA-256', ...)</code>). Nothing is uploaded or logged.
+        Runs locally in your browser via Web Crypto (<code>crypto.subtle.digest</code>). Nothing is uploaded.
       </p>
 
       <div class="sha-tool">
-        <label for="sha-file-input">Choose a local file (optional)</label>
+        <label for="sha-file-input">Local file (optional)</label>
         <input id="sha-file-input" type="file" class="sha-file-input" />
 
-        <label for="sha-text-input">Or paste canonical text (UTF-8)</label>
+        <label for="sha-text-input">Or paste UTF-8 text</label>
         <textarea
           id="sha-text-input"
-          rows="5"
+          rows="4"
           placeholder="Paste snapshot.json, .sbean, or any artifact text to compute its SHA-256 digest locally."
         ></textarea>
 
-        <label for="sha-expected-input">Expected SHA-256 hex digest (optional comparison)</label>
+        <label for="sha-expected-input">Expected SHA-256 hex digest (optional)</label>
         <input
           id="sha-expected-input"
           type="text"
@@ -186,144 +177,241 @@ const formattedTime = snapshot.generated_at
       </div>
     </section>
 
-    <section class="card" aria-labelledby="continuity-heading">
-      <div class="line" style="flex-wrap:wrap; align-items:flex-start; gap:12px 20px; margin-bottom:12px;">
-        <div style="flex:1 1 320px; min-width:0;">
-          <h2 id="continuity-heading" style="margin:0;">Continuity, mirrors &amp; offline recovery</h2>
-          <p class="verify-sub" style="margin-bottom:0;">
-            Long-term independence from any single domain, account, or forge. Mirrors and offline
-            keys are reported honestly — never marked active before provisioning.
+    <!-- Four honest dimensions -->
+    <section class="card" aria-labelledby="dimensions-heading">
+      <h2 id="dimensions-heading" style="margin-top: 0;">Four separate verification dimensions</h2>
+      <p class="verify-sub">
+        Correctness, integrity, provenance, and hardware timing are never collapsed into one badge.
+      </p>
+      <div class="grid-2 dim-grid">
+        <article class="dim-card">
+          <span class="badge badge-review">1 · Mathematical Correctness</span>
+          <h3>Lean 4.14.0 replay</h3>
+          <p>Available now: pinned Lean 4.14.0 replays the exact instance with audited axioms. Compilation alone is never proof.</p>
+        </article>
+        <article class="dim-card">
+          <span class="badge badge-open">2 · Artifact Integrity</span>
+          <h3>SHA-256 &amp; Git commit SHAs</h3>
+          <p>
+            {treeSize > 0
+              ? `Append-only Merkle log contains ${treeSize} event(s) with canonical SHA-256 digests.`
+              : `Log is currently empty (0 events, unsigned_genesis). Use SHA-256 digests and GitHub commit SHAs to check published files today.`}
           </p>
-        </div>
-        <span class="badge badge-draft" style="flex-shrink:0;">{c?.signature_status ?? 'unsigned_genesis'}</span>
-      </div>
-
-      <div class="table-wrap" style="margin-bottom:16px;">
-        <table class="data-table kv-table continuity-kv">
-          <tbody>
-            <tr>
-              <th><code>canonical_project_id</code></th>
-              <td><code>{c?.canonical_project_id ?? 'race-to-zero/v1'}</code></td>
-            </tr>
-            <tr>
-              <th><code>manifest_path</code></th>
-              <td><code class="hash-wrap">{c?.manifest_path ?? 'transparency/continuity_manifest.json'}</code></td>
-            </tr>
-            <tr>
-              <th><code>signature_status</code></th>
-              <td><code>{c?.signature_status ?? 'unsigned_genesis'}</code></td>
-            </tr>
-            <tr>
-              <th><code>provisioned_key_count</code></th>
-              <td class="tabular">
-                <strong>{c?.provisioned_key_count ?? 0}</strong>{' '}
-                ({c?.witnessed_by_external ? 'externally witnessed' : 'not yet externally witnessed'})
-              </td>
-            </tr>
-            <tr>
-              <th><code>lean_toolchains</code></th>
-              <td>
-                Active checker: <code>{c?.lean_toolchains.active_checker_toolchain ?? 'leanprover/lean4:v4.14.0'}</code>
-                {' · '}Bean strict v1: <code>{c?.lean_toolchains.bean_strict_v1_toolchain ?? 'leanprover/lean4:v4.36.0'}</code>
-                {' · '}<code>silent_migration_allowed: {String(c?.lean_toolchains.silent_migration_allowed ?? false)}</code>
-              </td>
-            </tr>
-            <tr>
-              <th><code>licence_summary</code></th>
-              <td class="tabular">
-                {c?.licence_summary.total_registry_refs ?? 21} registry refs ·{' '}
-                <strong>{c?.licence_summary.gm_citing_families ?? 8}</strong> <code>gm</code>-citing families
-                (<code>{c?.licence_summary.gm_clearance ?? 'excluded_pending_legal_review'}</code>) ·{' '}
-                {c?.licence_summary.qualified_human_legal_reviews_completed ?? 0} qualified human legal reviews completed
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h3 style="font-size:17px; margin:0 0 10px;">External mirror &amp; witness slots</h3>
-      <div class="mirror-grid" style="margin-bottom:16px;">
-        {(c?.mirrors ?? []).map((mirror) => {
-          const displayId = mirror.id.replace(/c2sp/gi, 'external');
-          const displayRole = mirror.role.replace(/c2sp/gi, 'external').replaceAll('_', ' ');
-          return (
-          <article class="mirror-card">
-            <div class="mirror-card-top">
-              <code class="mirror-id">{displayId}</code>
-              <span class="badge badge-draft">{mirror.status}</span>
-            </div>
-            <dl class="mirror-dl">
-              <div>
-                <dt>Role</dt>
-                <dd>{displayRole}</dd>
-              </div>
-              <div>
-                <dt>URL</dt>
-                <dd><code>{mirror.url ?? 'null'}</code></dd>
-              </div>
-              <div>
-                <dt>Auto-trust on outage</dt>
-                <dd><code>{String(mirror.auto_trust_on_primary_outage)}</code></dd>
-              </div>
-            </dl>
-          </article>
-          );
-        })}
-      </div>
-
-      <p class="verify-sub" style="margin-bottom:12px;">
-        <strong>Domain-loss policy:</strong>{' '}
-        {c?.domain_loss_policy ??
-          'DNS or origin changes alone never transfer trust over agent instructions or verification policies; pinned project identities and offline public keys govern.'}
-      </p>
-
-      <div class="cli-grid">
-        <div>
-          <h3>Verify continuity manifest</h3>
-          <pre class="code-block">{c?.verify_cmd ?? 'rtz continuity verify'}</pre>
-        </div>
-        <div>
-          <h3>Reconstruct state &amp; replay Lean</h3>
-          <pre class="code-block">{c?.reconstruct_cmd ?? 'rtz reconstruct --verify-lean'}</pre>
-        </div>
+        </article>
+        <article class="dim-card">
+          <span class="badge badge-draft">3 · Provenance</span>
+          <h3>{hasSignedEvents ? 'Signed checkpoints' : 'Pending first signed event'}</h3>
+          <p>
+            {hasSignedEvents
+              ? `Checkpoints are signed and verifiable offline against ${provisionedKeyCount} active public key(s)${hasExternalWitness ? ' with external witnessing' : ' (external witnessing not yet active)'}.`
+              : `Current status: ${continuitySigStatus}. ${provisionedKeyCount > 0 ? `${provisionedKeyCount} public CI verifier key(s) are registered in keyring.json, but the latest checkpoint file is an unsigned 0-event genesis snapshot.` : 'Cryptographic signing keys are not yet provisioned.'} External witnessing: ${hasExternalWitness ? 'active' : 'not yet active'}.`}
+          </p>
+        </article>
+        <article class="dim-card dim-gpu">
+          <span class="badge badge-timing">4 · GPU Performance (Planned)</span>
+          <h3>{gpuNotice}</h3>
+          <p><em>“{benchmarkDisclaimer}”</em></p>
+        </article>
       </div>
     </section>
 
-    <section class="card prose" aria-labelledby="splitview-heading">
-      <h2 id="splitview-heading">Split-view defense</h2>
-      <p>
-        Signed checkpoints published across Git and independent mirrors let anyone verify log consistency offline and spot rollbacks immediately.
+    <!-- Collapsed raw hashes, Merkle metadata, continuity & detailed tables -->
+    <section class="card" aria-labelledby="continuity-heading">
+      <h2 id="continuity-heading" style="margin-top: 0;">Continuity, mirrors &amp; offline recovery</h2>
+      <p class="verify-sub" style="margin-bottom: 6px;">
+        Status: <code>{continuitySigStatus}</code> ·{' '}
+        {hasActiveMirrors
+          ? 'One or more external mirrors are active.'
+          : 'All 3 external mirror/witness slots are currently planned_unprovisioned.'}{' '}
+        No mirror is auto-trusted on outage.
       </p>
-    </section>
 
-    <section class="card" aria-labelledby="cli-ref-heading">
-      <h2 id="cli-ref-heading">Independent CLI reference</h2>
-      <details>
-        <summary style="cursor:pointer; font-size:14px; font-weight:700; color:var(--blue); margin-bottom:10px;">Show local CLI commands</summary>
-      <div class="cli-grid">
-        <div>
-          <h3>Verify a discovery &amp; replay Lean</h3>
-          <pre class="code-block">rtz verify RTZ-000001 --replay-lean</pre>
+      <details class="verify-details">
+        <summary>Show raw Merkle root, hashes &amp; genesis checkpoint</summary>
+        <div class="table-wrap" style="margin: 10px 0 4px;">
+          <table class="data-table kv-table">
+            <tbody>
+              <tr>
+                <th><code>tree_size</code></th>
+                <td class="tabular"><strong>{treeSize}</strong> {treeSize === 0 ? '(empty 0-event genesis log)' : 'logged event(s)'}</td>
+              </tr>
+              <tr>
+                <th><code>merkle_root_sha256</code></th>
+                <td class="tabular"><code class="hash-wrap">{merkleRoot}</code></td>
+              </tr>
+              <tr>
+                <th><code>head_event_sha256</code></th>
+                <td class="tabular"><code class="hash-wrap">{headEvent ?? 'null (empty genesis)'}</code></td>
+              </tr>
+              <tr>
+                <th><code>fixture_mode</code></th>
+                <td><code>{snapshot.fixture_mode}</code></td>
+              </tr>
+              <tr>
+                <th>Public artifacts</th>
+                <td>
+                  {checkpointUrl && <a href={checkpointUrl} rel="noreferrer">Checkpoint file</a>}
+                  {checkpointUrl && keyringUrl && ' · '}
+                  {keyringUrl && <a href={keyringUrl} rel="noreferrer">Public keyring</a>}
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div>
-          <h3>Verify the hash-linked log &amp; Merkle root</h3>
-          <pre class="code-block">rtz log verify</pre>
+      </details>
+
+      <details class="verify-details">
+        <summary>Show continuity manifest, toolchains &amp; mirror slots</summary>
+        <div class="table-wrap" style="margin: 10px 0 14px;">
+          <table class="data-table kv-table continuity-kv">
+            <tbody>
+              <tr>
+                <th><code>canonical_project_id</code></th>
+                <td><code>{c?.canonical_project_id ?? 'race-to-zero/v1'}</code></td>
+              </tr>
+              <tr>
+                <th><code>manifest_path</code></th>
+                <td><code class="hash-wrap">{c?.manifest_path ?? 'transparency/continuity_manifest.json'}</code></td>
+              </tr>
+              <tr>
+                <th><code>signature_status</code></th>
+                <td><code>{continuitySigStatus}</code></td>
+              </tr>
+              <tr>
+                <th><code>provisioned_key_count</code></th>
+                <td class="tabular">
+                  <strong>{provisionedKeyCount}</strong>{' '}
+                  ({hasExternalWitness ? 'externally witnessed' : 'not yet externally witnessed'})
+                </td>
+              </tr>
+              <tr>
+                <th><code>lean_toolchains</code></th>
+                <td>
+                  Active checker: <code>{c?.lean_toolchains.active_checker_toolchain ?? 'leanprover/lean4:v4.14.0'}</code>
+                  {' · '}Bean strict v1: <code>{c?.lean_toolchains.bean_strict_v1_toolchain ?? 'leanprover/lean4:v4.36.0'}</code>
+                  {' · '}<code>silent_migration_allowed: {String(c?.lean_toolchains.silent_migration_allowed ?? false)}</code>
+                </td>
+              </tr>
+              <tr>
+                <th><code>licence_summary</code></th>
+                <td class="tabular">
+                  {c?.licence_summary.total_registry_refs ?? 21} registry refs ·{' '}
+                  <strong>{c?.licence_summary.gm_citing_families ?? 8}</strong> <code>gm</code>-citing families
+                  (<code>{c?.licence_summary.gm_clearance ?? 'excluded_pending_legal_review'}</code>) ·{' '}
+                  {c?.licence_summary.qualified_human_legal_reviews_completed ?? 0} qualified human legal reviews completed
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div>
-          <h3>Reconstruct state from raw events</h3>
-          <pre class="code-block">{reconstructCmd}</pre>
+
+        <div class="mirror-grid" style="margin-bottom: 12px;">
+          {(c?.mirrors ?? []).map((mirror) => {
+            const displayId = mirror.id.replace(/c2sp_/gi, '').replace(/c2sp/gi, 'external');
+            const displayRole = mirror.role.replace(/c2sp/gi, 'external').replaceAll('_', ' ');
+            return (
+              <article class="mirror-card">
+                <div class="mirror-card-top">
+                  <code class="mirror-id">{displayId}</code>
+                  <span class="badge badge-draft">{mirror.status}</span>
+                </div>
+                <dl class="mirror-dl">
+                  <div>
+                    <dt>Role</dt>
+                    <dd>{displayRole}</dd>
+                  </div>
+                  <div>
+                    <dt>URL</dt>
+                    <dd><code>{mirror.url ?? 'null'}</code></dd>
+                  </div>
+                  <div>
+                    <dt>Auto-trust on outage</dt>
+                    <dd><code>{String(mirror.auto_trust_on_primary_outage)}</code></dd>
+                  </div>
+                </dl>
+              </article>
+            );
+          })}
         </div>
-        <div>
-          <h3>Verify build attestation</h3>
-          <pre class="code-block">{attestationCmd}</pre>
+
+        <p class="verify-sub" style="margin-bottom: 8px;">
+          <strong>Domain-loss policy:</strong>{' '}
+          {c?.domain_loss_policy ??
+            'DNS or origin changes alone never transfer trust over agent instructions or verification policies; pinned project identities and offline public keys govern.'}
+        </p>
+
+        <p class="verify-sub" style="margin-bottom: 0;">
+          <strong>Split-view defense:</strong>{' '}
+          {hasActiveMirrors && hasSignedEvents
+            ? 'Signed checkpoints published across Git and active independent mirrors let anyone detect rollbacks offline.'
+            : 'Planned: once signed checkpoints and independent mirrors are provisioned, cross-mirror checks will let anyone detect rollbacks offline.'}
+        </p>
+      </details>
+
+      <details class="verify-details">
+        <summary>Show local CLI commands</summary>
+        <div class="cli-grid" style="margin-top: 10px;">
+          <div>
+            <h3>Verify continuity manifest</h3>
+            <pre class="code-block">{c?.verify_cmd ?? 'rtz continuity verify'}</pre>
+          </div>
+          <div>
+            <h3>Reconstruct state &amp; replay Lean</h3>
+            <pre class="code-block">{c?.reconstruct_cmd ?? 'rtz reconstruct --verify-lean'}</pre>
+          </div>
+          <div>
+            <h3>Verify a discovery &amp; replay Lean</h3>
+            <pre class="code-block">rtz verify RTZ-000001 --replay-lean</pre>
+          </div>
+          <div>
+            <h3>Verify the hash-linked log &amp; Merkle root</h3>
+            <pre class="code-block">rtz log verify</pre>
+          </div>
+          <div>
+            <h3>Reconstruct state from raw events</h3>
+            <pre class="code-block">{reconstructCmd}</pre>
+          </div>
+          <div>
+            <h3>Verify build attestation</h3>
+            <pre class="code-block">{attestationCmd}</pre>
+          </div>
         </div>
-      </div>
+      </details>
+
+      <details class="verify-details">
+        <summary>10 verification dimensions &amp; T0–T3 performance evidence</summary>
+        <VerificationDimensions />
+        <PerformanceEvidenceCard
+          evidence={(snapshot as unknown as { performance_evidence?: Record<string, unknown> }).performance_evidence ?? null}
+        />
       </details>
     </section>
   </div>
 </BaseLayout>
 
 <script>
+  const lookupForm = document.getElementById('verify-lookup-form') as HTMLFormElement | null;
+  const lookupInput = document.getElementById('verify-lookup-input') as HTMLInputElement | null;
+  const lookupMsg = document.getElementById('verify-lookup-msg');
+
+  lookupForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = (lookupInput?.value ?? '').trim();
+    if (!raw) {
+      if (lookupMsg) lookupMsg.textContent = 'Enter a race ID (e.g. N03, O02, CL13) or an entry ID.';
+      return;
+    }
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(raw)) {
+      if (lookupMsg) lookupMsg.textContent = 'Use only letters, digits, hyphens, or underscores.';
+      return;
+    }
+    if (/^E-/i.test(raw)) {
+      window.location.href = `/entries/${encodeURIComponent(raw)}/`;
+    } else {
+      window.location.href = `/races/${encodeURIComponent(raw.toUpperCase())}/`;
+    }
+  });
+
   const fileInput = document.getElementById('sha-file-input') as HTMLInputElement | null;
   const textInput = document.getElementById('sha-text-input') as HTMLTextAreaElement | null;
   const expectedInput = document.getElementById('sha-expected-input') as HTMLInputElement | null;
@@ -402,7 +490,31 @@ const formattedTime = snapshot.generated_at
   .verify-sub {
     font-size: 14px;
     color: var(--muted);
-    margin-bottom: 14px;
+    margin-bottom: 12px;
+  }
+
+  .lookup-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .lookup-row input[type='text'] {
+    flex: 1 1 260px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--white);
+    color: var(--ink);
+    font: 14px/1.4 var(--mono);
+  }
+
+  .verify-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
   }
 
   .hash-wrap {
@@ -412,25 +524,26 @@ const formattedTime = snapshot.generated_at
   }
 
   .dim-grid {
-    margin-top: 8px;
+    margin-top: 6px;
   }
 
   .dim-card {
-    padding: 16px;
+    padding: 15px;
     border-radius: 14px;
     background: var(--paper);
     border: 1px solid var(--line);
   }
 
   .dim-card h3 {
-    font-size: 17px;
+    font-size: 16px;
     margin: 8px 0 6px;
   }
 
   .dim-card p {
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--muted);
-    line-height: 1.55;
+    line-height: 1.5;
+    margin: 0;
   }
 
   .dim-gpu {
@@ -445,13 +558,13 @@ const formattedTime = snapshot.generated_at
   .sha-tool {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
   .sha-tool label {
     font-size: 14px;
     font-weight: 700;
-    margin-top: 4px;
+    margin-top: 2px;
   }
 
   .sha-file-input,
@@ -459,9 +572,10 @@ const formattedTime = snapshot.generated_at
   .sha-tool textarea {
     width: 100%;
     padding: 10px 12px;
-    border-radius: 12px;
-    border: 1px solid #89929d;
+    border-radius: 10px;
+    border: 1px solid var(--border);
     background: var(--white);
+    color: var(--ink);
     font: 14px/1.5 var(--mono);
   }
 
@@ -478,12 +592,12 @@ const formattedTime = snapshot.generated_at
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 6px;
+    margin-top: 4px;
   }
 
   .sha-output {
-    margin-top: 10px;
-    padding: 14px;
+    margin-top: 8px;
+    padding: 12px 14px;
     border-radius: 12px;
     border: 1px solid var(--border);
     background: var(--paper);
@@ -493,11 +607,11 @@ const formattedTime = snapshot.generated_at
     font-size: 13px;
     font-weight: 700;
     color: var(--muted);
-    margin-bottom: 4px;
+    margin: 0 0 4px;
   }
 
   .sha-verdict {
-    margin-top: 8px;
+    margin: 8px 0 0;
     font-size: 14px;
     font-weight: 700;
     color: var(--ink);
@@ -511,15 +625,34 @@ const formattedTime = snapshot.generated_at
     color: var(--err-ink);
   }
 
+  .verify-details {
+    border-top: 1px solid var(--line);
+    padding: 4px 0;
+  }
+
+  .verify-details:first-of-type {
+    margin-top: 10px;
+  }
+
+  .verify-details summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--link);
+  }
+
   .cli-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 14px;
   }
 
   .cli-grid h3 {
-    font-size: 15px;
-    margin-bottom: 4px;
+    font-size: 14.5px;
+    margin: 0 0 4px;
   }
 
   .kv-table th {
@@ -546,7 +679,7 @@ const formattedTime = snapshot.generated_at
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .mirror-id {

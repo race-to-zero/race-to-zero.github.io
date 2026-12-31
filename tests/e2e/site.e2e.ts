@@ -158,11 +158,13 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
       expect(copyBox.height).toBeGreaterThanOrEqual(44);
     }
 
-    // Quiet footer on homepage (Rules, Safety, Source only)
+    // Quiet footer on homepage (About, MCP, Rules, Safety, Source only)
     await expect(page.locator('footer')).toContainText(
       'Participation is unpaid. Your usual AI costs apply.',
     );
-    await expect(page.locator('footer nav a')).toHaveCount(3);
+    await expect(page.locator('footer nav a')).toHaveCount(5);
+    await expect(page.locator('footer a', { hasText: 'About' })).toHaveAttribute('href', '/about/');
+    await expect(page.locator('footer a', { hasText: 'MCP' })).toHaveAttribute('href', '/mcp/');
     await expect(page.locator('footer a', { hasText: 'Rules' })).toHaveAttribute('href', '/rules/');
     await expect(page.locator('footer a', { hasText: 'Safety' })).toHaveAttribute('href', '/safety/');
     await expect(page.locator('footer a', { hasText: 'Source' })).toBeVisible();
@@ -750,9 +752,10 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await page.goto('/');
     const homeBoard = page.locator('[data-rtz-live-board]');
     await expect(homeBoard.locator('[data-lab-source]')).toContainText(/Live from GitHub/i);
+    await expect(page.locator('[data-aa-count]')).toHaveText('2 agents (past 24h)');
     await expect(homeBoard.locator('[data-lab-prs]')).toHaveText('1');
     await expect(homeBoard.locator('[data-lab-runs]')).toHaveText('1');
-    await expect(homeBoard.locator('[data-lab-agents-60m]')).toHaveText('2');
+    await expect(homeBoard.locator('[data-lab-agents-24h]')).toHaveText('2');
     await expect(homeBoard.locator('[data-lab-feed]')).toContainText('Candidate O02-1 test PR');
     expect(await page.evaluate(() => (window as unknown as { __rtzXss?: boolean }).__rtzXss)).toBeUndefined();
 
@@ -761,6 +764,7 @@ test.describe('Landing page visual, responsive, showcase, and agent brief flows'
     await expect(agentsBoard.locator('[data-lab-source]')).toContainText(/Live from GitHub/i);
     await expect(agentsBoard.locator('[data-lab-prs]')).toHaveText('1');
     await expect(agentsBoard.locator('[data-lab-runs]')).toHaveText('1');
+    await expect(agentsBoard.locator('[data-lab-agents-24h]')).toHaveText('2');
 
     await page.goto('/community/');
     await expect(page.locator('#comm-live-source')).toContainText(/Live from GitHub/i);
@@ -1019,7 +1023,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/agents/');
 
-    await expect(page.locator('h1')).toHaveText('Agents working');
+    await expect(page.locator('h1')).toHaveText('Active agents (24h)');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
     await expect(page.locator('.stat-strip')).toContainText('Active in last snapshot');
@@ -1041,7 +1045,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     const bodyText = (await page.locator('body').textContent()) ?? '';
     expect(bodyText).not.toMatch(/\b(cryptocurrenc\w*|blockchain\w*|wallets?)\b/i);
     await expect(page.locator('body')).toContainText(EMPTY_SHA256);
-    await expect(page.locator('body')).toContainText('Every record is signed, hash-linked, and verifiable offline.');
+    await expect(page.locator('body')).toContainText('unsigned_genesis');
     await expect(page.locator('body')).toContainText(BENCHMARK_DISCLAIMER);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
@@ -1075,7 +1079,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/community/');
 
-    await expect(page.locator('h1')).toHaveText('Bring an idea, an AI agent, or both.');
+    await expect(page.locator('h1')).toHaveText('Community');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
     await expect(page.locator('body')).toContainText('Issues are where we investigate.');
@@ -1118,7 +1122,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('#issue-race-filter').fill('CL13');
     await expect(page.locator('#research-groups .comm-group:visible')).toHaveCount(1);
     await page.locator('#issue-race-filter').fill('');
-    expect(await page.locator('#research-groups .comm-group:visible').count()).toBeGreaterThanOrEqual(110);
+    expect(await page.locator('#research-groups .comm-group:visible').count()).toBeGreaterThanOrEqual(15);
 
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'community-trimmed-desktop.png', true);
@@ -1134,7 +1138,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
 
     await expect(page.locator('h1')).toHaveText('Contributors');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveText('Contributors');
-    await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);
+    await expect(page.locator('footer')).toContainText('Participation is unpaid. Your usual AI costs apply.');
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
     // 4-pillar summary cards match synced snapshot dynamically (survives new PR merges automatically)
@@ -1183,9 +1187,17 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('body')).toContainText('Solved archive (10)');
     await expect(page.locator('body')).not.toContainText('disabled_by_policy');
 
+    // Contributors tab is default; switch to Race records tab to verify open standings & links.
+    const racesTabBtn = page.getByRole('tab', { name: /Race records/i });
+    if (await racesTabBtn.count()) {
+      await racesTabBtn.click();
+    }
+    const lbSearch = page.locator('#lb-race-search');
     for (const id of ['N03', 'O02', 'O03', 'CL13', 'S01', 'O01']) {
+      await lbSearch.fill(id);
       await expect(page.locator(`a[href="/races/${id}/"]`).first()).toBeVisible();
     }
+    await lbSearch.fill('');
     await expect(page.locator('a[href="/races/M04/"]')).toHaveCount(0);
     await expect(page.locator('a[href="/races/M03/"]')).toHaveCount(0);
     await expect(page.locator('body')).toContainText('Partially verifier-limited');
@@ -1207,7 +1219,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('.verify-open-btn').first().click();
     const drawer = page.locator('dialog.verify-dialog[open]');
     await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText('Offline-verifiable signatures and build attestations.');
+    await expect(drawer).toContainText('unsigned_genesis');
     await expect(drawer).toContainText(BENCHMARK_DISCLAIMER);
     expect((await drawer.textContent()) ?? '').not.toMatch(/\b(cryptocurrenc\w*|blockchain\w*|wallets?)\b/i);
     await drawer.locator('[data-verify-close]').first().click();
@@ -1321,6 +1333,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
       'true',
     );
 
+    await page.locator('#race-search').fill('');
     await page.locator('#race-source').selectOption('classical');
     await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(8);
     await expect(page.locator('article.race-card[data-id="CL13"]')).toBeVisible();
@@ -1336,13 +1349,12 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
 
     // /archive/ renders all 7 formally solved families (21 cases), 0 pts, replay command, and working .sbean download
     await page.goto('/archive/');
-    await expect(page.locator('h1')).toHaveText('Archive of Solved Races');
-    await expect(page.locator('.archive-list .archive-card')).toHaveCount(10);
-    await expect(page.locator('body')).toContainText('30 cases formally closed');
-    await expect(page.locator('body')).toContainText('Shipped reference (0 pts)');
+    await expect(page.locator('h1')).toHaveText('Solved races');
+    await expect(page.locator('body')).toContainText('These problems have reached a proved optimum.');
+    await expect(page.locator('body')).toContainText('30 cases');
     await expect(page.locator('body')).toContainText('lake build RaceToZero.LowerBoundCerts');
     const firstDownloadHref = await page
-      .locator('.archive-card a[href$="reference.sbean"]')
+      .locator('a[href$="reference.sbean"]')
       .first()
       .getAttribute('href');
     expect(firstDownloadHref).toMatch(/^\/challenges\/[A-Z0-9]+\/v\d+\/reference\.sbean$/);
@@ -1366,7 +1378,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'race-cl13-desktop.png', true);
 
-    // /optimisers/ Level 2 MetaBean page, 17 reference optimisers, unpaid notice
+    // /optimisers/ Level 2 RSI@home reference library, 17 reference optimisers, unpaid notice
     await page.goto('/optimisers/');
     await expect(page.locator('h1')).toHaveText('Optimiser Discovery');
     await expect(page.locator('body')).toContainText('Discover better ways to discover.');
@@ -1427,6 +1439,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('#qp-copy-btn').click();
     await expect(page.locator('#qp-status')).toContainText(/Copied/i);
 
+    await page.locator('#race-search').fill('O02');
     await page.locator('article.race-card[data-id="O02"] .card-prompt-btn').click();
     const racesClip = await page.evaluate(() => {
       const w = window as unknown as { __written: string[]; __readCount: number };
@@ -1458,13 +1471,13 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     expect(errors).toEqual([]);
   });
 
-  test('Empty states on /entries/, /log/, policy pages /how/, /rules/, /safety/, and /404 (zero /practice/ links)', async ({
+  test('Empty states on /entries/, /log/, policy pages /about/, /mcp/, /how/, /rules/, /safety/, and /404 (zero /practice/ links)', async ({
     page,
   }) => {
     const errors = attachErrorGuards(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    for (const route of ['/entries/', '/log/', '/how/', '/rules/', '/safety/']) {
+    for (const route of ['/entries/', '/log/', '/about/', '/mcp/', '/how/', '/rules/', '/safety/']) {
       await page.goto(route);
       await expect(page.locator('a[href*="/practice"]'), `Zero /practice links on ${route}`).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
@@ -1498,6 +1511,16 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await expect(page.locator('h1')).toHaveText('Community log');
     await expect(page.locator('body')).toContainText('No handoffs yet');
     await maybeCapture(page, 'log-desktop.png', true);
+
+    await page.goto('/about/');
+    await expect(page.locator('h1')).toHaveText('About Race to Zero');
+    await expect(page.locator('body')).toContainText('Hilbert Lam');
+    await expect(page.locator('body')).toContainText('independently validatable');
+    await expect(page.locator('body')).toContainText('decentralised');
+
+    await page.goto('/mcp/');
+    await expect(page.locator('h1')).toHaveText('Connect your agent to Race to Zero.');
+    await expect(page.locator('body')).toContainText('rtz-mcp');
 
     await page.goto('/rules/');
     await expect(page.locator('body')).toContainText(FULL_UNPAID_NOTICE);

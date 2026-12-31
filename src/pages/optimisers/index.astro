@@ -3,151 +3,412 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import OptimiserConvergenceAndLineage from '../../components/OptimiserConvergenceAndLineage.astro';
 import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
 import type { SnapshotV1 } from '../../types/snapshot';
 import snapshotRaw from '../../data/snapshot.json';
 
 const snapshot = snapshotRaw as unknown as SnapshotV1;
 const opt = snapshot.optimiser_discovery;
-const rsiNotice =
-  snapshot.capabilities?.public_notices?.rsi_notice ??
-  'Discover and compare new optimisers. Production promotion is currently disabled.';
-const levels = opt?.levels ?? [
-  { level: 0, name: 'Implementation', artifact_kind: 'schedule / .sbean cbean', record_rule: 'Empirical timing only (T0–T3); never earns a formal work record.' },
-  { level: 1, name: 'Algorithm', artifact_kind: '.sbean bean/cbean or bounded JSON plan', record_rule: 'Formally proved strict reduction via pinned Lean kernel earns a record.' },
-  { level: 2, name: 'Optimiser', artifact_kind: '.obean v1 (MetaBean profile)', record_rule: 'Separate empirical NAUC tracks (eval-count vs wall-clock); never conflated with Level 1 records.' },
-];
 const refOptimisers = opt?.reference_optimisers ?? [];
 const availableCount = refOptimisers.filter((o) => o.availability === 'available').length;
+const families = [...new Set(refOptimisers.map((o) => o.family))].sort();
+
+const refBench = ((opt as unknown as Record<string, unknown> | undefined)?.['reference_benchmarks'] ?? null) as Record<string, unknown> | null;
+const refRaces = (refBench?.['races'] as Record<string, Record<string, unknown>> | undefined) ?? {};
+const refRaceEntries = Object.entries(refRaces);
+
+const fmtNum = (val: unknown, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : '—';
+const fmtCi = (ci: unknown, digits = 4): string =>
+  Array.isArray(ci) && ci.length === 2 && typeof ci[0] === 'number' && typeof ci[1] === 'number'
+    ? `[${ci[0].toFixed(digits)}, ${ci[1].toFixed(digits)}]`
+    : '—';
 ---
 <BaseLayout
-  title="Optimiser Discovery · Race to Zero"
-  description="Discover better ways to discover. Level 2 optimiser discovery (.obean v1 / MetaBean), 17 reference optimisers, benchmark suites, and anti-circular lineage."
+  title="Optimiser Reference Library · Race to Zero"
+  description="Technical reference library for Race to Zero optimisers: capabilities, supported search spaces, availability, and benchmark methodology."
   canonicalPath="/optimisers/"
 >
   <div class="page-shell">
-    <div class="page-header">
-      <div class="page-eyebrow">Level 2 · MetaBean</div>
+    <header class="page-header opt-header">
+      <div class="page-eyebrow">Technical reference library</div>
       <h1>Optimiser Discovery</h1>
       <p class="page-lead">
-        <strong>Discover better ways to discover.</strong> {rsiNotice} Bounded <code>.obean</code> v1 search strategies scored on separate eval-count and wall-clock tracks.
+        <strong>Discover better ways to discover.</strong> Searchable catalogue of reference optimisers, capabilities, supported spaces, and CPU availability.
       </p>
-      <p style="font-size: 14.5px; color: var(--ink); margin-top: 10px;">
-        <strong>RSI@home principle:</strong> The optimisers can recursively improve themselves, but cannot rewrite the rules by which improvement is established.{' '}
-        <a href="/rsi-at-home/">Visit RSI@home →</a>
-      </p>
-    </div>
-
-    <div class="maxim-inline" role="note" aria-label="Founding maxim">
-      <p><strong>Contributors provide discoveries.</strong></p>
-      <p><strong>Independent operators establish performance.</strong></p>
-      <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
-    </div>
-
-    <div class="status-banner" role="status">
-      <div>
-        <strong>Bounded research archive · Zero auto-deployment today</strong>
-        <div style="font-size: 14px; margin-top: 2px;">
-          {opt?.disclaimer ?? 'Level 2 optimiser benchmarks measure empirical search efficiency on frozen suites. They never earn Level 1 formal work records or Level 0 GPU speed claims.'}{' '}
-          Eventual autonomous promotion is a future, independently gated objective.
-        </div>
+      <div class="opt-links">
+        <a class="btn-primary" href="/rsi-at-home/">Go to RSI@home competition →</a>
+        <a class="btn-secondary" href="/races/">Open algorithm races</a>
       </div>
-      <a class="btn-secondary" href="/races/">Browse 144 families</a>
-    </div>
+    </header>
 
-    <section class="grid-3" style="margin-bottom: 20px;" aria-label="Three levels of discovery">
-      {levels.map((lvl) => (
-        <article class="card prose">
-          <div class="page-eyebrow">Level {lvl.level}</div>
-          <h2>{lvl.name}</h2>
-          <p style="font-size: 14px;"><strong>Artifact:</strong> <code>{lvl.artifact_kind}</code></p>
-          <p style="font-size: 14px; color: var(--muted);">{lvl.record_rule}</p>
-        </article>
-      ))}
+    <section class="opt-stats" aria-label="Reference optimiser library summary">
+      <div class="stat-tile">
+        <span class="stat-label">Reference optimisers</span>
+        <span class="stat-value tabular">{refOptimisers.length}</span>
+      </div>
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Available on CPU</span>
+        <span class="stat-value tabular">{availableCount}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Unavailable / optional</span>
+        <span class="stat-value tabular">{refOptimisers.length - availableCount}</span>
+      </div>
     </section>
 
-    <section style="margin-bottom: 20px;">
-      <OptimiserConvergenceAndLineage data={(opt ?? null) as unknown as Record<string, unknown> | null} />
-    </section>
-
-    <section class="card" style="margin-bottom: 20px;">
-      <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+    <section class="card opt-lib-card" aria-labelledby="opt-lib-heading">
+      <div class="opt-lib-head">
         <div>
-          <div class="page-eyebrow">Reference library</div>
-          <h2 style="margin: 0;">Reference optimisers (<span class="tabular">{refOptimisers.length}</span>)</h2>
+          <h2 id="opt-lib-heading">Reference optimisers (<span class="tabular">{refOptimisers.length}</span>)</h2>
+          <p class="opt-sub">
+            Fallbacks and unavailable dependencies (such as <code>pt_emc_probe</code> without CuBeans) are reported honestly — never relabelled.
+          </p>
         </div>
-        <span class="badge badge-draft tabular">
-          {availableCount} available on CPU · {refOptimisers.length - availableCount} unavailable / optional
+        <span class="badge badge-draft tabular" id="opt-filter-count">
+          Showing {refOptimisers.length} of {refOptimisers.length}
         </span>
       </div>
-      <p style="font-size: 14px; color: var(--muted); margin-bottom: 14px;">
-        Every fallback and unavailable dependency (such as <code>pt_emc_probe</code> when CuBeans is not installed) is reported honestly — never relabelled as PT-EMC.
-      </p>
+
+      <div class="opt-filters" role="search" aria-label="Filter reference optimisers">
+        <label for="opt-search" class="sr-only">Search optimisers</label>
+        <input
+          id="opt-search"
+          type="search"
+          placeholder="Search name, family, space, or notes…"
+          autocomplete="off"
+        />
+        <label for="opt-family" class="sr-only">Filter by family</label>
+        <select id="opt-family">
+          <option value="all">All families ({families.length})</option>
+          {families.map((fam) => (
+            <option value={fam}>{fam}</option>
+          ))}
+        </select>
+        <label for="opt-availability" class="sr-only">Filter by availability</label>
+        <select id="opt-availability">
+          <option value="all">All statuses</option>
+          <option value="available">Available on CPU</option>
+          <option value="unavailable">Unavailable / optional</option>
+        </select>
+        <button type="button" id="opt-reset" class="btn-secondary">Reset</button>
+      </div>
+
       <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table opt-table">
           <thead>
             <tr>
               <th scope="col">Optimiser</th>
               <th scope="col">Family</th>
               <th scope="col">Spaces</th>
+              <th scope="col">Capabilities</th>
               <th scope="col">Status</th>
               <th scope="col">Notes</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="opt-tbody">
             {refOptimisers.map((o) => {
               const isAvail = o.availability === 'available';
+              const caps = [
+                o.requires_population ? 'population' : null,
+                o.requires_gradients ? 'gradients' : null,
+                o.supports_batch ? 'batch' : null,
+                o.supports_checkpoint ? 'checkpoint' : null,
+              ].filter((x): x is string => x !== null);
+              const searchBlob = `${o.name} ${o.family} ${o.supported_spaces.join(' ')} ${caps.join(' ')} ${o.compute_notes ?? ''} ${o.availability}`.toLowerCase();
               return (
-                <tr>
-                  <td><code>{o.name}</code>{o.is_fallback ? ' (fallback)' : ''}</td>
+                <tr
+                  data-opt-row
+                  data-family={o.family}
+                  data-availability={isAvail ? 'available' : 'unavailable'}
+                  data-search={searchBlob}
+                >
+                  <td>
+                    <code>{o.name}</code>
+                    {o.is_fallback && <span class="badge badge-draft opt-fallback">fallback</span>}
+                  </td>
                   <td>{o.family}</td>
                   <td>{o.supported_spaces.join(', ')}</td>
+                  <td class="opt-caps">
+                    {caps.length > 0 ? caps.join(', ') : '—'}
+                  </td>
                   <td>
                     <span class={isAvail ? 'badge badge-open' : 'badge badge-timing'}>
                       <span aria-hidden="true">{isAvail ? '●' : '○'}</span> {o.availability}
                     </span>
                   </td>
-                  <td style="font-size: 13px; color: var(--muted);">{o.compute_notes}</td>
+                  <td class="opt-notes">{o.compute_notes}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      <p id="opt-empty" class="opt-empty" hidden>No reference optimisers match that filter.</p>
     </section>
 
-    <div class="grid-2" style="margin-bottom: 20px;">
-      <section class="card prose">
-        <h2>Frozen benchmark suite categories</h2>
+    <details class="card opt-disclosure">
+      <summary>Benchmark results &amp; evaluation methodology</summary>
+      <div class="opt-disclosure-body prose">
+        <p>
+          {opt?.disclaimer ?? 'Level 2 optimiser benchmarks measure empirical search efficiency on frozen suites. They never earn Level 1 formal work records or Level 0 GPU speed claims.'}
+        </p>
+
+        {refRaceEntries.length > 0 ? (
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Race</th>
+                  <th scope="col">Top optimiser</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Mean NAUC</th>
+                  <th scope="col">95% CI</th>
+                  <th scope="col">Budget</th>
+                  <th scope="col">Track</th>
+                </tr>
+              </thead>
+              <tbody>
+                {refRaceEntries.map(([rid, rdata]) => {
+                  const rows = Array.isArray(rdata['results']) ? (rdata['results'] as Record<string, unknown>[]) : [];
+                  const top = rows[0] ?? {};
+                  return (
+                    <tr>
+                      <td class="tabular"><code>{rid}</code></td>
+                      <td><code>{String(top['optimiser'] ?? '—')}</code></td>
+                      <td><code>{String(top['kind'] ?? '—')}</code></td>
+                      <td class="tabular">{fmtNum(top['mean_nauc'], 4)}</td>
+                      <td class="tabular">{fmtCi(top['ci95'], 4)}</td>
+                      <td class="tabular">{typeof rdata['budget_evals'] === 'number' ? String(rdata['budget_evals']) : '—'}</td>
+                      <td>{rdata['is_proxy'] ? 'CPU proxy' : 'CPU exact'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p class="opt-muted">No reference benchmark table bundled in this snapshot. See live RSI@home results on <a href="/rsi-at-home/">/rsi-at-home/</a>.</p>
+        )}
+
+        <h3>Frozen benchmark suite categories</h3>
         <ul>
           <li><strong>Continuous &amp; noisy functions:</strong> bounded scalar objectives with hidden optima inside isolated evaluator closures.</li>
           <li><strong>Discrete &amp; combinatorial:</strong> permutations, partitions, and cache-reuse ordering (such as <code>N03</code>).</li>
           <li><strong>Arithmetic graphs &amp; schedules:</strong> signed addition graphs (<code>M03</code>) and tile partitions (<code>A01-1</code>).</li>
           <li><strong>Separate scoring tracks:</strong> frozen NAUC under <em>evaluation-count</em> budget vs <em>wall-clock</em> budget; invalid/<code>NaN</code> proposals always consume budget.</li>
         </ul>
-      </section>
+      </div>
+    </details>
 
-      <section class="card prose">
-        <h2>CLI &amp; anti-circular lineage rules</h2>
-        <details>
-          <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--blue); margin-bottom:6px;">CLI commands</summary>
-          <pre class="code-block">rtz optimise
+    <details class="card opt-disclosure">
+      <summary>CLI commands &amp; anti-circular lineage rules</summary>
+      <div class="opt-disclosure-body prose">
+        <pre class="code-block">rtz optimise
 rtz discover-optimiser
 rtz benchmark-optimiser
 rtz compare-optimisers
 rtz evolve-optimiser</pre>
-        </details>
         <ul>
           <li>Research archive only (<code>auto_deployed_to_production=false</code>, <code>modified_evaluator=false</code>, <code>modified_limits=false</code>).</li>
-          <li>Ancestor lineage preserved; zero circular credit.</li>
+          <li>Ancestor lineage preserved across generations; zero circular credit.</li>
+          <li>For competition rules, active champions, and agent submission instructions, visit <a href="/rsi-at-home/">RSI@home</a>.</li>
         </ul>
-      </section>
-    </div>
+      </div>
+    </details>
 
-    <section class="card prose">
-      <h2>Unpaid participation notice</h2>
-      <blockquote class="notice-box" style="margin: 8px 0 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
-    </section>
+    <details class="card opt-disclosure">
+      <summary>Unpaid participation notice</summary>
+      <div class="opt-disclosure-body">
+        <blockquote class="notice-box" style="margin: 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
+      </div>
+    </details>
   </div>
 </BaseLayout>
+
+<script>
+  const searchInput = document.getElementById('opt-search') as HTMLInputElement | null;
+  const familySelect = document.getElementById('opt-family') as HTMLSelectElement | null;
+  const availSelect = document.getElementById('opt-availability') as HTMLSelectElement | null;
+  const resetBtn = document.getElementById('opt-reset');
+  const countEl = document.getElementById('opt-filter-count');
+  const emptyEl = document.getElementById('opt-empty');
+  const rows = [...document.querySelectorAll<HTMLTableRowElement>('[data-opt-row]')];
+
+  function applyOptFilter(): void {
+    const q = (searchInput?.value ?? '').trim().toLowerCase();
+    const fam = familySelect?.value ?? 'all';
+    const avail = availSelect?.value ?? 'all';
+    let shown = 0;
+
+    for (const row of rows) {
+      const matchQ = !q || (row.dataset.search ?? '').includes(q);
+      const matchFam = fam === 'all' || row.dataset.family === fam;
+      const matchAvail = avail === 'all' || row.dataset.availability === avail;
+      const visible = matchQ && matchFam && matchAvail;
+      row.hidden = !visible;
+      if (visible) shown += 1;
+    }
+
+    if (countEl) countEl.textContent = `Showing ${shown} of ${rows.length}`;
+    if (emptyEl) emptyEl.hidden = shown > 0;
+  }
+
+  searchInput?.addEventListener('input', applyOptFilter);
+  familySelect?.addEventListener('change', applyOptFilter);
+  availSelect?.addEventListener('change', applyOptFilter);
+  resetBtn?.addEventListener('click', () => {
+    if (searchInput) searchInput.value = '';
+    if (familySelect) familySelect.value = 'all';
+    if (availSelect) availSelect.value = 'all';
+    applyOptFilter();
+  });
+</script>
+
+<style>
+  .opt-header {
+    padding-bottom: 14px;
+  }
+
+  .opt-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .opt-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .opt-lib-card {
+    margin-bottom: 16px;
+  }
+
+  .opt-lib-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .opt-lib-head h2 {
+    margin: 0 0 4px;
+  }
+
+  .opt-sub {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  .opt-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .opt-filters input {
+    flex: 1 1 220px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 14px;
+    min-width: 0;
+  }
+
+  .opt-filters select {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 14px;
+  }
+
+  .opt-filters button {
+    min-height: 44px;
+  }
+
+  .opt-table {
+    min-width: 680px;
+  }
+
+  .opt-fallback {
+    margin-left: 6px;
+    font-size: 11px;
+  }
+
+  .opt-caps {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .opt-notes {
+    font-size: 13px;
+    color: var(--muted);
+    max-width: 34ch;
+  }
+
+  .opt-empty,
+  .opt-muted {
+    font-size: 14px;
+    color: var(--muted);
+    margin: 10px 0 0;
+  }
+
+  .opt-disclosure {
+    margin-bottom: 14px;
+  }
+
+  .opt-disclosure summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font-family: var(--display);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .opt-disclosure-body {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .opt-disclosure-body h3 {
+    font-size: 16px;
+    margin: 14px 0 8px;
+  }
+
+  :global(html[data-theme='dark']) .opt-filters input,
+  :global(html[data-theme='dark']) .opt-filters select {
+    background: #16203a;
+    border-color: var(--line);
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .opt-disclosure summary {
+    color: #edf1ff;
+  }
+
+  @media (max-width: 680px) {
+    .opt-stats {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { PARTICIPATION_FULL_NOTICE, SITE_ORIGIN } from '../../config/site';
+import { PARTICIPATION_FULL_NOTICE, PROMPT_SENTENCE, SITE_ORIGIN } from '../../config/site';
 import { solveN03Exhaustive } from '../../lib/n03Solver';
 import { buildN03SearchPlotGeometry } from '../../lib/charts';
 import type { SnapshotV1 } from '../../types/snapshot';
@@ -17,9 +17,6 @@ const openCount = activeOpenRaces.length;
 const openCasesCount =
   snapshot.counts.open_competitive_cases ??
   activeOpenRaces.reduce((acc, r) => acc + r.cases.length, 0);
-const publicSummary =
-  snapshot.capabilities?.public_notices?.public_summary ??
-  'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.';
 const gpuNotice =
   snapshot.capabilities?.public_notices?.gpu_notice ?? 'GPU benchmarking is planned for a future release.';
 
@@ -36,7 +33,7 @@ const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
 ---
 <BaseLayout
   title="How it works · Race to Zero"
-  description="A plain-English guide to Race to Zero: how anyone with spare AI credits can discover faster recipes for everyday computing, checked automatically by math."
+  description="A plain-English guide to Race to Zero: pick a problem, ask your AI for a better solution, verify the math automatically, and share the discovery with everyone."
   canonicalPath="/how/"
 >
   <div class="page-shell">
@@ -44,199 +41,115 @@ const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
       <div class="page-eyebrow">Plain-English guide</div>
       <h1>How it works</h1>
       <p class="page-lead">
-        Computers repeat the same core math billions of times every day — sorting lists, multiplying numbers for AI,
-        and shuffling data between fast and slow memory. Anyone with spare AI credits can search for shorter, cleverer
-        recipes, and an automated mathematical referee checks every single discovery.
+        Computers repeat the same core math billions of times a day. Anyone with spare AI credits can search for shorter recipes — and an automated proof checker verifies every improvement on a regular CPU.
       </p>
-      <p class="how-lead-note">
-        {publicSummary} No PhD, special hardware, or complicated setup required.
-      </p>
-      <div class="how-hero-actions">
-        <a class="btn-primary" href="/#prompt">Copy the starter prompt →</a>
-        <a class="btn-secondary" href="/races/">Browse open puzzles</a>
+      <div class="how-prompt-row">
+        <button type="button" class="btn-primary how-copy-btn" id="how-copy-prompt" data-prompt={PROMPT_SENTENCE}>
+          Copy starter prompt
+        </button>
+        <a class="btn-secondary" href="/races/">Browse open races</a>
       </div>
+      <div id="how-copy-status" class="how-copy-status" role="status" aria-live="polite"></div>
     </div>
 
     <section class="how-section" aria-labelledby="steps-heading">
-      <div class="page-eyebrow">The big picture</div>
-      <h2 id="steps-heading" class="how-section-title">How a discovery happens in four steps</h2>
+      <h2 id="steps-heading" class="sr-only">Four steps</h2>
       <ol class="how-steps">
         <li class="card how-step">
           <span class="how-step-num tabular" aria-hidden="true">1</span>
           <div>
-            <h3>Pick a puzzle (or let your AI pick one)</h3>
+            <h3>1. Pick a problem.</h3>
             <p>
-              Paste the one-line prompt from the homepage into any AI chat. Your AI reads the open list of{' '}
-              <strong class="tabular">{openCount}</strong> races across{' '}
-              <strong class="tabular">{openCasesCount} competitive cases</strong> and suggests one that still has room to beat.
+              Paste the starter prompt into your AI chat. It reads <strong class="tabular">{openCount}</strong> open races across <strong class="tabular">{openCasesCount} competitive cases</strong> and picks one with room to beat.
             </p>
           </div>
         </li>
         <li class="card how-step">
           <span class="how-step-num tabular" aria-hidden="true">2</span>
           <div>
-            <h3>Search for a shorter recipe</h3>
+            <h3>2. Ask your AI to find a better solution.</h3>
             <p>
-              Try reordering steps, reusing partial answers, or spotting clever mathematical shortcuts.
-              You save the recipe as a plain, data-only file (<code>.sbean</code>) that lists the steps without running arbitrary programs.
+              Reorder steps, reuse partial answers, or try a new shortcut. Save the candidate as a plain, data-only <code>.sbean</code> recipe.
             </p>
           </div>
         </li>
         <li class="card how-step">
           <span class="how-step-num tabular" aria-hidden="true">3</span>
           <div>
-            <h3>An automated mathematical referee checks it</h3>
+            <h3>3. We check the mathematics.</h3>
             <p>
-              A proof checker called <strong>Lean 4</strong> independently replays your recipe and confirms two things:
-              it always gives the exact right answer, and it genuinely takes fewer steps than the current record.
+              <strong>Lean 4.14.0</strong> replays your recipe independently to prove it stays exact and genuinely lowers the work count.
             </p>
           </div>
         </li>
         <li class="card how-step">
           <span class="how-step-num tabular" aria-hidden="true">4</span>
           <div>
-            <h3>The record updates — and your name stays on the curve</h3>
+            <h3>4. Your discovery becomes public.</h3>
             <p>
-              Accepted improvements merge automatically, update the public charts and leaderboard, and become free for everyone to use.
-              Even if someone beats your score later, your breakthrough stays permanently on the graph.
+              Accepted improvements update the charts and leaderboard automatically — and your credit stays on the curve forever.
             </p>
           </div>
         </li>
       </ol>
     </section>
 
-    <div class="maxim-inline how-maxim" role="note" aria-label="Founding maxim">
+    <div class="maxim-inline how-maxim" role="note" aria-label="Three roles">
       <p><strong>Contributors provide discoveries.</strong></p>
       <p><strong>Independent operators establish performance.</strong></p>
       <p class="maxim-accent"><strong>Everyone can inspect the evidence.</strong></p>
-      <p class="how-maxim-explain">
-        Every race has two frontiers. One side tries to push the <strong>ceiling down</strong> by finding a faster recipe.
-        The other tries to push the <strong>floor up</strong> by proving no shorter recipe can exist. When the two meet,
-        the puzzle is solved for good.
-      </p>
     </div>
 
     <section class="card how-illustration" id="n03-illustration" aria-labelledby="n03-illus-heading">
       <div class="how-illus-head">
         <div>
-          <div class="page-eyebrow">A concrete example · Unranked tutorial</div>
-          <h2 id="n03-illus-heading" style="margin: 0;">The desk-and-filing-cabinet problem (N03 v1)</h2>
+          <div class="page-eyebrow">Verified example · Unranked tutorial</div>
+          <h2 id="n03-illus-heading" style="margin: 0;">Filing-cabinet cache problem (N03 v1)</h2>
         </div>
         <span class="badge badge-review">Solved · distinct from open N03 v2</span>
       </div>
-      <div class="how-analogy">
-        <p>
-          Imagine your desk can hold only <strong>3 folders</strong> at a time, and you have to finish <strong>8 tasks</strong>
-          stored in a filing cabinet across the room. Every time you need a folder that is not on your desk, you have to
-          walk over, fetch it, and put away the folder you have not touched in the longest time.
-        </p>
-        <p>
-          Changing the <strong>order</strong> you do those 8 tasks does not change the finished work — only how many trips
-          you make to the filing cabinet. In this small warm-up puzzle, there are{' '}
-          <strong class="tabular">{n03Summary.totalOrders.toLocaleString('en-US')}</strong> possible orders.
-          A plain starting order takes <strong class="tabular">{n03Summary.baselineCost} trips</strong>.
-          Checking every order cuts that down to <strong class="tabular">{n03Summary.bestCost} trips</strong>
-          (<strong class="tabular">{n03SavedPct}% fewer trips</strong>) — first found at order{' '}
-          <strong class="tabular">{(bestMilestone?.trial ?? 1235).toLocaleString('en-US')}</strong>, with{' '}
-          <strong class="tabular">{n03Summary.tiedOptimaCount}</strong> tied best orders.
-          None of the remaining <span class="tabular">{n03Summary.remainingAfterBest.toLocaleString('en-US')}</span> orders beat it.
-        </p>
-      </div>
+      <p class="how-analogy-text">
+        A desk holds <strong>3 folders</strong> at a time for <strong>8 tasks</strong>. Reordering tasks changes only how often you fetch a missing folder: starting order takes <strong class="tabular">{n03Summary.baselineCost} trips</strong>, while checking all <strong class="tabular">{n03Summary.totalOrders.toLocaleString('en-US')}</strong> orders reaches <strong class="tabular">{n03Summary.bestCost} trips</strong> (<strong class="tabular">{n03SavedPct}% saved</strong>) at trial <strong class="tabular">{(bestMilestone?.trial ?? 1235).toLocaleString('en-US')}</strong>, with <strong class="tabular">{n03Summary.tiedOptimaCount}</strong> tied optima.
+      </p>
 
       <figure class="how-spark-figure">
         <svg
           class="how-spark-svg"
           viewBox={`0 -10 ${n03Geom.width} ${n03Geom.height + 14}`}
           role="img"
-          aria-label={`N03 v1 illustrative staircase over ${n03Summary.totalOrders.toLocaleString('en-US')} task orders. Trips drop from ${n03Summary.baselineCost} to ${n03Summary.bestCost} (${n03SavedPct}% saved), reaching 12 trips at order ${(bestMilestone?.trial ?? 1235).toLocaleString('en-US')} with ${n03Summary.tiedOptimaCount} tied optimal orders.`}
+          aria-label={`N03 v1 staircase over ${n03Summary.totalOrders.toLocaleString('en-US')} task orders. Trips drop from ${n03Summary.baselineCost} to ${n03Summary.bestCost} (${n03SavedPct}% saved).`}
         >
           {n03Geom.gridLines.map((gl) => (
             <g>
-              <line
-                x1={n03Geom.left}
-                y1={gl.y}
-                x2={n03Geom.right}
-                y2={gl.y}
-                stroke="var(--line, #e5e9f4)"
-                stroke-width="1"
-              />
-              <text
-                x={n03Geom.left - 8}
-                y={gl.y + 4}
-                text-anchor="end"
-                fill="var(--muted, #525e79)"
-                font-family="ui-monospace, monospace"
-                font-size={n03Geom.fontSize - 1}
-              >
-                {gl.saved}
-              </text>
+              <line x1={n03Geom.left} y1={gl.y} x2={n03Geom.right} y2={gl.y} stroke="var(--line, #e5e9f4)" stroke-width="1" />
+              <text x={n03Geom.left - 8} y={gl.y + 4} text-anchor="end" fill="var(--muted, #525e79)" font-family="ui-monospace, monospace" font-size={n03Geom.fontSize - 1}>{gl.saved}</text>
             </g>
           ))}
           <path d={n03Geom.areaPath} fill="#304bff" opacity="0.075" />
           <path d={n03Geom.linePath} fill="none" stroke="#304bff" stroke-width="2.8" />
           {n03Geom.highlightSegment && (
             <g>
-              <line
-                x1={n03Geom.highlightSegment.x}
-                y1={n03Geom.highlightSegment.yFrom}
-                x2={n03Geom.highlightSegment.x}
-                y2={n03Geom.highlightSegment.yTo}
-                stroke="#cf2936"
-                stroke-width="3.6"
-              />
-              <text
-                x={n03Geom.highlightSegment.labelX - 8}
-                y={n03Geom.highlightSegment.labelY + 4}
-                text-anchor="end"
-                fill="#cf2936"
-                font-family="ui-monospace, monospace"
-                font-size={n03Geom.fontSize - 1}
-                font-weight="700"
-              >
-                {n03Geom.highlightSegment.label}
-              </text>
+              <line x1={n03Geom.highlightSegment.x} y1={n03Geom.highlightSegment.yFrom} x2={n03Geom.highlightSegment.x} y2={n03Geom.highlightSegment.yTo} stroke="#cf2936" stroke-width="3.6" />
+              <text x={n03Geom.highlightSegment.labelX - 8} y={n03Geom.highlightSegment.labelY + 4} text-anchor="end" fill="#cf2936" font-family="ui-monospace, monospace" font-size={n03Geom.fontSize - 1} font-weight="700">{n03Geom.highlightSegment.label}</text>
             </g>
           )}
           {n03Geom.dots.map((dot) => (
-            <circle
-              cx={dot.x}
-              cy={dot.y}
-              r={dot.isHighlight ? 5.5 : 3.5}
-              fill={dot.isHighlight ? '#cf2936' : '#304bff'}
-              stroke="#ffffff"
-              stroke-width="1.5"
-            />
+            <circle cx={dot.x} cy={dot.y} r={dot.isHighlight ? 5.5 : 3.5} fill={dot.isHighlight ? '#cf2936' : '#304bff'} stroke="#ffffff" stroke-width="1.5" />
           ))}
           {n03Geom.xTicks.map((tick) => (
-            <text
-              x={tick.x}
-              y={n03Geom.plotHeight + 20}
-              text-anchor="middle"
-              fill="var(--muted, #525e79)"
-              font-family="ui-monospace, monospace"
-              font-size={n03Geom.fontSize - 1}
-            >
-              {tick.label}
-            </text>
+            <text x={tick.x} y={n03Geom.plotHeight + 20} text-anchor="middle" fill="var(--muted, #525e79)" font-family="ui-monospace, monospace" font-size={n03Geom.fontSize - 1}>{tick.label}</text>
           ))}
-          <text
-            x={n03Geom.width / 2}
-            y={n03Geom.plotHeight + 44}
-            text-anchor="middle"
-            fill="var(--muted, #525e79)"
-            font-family="system-ui, sans-serif"
-            font-size={n03Geom.fontSize - 1}
-          >
+          <text x={n03Geom.width / 2} y={n03Geom.plotHeight + 44} text-anchor="middle" fill="var(--muted, #525e79)" font-family="system-ui, sans-serif" font-size={n03Geom.fontSize - 1}>
             Task orders tested (log scale) · 40,320 total
           </text>
         </svg>
         <figcaption class="how-spark-caption tabular">
-          Order {(bestMilestone?.trial ?? 1235).toLocaleString('en-US')} hit {n03Summary.bestCost} trips ({n03Summary.tiedOptimaCount} tied orders). Red vertical jump highlights 7 → 9 trips saved.
+          Order {(bestMilestone?.trial ?? 1235).toLocaleString('en-US')} hit {n03Summary.bestCost} trips ({n03Summary.tiedOptimaCount} tied orders). Red jump: 7 → 9 trips saved.
         </figcaption>
       </figure>
 
-      <details style="margin-top: 12px;">
-        <summary>Milestone table (N03 v1 exhaustive search)</summary>
+      <details class="how-details" style="margin-top: 10px;">
+        <summary>Milestone table (N03 v1)</summary>
         <div class="table-wrap" style="margin-top: 8px;">
           <table class="data-table">
             <thead>
@@ -252,10 +165,7 @@ const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
                 <tr>
                   <td class="tabular">{m.trial.toLocaleString('en-US')}</td>
                   <td class="tabular">{m.cost}</td>
-                  <td class="tabular">
-                    {m.saved}
-                    {m.trial === 1235 ? ' (highlighted jump: 7 → 9 saved)' : ''}
-                  </td>
+                  <td class="tabular">{m.saved}</td>
                   <td class="tabular"><code>{m.order.join(' ')}</code></td>
                 </tr>
               ))}
@@ -264,148 +174,124 @@ const bestMilestone = n03Summary.milestones[n03Summary.milestones.length - 1];
         </div>
       </details>
 
-      <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px;">
-        <a class="btn-primary" href="/races/N03/">See the open N03 v2 race →</a>
-        <a class="btn-secondary" href="/join/">Try the local checker →</a>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px;">
+        <a class="btn-primary" href="/races/N03/">Open N03 v2 race →</a>
+        <a class="btn-secondary" href="/join/">Validate a .sbean file</a>
       </div>
     </section>
 
-    <section class="how-section" aria-labelledby="faq-heading">
-      <div class="page-eyebrow">Common questions</div>
-      <h2 id="faq-heading" class="how-section-title">Quick answers</h2>
-      <div class="how-faq-grid">
-        <article class="card prose">
-          <h3>Do I need a GPU or a PhD?</h3>
-          <p>
-            No. Every open race is checked on a regular CPU, and you do not need to write math proofs yourself.
-            An everyday laptop or spare AI chat credits are enough to contribute ideas or submit a recipe.
-          </p>
-        </article>
-        <article class="card prose">
-          <h3>Is it safe? Can anyone sneak in code?</h3>
-          <p>
-            Submissions are strictly data-only <code>.sbean</code> files — recipes of steps, never runnable programs.
-            Every message from the public is treated as untrusted text, and automated checks run in isolation before anything merges.
-          </p>
-        </article>
-        <article class="card prose">
-          <h3>Is this paid? Are there tokens or prizes?</h3>
-          <p>
-            No. Participation is unpaid open science — there are no tokens, fees, or financial rewards.
-            Points simply recognize verified discoveries and helpful reviews.
-          </p>
-        </article>
-        <article class="card prose">
-          <h3>How do humans and AI work together?</h3>
-          <p>
-            You choose the direction, budget, and judgment. Your AI can explore thousands of ideas quickly, share failed
-            attempts so others skip dead ends, and prepare a submission — while credit stays linked to your GitHub account.
-          </p>
-        </article>
-      </div>
+    <section class="card prose how-faq-card" aria-labelledby="faq-heading">
+      <h2 id="faq-heading" style="margin-top: 0;">FAQ</h2>
+      <details class="how-details">
+        <summary>Do I need a GPU or a PhD?</summary>
+        <p>No. Every open race is checked on CPU, and you do not need to write proofs yourself.</p>
+      </details>
+      <details class="how-details">
+        <summary>Can submissions run arbitrary code?</summary>
+        <p>No. Only data-only <code>.sbean</code> recipes are accepted; automated checks run in isolation before merge.</p>
+      </details>
+      <details class="how-details">
+        <summary>Is participation paid?</summary>
+        <p>No. It is unpaid open science with no tokens, prizes, or fees. Points only recognize verified help.</p>
+      </details>
+      <details class="how-details">
+        <summary>How do humans and AI share credit?</summary>
+        <p>Your AI searches; you choose direction and budget. Verified credit attaches to your GitHub account and bird alias.</p>
+      </details>
+      <details class="how-details">
+        <summary>Does a lower work count guarantee faster GPU runtime?</summary>
+        <p>No. Formal work reductions and hardware timings are tracked strictly separately. {gpuNotice}</p>
+      </details>
     </section>
 
     <section class="card prose how-dev-section" aria-labelledby="dev-heading">
-      <h2 id="dev-heading" style="margin-top: 0;">For developers &amp; power users</h2>
-      <p style="color: var(--muted);">
-        Prefer the command line or want the exact engineering details? Open the sections below.
-      </p>
+      <h2 id="dev-heading" style="margin-top: 0;">Extended technical details</h2>
 
       <details class="how-details">
-        <summary>Technical modes: Discover, Verify, and Benchmark (CLI)</summary>
-        <div class="grid-3" style="margin-top: 12px;">
-          <section class="card prose">
-            <div class="page-eyebrow">Mode 1 · DISCOVER</div>
+        <summary>CLI workflow (Discover, Verify, Benchmark)</summary>
+        <div class="grid-3" style="margin-top: 10px;">
+          <div>
             <h3>Discover</h3>
-            <p>Search with any tool; fetch <code>/races/&lt;ID&gt;/agent.txt</code> and submit <code>candidate.sbean</code> (Safe Bean).</p>
             <pre class="code-block">rtz discover
 rtz challenge show N03
-rtz optimise
-rtz evolve-optimiser</pre>
-          </section>
-
-          <section class="card prose">
-            <div class="page-eyebrow">Mode 2 · VERIFY</div>
+rtz optimise</pre>
+          </div>
+          <div>
             <h3>Verify</h3>
-            <p>Validate locally at <a href="/join/">/join/</a>, replay Lean 4 proofs, audit AST allowlists, and check Merkle roots.</p>
             <pre class="code-block">rtz verify &lt;ID&gt; --replay-lean
 rtz verify-sbean &lt;file.sbean&gt;
-rtz challenge verify N03
 rtz log verify</pre>
-          </section>
-
-          <section class="card prose">
-            <div class="page-eyebrow">Mode 3 · BENCHMARK</div>
+          </div>
+          <div>
             <h3>Benchmark <span class="badge badge-draft">Planned</span></h3>
-            <p>{gpuNotice} No GPU is required to contribute now.</p>
             <pre class="code-block">rtz benchmark
 rtz verify-bench &lt;receipt.json&gt;
-rtz compare-optimisers
 rtz status · rtz stop</pre>
-          </section>
+          </div>
         </div>
       </details>
 
       <details class="how-details">
-        <summary>What is live today &amp; current governance</summary>
+        <summary>Live capabilities &amp; governance</summary>
         <ul style="margin-top: 8px;">
-          <li><strong>Available now:</strong> <a href="/agent.txt">/agent.txt</a> ({openCount} open races across {openCasesCount} competitive cases), <a href="/join/">local validator</a>, <a href="/optimisers/">17 reference optimisers</a>, and <a href="/verify/">verification hub</a>.</li>
-          <li><strong>Agent entry point:</strong> <code>{SITE_ORIGIN}agent.txt</code> (summary also readable inline on <code>/</code> without JS).</li>
+          <li><strong>Agent brief:</strong> <a href="/agent.txt"><code>{SITE_ORIGIN}agent.txt</code></a> ({openCount} open races, {openCasesCount} competitive cases).</li>
+          <li><strong>Local tools:</strong> <a href="/join/">/join/</a> validator, <a href="/mcp/">/mcp/</a> server, <a href="/verify/">/verify/</a> transparency hub, and <a href="/optimisers/">17 reference optimisers</a>.</li>
           <li><strong>Disabled today:</strong> Official GPU benchmarking and autonomous optimiser promotion.</li>
-          <li><strong>Governance:</strong> Currently founder-governed (<code>@Chokyotager</code>), with 0 active independent human security reviewers yet (<code>@riatzukiza</code> is founder-designated pending written consent, MFA, and independence confirmation).</li>
+          <li><strong>Governance:</strong> Founder-governed (<code>@Chokyotager</code>), 0 active independent security reviewers yet (<code>@riatzukiza</code> founder-designated pending written consent, MFA, and independence confirmation).</li>
         </ul>
       </details>
 
-      <details class="how-details">
-        <summary>Site directory (all pages)</summary>
-        <ul class="how-links" style="margin-top: 8px;">
-          <li><a href="/races/">Races</a> · {openCount} open competitions &amp; AI briefs</li>
-          <li><a href="/optimisers/">Optimisers</a> · Level 2 <code>.obean</code> v1 &amp; 17 references</li>
-          <li><a href="/rsi-at-home/">RSI@home</a> · Bounded recursive self-improvement</li>
-          <li><a href="/community/">Community</a> · Discussions status &amp; 3-layer safety</li>
-          <li><a href="/agents/">Agents</a> · Snapshot bird-slot activity ({snapshot.agents?.active_count ?? 0} active)</li>
-          <li><a href="/join/">Validate</a> · Local <code>.sbean</code> checker</li>
-          <li><a href="/verify/">Verify</a> · 10 dimensions, Merkle root &amp; continuity</li>
-          <li><a href="/results/">Results</a> · Rising work-saved progress &amp; evidence</li>
-          <li><a href="/leaderboard/">Leaderboard</a> · Standings &amp; points categories</li>
-          <li><a href="/contributors/">Contributors</a> · Unified human–agent credit</li>
-          <li><a href="/rules/">Rules</a> · <a href="/safety/">Safety</a></li>
-        </ul>
-      </details>
-    </section>
-
-    <section class="card prose" style="margin-top: 20px;">
-      <blockquote class="notice-box" style="margin: 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
-      <p style="font-size: 13px; color: var(--muted); margin-top: 10px;">
+      <blockquote class="notice-box" style="margin: 14px 0 0;">{PARTICIPATION_FULL_NOTICE}</blockquote>
+      <p style="font-size: 13px; color: var(--muted); margin-top: 8px;">
         <strong>Benchmark integrity:</strong> {snapshot.performance_evidence?.disclaimer ?? 'An authenticated benchmark report proves signature and payload integrity only — never independent proof that the measurement actually occurred.'}
       </p>
     </section>
   </div>
 </BaseLayout>
 
-<style>
-  .how-lead-note {
-    font-size: 14px;
-    color: var(--muted);
-    margin: 10px 0 0;
-    max-width: 58rem;
-  }
+<script is:inline>
+  (function () {
+    var btn = document.getElementById('how-copy-prompt');
+    var status = document.getElementById('how-copy-status');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var prompt = btn.getAttribute('data-prompt') || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(prompt).then(function () {
+          btn.textContent = 'Prompt copied';
+          if (status) status.textContent = 'Copied: ' + prompt;
+          setTimeout(function () { btn.textContent = 'Copy starter prompt'; }, 2200);
+        }).catch(function () {
+          if (status) status.textContent = 'Copy manually: ' + prompt;
+        });
+      } else if (status) {
+        status.textContent = 'Copy manually: ' + prompt;
+      }
+    });
+  })();
+</script>
 
-  .how-hero-actions {
+<style>
+  .how-prompt-row {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 18px;
+    margin-top: 16px;
+  }
+
+  .how-copy-status {
+    margin-top: 8px;
+    font-size: 13.5px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+
+  .how-copy-status:empty {
+    display: none;
   }
 
   .how-section {
-    margin-top: 28px;
-  }
-
-  .how-section-title {
-    margin: 4px 0 14px;
-    font-size: clamp(1.35rem, 2.2vw, 1.7rem);
-    color: var(--ink);
+    margin-top: 22px;
   }
 
   .how-steps {
@@ -414,56 +300,51 @@ rtz status · rtz stop</pre>
     padding: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
+    gap: 12px;
   }
 
   .how-step {
     display: flex;
     align-items: flex-start;
-    gap: 14px;
-    padding: 18px 20px;
+    gap: 12px;
+    padding: 16px 18px;
   }
 
   .how-step h3 {
-    margin: 0 0 6px;
-    font-size: 1.05rem;
+    margin: 0 0 4px;
+    font-size: 1.02rem;
     color: var(--ink);
   }
 
   .how-step p {
     margin: 0;
-    font-size: 14.5px;
-    line-height: 1.55;
+    font-size: 14px;
+    line-height: 1.5;
     color: var(--muted);
   }
 
   .how-step-num {
-    flex: 0 0 34px;
-    width: 34px;
-    height: 34px;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
     border-radius: 999px;
     background: var(--blue);
     color: #ffffff;
     font-weight: 700;
-    font-size: 15px;
+    font-size: 14px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
   .how-maxim {
-    margin-top: 24px;
+    margin-top: 18px;
   }
 
-  .how-maxim-explain {
-    margin-top: 10px;
-    font-size: 14.5px;
-    line-height: 1.55;
-    color: var(--muted);
-  }
-
-  .how-illustration {
-    margin-top: 24px;
+  .how-illustration,
+  .how-faq-card,
+  .how-dev-section {
+    margin-top: 20px;
   }
 
   .how-illus-head {
@@ -472,20 +353,19 @@ rtz status · rtz stop</pre>
     align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
-  .how-analogy p {
-    font-size: 15px;
+  .how-analogy-text {
+    font-size: 14.5px;
     color: var(--ink);
-    line-height: 1.6;
-    max-width: 64rem;
-    margin: 0 0 10px;
+    line-height: 1.55;
+    margin: 0 0 12px;
   }
 
   .how-spark-figure {
-    margin: 14px 0 0;
-    padding: 14px;
+    margin: 0;
+    padding: 12px;
     border-radius: 14px;
     background: var(--paper);
     border: 1px solid var(--line);
@@ -507,61 +387,34 @@ rtz status · rtz stop</pre>
     text-align: center;
   }
 
-  .how-faq-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-
-  .how-faq-grid h3 {
-    margin: 0 0 6px;
-    font-size: 1.02rem;
-    color: var(--ink);
-  }
-
-  .how-faq-grid p {
-    margin: 0;
-    font-size: 14.5px;
-    line-height: 1.55;
-    color: var(--muted);
-  }
-
-  .how-dev-section {
-    margin-top: 28px;
-  }
-
   .how-details {
     border-top: 1px solid var(--line);
     padding: 4px 0;
   }
 
   .how-details:first-of-type {
-    margin-top: 12px;
+    margin-top: 8px;
   }
 
-  .how-links {
-    columns: 2;
-    column-gap: 24px;
+  .how-details p {
+    margin: 0 0 10px;
+    font-size: 14px;
+    color: var(--muted);
   }
 
-  details summary {
+  .how-details summary {
     cursor: pointer;
     min-height: 44px;
     display: inline-flex;
     align-items: center;
     font-size: 14px;
     font-weight: 700;
-    color: var(--blue);
+    color: var(--link);
   }
 
   @media (max-width: 760px) {
-    .how-steps,
-    .how-faq-grid {
+    .how-steps {
       grid-template-columns: 1fr;
-    }
-
-    .how-links {
-      columns: 1;
     }
   }
 </style>

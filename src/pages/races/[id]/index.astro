@@ -288,6 +288,8 @@ function statusMeta(st: FamilyStatus): { label: string; symbol: string; cls: str
 }
 
 const meta = statusMeta(status);
+const statusShortLabel = isProvenOptimal ? 'Solved' : meta.label;
+
 const caseSearchStatuses = new Map<string, string>();
 for (const c of displayCases) {
   const st = approved?.case_incumbents?.[c.case_id]?.search_space_status ?? c.search_space_status;
@@ -326,8 +328,6 @@ const scopedSearchSpaceMessage =
   assignableCaseIds.length === 0
     ? VERIFIER_LIMITED_MESSAGE
     : `Case(s) ${searchSpaceSummary.limitedCases.join(', ')} have reached the current verifier's limit and are excluded from search. Open case(s) (${assignableCaseIds.join(', ')}) remain open for algorithmic discovery.`;
-const maturityCls =
-  maturityLevel >= 3 ? 'badge badge-open' : maturityLevel >= 1 ? 'badge badge-review' : 'badge badge-draft';
 
 const blockers: string[] =
   family.blockers && family.blockers.length > 0
@@ -339,7 +339,26 @@ const blockers: string[] =
         'Two independent reviewer sign-offs required before opening competitive intake',
       ];
 
-// Build honest 10-dimension status map from authoritative contract (never collapsing to a single VERIFIED badge).
+// Build strictly <= 3 header metadata chips.
+const headerChips: Array<{ text: string; cls: string }> = [];
+if (contractClassLabel) {
+  headerChips.push({ text: contractClassLabel, cls: 'badge badge-draft' });
+} else if (family.family) {
+  headerChips.push({ text: family.family, cls: 'badge badge-draft' });
+}
+if (familySearchSpaceFlag) {
+  headerChips.push({
+    text: formatSearchSpaceLabel(familySearchSpaceFlag),
+    cls: searchSpaceBadgeClass(familySearchSpaceFlag),
+  });
+} else if (headroomLabel) {
+  headerChips.push({ text: headroomLabel, cls: headroomBadgeClass(rawHeadroom) });
+}
+if (headerChips.length < 3) {
+  headerChips.push({ text: `v${specVersion}`, cls: 'badge badge-draft tabular' });
+}
+
+// Build honest 10-dimension status map from authoritative contract.
 const unprovedNote =
   contract?.verification_requirements?.unproved_obligations?.[0] ??
   (approved?.lean_theorem
@@ -523,213 +542,31 @@ const curvesPayloadJson = JSON.stringify(
 ---
 <BaseLayout
   title={`${family.id} · ${family.title} · Race to Zero`}
-  description={`${family.task} Maturity: L${maturityLevel} ${maturityLabel}. Activation: ${meta.label}.`}
+  description={`${family.task} Status: ${statusShortLabel}.`}
   canonicalPath={`/races/${family.id}/`}
 >
-  <div class="page-shell">
+  <div class="page-shell race-detail-shell">
     <nav class="breadcrumb" aria-label="Breadcrumb">
-      <a href="/races/">Races &amp; catalogue</a>
+      <a href="/races/">Races</a>
       <span aria-hidden="true">/</span>
       <span class="tabular">{family.id}</span>
     </nav>
 
-    <div class="page-header">
-      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px;">
-        <span class="race-id-lg tabular">{family.id}</span>
-        <span class={maturityCls}>L{maturityLevel} · {maturityLabel}</span>
-        <span class={meta.cls}>
-          <span aria-hidden="true">{meta.symbol}</span> Activation: {meta.label}
-        </span>
-        <span class="badge badge-draft">{family.domain}</span>
-        <span class="badge badge-draft">{family.family}</span>
-        <span class="badge badge-draft tabular">v{specVersion}</span>
-        {raceTier !== null && (
-          <span class="badge badge-draft tabular">Tier {raceTier}</span>
-        )}
-        {raceSaturationFlags.map((flag) => (
-          <span class={String(flag).toLowerCase().includes('plateau') ? 'badge badge-timing' : 'badge badge-draft'}>
-            {String(flag).replaceAll('_', ' ')}
-          </span>
-        ))}
-        {raceAuthorship && (
-          <span class={`badge ${raceAuthorship.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
-            {raceAuthorship.pillText}
-          </span>
-        )}
-        {contractClassLabel && (
-          <span class="badge badge-draft">{contractClassLabel}</span>
-        )}
-        {headroomLabel && (
-          <span class={headroomBadgeClass(rawHeadroom)}>{headroomLabel}</span>
-        )}
-        {familySearchSpaceFlag && (
-          <span class={searchSpaceBadgeClass(familySearchSpaceFlag)} title={scopedSearchSpaceMessage}>
-            {formatSearchSpaceLabel(familySearchSpaceFlag)}
-          </span>
-        )}
+    <!-- Clean top hierarchy: ID · Status, title, 1-liner, actions, max 3 chips -->
+    <header class="rd-header">
+      <div class="rd-eyebrow-row">
+        <span class="rd-id-status tabular">{family.id} · {statusShortLabel}</span>
+        <div class="rd-chips" aria-label="Key race metadata">
+          {headerChips.slice(0, 3).map((chip) => (
+            <span class={chip.cls}>{chip.text}</span>
+          ))}
+        </div>
       </div>
+
       <h1>{family.title}</h1>
-      <p class="page-lead">{family.task}</p>
-    </div>
+      <p class="rd-lead">{family.task}</p>
 
-    {isProvenOptimal && (
-      <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #15803d; background: #f0fdf4;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Formally solved — closed for algorithm search</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
-            Upper bound = proved lower bound ({solvedEntry?.optimal_cost ?? solvedEntry?.lower_bound ?? approved?.lower_bound ?? 'exact'}).{' '}
-            {solvedEntry?.reference_attribution ?? 'Shipped reference (0 pts) — not a community discovery.'}{' '}
-            {lowerBoundTheorem && (
-              <>Theorem: <code>{lowerBoundTheorem}</code>. </>
-            )}
-            <a href="/archive/">View solved archive →</a>
-          </div>
-          {lowerBoundAxioms.length > 0 && (
-            <div style="font-size: 12.5px; margin-top: 4px; color: var(--muted);">
-              Axioms: <code>{lowerBoundAxioms.join(', ')}</code>
-            </div>
-          )}
-          {lowerBoundReplay && (
-            <pre class="code-block" style="margin-top: 8px; margin-bottom: 0;">{lowerBoundReplay}</pre>
-          )}
-        </div>
-      </div>
-    )}
-
-    {executableScopeNote && (
-      <div class="status-banner" role="note" style="margin-bottom: 14px;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Executable contract scope{contractClassLabel ? ` · ${contractClassLabel}` : ''}</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">{executableScopeNote}</div>
-        </div>
-      </div>
-    )}
-
-    {equivalenceGroup && (
-      <div class="status-banner" role="note" style="margin-bottom: 14px;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Equivalence group <code>{equivalenceGroup.group_id}</code></strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
-            Related families: {equivalenceGroup.members.join(' ↔ ')}.
-            {equivalenceGroup.shared_structure ? ` Shared structure: ${equivalenceGroup.shared_structure}.` : ''}
-            {equivalenceGroup.constraint_difference ? ` Difference: ${equivalenceGroup.constraint_difference}` : ''}
-            {equivalenceGroup.note ? ` ${equivalenceGroup.note}` : ''}
-          </div>
-        </div>
-      </div>
-    )}
-
-    {familySearchSpaceFlag && (
-      <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #eab308; background: #fffdf5;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>{searchSpaceSummary.detail}</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">{scopedSearchSpaceMessage}</div>
-        </div>
-      </div>
-    )}
-
-    {!canJoin && exclusionReason && (
-      <div class="status-banner" role="note" style="margin-bottom: 14px;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Draft — awaiting domain-faithful verifier</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
-            Reason: {exclusionReason.replaceAll('_', ' ')}.{requiredRepair ? ` Required repair: ${requiredRepair}` : ''}
-          </div>
-        </div>
-      </div>
-    )}
-
-    {isBotEligibleRace ? (
-      <>
-        <ProblemPromptBar
-          raceId={family.id}
-          specVersion={specVersion}
-          label={
-            excludedCases.length > 0
-              ? `Send your AI to ${assignableCaseIds.join(', ')} (do NOT search ${excludedCases.map((e) => e.caseId).join(', ')})`
-              : `Send your AI to ${family.id}`
-          }
-        />
-        {excludedCases.length > 0 && (
-          <p style="font-size: 13px; color: var(--muted); margin: -6px 0 14px;">
-            <strong>Excluded from search — do NOT target:</strong>{' '}
-            {excludedCases.map((e) => `${e.caseId} (${e.status.replaceAll('_', ' ')})`).join(', ')}.
-          </p>
-        )}
-      </>
-    ) : (
-      <div class="status-banner" role="note" style="margin-bottom: 14px;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Not open for algorithm search</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
-            No cases in {family.id} are currently eligible for search compute (see verifier/closure notes below).
-          </div>
-        </div>
-      </div>
-    )}
-
-    <nav class="race-subtabs" aria-label="Race sections">
-      <a href="#progress">Progress</a>
-      <a href="#discoveries">Discoveries</a>
-      <a href="#research-log">Research Log</a>
-    </nav>
-
-    {approved?.scope_disclaimer && (
-      <div class="status-banner" role="note" style="margin-bottom: 14px;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Scope</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">{approved.scope_disclaimer}</div>
-        </div>
-      </div>
-    )}
-
-    {canJoin ? (
-      <div class="status-banner" role="status" style="margin-bottom: 14px; border-color: #15803d; background: #f0fdf4;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Open for PR submissions</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
-            Submit <code>candidate.sbean</code> via pull request to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a> under <code>submissions/{family.id}/v{specVersion}/&lt;SUBMISSION_ID&gt;/</code>. Verified with Lean 4.14.0 replay; receipts are signed and verifiable offline.
-          </div>
-        </div>
-      </div>
-    ) : !isProvenOptimal ? (
-      <div class="status-banner" role="note" style="margin-bottom: 14px;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>Intake paused · <code>bootstrap_founder_governed</code></strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
-            This family is not open for competitive submissions yet. Explore and validate locally; when opened, submissions go via pull request to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a>.
-          </div>
-        </div>
-      </div>
-    ) : null}
-
-    {family.reference_ids.includes('gm') && (
-      <div class="status-banner" role="note" style="margin-bottom: 14px; border-color: #eab308; background: #fffdf5;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>External <code>gm</code> licence hold (<code>excluded_pending_legal_review</code>)</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
-            This family cites external <code>gpu-mode/reference-kernels</code> (June 9 Researcher Reciprocity License). Do not import external <code>gm</code> code or test data.{' '}
-            {refDownloadUrl
-              ? 'Any downloadable .sbean file served below is a clean-room Apache-2.0 spec; competitive activation still awaits qualified human legal review.'
-              : 'Qualified human legal review is required before activation.'}
-          </div>
-        </div>
-      </div>
-    )}
-
-    {status === 'timing_only' && (
-      <div class="status-banner" role="note" style="margin-bottom: 16px;">
-        <div>
-          <strong>Timing-only family · GPU benchmarking is planned for a future release.</strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
-            {snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}
-          </div>
-        </div>
-      </div>
-    )}
-
-    <section class="card" style="margin-bottom: 20px;">
-      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+      <div class="rd-actions">
         {isBotEligibleRace && (
           <button
             type="button"
@@ -737,23 +574,18 @@ const curvesPayloadJson = JSON.stringify(
             class="btn-primary"
             data-brief-url={agentBriefPath}
           >
-            Copy for agent (agent.txt)
+            Copy agent prompt
           </button>
         )}
-
-        <a class="btn-secondary" href={agentBriefPath}>View specification</a>
-        {refDownloadUrl && (
-          <a class="btn-secondary" href={refDownloadUrl} download>Download reference.sbean</a>
-        )}
-        <a class="btn-secondary" href={validatorPath}>
-          {canJoin ? 'Build on this / join' : 'Build on this (.sbean)'}
+        <a class="btn-secondary" href="#research-log" id="jump-research-log">Research log</a>
+        <a class="btn-secondary" href={agentBriefPath}>agent.txt</a>
+        <a class="btn-ghost" href={validatorPath}>
+          {canJoin ? 'Validate & submit' : 'Validate .sbean'}
         </a>
-        <a class="btn-secondary" href="/verify/">Verify independently</a>
-
         <button
           type="button"
           id="detail-bookmark-btn"
-          class="btn-secondary"
+          class="btn-ghost"
           data-bookmark-id={family.id}
           aria-pressed="false"
         >
@@ -763,163 +595,73 @@ const curvesPayloadJson = JSON.stringify(
       </div>
 
       <p id="copy-brief-status" class="brief-status" role="status" aria-live="polite"></p>
-      <div id="copy-brief-fallback" hidden style="margin-top: 10px;">
+      <div id="copy-brief-fallback" hidden>
         <label for="brief-fallback-text" style="display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px;">
           Manual copy fallback (select and copy)
         </label>
-        <textarea id="brief-fallback-text" rows="6" readonly class="fallback-box"></textarea>
+        <textarea id="brief-fallback-text" rows="4" readonly class="fallback-box"></textarea>
       </div>
 
-      <p style="margin-top: 10px; font-size: 13.5px; color: var(--muted);">
-        {canJoin
-          ? PARTICIPATION_SHORT_NOTICE
-          : `L${maturityLevel} (${maturityLabel}) ≠ activation (${meta.label}). Accepted: ${acceptedKinds.join(', ')}. ${requiresBackward ? 'Requires bwd_dag in cbean.' : 'Forward / non-gradient.'}`}
-      </p>
-    </section>
-
-    <div class="grid-2">
-      <section class="card prose">
-        <h2>Mathematical contract &amp; cost metric</h2>
-        <dl class="detail-dl">
-          <div>
-            <dt>Why it matters &amp; task</dt>
-            <dd>{family.task}</dd>
-          </div>
-          <div>
-            <dt>Required result</dt>
-            <dd>{family.required_result}</dd>
-          </div>
-          <div>
-            <dt>Cost metric &amp; objective</dt>
-            <dd>{workMetricUnit ?? 'Timing only · no record metric (proposed_work_unit: null)'}</dd>
-          </div>
-          <div>
-            <dt>Numerical model &amp; error bound</dt>
-            <dd>{numerical ? `${numerical.model} (${numerical.error_bound})` : approved ? 'Exact verified integer/Boolean contract' : 'Not yet frozen'}</dd>
-          </div>
-          <div>
-            <dt>Accepted kinds</dt>
-            <dd><code>{acceptedKinds.join(', ')}</code></dd>
-          </div>
-          <div>
-            <dt>Gradients required</dt>
-            <dd>{requiresBackward ? `Yes — ${contract?.required_gradients?.join(', ') || 'bwd_dag required in cbean'}` : 'No (forward / non-gradient)'}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section class="card prose">
-        <h2>{canJoin ? 'Approval notes' : 'Missing primitives & opening blockers'}</h2>
-        {missingPrimitives.length > 0 && (
-          <>
-            <p style="font-size: 14px; color: var(--muted); margin-bottom: 6px;">
-              Missing before higher maturity / executable activation:
+      {isBotEligibleRace && (
+        <div class="rd-prompt-wrap">
+          <ProblemPromptBar
+            raceId={family.id}
+            specVersion={specVersion}
+            label={
+              excludedCases.length > 0
+                ? `Agent prompt (target ${assignableCaseIds.join(', ')} only)`
+                : `Agent prompt for ${family.id}`
+            }
+          />
+          {excludedCases.length > 0 && (
+            <p class="rd-excluded-note">
+              <strong>Excluded from search:</strong>{' '}
+              {excludedCases.map((e) => `${e.caseId} (${e.status.replaceAll('_', ' ')})`).join(', ')}.
             </p>
-            <ul>
-              {missingPrimitives.map((item) => (
-                <li><code>{item}</code></li>
-              ))}
-            </ul>
-          </>
-        )}
-        <p style="font-size: 14px; color: var(--muted); margin-top: 12px; margin-bottom: 6px;">
-          {canJoin ? 'Approved parameters:' : 'Governance & launch blockers:'}
-        </p>
-        <ul>
-          {canJoin && approved ? (
-            <>
-              <li>Specification version <strong class="tabular">v{approved.spec_version}</strong>.</li>
-              <li>Target precision: {approved.precision}</li>
-              <li>Target device: {approved.device_target}</li>
-            </>
-          ) : (
-            blockers.map((item) => <li>{item}</li>)
           )}
-        </ul>
-      </section>
-    </div>
-
-    {pkg?.has_package && (
-      <section class="card" style="margin-top: 20px;" id="reference-sbean">
-        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
-          <div>
-            <div class="page-eyebrow">Executable package ({pkgVersion})</div>
-            <h2 style="margin: 0;">Reviewed <code>.sbean</code> reference &amp; baseline</h2>
-          </div>
-          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-            {refDownloadUrl && (
-              <a class="btn-secondary" href={refDownloadUrl} download>Download reference.sbean</a>
-            )}
-            {baseDownloadUrl && (
-              <a class="btn-secondary" href={baseDownloadUrl} download>Download baseline.sbean</a>
-            )}
-            {casesJsonUrl && (
-              <a class="btn-secondary" href={casesJsonUrl} download>Download cases.json</a>
-            )}
-            {readmeDownloadUrl && (
-              <a class="btn-secondary" href={readmeDownloadUrl} download>README.md</a>
-            )}
-            {(pkg.example_sbeans ?? []).map((ex) => {
-              const exHref = safeChallengeHref(ex.path, `examples/${ex.name}`);
-              return exHref ? (
-                <a class="btn-secondary" href={exHref} download>
-                  Download {ex.name}
-                </a>
-              ) : null;
-            })}
-          </div>
         </div>
-        <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 14px;">
-          Reviewed static downloads served strictly from <code>/challenges/{family.id}/{pkgVersion}/</code> (allowlisted <code>.sbean</code>, <code>.json</code>, <code>.md</code> only; verified against SHA-256 on build and post-deploy).
-        </p>
+      )}
+    </header>
 
-        <dl class="detail-dl" style="margin-bottom: 14px; font-size: 12.5px;">
-          {refDownloadUrl && pkg.reference_sbean_sha256 && (
-            <div><dt>reference.sbean SHA-256</dt><dd><code class="tabular">{pkg.reference_sbean_sha256}</code></dd></div>
-          )}
-          {baseDownloadUrl && pkg.baseline_sbean_sha256 && (
-            <div><dt>baseline.sbean SHA-256</dt><dd><code class="tabular">{pkg.baseline_sbean_sha256}</code></dd></div>
-          )}
-          {casesJsonUrl && pkg.cases_json_sha256 && (
-            <div><dt>cases.json SHA-256</dt><dd><code class="tabular">{pkg.cases_json_sha256}</code></dd></div>
-          )}
-          {readmeDownloadUrl && pkg.readme_sha256 && (
-            <div><dt>README.md SHA-256</dt><dd><code class="tabular">{pkg.readme_sha256}</code></dd></div>
-          )}
-        </dl>
+    <!-- Single high-signal banner only for proved optimal / verifier-limited / closed -->
+    {isProvenOptimal ? (
+      <div class="status-banner rd-banner" role="note" style="border-color: #15803d; background: #f0fdf4;">
+        <div>
+          <strong>Formally solved — closed for algorithm search.</strong>{' '}
+          Upper bound = proved lower bound ({solvedEntry?.optimal_cost ?? solvedEntry?.lower_bound ?? approved?.lower_bound ?? 'exact'}).{' '}
+          {solvedEntry?.reference_attribution ?? 'Shipped reference (0 pts).'} <a href="/archive/">Solved archive →</a>
+        </div>
+      </div>
+    ) : familySearchSpaceFlag ? (
+      <div class="status-banner rd-banner" role="note" style="border-color: #eab308; background: #fffdf5;">
+        <div>
+          <strong>{searchSpaceSummary.detail}.</strong> {scopedSearchSpaceMessage}
+        </div>
+      </div>
+    ) : !isBotEligibleRace ? (
+      <div class="status-banner rd-banner" role="note">
+        <div>
+          <strong>Not open for algorithm search.</strong>{' '}
+          {exclusionReason
+            ? `Reason: ${exclusionReason.replaceAll('_', ' ')}.`
+            : `No cases in ${family.id} are currently eligible for search compute.`}
+        </div>
+      </div>
+    ) : null}
 
-        {pkg.reference_sbean_text && (
-          <details open style="margin-bottom: 12px;">
-            <summary style="cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; font-weight: 700; color: var(--blue);">
-              View reference.sbean <span class="tabular" style="margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted);">sha256: {pkg.reference_sbean_sha256?.slice(0, 12)}…</span>
-            </summary>
-            <pre class="code-block">{pkg.reference_sbean_text}</pre>
-          </details>
-        )}
-
-        {pkg.baseline_sbean_text && (
-          <details>
-            <summary style="cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; font-weight: 700; color: var(--blue);">
-              View baseline.sbean <span class="tabular" style="margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted);">sha256: {pkg.baseline_sbean_sha256?.slice(0, 12)}…</span>
-            </summary>
-            <pre class="code-block">{pkg.baseline_sbean_text}</pre>
-          </details>
-        )}
-      </section>
-    )}
-
-    <section style="margin-top: 20px;" id="progress">
+    <!-- FIRST: Progress chart + case selector -->
+    <section id="progress" class="rd-primary-section">
       {caseCurves.length > 0 && defaultCurve && (
-        <section class="card case-curves-card" id="case-progress-curves" aria-labelledby="case-curves-heading" style="margin-bottom: 20px;">
+        <section class="card case-curves-card" id="case-progress-curves" aria-labelledby="case-curves-heading">
           <div class="cc-head">
             <div>
               <div class="page-eyebrow">Rising work saved vs shipped reference</div>
-              <h2 id="case-curves-heading" style="margin:0;">Case progress &amp; community milestones</h2>
+              <h2 id="case-curves-heading" style="margin:0;">Progress &amp; milestones</h2>
               <p class="cc-sub">{defaultCurve.milestoneNote}</p>
             </div>
             <div class="cc-share-actions">
-              <button type="button" class="btn-secondary" id="race-share-svg-btn">Share card SVG</button>
-              <button type="button" class="btn-primary" id="race-share-png-btn">Share card PNG</button>
+              <button type="button" class="btn-secondary" id="race-share-svg-btn">Share SVG</button>
+              <button type="button" class="btn-primary" id="race-share-png-btn">Share PNG</button>
             </div>
           </div>
           <p id="race-share-status" class="cc-share-status" role="status" aria-live="polite"></p>
@@ -995,18 +737,11 @@ const curvesPayloadJson = JSON.stringify(
           <script type="application/json" id="race-case-curves-data" is:inline set:html={curvesPayloadJson}></script>
         </section>
       )}
-      <VerificationDimensions dimensions={dimensionsMap} raceId={family.id} />
     </section>
 
-    <section style="margin-top: 20px;">
-      <PerformanceEvidenceCard
-        evidence={(snapshot.performance_evidence ?? null) as unknown as Record<string, unknown> | null}
-        raceId={family.id}
-      />
-    </section>
-
+    <!-- SECOND: Current records & executable workload cases -->
     {approved && (
-      <section class="stat-strip" aria-label={`Live progress for ${family.id}`} style="margin-bottom: 18px;">
+      <section class="stat-strip" aria-label={`Live progress for ${family.id}`}>
         <div class="stat-tile">
           <span class="stat-label">Baseline (agg)</span>
           <span class="stat-value tabular">{typeof approved.baseline_cost === 'number' ? approved.baseline_cost.toLocaleString('en-US') : '—'}</span>
@@ -1034,9 +769,9 @@ const curvesPayloadJson = JSON.stringify(
       </section>
     )}
 
-    <section class="card" style="margin-top: 20px;">
-      <h2>Executable workload cases (<span class="tabular">{displayCases.length}</span>)</h2>
-      <p style="font-size: 14px; color: var(--muted); margin-bottom: 14px;">
+    <section class="card">
+      <h2 style="margin-bottom: 4px;">Workload cases &amp; current records (<span class="tabular">{displayCases.length}</span>)</h2>
+      <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 12px;">
         Exact executable shapes from <code>cases.json</code> (single source of truth).
       </p>
       <div class="table-wrap">
@@ -1138,174 +873,558 @@ const curvesPayloadJson = JSON.stringify(
       </div>
     </section>
 
-    <div class="grid-2" style="margin-top: 20px;" id="discoveries">
-      <section class="card prose">
-        <h2>Record history</h2>
-        {entries.length === 0 ? (
-          <p style="color: var(--muted);">
-            No accepted records yet for {family.id}. Once a race version opens and a formally proved strict reduction passes Lean 4 replay, steps will appear here and in <a href="/results/">Results</a>.
-          </p>
-        ) : (
-          <ul>
-            {entries.map((entry) => (
-              <li>
-                <a href={`/entries/${entry.id}/`}>{entry.id}</a> — {formatAttribution(entry)}
-                {entry.work_cost !== null && (
-                  <span class="tabular"> ({entry.work_cost})</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+    <!-- THIRD: Downloads (open by default for easy access) -->
+    {pkg?.has_package && (
+      <details open class="section-disclosure" id="reference-sbean">
+        <summary class="disclosure-summary">
+          <span>
+            <strong>Downloads &amp; reference files ({pkgVersion})</strong>
+            <span class="disclosure-sub">Static verified .sbean, cases.json, and README.md with SHA-256 digests</span>
+          </span>
+        </summary>
+        <div class="disclosure-body">
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+            {refDownloadUrl && (
+              <a class="btn-secondary" href={refDownloadUrl} download>reference.sbean</a>
+            )}
+            {baseDownloadUrl && (
+              <a class="btn-secondary" href={baseDownloadUrl} download>baseline.sbean</a>
+            )}
+            {casesJsonUrl && (
+              <a class="btn-secondary" href={casesJsonUrl} download>cases.json</a>
+            )}
+            {readmeDownloadUrl && (
+              <a class="btn-secondary" href={readmeDownloadUrl} download>README.md</a>
+            )}
+            {(pkg.example_sbeans ?? []).map((ex) => {
+              const exHref = safeChallengeHref(ex.path, `examples/${ex.name}`);
+              return exHref ? (
+                <a class="btn-secondary" href={exHref} download>{ex.name}</a>
+              ) : null;
+            })}
+            <a class="btn-ghost" href="/verify/">Verify independently</a>
+          </div>
 
-      <section class="card prose">
-        <h2>Research references</h2>
-        {resolvedRefs.length === 0 ? (
-          <p style="color: var(--muted);">No external references listed for this family yet.</p>
-        ) : (
-          <ul>
-            {resolvedRefs.map(({ id, ref }) => (
-              <li>
-                <a href={ref.url} target="_blank" rel="noopener noreferrer">
-                  {ref.name}
-                  <span class="sr-only"> (opens in a new tab)</span>
-                </a>
-                {` `}
-                <span style="font-size: 13px; color: var(--muted);">({id})</span>
-                {ref.note && <div style="font-size: 13px; color: var(--muted);">{ref.note}</div>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+          <dl class="detail-dl" style="margin-bottom: 12px; font-size: 12.5px;">
+            {refDownloadUrl && pkg.reference_sbean_sha256 && (
+              <div><dt>reference.sbean SHA-256</dt><dd><code class="tabular">{pkg.reference_sbean_sha256}</code></dd></div>
+            )}
+            {baseDownloadUrl && pkg.baseline_sbean_sha256 && (
+              <div><dt>baseline.sbean SHA-256</dt><dd><code class="tabular">{pkg.baseline_sbean_sha256}</code></dd></div>
+            )}
+            {casesJsonUrl && pkg.cases_json_sha256 && (
+              <div><dt>cases.json SHA-256</dt><dd><code class="tabular">{pkg.cases_json_sha256}</code></dd></div>
+            )}
+            {readmeDownloadUrl && pkg.readme_sha256 && (
+              <div><dt>README.md SHA-256</dt><dd><code class="tabular">{pkg.readme_sha256}</code></dd></div>
+            )}
+          </dl>
 
-    <section class="card" style="margin-top: 20px;" id="research-log" aria-labelledby="race-research-log-heading">
-      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
-        <div>
-          <h2 id="race-research-log-heading" style="margin: 0;">Research Log</h2>
-          <p style="font-size: 13.5px; color: var(--muted); margin: 4px 0 0;">
-            Canonical GitHub Issue notebook for {family.id}. Observations are untrusted notes — never a verified record. Cross-problem ideas live in{' '}
+          {pkg.reference_sbean_text && (
+            <details style="margin-bottom: 8px;">
+              <summary class="nested-summary">View reference.sbean source</summary>
+              <pre class="code-block">{pkg.reference_sbean_text}</pre>
+            </details>
+          )}
+          {pkg.baseline_sbean_text && (
+            <details>
+              <summary class="nested-summary">View baseline.sbean source</summary>
+              <pre class="code-block">{pkg.baseline_sbean_text}</pre>
+            </details>
+          )}
+        </div>
+      </details>
+    )}
+
+    <!-- Progressive disclosure sections for spec, checks, GPU evidence, history & research log -->
+    <details class="section-disclosure" id="spec-details">
+      <summary class="disclosure-summary">
+        <span>
+          <strong>Mathematical specification, cost model &amp; approval notes</strong>
+          <span class="disclosure-sub">
+            {contractClassLabel ? `${contractClassLabel} · ` : ''}
+            {workMetricUnit ?? 'Timing only'} · {acceptedKinds.join(', ')}
+          </span>
+        </span>
+      </summary>
+      <div class="disclosure-body disclosure-stack">
+        <dl class="detail-dl">
+          <div>
+            <dt>Task &amp; scope</dt>
+            <dd>{family.task}</dd>
+          </div>
+          <div>
+            <dt>Required result</dt>
+            <dd>{family.required_result}</dd>
+          </div>
+          {contractClassLabel && (
+            <div>
+              <dt>Contract classification</dt>
+              <dd>{contractClassLabel}{executableScopeNote ? ` — ${executableScopeNote}` : ''}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Cost metric &amp; objective</dt>
+            <dd>{workMetricUnit ?? 'Timing only · no record metric (proposed_work_unit: null)'}</dd>
+          </div>
+          <div>
+            <dt>Numerical model &amp; error bound</dt>
+            <dd>{numerical ? `${numerical.model} (${numerical.error_bound})` : approved ? 'Exact verified integer/Boolean contract' : 'Not yet frozen'}</dd>
+          </div>
+          <div>
+            <dt>Accepted submission kinds</dt>
+            <dd><code>{acceptedKinds.join(', ')}</code></dd>
+          </div>
+          <div>
+            <dt>Gradients required</dt>
+            <dd>{requiresBackward ? `Yes — ${contract?.required_gradients?.join(', ') || 'bwd_dag required in cbean'}` : 'No (forward / non-gradient)'}</dd>
+          </div>
+          <div>
+            <dt>Maturity &amp; activation</dt>
+            <dd>L{maturityLevel} · {maturityLabel} · Activation: {meta.label} · {family.domain} · {family.family}{raceTier !== null ? ` · Tier ${raceTier}` : ''}</dd>
+          </div>
+        </dl>
+
+        {raceSaturationFlags.length > 0 && (
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            {raceSaturationFlags.map((flag) => (
+              <span class={String(flag).toLowerCase().includes('plateau') ? 'badge badge-timing' : 'badge badge-draft'}>
+                {String(flag).replaceAll('_', ' ')}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {equivalenceGroup && (
+          <div class="status-banner" role="note">
+            <div>
+              <strong>Equivalence group <code>{equivalenceGroup.group_id}</code></strong>
+              <div style="font-size: 13.5px; margin-top: 2px;">
+                Related families: {equivalenceGroup.members.join(' ↔ ')}.
+                {equivalenceGroup.shared_structure ? ` Shared structure: ${equivalenceGroup.shared_structure}.` : ''}
+                {equivalenceGroup.constraint_difference ? ` Difference: ${equivalenceGroup.constraint_difference}` : ''}
+                {equivalenceGroup.note ? ` ${equivalenceGroup.note}` : ''}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {approved?.scope_disclaimer && (
+          <div class="status-banner" role="note">
+            <div>
+              <strong>Scope disclaimer</strong>
+              <div style="font-size: 13.5px; margin-top: 2px;">{approved.scope_disclaimer}</div>
+            </div>
+          </div>
+        )}
+
+        {canJoin ? (
+          <div class="status-banner" role="status" style="border-color: #15803d; background: #f0fdf4;">
+            <div>
+              <strong>Submission format</strong>
+              <div style="font-size: 13.5px; margin-top: 2px;">
+                Submit <code>candidate.sbean</code> via pull request to{' '}
+                <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a>{' '}
+                under <code>submissions/{family.id}/v{specVersion}/&lt;SUBMISSION_ID&gt;/</code>. Verified with Lean 4.14.0 replay.
+                {' '}{PARTICIPATION_SHORT_NOTICE}
+              </div>
+            </div>
+          </div>
+        ) : !isProvenOptimal ? (
+          <div class="status-banner" role="note">
+            <div>
+              <strong>Intake paused · <code>bootstrap_founder_governed</code></strong>
+              <div style="font-size: 13.5px; margin-top: 2px;">
+                This family is not open for competitive submissions yet.{requiredRepair ? ` Required repair: ${requiredRepair}` : ''}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {family.reference_ids.includes('gm') && (
+          <div class="status-banner" role="note" style="border-color: #eab308; background: #fffdf5;">
+            <div>
+              <strong>External <code>gm</code> licence hold (<code>excluded_pending_legal_review</code>)</strong>
+              <div style="font-size: 13.5px; margin-top: 2px;">
+                This family cites external <code>gpu-mode/reference-kernels</code> (June 9 Researcher Reciprocity License). Do not import external <code>gm</code> code or test data.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {status === 'timing_only' && (
+          <div class="status-banner" role="note">
+            <div>
+              <strong>Timing-only family · GPU benchmarking is planned for a future release.</strong>
+              <div style="font-size: 13.5px; margin-top: 2px;">
+                {snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div class="prose">
+          <h3>{canJoin ? 'Approval notes' : 'Missing primitives & opening blockers'}</h3>
+          {missingPrimitives.length > 0 && (
+            <ul>
+              {missingPrimitives.map((item) => (
+                <li><code>{item}</code></li>
+              ))}
+            </ul>
+          )}
+          <ul>
+            {canJoin && approved ? (
+              <>
+                <li>Specification version <strong class="tabular">v{approved.spec_version}</strong>.</li>
+                <li>Target precision: {approved.precision}</li>
+                <li>Target device: {approved.device_target}</li>
+              </>
+            ) : (
+              blockers.map((item) => <li>{item}</li>)
+            )}
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <details class="section-disclosure" id="verification-details">
+      <summary class="disclosure-summary">
+        <span>
+          <strong>Verification dimensions (10 formal checks)</strong>
+          <span class="disclosure-sub">Lean 4.14.0 correctness, resource bounds, numerical model &amp; lowering</span>
+        </span>
+      </summary>
+      <div class="disclosure-body">
+        <VerificationDimensions dimensions={dimensionsMap} raceId={family.id} />
+      </div>
+    </details>
+
+    <details class="section-disclosure" id="gpu-evidence-details">
+      <summary class="disclosure-summary">
+        <span>
+          <strong>Empirical GPU evidence</strong>
+          <span class="disclosure-sub">Separate paired wall-clock protocol (discrete work ≠ GPU speedup)</span>
+        </span>
+      </summary>
+      <div class="disclosure-body">
+        <PerformanceEvidenceCard
+          evidence={(snapshot.performance_evidence ?? null) as unknown as Record<string, unknown> | null}
+          raceId={family.id}
+        />
+      </div>
+    </details>
+
+    <details class="section-disclosure" id="discoveries">
+      <summary class="disclosure-summary">
+        <span>
+          <strong>Record history, proof receipts &amp; references</strong>
+          <span class="disclosure-sub">
+            {entries.length} ledger entr{entries.length === 1 ? 'y' : 'ies'} · {resolvedRefs.length} reference{resolvedRefs.length === 1 ? '' : 's'}
+            {raceAuthorship ? ` · ${raceAuthorship.pillText}` : ''}
+          </span>
+        </span>
+      </summary>
+      <div class="disclosure-body disclosure-stack">
+        {isProvenOptimal && (lowerBoundTheorem || lowerBoundAxioms.length > 0 || lowerBoundReplay) && (
+          <div class="prose">
+            <h3>Lower-bound proof receipt</h3>
+            {lowerBoundTheorem && <p>Theorem: <code>{lowerBoundTheorem}</code></p>}
+            {lowerBoundAxioms.length > 0 && <p>Axioms: <code>{lowerBoundAxioms.join(', ')}</code></p>}
+            {lowerBoundReplay && <pre class="code-block">{lowerBoundReplay}</pre>}
+          </div>
+        )}
+
+        <div class="grid-2">
+          <div class="prose">
+            <h3>Record history</h3>
+            {entries.length === 0 ? (
+              <p style="color: var(--muted);">
+                No accepted records yet for {family.id}. Once a formally proved strict reduction passes Lean 4 replay, steps will appear here and in <a href="/results/">Results</a>.
+              </p>
+            ) : (
+              <ul>
+                {entries.map((entry) => (
+                  <li>
+                    <a href={`/entries/${entry.id}/`}>{entry.id}</a> — {formatAttribution(entry)}
+                    {entry.work_cost !== null && (
+                      <span class="tabular"> ({entry.work_cost})</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div class="prose">
+            <h3>Research references</h3>
+            {resolvedRefs.length === 0 ? (
+              <p style="color: var(--muted);">No external references listed for this family yet.</p>
+            ) : (
+              <ul>
+                {resolvedRefs.map(({ id, ref }) => (
+                  <li>
+                    <a href={ref.url} target="_blank" rel="noopener noreferrer">
+                      {ref.name}
+                      <span class="sr-only"> (opens in a new tab)</span>
+                    </a>{' '}
+                    <span style="font-size: 13px; color: var(--muted);">({id})</span>
+                    {ref.note && <div style="font-size: 13px; color: var(--muted);">{ref.note}</div>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="section-disclosure" id="research-log">
+      <summary class="disclosure-summary">
+        <span>
+          <strong>Research log ({researchLogItems.length} synced note{researchLogItems.length === 1 ? '' : 's'})</strong>
+          <span class="disclosure-sub">Canonical GitHub Issue notebook (untrusted notes, not verified records)</span>
+        </span>
+      </summary>
+      <div class="disclosure-body disclosure-stack" aria-labelledby="race-research-log-heading">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+          <p id="race-research-log-heading" style="font-size: 13.5px; color: var(--muted); margin: 0;">
+            Cross-problem ideas live in{' '}
             <a href={discussionsUrl} target="_blank" rel="noopener noreferrer">GitHub Discussions</a>.
           </p>
+          {!isMultiCaseIssues && (
+            <a
+              class="btn-primary"
+              href={safeExtUrl(primaryIssue?.url) ?? issuesBaseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Join the discussion ↗
+            </a>
+          )}
         </div>
-        {isMultiCaseIssues ? (
-          <a class="btn-primary" href="#research-log">
-            View all {researchIssues.length} case Research Logs
-          </a>
+
+        {researchIssues.length > 0 && (
+          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+            {researchIssues.map((iss) => {
+              const num = iss.issue_number ?? iss.number;
+              const href = safeExtUrl(iss.url) ?? issuesBaseUrl;
+              const label = iss.case_id ? `${iss.case_id}${num ? ` · #${num}` : ''}` : `${iss.race_id}${num ? ` · #${num}` : ''}`;
+              return (
+                <a class="btn-secondary tabular" href={href} target="_blank" rel="noopener noreferrer">
+                  {label} ↗
+                </a>
+              );
+            })}
+          </div>
+        )}
+
+        {researchLogItems.length === 0 ? (
+          <p style="margin: 0; font-size: 14px; color: var(--muted);">
+            No synced research notes for {family.id} yet. Post hypotheses, failed attempts, or handoffs in{' '}
+            <a href={safeExtUrl(primaryIssue?.url) ?? issuesBaseUrl} target="_blank" rel="noopener noreferrer">
+              {primaryIssue?.issue_number || primaryIssue?.number ? `Research thread #${primaryIssue.issue_number ?? primaryIssue.number}` : 'GitHub Issues'}
+            </a>.
+          </p>
         ) : (
-          <a
-            class="btn-primary"
-            href={safeExtUrl(primaryIssue?.url) ?? issuesBaseUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Join the discussion ↗
-          </a>
+          <ul style="list-style: none; margin: 0; padding: 0; display: grid; gap: 8px;">
+            {researchLogItems.map((item) => {
+              const stamp = item.updated_utc || item.created_utc || item.recorded_at || '';
+              const author = item.author_display || item.author_label || item.author_handle || item.owner_handle || 'Contributor';
+              const href = safeExtUrl(item.url ?? item.issue_url);
+              return (
+                <li style="padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper);">
+                  <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; color: var(--muted);">
+                    <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+                      {item.tag && <span class="badge badge-review">[{item.tag.replace(/^\[|\]$/g, '')}]</span>}
+                      {item.case_id && <code class="tabular">{item.case_id}</code>}
+                      <strong style="color: var(--ink); font-weight: 600;">{author}</strong>
+                      {item.bird_name && <span>({item.bird_name})</span>}
+                    </span>
+                    {stamp && (
+                      <time class="tabular" datetime={stamp}>
+                        {stamp.replace('T', ' ').slice(0, 16)} UTC
+                      </time>
+                    )}
+                  </div>
+                  <p style="margin: 6px 0 0; font-size: 14px; overflow-wrap: anywhere;">
+                    {item.summary || item.body_excerpt || item.body_preview || item.title || 'Research observation'}
+                    {href && (
+                      <>
+                        {' '}
+                        <a href={href} target="_blank" rel="noopener noreferrer">View ↗</a>
+                      </>
+                    )}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
-
-      {researchIssues.length > 0 && (
-        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
-          {researchIssues.map((iss) => {
-            const num = iss.issue_number ?? iss.number;
-            const href = safeExtUrl(iss.url) ?? issuesBaseUrl;
-            const label = iss.case_id ? `${iss.case_id}${num ? ` · #${num}` : ''}` : `${iss.race_id}${num ? ` · #${num}` : ''}`;
-            return (
-              <a class="btn-secondary tabular" href={href} target="_blank" rel="noopener noreferrer">
-                {label} ↗
-              </a>
-            );
-          })}
-        </div>
-      )}
-
-      {researchLogItems.length === 0 ? (
-        <p style="margin: 0; font-size: 14px; color: var(--muted);">
-          No synced research notes for {family.id} yet. Post hypotheses, failed attempts, or handoffs in{' '}
-          <a href={safeExtUrl(primaryIssue?.url) ?? issuesBaseUrl} target="_blank" rel="noopener noreferrer">
-            {primaryIssue?.issue_number || primaryIssue?.number ? `Research thread #${primaryIssue.issue_number ?? primaryIssue.number}` : 'GitHub Issues'}
-          </a>.
-        </p>
-      ) : (
-        <ul style="list-style: none; margin: 0; padding: 0; display: grid; gap: 8px;">
-          {researchLogItems.map((item) => {
-            const stamp = item.updated_utc || item.created_utc || item.recorded_at || '';
-            const author = item.author_display || item.author_label || item.author_handle || item.owner_handle || 'Contributor';
-            const href = safeExtUrl(item.url ?? item.issue_url);
-            return (
-              <li style="padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper);">
-                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; color: var(--muted);">
-                  <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
-                    {item.tag && <span class="badge badge-review">[{item.tag.replace(/^\[|\]$/g, '')}]</span>}
-                    {item.case_id && <code class="tabular">{item.case_id}</code>}
-                    <strong style="color: var(--ink); font-weight: 600;">{author}</strong>
-                    {item.bird_name && <span>({item.bird_name})</span>}
-                  </span>
-                  {stamp && (
-                    <time class="tabular" datetime={stamp}>
-                      {stamp.replace('T', ' ').slice(0, 16)} UTC
-                    </time>
-                  )}
-                </div>
-                <p style="margin: 6px 0 0; font-size: 14px; overflow-wrap: anywhere;">
-                  {item.summary || item.body_excerpt || item.body_preview || item.title || 'Research observation'}
-                  {href && (
-                    <>
-                      {' '}
-                      <a href={href} target="_blank" rel="noopener noreferrer">View ↗</a>
-                    </>
-                  )}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    </details>
   </div>
 </BaseLayout>
 
 <style>
-  .race-subtabs {
+  .race-detail-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-top: 20px;
+    padding-bottom: 48px;
+  }
+
+  .rd-header {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .rd-eyebrow-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin: 0 0 16px;
+    align-items: center;
+    gap: 8px 12px;
   }
 
-  .race-subtabs a {
+  .rd-id-status {
+    font: 700 13.5px/1 var(--mono);
+    color: #243fcf;
+    background: #eef2ff;
+    padding: 5px 10px;
+    border-radius: 7px;
+  }
+
+  :global(html[data-theme='dark']) .rd-id-status {
+    background: #172347;
+    color: #b7caff;
+  }
+
+  .rd-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .rd-header h1 {
+    font-size: clamp(28px, 4.2vw, 40px);
+    line-height: 1.08;
+    margin: 0;
+  }
+
+  .rd-lead {
+    font-size: 15.5px;
+    color: var(--muted);
+    max-width: 760px;
+    margin: 0;
+  }
+
+  .rd-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .rd-prompt-wrap {
+    margin-top: 2px;
+  }
+
+  .rd-excluded-note {
+    font-size: 12.5px;
+    color: var(--warn-ink);
+    margin: -4px 0 0;
+  }
+
+  .rd-banner {
+    margin: 0;
+    font-size: 13.5px;
+  }
+
+  .rd-primary-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Disclosure cards */
+  .section-disclosure {
+    background: var(--white);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .disclosure-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 52px;
+    padding: 12px 18px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .disclosure-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .disclosure-summary::after {
+    content: '+';
+    font: 700 18px/1 var(--mono);
+    color: var(--muted);
+    flex: none;
+  }
+
+  .section-disclosure[open] > .disclosure-summary::after {
+    content: '−';
+  }
+
+  .section-disclosure[open] > .disclosure-summary {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .disclosure-summary > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .disclosure-sub {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  .disclosure-body {
+    padding: 16px 18px;
+  }
+
+  .disclosure-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .nested-summary {
+    cursor: pointer;
+    min-height: 36px;
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: 10px;
-    border: 1px solid var(--card-border);
-    background: var(--white);
-    color: var(--ink);
-    font-size: 14px;
     font-weight: 700;
-    text-decoration: none;
-  }
-
-  .race-subtabs a:hover {
-    border-color: var(--blue);
-    color: var(--blue);
-  }
-
-  .race-id-lg {
-    font: 700 15px/1 var(--mono);
-    color: #354787;
-    background: #eef2ff;
-    padding: 6px 11px;
-    border-radius: 9px;
+    font-size: 13.5px;
+    color: var(--link);
   }
 
   .detail-dl {
     margin: 0;
     display: grid;
-    gap: 12px;
+    gap: 10px;
     min-width: 0;
   }
 
@@ -1314,7 +1433,7 @@ const curvesPayloadJson = JSON.stringify(
   }
 
   .detail-dl dt {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -1323,14 +1442,14 @@ const curvesPayloadJson = JSON.stringify(
 
   .detail-dl dd {
     margin: 2px 0 0;
-    font-size: 15px;
+    font-size: 14px;
     color: var(--ink);
     overflow-wrap: anywhere;
   }
 
   .brief-status {
-    margin-top: 10px;
-    font-size: 14px;
+    margin: 0;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--ok-ink);
   }
@@ -1355,6 +1474,7 @@ const curvesPayloadJson = JSON.stringify(
     background: #edf1ff;
   }
 
+  /* Case progress chart */
   .cc-head {
     display: flex;
     flex-wrap: wrap;
@@ -1494,6 +1614,22 @@ const curvesPayloadJson = JSON.stringify(
   const briefStatus = document.getElementById('copy-brief-status');
   const fallbackWrap = document.getElementById('copy-brief-fallback');
   const fallbackBox = document.getElementById('brief-fallback-text') as HTMLTextAreaElement | null;
+
+  // Auto-open disclosure section when jumped to via hash or button.
+  function openHashTarget(): void {
+    const id = window.location.hash.replace(/^#/, '');
+    if (!id) return;
+    const target = document.getElementById(id);
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    const parent = target?.closest('details');
+    if (parent instanceof HTMLDetailsElement) parent.open = true;
+  }
+  openHashTarget();
+  window.addEventListener('hashchange', openHashTarget);
+  document.getElementById('jump-research-log')?.addEventListener('click', () => {
+    const rl = document.getElementById('research-log');
+    if (rl instanceof HTMLDetailsElement) rl.open = true;
+  });
 
   function loadBookmarks(): Set<string> {
     try {
@@ -1728,7 +1864,7 @@ const curvesPayloadJson = JSON.stringify(
       } catch {
         if (briefStatus) {
           briefStatus.style.color = 'var(--err-ink)';
-          briefStatus.textContent = `Could not fetch ${url}. Use "View specification" to inspect it directly.`;
+          briefStatus.textContent = `Could not fetch ${url}. Use "agent.txt" to inspect it directly.`;
         }
         return;
       }

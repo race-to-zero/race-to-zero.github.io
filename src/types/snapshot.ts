@@ -745,16 +745,34 @@ export interface VerificationDimensionEntry {
 
 export type VerificationDimensionsMap = Record<string, VerificationDimensionEntry>;
 
+export type SaturationState =
+  | 'UNEXPLORED'
+  | 'ACTIVE_SEARCH'
+  | 'HEADROOM_DEMONSTRATED'
+  | 'HEADROOM_UNKNOWN'
+  | 'SEARCH_PLATEAU'
+  | 'LOWER_BOUND_PENDING'
+  | 'COMPUTATIONALLY_EXHAUSTED'
+  | 'VERIFIER_LIMITED'
+  | 'PROVEN_OPTIMAL';
+
 export interface TaskIndexEntry {
   race_id: string;
   spec_version: number;
-  activation_status: string;
+  case_id?: string;
+  task_id?: string;
+  activation_status?: string;
+  status?: string;
   domain: string;
   family: string;
-  accepted_kinds: string[];
-  requires_backward: boolean;
-  timing_only: boolean;
-  case_count: number;
+  accepted_kinds?: string[];
+  requires_backward?: boolean;
+  timing_only?: boolean;
+  case_count?: number;
+  saturation_state?: SaturationState;
+  headroom_status?: string;
+  headroom_score?: number;
+  bot_eligible?: boolean;
   agent_txt_path?: string;
 }
 
@@ -787,14 +805,215 @@ export interface ReferenceOptimiser {
   is_fallback: boolean;
 }
 
+export interface RsiAlphaRace {
+  race_id: string;
+  spec_version: number;
+  title: string;
+  category: string;
+  space_types: string[];
+  description: string;
+  cost_metric: string;
+  tracks: string[];
+  is_proxy: boolean;
+  proxy_disclaimer?: string;
+  status: string;
+}
+
+export interface OptimiserEfficiencyPoint {
+  recorded_at?: string;
+  optimiser_id: string;
+  race_id?: string;
+  mean_nauc: number;
+  nauc_per_second?: number | null;
+  classification?: string | null;
+  advances_incumbent?: boolean;
+  incumbent_id?: string | null;
+  incumbent_mean_nauc?: number | null;
+  delta_vs_incumbent?: number | null;
+  paired_delta_ci95?: [number, number] | null;
+  total_evals_consumed?: number | null;
+  pr_number?: number | null;
+  owner_handle?: string | null;
+  agent_name?: string | null;
+}
+
+export interface ComputeEfficiencyMilestone {
+  label?: string;
+  factor: number;
+  status: 'achieved' | 'not_yet_achieved' | 'unmeasured' | string;
+  measured_factor?: number | null;
+  optimiser_id?: string | null;
+  race_id?: string | null;
+  basis?: string | null;
+}
+
+export interface RecursiveGenerationEntry {
+  optimiser_id: string;
+  generation: number;
+  parent_id?: string | null;
+  discovered_by?: string | null;
+  classification?: string | null;
+  advances_incumbent?: boolean;
+  confirmation_nauc?: number | null;
+  control_confirmation_nauc?: number | null;
+  outer_evals_used?: number;
+  inner_evals_used?: number;
+  verdict?: string | null;
+  recorded_at?: string | null;
+}
+
+export interface VerifiedDiscoveryEnabled {
+  entry_id: string;
+  race_id: string;
+  case_id?: string | null;
+  optimiser_id: string;
+  work_cost: number | null;
+  owner_handle?: string | null;
+  recorded_at?: string | null;
+}
+
+export interface RealRtzTransferPairedDelta {
+  mean_delta_nauc?: number | null;
+  ci95_low?: number | null;
+  ci95_high?: number | null;
+  cohens_d?: number | null;
+  n_pairs?: number | null;
+}
+
+export interface RealRtzTransferSummary {
+  suite_digest?: string | null;
+  tasks?: string[] | Record<string, unknown>[];
+  budget_evals?: number | null;
+  gen0_mean_nauc?: number | null;
+  gen_final_mean_nauc?: number | null;
+  delta_mean_nauc?: number | null;
+  paired_delta?: RealRtzTransferPairedDelta | null;
+  per_task_gen0?: Record<string, number | null>;
+  per_task_gen_final?: Record<string, number | null>;
+  note?: string | null;
+}
+
+export interface ResearchCampaignPoolIntegrity {
+  disjoint?: boolean | null;
+  dev_count?: number | null;
+  validation_count?: number | null;
+  confirmation_count?: number | null;
+  dev_digest?: string | null;
+  validation_digest?: string | null;
+  confirmation_digest?: string | null;
+}
+
+export interface ResearchCampaignGeneration {
+  generation: number;
+  label?: string | null;
+  canonical_sha256?: string | null;
+  candidate_sha256?: string | null;
+  parent_sha256?: string | null;
+  discovered_by?: string | null;
+  selection_decision?: string | null;
+  candidate_dev_nauc?: number | null;
+  val_mean_nauc?: number | null;
+  confirmation_nauc?: number | null;
+  outer_evals_used?: number | null;
+  inner_evals_used?: number | null;
+  wall_seconds?: number | null;
+}
+
+export interface ResearchCampaignConfirmationResult {
+  label?: string | null;
+  n_pairs?: number | null;
+  mean_nauc?: number | null;
+  median_nauc?: number | null;
+  ci95?: [number, number] | null;
+  mean_overhead_s?: number | null;
+  total_evals?: number | null;
+  total_wall_seconds?: number | null;
+  per_family_nauc?: Record<string, number | null>;
+}
+
+export interface ResearchCampaignPairedComparison {
+  comparison?: string | null;
+  n_pairs?: number | null;
+  mean_delta?: number | null;
+  ci95_low?: number | null;
+  ci95_high?: number | null;
+  cohens_d?: number | null;
+  wins?: number | null;
+  ties?: number | null;
+  losses?: number | null;
+}
+
+export interface ResearchCampaignFactorialEntry {
+  label?: string | null;
+  factor?: string | null;
+  mean_delta?: number | null;
+  ci95_low?: number | null;
+  ci95_high?: number | null;
+  ci95?: [number, number] | null;
+  cohens_d?: number | null;
+  n_pairs?: number | null;
+  verdict?: string | null;
+}
+
+export interface ResearchCampaignComputeExpenditure {
+  recursive_outer_evals?: number | null;
+  recursive_inner_evals?: number | null;
+  fixed_g0_outer_evals?: number | null;
+  fixed_g0_inner_evals?: number | null;
+  random_outer_evals?: number | null;
+  random_inner_evals?: number | null;
+  wall_seconds_total?: number | null;
+}
+
+export interface ResearchCampaignRecord {
+  campaign_id?: string | null;
+  title?: string | null;
+  schema_version?: string | null;
+  suite_revision?: string | null;
+  generated_at_utc?: string | null;
+  verdict?: string | null;
+  wall_seconds_total?: number | null;
+  non_production?: boolean | null;
+  pool_integrity?: ResearchCampaignPoolIntegrity | null;
+  generations?: ResearchCampaignGeneration[];
+  untouched_confirmation_results?:
+    | Record<string, ResearchCampaignConfirmationResult>
+    | ResearchCampaignConfirmationResult[];
+  paired_comparisons?:
+    | Record<string, ResearchCampaignPairedComparison>
+    | ResearchCampaignPairedComparison[];
+  factorial_2x2?:
+    | Record<string, ResearchCampaignFactorialEntry>
+    | ResearchCampaignFactorialEntry[];
+  factorial_deltas?:
+    | Record<string, ResearchCampaignFactorialEntry>
+    | ResearchCampaignFactorialEntry[];
+  compute_expenditure?: ResearchCampaignComputeExpenditure | null;
+  note?: string | null;
+}
+
 export interface OptimiserDiscoverySummary {
   fixture_mode: FixtureMode;
   banner: string | null;
   disclaimer: string;
+  submission_format?: string;
+  races?: RsiAlphaRace[];
   levels: OptimiserLevel[];
   reference_optimisers: ReferenceOptimiser[];
+  reference_benchmarks?: Record<string, unknown> | null;
+  recursive_experiment_summary?: (Record<string, unknown> & {
+    real_rtz_transfer?: RealRtzTransferSummary | null;
+  }) | null;
+  research_campaigns?: ResearchCampaignRecord[];
+  compute_efficiency_milestones?: ComputeEfficiencyMilestone[];
   discoveries: Record<string, unknown>[];
+  confirmed_records?: Record<string, unknown>[];
+  archived_candidates?: Record<string, unknown>[];
+  confirmed_incumbents?: Record<string, Record<string, unknown>>;
   convergence_curves: Record<string, unknown>[];
+  efficiency_over_time?: OptimiserEfficiencyPoint[];
+  recursive_generations?: RecursiveGenerationEntry[];
+  verified_discoveries_enabled?: VerifiedDiscoveryEnabled[];
   lineage: {
     nodes: Record<string, unknown>[];
     edges: Record<string, unknown>[];
@@ -1065,6 +1284,8 @@ export interface SnapshotCounts {
   ml_frontier_open_count?: number;
   ml_frontier_open_families?: number;
   ml_frontier_total_families?: number;
+  ml_frontier_roadmap_families?: number;
+  ml_frontier_gen2_families?: number;
   open_competitive_cases?: number;
   solved_challenges?: number;
   formally_optimal_cases?: number;

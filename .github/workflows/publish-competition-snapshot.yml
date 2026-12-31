@@ -91,10 +91,44 @@ jobs:
             })().catch((err) => { console.error(err); process.exit(1); });
           '
 
-      - name: Checkout trusted race-to-zero.github.io main
+      - name: Resolve last known-good website commit on main (passing CI)
+        id: site_ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            (async () => {
+              const res = await fetch(
+                "https://api.github.com/repos/race-to-zero/race-to-zero.github.io/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1",
+                {
+                  headers: {
+                    Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                    Accept: "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": "race-to-zero-site-ci-gate",
+                  },
+                },
+              );
+              if (!res.ok) {
+                console.error(`ERROR: failed to query website CI runs: HTTP ${res.status}`);
+                process.exit(1);
+              }
+              const data = await res.json();
+              const run = (data.workflow_runs || [])[0];
+              if (!run || !/^[0-9a-f]{40}$/.test(run.head_sha || "")) {
+                console.error("ERROR: no passing CI commit found on race-to-zero.github.io main; refusing to deploy unverified website code.");
+                process.exit(1);
+              }
+              console.log(`Using last known-good website commit ${run.head_sha} (CI run ${run.id})`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `sha=${run.head_sha}\n`);
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Checkout trusted race-to-zero.github.io at last known-good CI commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main
+          ref: ${{ steps.site_ref.outputs.sha }}
           persist-credentials: false
 
       - name: Checkout race-to-zero-engine at eng_data_commit_sha (read-only data)
@@ -112,6 +146,14 @@ jobs:
           ref: main
           fetch-depth: 0
           path: .eng-main
+          persist-credentials: false
+
+      - name: Checkout race-to-zero/open-algorithm-agents main (read-only parity check)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/open-algorithm-agents
+          ref: main
+          path: .flagship-main
           persist-credentials: false
 
       - name: Set up pinned Node.js
@@ -212,6 +254,66 @@ jobs:
               --licence-provenance ".eng-main/challenges/provenance/licence_provenance.json"
           fi
 
+          # 3.5 Assert flagship verifier pin supports all advertised open races (fail-closed).
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const fs = require("node:fs");
+            const wf = fs.readFileSync(".flagship-main/.github/workflows/verify-and-publish.yml", "utf8");
+            const mDef = /default:\s*"([0-9a-f]{40})"/.exec(wf);
+            const mVref = /vref\s*=\s*"([0-9a-f]{40})"/.exec(wf);
+            if (!mDef || !mVref) {
+              console.error("ERROR: could not extract verifier pins from verify-and-publish.yml.");
+              process.exit(1);
+            }
+            if (mDef[1] !== mVref[1]) {
+              console.error(`ERROR: verifier pin mismatch in verify-and-publish.yml (${mDef[1]} != ${mVref[1]}).`);
+              process.exit(1);
+            }
+            const pin = mDef[1];
+            let openDocRaw;
+            try {
+              openDocRaw = execFileSync("git", ["-C", ".eng-main", "show", `${pin}:challenges/open_races.json`], {
+                encoding: "utf8",
+                maxBuffer: 32 * 1024 * 1024,
+              });
+            } catch (err) {
+              console.error(`ERROR: pinned verifier commit ${pin} unreachable in .eng-main: ${err.message}`);
+              process.exit(1);
+            }
+            const openDoc = JSON.parse(openDocRaw);
+            const supported = new Set(
+              (openDoc.races || []).map((r) => `${String(r.race_id)} v${Number(r.spec_version)}`)
+            );
+            const scr = fs.readFileSync(".flagship-main/scripts/screen_submission.py", "utf8");
+            const mAlg = /ALGORITHM_RACE_RE\s*=\s*re\.compile\(\s*r"([^"]+)"/.exec(scr);
+            if (!mAlg) {
+              console.error("ERROR: could not extract ALGORITHM_RACE_RE from screen_submission.py.");
+              process.exit(1);
+            }
+            const algRe = new RegExp(`^(?:${mAlg[1]})$`);
+            const snap = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const missingPin = [];
+            const rejectedRe = [];
+            for (const r of snap.open_races || []) {
+              const lifecycle = r.lifecycle_state || "open";
+              if (lifecycle !== "open") continue;
+              const rid = String(r.id);
+              const sv = Number(r.spec_version);
+              const key = `${rid} v${sv}`;
+              if (!supported.has(key)) missingPin.push(key);
+              if (!algRe.test(rid)) rejectedRe.push(rid);
+            }
+            if (missingPin.length > 0) {
+              console.error(`ERROR: flagship verifier pin ${pin} missing open races: ${missingPin.sort().join(", ")}`);
+              process.exit(1);
+            }
+            if (rejectedRe.length > 0) {
+              console.error(`ERROR: flagship ALGORITHM_RACE_RE rejects open races: ${[...new Set(rejectedRe)].sort().join(", ")}`);
+              process.exit(1);
+            }
+            console.log(`Parity OK: flagship verifier pin ${pin} supports all open races.`);
+          ' "$SNAP_SRC"
+
           # 4. Copy ONLY the two public data JSON files into src/data/
           #    and strictly allowlisted static artifacts (.sbean, .json, .md) into public/challenges/.
           cp "$SNAP_SRC" src/data/snapshot.json
@@ -278,7 +380,7 @@ jobs:
             mkdir -p public/challenges
             cp -R "$CHAL_SRC"/. public/challenges/
           fi
-          rm -rf .eng-data .eng-main
+          rm -rf .eng-data .eng-main .flagship-main
           CHANGED="$(git status --porcelain -uall | cut -c4-)"
           while IFS= read -r p; do
             [ -z "$p" ] && continue
@@ -313,7 +415,7 @@ jobs:
         id: pack
         run: |
           set -euo pipefail
-          rm -rf .eng-data .eng-main
+          rm -rf .eng-data .eng-main .flagship-main
           mkdir -p .data-lane
           cp src/data/snapshot.json .data-lane/snapshot.json
           MAN_OUT="$(node scripts/verify-release-approval.mjs --build-manifest dist --out .data-lane/dist-manifest.json)"
@@ -348,10 +450,44 @@ jobs:
     outputs:
       final_pages_tar_sha256: ${{ steps.verify_tar.outputs.final_pages_tar_sha256 }}
     steps:
-      - name: Checkout trusted race-to-zero.github.io main
+      - name: Resolve last known-good website commit on main (passing CI)
+        id: site_ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            (async () => {
+              const res = await fetch(
+                "https://api.github.com/repos/race-to-zero/race-to-zero.github.io/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1",
+                {
+                  headers: {
+                    Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                    Accept: "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": "race-to-zero-site-ci-gate",
+                  },
+                },
+              );
+              if (!res.ok) {
+                console.error(`ERROR: failed to query website CI runs: HTTP ${res.status}`);
+                process.exit(1);
+              }
+              const data = await res.json();
+              const run = (data.workflow_runs || [])[0];
+              if (!run || !/^[0-9a-f]{40}$/.test(run.head_sha || "")) {
+                console.error("ERROR: no passing CI commit found on race-to-zero.github.io main; refusing to deploy unverified website code.");
+                process.exit(1);
+              }
+              console.log(`Using last known-good website commit ${run.head_sha} (CI run ${run.id})`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `sha=${run.head_sha}\n`);
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Checkout trusted race-to-zero.github.io at last known-good CI commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main
+          ref: ${{ steps.site_ref.outputs.sha }}
           persist-credentials: false
 
       - name: Set up pinned Node.js
@@ -470,10 +606,44 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout trusted race-to-zero.github.io main
+      - name: Resolve last known-good website commit on main (passing CI)
+        id: site_ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            (async () => {
+              const res = await fetch(
+                "https://api.github.com/repos/race-to-zero/race-to-zero.github.io/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1",
+                {
+                  headers: {
+                    Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                    Accept: "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": "race-to-zero-site-ci-gate",
+                  },
+                },
+              );
+              if (!res.ok) {
+                console.error(`ERROR: failed to query website CI runs: HTTP ${res.status}`);
+                process.exit(1);
+              }
+              const data = await res.json();
+              const run = (data.workflow_runs || [])[0];
+              if (!run || !/^[0-9a-f]{40}$/.test(run.head_sha || "")) {
+                console.error("ERROR: no passing CI commit found on race-to-zero.github.io main; refusing to deploy unverified website code.");
+                process.exit(1);
+              }
+              console.log(`Using last known-good website commit ${run.head_sha} (CI run ${run.id})`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `sha=${run.head_sha}\n`);
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Checkout trusted race-to-zero.github.io at last known-good CI commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main
+          ref: ${{ steps.site_ref.outputs.sha }}
           persist-credentials: false
 
       - name: Set up pinned Node.js

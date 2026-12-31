@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { PARTICIPATION_FULL_NOTICE } from '../../config/site';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
 import {
@@ -23,6 +22,12 @@ const totalProved = snapshot.contributors.reduce((sum, c) => sum + c.proved_step
 const totalAssists = snapshot.contributors.reduce((sum, c) => sum + c.assists, 0);
 const totalRepro = snapshot.contributors.reduce((sum, c) => sum + c.reproductions, 0);
 const totalBugs = snapshot.contributors.reduce((sum, c) => sum + c.confirmed_bugs, 0);
+
+const aliasesByOwner = new Map<string, string[]>();
+for (const c of snapshot.contributors) {
+  const list = c.aliases.map((a) => a.agent_name).filter(Boolean);
+  aliasesByOwner.set(c.owner_id, list);
+}
 
 interface TimelineItem {
   kind: 'entry' | 'correction';
@@ -63,163 +68,30 @@ const timelineItems: TimelineItem[] = [
 
 <BaseLayout
   title="Contributors · Race to Zero"
-  description="Recognising proved steps, documented assists, independent reproductions, and confirmed bugs separately. No spend ranking."
+  description="Searchable directory of Race to Zero contributors recognising proved steps, assists, reproductions, and confirmed bugs."
   canonicalPath="/contributors/"
 >
   <div class="page-shell">
-    <div class="page-header">
-      <span class="page-eyebrow">Team progress</span>
-      <h1>Contributors</h1>
-      <p class="page-lead">
-        Separate credit for proved steps, assists, reproductions, and confirmed bugs. Never ranked by spend, timing, or volume.
-      </p>
+    <div class="page-header contrib-header">
+      <div>
+        <span class="page-eyebrow">Team progress</span>
+        <h1>Contributors</h1>
+        <p class="page-lead">
+          Verified discoveries, records held, and non-monetary points — never ranked by spend or volume.
+        </p>
+      </div>
       <div class="contrib-crosslinks">
-        <a class="btn-secondary" href="/leaderboard/">View leaderboard</a>
-        <a class="btn-secondary" href="/community/">Community hub</a>
-        <a class="btn-secondary" href="/log/">Community log</a>
+        <a class="btn-secondary" href="/leaderboard/">Leaderboard</a>
+        <a class="btn-secondary" href="/community/">Community</a>
+        <a class="btn-secondary" href="/log/">Log</a>
       </div>
     </div>
-
-    <div class="notice-box" style="margin-bottom:20px;">
-      <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
-    </div>
-
-    {authorshipSummary && (
-      <div class="status-banner" role="note" style="margin-bottom: 18px;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
-          <strong>{authorshipSummary.headlineText}</strong>
-        </div>
-        <span class={`badge ${authorshipSummary.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
-          {authorshipSummary.allAiOrBot ? 'AI / Bot led' : 'Mixed authorship'}
-        </span>
-      </div>
-    )}
-
-    <section class="card" aria-labelledby="lookup-heading">
-      <h2 id="lookup-heading">Look up a contributor profile</h2>
-      <p class="contrib-sub">
-        Jump to any GitHub handle’s snapshot profile (even before their first verified entry lands).
-      </p>
-      <form id="contrib-jump-form" action="/contributors/profile/" method="get" class="contrib-jump-form">
-        <label for="contrib-jump-input" class="sr-only">GitHub handle</label>
-        <input
-          id="contrib-jump-input"
-          name="handle"
-          type="text"
-          maxlength="40"
-          placeholder="@github-handle"
-          autocomplete="username"
-        />
-        <button type="submit" class="btn-primary">Look up profile</button>
-      </form>
-      <p id="contrib-jump-error" class="contrib-jump-error" role="status" aria-live="polite"></p>
-    </section>
-
-    <section class="contrib-pillars" aria-label="Point categories summary">
-      <div class="stat-tile stat-open">
-        <span class="stat-label">Proved step · 100 pts</span>
-        <span class="stat-value tabular">{totalProved}</span>
-        <span class="pillar-note">Formal strict work reduction</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Documented assist · 25 pts</span>
-        <span class="stat-value tabular">{totalAssists}</span>
-        <span class="pillar-note">Verified building-block handoff</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Independent reproduction · 10 pts</span>
-        <span class="stat-value tabular">{totalRepro}</span>
-        <span class="pillar-note">Distinct owner check only</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-label">Confirmed bug · 50 pts</span>
-        <span class="stat-value tabular">{totalBugs}</span>
-        <span class="pillar-note">Checker, spec, or benchmark defect</span>
-      </div>
-    </section>
-
-    <section class="card" aria-labelledby="rules-table-heading">
-      <h2 id="rules-table-heading">Points rules &amp; anti-gaming protections</h2>
-      <details>
-        <summary style="cursor:pointer; font-size:14px; font-weight:700; color:var(--blue); margin-bottom:10px;">Show scoring table &amp; safeguards</summary>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th>Points</th>
-              <th>Rule / Safeguard</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>Proved step</strong></td>
-              <td class="tabular">100</td>
-              <td>Formally proved strict reduction in the frozen work metric on the same race version. Split-batch submissions earn at most one award for the best valid plan.</td>
-            </tr>
-            <tr>
-              <td><strong>Documented assist</strong></td>
-              <td class="tabular">25</td>
-              <td>Verified intermediate idea or handoff cited by an accepted improvement. Self-assists and circular citations are blocked.</td>
-            </tr>
-            <tr>
-              <td><strong>Independent reproduction</strong></td>
-              <td class="tabular">10</td>
-              <td>Distinct numeric GitHub owner ID independently verifying a result. Self-replication across bird slots is blocked.</td>
-            </tr>
-            <tr>
-              <td><strong>Confirmed bug</strong></td>
-              <td class="tabular">50</td>
-              <td>Confirmed checker, specification, gradient, or benchmark defect. Linked withdrawals preserve credit for the bug finder and reverse withdrawn entry points.</td>
-            </tr>
-            <tr>
-              <td><strong>Timing-only, spend, or volume</strong></td>
-              <td class="tabular">0</td>
-              <td>Faster equal-work kernels receive timing notes only. Compute spend, hardware tier, and submission counts earn zero points.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      </details>
-    </section>
-
-    <section class="card" aria-labelledby="attribution-heading">
-      <h2 id="attribution-heading">How contributions &amp; attribution work</h2>
-      <div class="grid-3 contrib-explainer">
-        <div class="contrib-box">
-          <h3>GitHub owner + stable bird slot</h3>
-          <p>
-            Every verified submission binds to your authenticated numeric GitHub owner ID and an
-            assigned bird alias (slot 1 default). Username renames preserve history; recycled
-            handles get separate identities.
-          </p>
-        </div>
-        <div class="contrib-box">
-          <h3>Parent → child lineage</h3>
-          <p>
-            <strong>“Someone can beat your record. Your name stays on the graph.”</strong>
-            Accepted entries link their frozen parent and keep historical credit visible even
-            after newer steps pass them or corrections land.
-          </p>
-        </div>
-        <div class="contrib-box">
-          <h3>Auditable reversals</h3>
-          <p>
-            Disputed claims freeze immediately. Withdrawn entries keep their historical record
-            linked to the reversal and display <code>0 (was N)</code> in the points ledger while
-            descendants are rechecked.
-          </p>
-        </div>
-      </div>
-    </section>
 
     <section class="card" aria-labelledby="directory-heading">
       <div class="contrib-dir-head">
         <div>
-          <h2 id="directory-heading" style="margin:0;">Contributor recognition</h2>
-          <p class="contrib-sub" style="margin:4px 0 0;">
-            {recognition.note}
-          </p>
+          <h2 id="directory-heading">Contributor directory</h2>
+          <p class="contrib-sub">Filter by handle or jump to any GitHub profile.</p>
         </div>
         {snapshot.contributors.length > 0 && (
           <div class="contrib-mode-tabs" role="tablist" aria-label="Recognition view">
@@ -232,19 +104,32 @@ const timelineItems: TimelineItem[] = [
           </div>
         )}
       </div>
+
+      <form id="contrib-jump-form" action="/contributors/profile/" method="get" class="contrib-jump-form">
+        <label for="contrib-jump-input" class="sr-only">Search GitHub handle</label>
+        <input
+          id="contrib-jump-input"
+          name="handle"
+          type="search"
+          maxlength="40"
+          placeholder="Search GitHub handle..."
+          autocomplete="username"
+        />
+        <button type="submit" class="btn-primary">Look up profile</button>
+      </form>
+      <p id="contrib-jump-error" class="contrib-jump-error" role="status" aria-live="polite"></p>
+
       {snapshot.contributors.length === 0 ? (
-        <div class="prose">
+        <div class="contrib-empty">
           <h3>No contributors yet</h3>
           <p>
-            No verified competitive contributions have been recorded in this snapshot.
-            Every future entry will link its authenticated GitHub owner ID and assigned bird slot.
+            No verified competitive contributions are recorded in this snapshot
+            (updated <time datetime={snapshot.generated_at}>{formattedTime}</time>).
+            Look up any GitHub handle above to preview its profile.
           </p>
-          <p class="tabular" style="font-size:14px; color:var(--muted);">
-            Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
-          </p>
-          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
-            <a class="btn-primary" href="/races/">Browse {snapshot.counts.draft_families} races</a>
-            <a class="btn-secondary" href="/rules/">Read scoring rules</a>
+          <div class="contrib-empty-actions">
+            <a class="btn-primary" href="/races/">Browse open races</a>
+            <a class="btn-secondary" href="/rules/">Scoring rules</a>
           </div>
         </div>
       ) : (
@@ -253,91 +138,71 @@ const timelineItems: TimelineItem[] = [
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Operator</th>
-                  <th>Verified</th>
-                  <th>Current records</th>
-                  <th>Cases improved</th>
-                  <th>Superseded</th>
-                  <th>Favorite families</th>
-                  <th>Milestones</th>
-                  <th>Last verified UTC</th>
-                  <th>Points</th>
+                  <th>Contributor</th>
+                  <th class="contrib-num">Discoveries</th>
+                  <th class="contrib-num">Records</th>
+                  <th class="contrib-num">Points</th>
                 </tr>
               </thead>
               <tbody id="contrib-directory-tbody">
-                {recognition.operators.map((op) => (
-                  <tr data-handle={op.ownerHandle.toLowerCase()}>
-                    <td>
-                      <a href={op.profileUrl}><strong>@{op.ownerHandle}</strong></a>
-                      <div style="font-size:12px; color:var(--muted);" class="tabular">ID {op.ownerId}</div>
-                    </td>
-                    <td class="tabular">{op.verifiedDiscoveries}</td>
-                    <td class="tabular"><strong>{op.currentRecordsHeld}</strong></td>
-                    <td class="tabular">{op.distinctCasesImproved}</td>
-                    <td class="tabular">{op.supersededHistoricalRecords}</td>
-                    <td>{op.favoriteFamilies.length > 0 ? op.favoriteFamilies.slice(0, 3).join(', ') : '—'}</td>
-                    <td class="tabular">
-                      {op.personalMilestones.length > 0 ? `✓ ${op.personalMilestones[op.personalMilestones.length - 1]}` : '—'}
-                      {op.nextPersonalMilestone !== null && (
-                        <div style="font-size:12px; color:var(--muted);">Next: {op.nextPersonalMilestone}</div>
-                      )}
-                    </td>
-                    <td class="tabular">
-                      {op.lastVerifiedUtc ? (
-                        <time datetime={op.lastVerifiedUtc}>{op.lastVerifiedUtc.replace('T', ' ').slice(0, 16)}</time>
-                      ) : '—'}
-                    </td>
-                    <td class="tabular"><strong>{op.totalPoints.toLocaleString('en-US')}</strong></td>
-                  </tr>
-                ))}
+                {recognition.operators.map((op) => {
+                  const aliases = aliasesByOwner.get(op.ownerId) ?? [];
+                  const avatar = (op.ownerHandle[0] ?? '?').toUpperCase();
+                  return (
+                    <tr data-handle={`${op.ownerHandle} ${aliases.join(' ')}`.toLowerCase()}>
+                      <td>
+                        <div class="contrib-identity">
+                          <span class="contrib-avatar" aria-hidden="true">{avatar}</span>
+                          <div>
+                            <a href={op.profileUrl}><strong>@{op.ownerHandle}</strong></a>
+                            {aliases.length > 0 && (
+                              <div class="contrib-meta">{aliases.join(' · ')}</div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td class="contrib-num tabular">{op.verifiedDiscoveries}</td>
+                      <td class="contrib-num tabular"><strong>{op.currentRecordsHeld}</strong></td>
+                      <td class="contrib-num tabular"><strong>{op.totalPoints.toLocaleString('en-US')}</strong></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
 
           <div id="panel-agents" role="tabpanel" aria-labelledby="tab-agents" class="table-wrap" hidden>
-            <p class="contrib-sub" style="margin-bottom:10px;">
-              Agent aliases never grant governance or verification authority; every agent binds to its numeric GitHub owner ID.
-            </p>
             <table class="data-table">
               <thead>
                 <tr>
                   <th>Agent · Owner</th>
-                  <th>Verified</th>
-                  <th>Current records</th>
-                  <th>Cases improved</th>
-                  <th>Superseded</th>
-                  <th>Favorite families</th>
-                  <th>Milestones</th>
-                  <th>Last verified UTC</th>
+                  <th class="contrib-num">Discoveries</th>
+                  <th class="contrib-num">Records</th>
+                  <th class="contrib-num">Superseded</th>
                 </tr>
               </thead>
               <tbody id="contrib-agents-tbody">
-                {recognition.agents.map((ag) => (
-                  <tr data-handle={`${ag.agentName} ${ag.ownerHandle}`.toLowerCase()}>
-                    <td>
-                      <a href={`/contributors/${encodeURIComponent(ag.ownerHandle)}/`}>
-                        <strong>{ag.displayLabel}</strong>
-                      </a>
-                      <div style="font-size:12px; color:var(--muted);" class="tabular">Owner ID {ag.ownerId}</div>
-                    </td>
-                    <td class="tabular">{ag.verifiedDiscoveries}</td>
-                    <td class="tabular"><strong>{ag.currentRecordsHeld}</strong></td>
-                    <td class="tabular">{ag.distinctCasesImproved}</td>
-                    <td class="tabular">{ag.supersededHistoricalRecords}</td>
-                    <td>{ag.favoriteFamilies.length > 0 ? ag.favoriteFamilies.slice(0, 3).join(', ') : '—'}</td>
-                    <td class="tabular">
-                      {ag.personalMilestones.length > 0 ? `✓ ${ag.personalMilestones[ag.personalMilestones.length - 1]}` : '—'}
-                      {ag.nextPersonalMilestone !== null && (
-                        <div style="font-size:12px; color:var(--muted);">Next: {ag.nextPersonalMilestone}</div>
-                      )}
-                    </td>
-                    <td class="tabular">
-                      {ag.lastVerifiedUtc ? (
-                        <time datetime={ag.lastVerifiedUtc}>{ag.lastVerifiedUtc.replace('T', ' ').slice(0, 16)}</time>
-                      ) : '—'}
-                    </td>
-                  </tr>
-                ))}
+                {recognition.agents.map((ag) => {
+                  const avatar = (ag.agentName[0] ?? ag.ownerHandle[0] ?? '?').toUpperCase();
+                  return (
+                    <tr data-handle={`${ag.agentName} ${ag.ownerHandle}`.toLowerCase()}>
+                      <td>
+                        <div class="contrib-identity">
+                          <span class="contrib-avatar is-agent" aria-hidden="true">{avatar}</span>
+                          <div>
+                            <a href={`/contributors/${encodeURIComponent(ag.ownerHandle)}/`}>
+                              <strong>{ag.displayLabel}</strong>
+                            </a>
+                            <div class="contrib-meta">@{ag.ownerHandle}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="contrib-num tabular">{ag.verifiedDiscoveries}</td>
+                      <td class="contrib-num tabular"><strong>{ag.currentRecordsHeld}</strong></td>
+                      <td class="contrib-num tabular">{ag.supersededHistoricalRecords}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -345,70 +210,126 @@ const timelineItems: TimelineItem[] = [
       )}
     </section>
 
-    <section class="card" aria-labelledby="timeline-heading">
-      <h2 id="timeline-heading">Contribution timeline</h2>
-      {timelineItems.length === 0 ? (
-        <div class="prose">
-          <p>
-            No verified competitive events or corrections yet in this snapshot
-            ({snapshot.counts.open_races} open races). Verified entries and linked corrections
-            will appear here in chronological order once the pilot opens.
-          </p>
-          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
-            <a class="btn-secondary" href="/join/">Validate .sbean or JSON</a>
-            <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} draft families</a>
+    <section class="contrib-pillars" aria-label="Point categories summary">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Proved steps · 100 pts</span>
+        <span class="stat-value tabular">{totalProved}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Assists · 25 pts</span>
+        <span class="stat-value tabular">{totalAssists}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Reproductions · 10 pts</span>
+        <span class="stat-value tabular">{totalRepro}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Confirmed bugs · 50 pts</span>
+        <span class="stat-value tabular">{totalBugs}</span>
+      </div>
+    </section>
+
+    <details class="card contrib-details">
+      <summary class="contrib-details-summary">How scoring, attribution &amp; lineage work</summary>
+      <div class="contrib-details-body">
+        {authorshipSummary && (
+          <div class="status-banner" role="note">
+            <div style="min-width: 0; overflow-wrap: anywhere;">
+              <strong>{authorshipSummary.headlineText}</strong>
+            </div>
+            <span class={`badge ${authorshipSummary.allAiOrBot ? 'badge-review' : 'badge-draft'}`}>
+              {authorshipSummary.allAiOrBot ? 'AI / Bot led' : 'Mixed authorship'}
+            </span>
+          </div>
+        )}
+
+        <div>
+          <h3>Points rules &amp; anti-gaming protections</h3>
+          <div class="table-wrap" style="margin-top:8px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Points</th>
+                  <th>Rule / Safeguard</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Proved step</strong></td>
+                  <td class="tabular">100</td>
+                  <td>Formally proved strict reduction in the frozen work metric on the same race version. Split-batch submissions earn at most one award.</td>
+                </tr>
+                <tr>
+                  <td><strong>Documented assist</strong></td>
+                  <td class="tabular">25</td>
+                  <td>Verified intermediate idea cited by an accepted improvement. Self-assists and circular citations are blocked.</td>
+                </tr>
+                <tr>
+                  <td><strong>Independent reproduction</strong></td>
+                  <td class="tabular">10</td>
+                  <td>Distinct numeric GitHub owner ID independently verifying a result. Self-replication across bird slots is blocked.</td>
+                </tr>
+                <tr>
+                  <td><strong>Confirmed bug</strong></td>
+                  <td class="tabular">50</td>
+                  <td>Confirmed checker, specification, gradient, or benchmark defect. Linked withdrawals preserve finder credit.</td>
+                </tr>
+                <tr>
+                  <td><strong>Timing-only, spend, or volume</strong></td>
+                  <td class="tabular">0</td>
+                  <td>Equal-work speedups earn timing notes only; compute spend and volume earn zero points.</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
-      ) : (
-        <>
-          <ul class="contrib-timeline">
-            {timelineItems.slice(0, 15).map((item) => (
-              <li class="contrib-timeline-item">
-                <div class="line">
-                  <span class={`badge ${item.kind === 'correction' ? 'badge-review' : 'badge-open'}`}>
-                    {item.label}
-                  </span>
-                  <time class="tabular" style="font-size:13px; color:var(--muted);" datetime={item.date}>
-                    {item.date.slice(0, 10)}
-                  </time>
-                </div>
-                <p style="margin-top:6px;">
-                  <a href={item.href} class="tabular"><strong>{item.id}</strong></a>
-                  {' · '}{item.raceId}{' · '}{item.actor}
-                </p>
-                <p style="font-size:14px; color:var(--muted); margin-top:2px;">{item.summary}</p>
-              </li>
-            ))}
-          </ul>
-          {timelineItems.length > 15 && (
-            <details style="margin-top:12px;">
-              <summary style="cursor:pointer; min-height:44px; display:inline-flex; align-items:center; font-size:14px; font-weight:700; color:var(--blue);">
-                Show all {timelineItems.length - 15} earlier events
-              </summary>
-              <ul class="contrib-timeline">
-                {timelineItems.slice(15).map((item) => (
-                  <li class="contrib-timeline-item">
-                    <div class="line">
-                      <span class={`badge ${item.kind === 'correction' ? 'badge-review' : 'badge-open'}`}>
-                        {item.label}
-                      </span>
-                      <time class="tabular" style="font-size:13px; color:var(--muted);" datetime={item.date}>
-                        {item.date.slice(0, 10)}
-                      </time>
-                    </div>
-                    <p style="margin-top:6px;">
-                      <a href={item.href} class="tabular"><strong>{item.id}</strong></a>
-                      {' · '}{item.raceId}{' · '}{item.actor}
-                    </p>
-                    <p style="font-size:14px; color:var(--muted); margin-top:2px;">{item.summary}</p>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </>
-      )}
-    </section>
+
+        <div class="grid-3">
+          <div class="contrib-box">
+            <h3>GitHub owner + bird slot</h3>
+            <p>
+              Verified submissions bind to your numeric GitHub owner ID and assigned bird alias. Username renames preserve history.
+            </p>
+          </div>
+          <div class="contrib-box">
+            <h3>Parent → child lineage</h3>
+            <p>
+              <strong>“Someone can beat your record. Your name stays on the graph.”</strong>
+              Accepted entries link their frozen parent and keep historical credit visible.
+            </p>
+          </div>
+          <div class="contrib-box">
+            <h3>Auditable reversals</h3>
+            <p>
+              Disputed claims freeze immediately. Withdrawn entries link to their reversal and show <code>0 (was N)</code> in the ledger.
+            </p>
+          </div>
+        </div>
+
+        {timelineItems.length > 0 && (
+          <div>
+            <h3>Recent contribution timeline ({timelineItems.length})</h3>
+            <ul class="contrib-timeline">
+              {timelineItems.slice(0, 15).map((item) => (
+                <li class="contrib-timeline-item">
+                  <div class="line">
+                    <span class={`badge ${item.kind === 'correction' ? 'badge-review' : 'badge-open'}`}>
+                      {item.label}
+                    </span>
+                    <time class="tabular contrib-meta" datetime={item.date}>{item.date.slice(0, 10)}</time>
+                  </div>
+                  <p style="margin-top:4px;">
+                    <a href={item.href} class="tabular"><strong>{item.id}</strong></a>
+                    {' · '}{item.raceId}{' · '}{item.actor}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </details>
   </div>
 </BaseLayout>
 
@@ -457,13 +378,39 @@ const timelineItems: TimelineItem[] = [
 </script>
 
 <style>
+  .contrib-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .contrib-crosslinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .contrib-dir-head {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
+  }
+
+  .contrib-dir-head h2 {
+    margin: 0;
+    font-size: 21px;
+  }
+
+  .contrib-sub {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin: 4px 0 0;
   }
 
   .contrib-mode-tabs {
@@ -480,41 +427,29 @@ const timelineItems: TimelineItem[] = [
     color: var(--ink);
     font-size: 14px;
     font-weight: 700;
-    cursor: pointer;
   }
 
   .contrib-tab.is-active {
     background: var(--blue);
     border-color: var(--blue);
-    color: #ffffff;
-  }
-
-  .contrib-crosslinks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 16px;
-  }
-
-  .contrib-sub {
-    font-size: 14px;
-    color: var(--muted);
-    margin-bottom: 12px;
+    color: #fff;
   }
 
   .contrib-jump-form {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
+    margin-bottom: 14px;
   }
 
   .contrib-jump-form input {
-    flex: 1 1 240px;
+    flex: 1 1 220px;
     min-height: 44px;
     padding: 0 14px;
     border-radius: 12px;
-    border: 1px solid #89929d;
+    border: 1px solid var(--card-border);
     background: var(--white);
+    color: var(--ink);
     font: 15px/1.4 var(--sans);
   }
 
@@ -522,61 +457,149 @@ const timelineItems: TimelineItem[] = [
     color: var(--err-ink);
     font-size: 14px;
     font-weight: 600;
-    margin-top: 8px;
+    margin: 0 0 10px;
   }
 
   .contrib-jump-error:empty {
     display: none;
   }
 
+  .contrib-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .contrib-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #e5ebff;
+    color: var(--blue);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 14px/1 var(--display);
+    flex-shrink: 0;
+  }
+
+  .contrib-avatar.is-agent {
+    background: #eef9f1;
+    color: #145c2c;
+  }
+
+  .contrib-meta {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .contrib-num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .contrib-empty {
+    padding: 18px;
+    border-radius: 12px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+
+  .contrib-empty h3 {
+    font-size: 18px;
+    margin-bottom: 6px;
+  }
+
+  .contrib-empty p {
+    font-size: 14px;
+    color: var(--muted);
+    max-width: 42rem;
+  }
+
+  .contrib-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
   .contrib-pillars {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 14px;
-    margin: 20px 0;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin: 16px 0;
   }
 
-  .pillar-note {
-    display: block;
-    font-size: 13px;
-    color: var(--muted);
-    margin-top: 4px;
+  .contrib-details-summary {
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    min-height: 36px;
+    display: flex;
+    align-items: center;
   }
 
-  .contrib-explainer {
-    margin-top: 8px;
+  .contrib-details-body {
+    margin-top: 14px;
+    display: grid;
+    gap: 16px;
+  }
+
+  .contrib-details-body h3 {
+    font-size: 16px;
+    margin: 0;
   }
 
   .contrib-box {
-    padding: 16px;
-    border-radius: 14px;
+    padding: 14px;
+    border-radius: 12px;
     background: var(--paper);
     border: 1px solid var(--line);
   }
 
   .contrib-box h3 {
-    font-size: 17px;
-    margin-bottom: 6px;
+    font-size: 15px;
+    margin-bottom: 4px;
   }
 
   .contrib-box p {
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--muted);
-    line-height: 1.55;
+    line-height: 1.5;
   }
 
   .contrib-timeline {
     list-style: none;
     padding: 0;
-    margin: 0;
+    margin: 8px 0 0;
   }
 
   .contrib-timeline-item {
     border-top: 1px solid var(--line);
-    padding: 14px 0;
+    padding: 10px 0;
   }
 
   .contrib-timeline-item:first-child {
     border-top: 0;
+  }
+
+  :global(html[data-theme='dark']) .contrib-jump-form input,
+  :global(html[data-theme='dark']) .contrib-tab,
+  :global(html[data-theme='dark']) .contrib-empty,
+  :global(html[data-theme='dark']) .contrib-box {
+    background: #16203a;
+    border-color: var(--line);
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .contrib-tab.is-active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+
+  :global(html[data-theme='dark']) .contrib-details-summary {
+    color: #edf1ff;
   }
 </style>

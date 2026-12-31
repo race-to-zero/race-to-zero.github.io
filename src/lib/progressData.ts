@@ -417,7 +417,7 @@ function derivePrUrl(entry: EvidenceEntry): string | null {
 }
 
 function deriveEvidenceUrl(entryId: string): string {
-  return `/evidence/?entry=${encodeURIComponent(entryId)}`;
+  return `/entries/${encodeURIComponent(entryId)}/`;
 }
 
 function extractEntryCostForCase(entry: EvidenceEntry, cid: string): number | null {

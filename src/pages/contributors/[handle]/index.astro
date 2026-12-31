@@ -4,7 +4,6 @@
 
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ShareCard from '../../../components/ShareCard.astro';
-import { PARTICIPATION_FULL_NOTICE } from '../../../config/site';
 import rawSnapshot from '../../../data/snapshot.json';
 import type { ContributorProfile, SnapshotV1 } from '../../../types/snapshot';
 import { formatContributorSummary } from '../../../lib/attribution';
@@ -33,7 +32,6 @@ const snapshot = rawSnapshot as unknown as SnapshotV1;
 const avatarChar = (contributor.owner_handle[0] ?? '?').toUpperCase();
 const githubUrl = `https://github.com/${encodeURIComponent(contributor.owner_handle)}`;
 
-// Category active points breakdown (matching exact Race to Zero weights)
 const provedPts = contributor.proved_steps * 100;
 const assistPts = contributor.assists * 25;
 const reproPts = contributor.reproductions * 10;
@@ -43,11 +41,11 @@ const breakdownTotal = provedPts + assistPts + reproPts + bugPts;
 const segments = [
   { key: 'proved', label: 'Proved steps', count: contributor.proved_steps, pts: provedPts, color: '#304BFF' },
   { key: 'assist', label: 'Assists', count: contributor.assists, pts: assistPts, color: '#00977F' },
-  { key: 'repro', label: 'Independent reproductions', count: contributor.reproductions, pts: reproPts, color: '#5C4BD9' },
+  { key: 'repro', label: 'Reproductions', count: contributor.reproductions, pts: reproPts, color: '#5C4BD9' },
   { key: 'bug', label: 'Confirmed bugs', count: contributor.confirmed_bugs, pts: bugPts, color: '#C97A00' },
 ];
 
-// Build 12-week (84-day) verified activity grid anchored to snapshot.generated_at UTC date
+// 12-week (84-day) verified activity grid anchored to snapshot.generated_at UTC date
 const anchorDate = new Date(snapshot.generated_at || Date.now());
 const anchorUtcMs = Date.UTC(
   anchorDate.getUTCFullYear(),
@@ -84,15 +82,10 @@ function cellFill(count: number): string {
   return '#304BFF';
 }
 
-// Races participated / improved from verified awards
 const raceMap = new Map<string, { raceId: string; awards: number; entryIds: string[] }>();
 for (const award of contributor.awards) {
   if (award.status === 'reversed') continue;
-  const existing = raceMap.get(award.race_id) ?? {
-    raceId: award.race_id,
-    awards: 0,
-    entryIds: [],
-  };
+  const existing = raceMap.get(award.race_id) ?? { raceId: award.race_id, awards: 0, entryIds: [] };
   existing.awards++;
   if (award.entry_id && !existing.entryIds.includes(award.entry_id)) {
     existing.entryIds.push(award.entry_id);
@@ -111,6 +104,7 @@ const eligibleOwnerEntries = getEligibleVerifiedEntries(snapshot)
   .filter((e) => e.owner_id === contributor.owner_id)
   .slice()
   .sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at));
+
 const refCostByKey = new Map<string, number>();
 for (const r of snapshot.open_races) {
   for (const [cid, inc] of Object.entries(r.case_incumbents ?? {})) {
@@ -119,6 +113,24 @@ for (const r of snapshot.open_races) {
     }
   }
 }
+
+const enrichedEntries = eligibleOwnerEntries.map((e) => {
+  const refCost = e.case_id ? refCostByKey.get(`${e.race_id}|${e.spec_version}|${e.case_id}`) ?? null : null;
+  const baseCost =
+    refCost ?? (e.case_id && e.case_baseline_cost != null ? e.case_baseline_cost : e.baseline_cost);
+  const savedPct =
+    baseCost && baseCost > 0 && e.work_cost !== null
+      ? ((baseCost - e.work_cost) * 100) / baseCost
+      : null;
+  return { entry: e, baseCost, savedPct };
+});
+
+const topImprovements = enrichedEntries
+  .filter((x) => x.savedPct !== null && x.savedPct > 0)
+  .slice()
+  .sort((a, b) => (b.savedPct ?? 0) - (a.savedPct ?? 0))
+  .slice(0, 5);
+
 const cumCurvePoints = eligibleOwnerEntries
   .slice()
   .reverse()
@@ -131,11 +143,13 @@ const nextPersonalLabel =
   operatorStats?.nextPersonalMilestone != null
     ? `Next: ${operatorStats.nextPersonalMilestone} verified`
     : 'Top milestone reached';
+const RECENT_PAGE_SIZE = 10;
+const recentTotalPages = Math.max(1, Math.ceil(enrichedEntries.length / RECENT_PAGE_SIZE));
 ---
 
 <BaseLayout
   title={`@${contributor.owner_handle} · Contributors · Race to Zero`}
-  description={`Verified contribution categories, 12-week activity, and points ledger for @${contributor.owner_handle}.`}
+  description={`Verified discoveries, records, activity graph, and points ledger for @${contributor.owner_handle}.`}
   canonicalPath={`/contributors/${encodeURIComponent(contributor.owner_handle)}/`}
 >
   <div class="page-shell cp-wrap">
@@ -145,425 +159,538 @@ const nextPersonalLabel =
       <span>@{contributor.owner_handle}</span>
     </nav>
 
+    <!-- 1. Identity & points -->
     <div class="card cp-hero">
       <div class="cp-avatar" aria-hidden="true">{avatarChar}</div>
       <div class="cp-hero-body">
-        <span class="page-eyebrow">Contributor profile</span>
+        <span class="page-eyebrow">Contributor</span>
         <h1>{contributorSummary.primaryLabel}</h1>
-        <p class="cp-meta">
+        <div class="cp-meta-row">
           <a href={githubUrl} rel="noreferrer" class="cp-gh-link">
-            GitHub profile{' '}
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 9L9 3M4 3h5v5" />
-            </svg>
+            GitHub @{contributor.owner_handle}
           </a>
-          {' · '}
-          Owner ID <code class="tabular">{contributor.owner_id}</code>
-        </p>
-        <div class="cp-slots" aria-label="Attribution and agent slots">
-          {contributorSummary.breakdownLines.length > 0 ? (
-            contributorSummary.breakdownLines.map((line) => (
-              <span class="badge badge-review">{line}</span>
-            ))
-          ) : (
-            <span class="badge badge-draft">
-              @{contributor.owner_handle} · No verified awards yet
-            </span>
-          )}
+          <span class="badge badge-draft">{contributorSummary.authorshipBadge}</span>
+          {contributorSummary.breakdownLines.slice(0, 2).map((line) => (
+            <span class="badge badge-review">{line}</span>
+          ))}
         </div>
       </div>
       <div class="cp-total-box">
-        <span class="cp-total-label">Total points (non-monetary)</span>
-        <strong class="cp-total-val tabular">{contributor.total_points}</strong>
+        <span class="cp-total-label">Points (non-monetary)</span>
+        <strong class="cp-total-val tabular">{contributor.total_points.toLocaleString('en-US')}</strong>
       </div>
     </div>
 
-    <div class="notice-box cp-notice">
-      <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
-    </div>
-
-    <div class="stat-strip">
+    <!-- 2. Discoveries & current records -->
+    <div class="stat-strip cp-stats">
       <div class="stat-tile stat-open">
         <span class="stat-label">Verified discoveries</span>
         <span class="stat-value tabular">{operatorStats?.verifiedDiscoveries ?? contributor.proved_steps}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Current records held</span>
+        <span class="stat-label">Current records</span>
         <span class="stat-value tabular">{operatorStats?.currentRecordsHeld ?? 0}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Distinct cases improved</span>
+        <span class="stat-label">Cases improved</span>
         <span class="stat-value tabular">{operatorStats?.distinctCasesImproved ?? 0}</span>
       </div>
       <div class="stat-tile">
         <span class="stat-label">Superseded (on graph)</span>
         <span class="stat-value tabular">{operatorStats?.supersededHistoricalRecords ?? 0}</span>
       </div>
-      <div class="stat-tile">
-        <span class="stat-label">Total points (non-monetary)</span>
-        <span class="stat-value tabular">{contributor.total_points.toLocaleString('en-US')}</span>
-      </div>
     </div>
 
-    <section class="card" style="margin-bottom:20px;" aria-labelledby="personal-milestones-heading">
-      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
-        <h2 id="personal-milestones-heading" style="margin:0;">Personal milestones &amp; agent slots</h2>
-        <span class="badge badge-review">{nextPersonalLabel}</span>
+    <!-- 3. Activity graph -->
+    <section class="card cp-section" aria-labelledby="activity-heading">
+      <div class="cp-section-head">
+        <h2 id="activity-heading">12-week activity</h2>
+        <span class="cp-sub tabular">{activeDays} active day{activeDays === 1 ? '' : 's'}</span>
       </div>
-      <div class="cp-mile-row">
-        {PERSONAL_MILESTONES.map((m) => {
-          const hit = (operatorStats?.personalMilestones ?? []).includes(m);
-          return (
-            <span class={`cp-mile-pill tabular${hit ? ' is-hit' : ''}`}>
-              {hit ? '✓' : '○'} {m}
-            </span>
-          );
-        })}
+      <div class="cp-grid-wrap">
+        <svg
+          viewBox="0 0 216 126"
+          role="img"
+          aria-label={`12-week verified activity grid showing ${activeDays} active days`}
+          class="cp-activity-svg"
+        >
+          {gridCells.map((cell) => (
+            <rect
+              x={cell.col * 18 + 2}
+              y={cell.row * 18 + 2}
+              width="14"
+              height="14"
+              rx="3"
+              fill={cellFill(cell.count)}
+            >
+              <title>{cell.date}: {cell.count} verified award(s)</title>
+            </rect>
+          ))}
+        </svg>
       </div>
-      {operatorStats && operatorStats.favoriteFamilies.length > 0 && (
-        <p class="cp-sub" style="margin:10px 0 0;">
-          <strong>Favorite families:</strong> {operatorStats.favoriteFamilies.join(', ')}
-        </p>
-      )}
-      {operatorAgents.length > 0 && (
-        <div class="table-wrap" style="margin-top:12px;">
+      <div class="cp-activity-legend">
+        <span>0</span>
+        <i style="background:#E8EDF7" aria-hidden="true"></i>
+        <i style="background:#A9B8FF" aria-hidden="true"></i>
+        <i style="background:#667BFF" aria-hidden="true"></i>
+        <i style="background:#304BFF" aria-hidden="true"></i>
+        <span>3+</span>
+      </div>
+    </section>
+
+    <!-- 4. Top improvements -->
+    {topImprovements.length > 0 && (
+      <section class="card cp-section" aria-labelledby="top-imp-heading">
+        <h2 id="top-imp-heading">Top improvements</h2>
+        <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Agent slot</th>
-                <th>Verified</th>
-                <th>Current records</th>
-                <th>Superseded</th>
-                <th>Last verified UTC</th>
+                <th>Race / Case</th>
+                <th class="cp-num">Cost</th>
+                <th class="cp-num">Improvement</th>
+                <th>Entry</th>
               </tr>
             </thead>
             <tbody>
-              {operatorAgents.map((ag) => (
+              {topImprovements.map(({ entry: e, baseCost, savedPct }) => (
                 <tr>
-                  <td><strong>{ag.displayLabel}</strong></td>
-                  <td class="tabular">{ag.verifiedDiscoveries}</td>
-                  <td class="tabular">{ag.currentRecordsHeld}</td>
-                  <td class="tabular">{ag.supersededHistoricalRecords}</td>
-                  <td class="tabular">{ag.lastVerifiedUtc ? ag.lastVerifiedUtc.replace('T', ' ').slice(0, 16) : '—'}</td>
+                  <td class="tabular">
+                    <a href={`/races/${encodeURIComponent(e.race_id)}/`}><strong>{e.race_id}</strong></a>
+                    {e.case_id ? ` · ${e.case_id}` : ''}
+                  </td>
+                  <td class="cp-num tabular">
+                    {e.work_cost !== null ? e.work_cost.toLocaleString('en-US') : '—'}
+                    {baseCost !== null ? <span class="cp-muted"> / {baseCost.toLocaleString('en-US')}</span> : null}
+                  </td>
+                  <td class="cp-num tabular cp-gain"><strong>−{savedPct!.toFixed(1)}%</strong></td>
+                  <td class="tabular"><a href={`/entries/${encodeURIComponent(e.id)}/`}>{e.id}</a></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      )}
-    </section>
+      </section>
+    )}
 
-    <div class="card" style="margin-bottom:20px;">
-      <h2>Verified discovery timeline (<span class="tabular">{eligibleOwnerEntries.length}</span>)</h2>
-      {eligibleOwnerEntries.length === 0 ? (
+    <!-- 5. Recent contributions (paginated) -->
+    <section class="card cp-section" aria-labelledby="recent-heading">
+      <div class="cp-section-head">
+        <h2 id="recent-heading">Recent contributions</h2>
+        <span class="cp-sub tabular">{enrichedEntries.length} verified</span>
+      </div>
+      {enrichedEntries.length === 0 ? (
         <p class="cp-sub">No verified discovery entries recorded in this snapshot.</p>
       ) : (
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>UTC</th>
-                <th>Race / Case</th>
-                <th>Agent</th>
-                <th>Cost</th>
-                <th>vs Shipped Ref</th>
-                <th>Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {eligibleOwnerEntries.slice(0, 25).map((e) => {
-                const refCost = e.case_id ? refCostByKey.get(`${e.race_id}|${e.spec_version}|${e.case_id}`) ?? null : null;
-                const savedPct =
-                  refCost && refCost > 0 && e.work_cost !== null
-                    ? ((refCost - e.work_cost) * 100) / refCost
-                    : null;
-                return (
-                  <tr>
-                    <td class="tabular"><time datetime={e.recorded_at}>{e.recorded_at.replace('T', ' ').slice(0, 16)}</time></td>
+        <>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Race / Case</th>
+                  <th class="cp-num">Cost</th>
+                  <th class="cp-num">Saved</th>
+                  <th>Entry</th>
+                </tr>
+              </thead>
+              <tbody id="cp-recent-tbody">
+                {enrichedEntries.map(({ entry: e, savedPct }, idx) => (
+                  <tr data-cp-idx={idx} hidden={idx >= RECENT_PAGE_SIZE}>
+                    <td class="tabular"><time datetime={e.recorded_at}>{e.recorded_at.slice(0, 10)}</time></td>
                     <td class="tabular">
                       <a href={`/races/${encodeURIComponent(e.race_id)}/`}><strong>{e.race_id}</strong></a>
                       {e.case_id ? ` · ${e.case_id}` : ''}
                     </td>
-                    <td>{e.agent_name || e.authorship_mode || 'Contributor'}</td>
-                    <td class="tabular">{e.work_cost !== null ? e.work_cost.toLocaleString('en-US') : '—'}</td>
-                    <td class="tabular">{savedPct !== null ? `${savedPct >= 0 ? '+' : ''}${savedPct.toFixed(1)}%` : '—'}</td>
+                    <td class="cp-num tabular">{e.work_cost !== null ? e.work_cost.toLocaleString('en-US') : '—'}</td>
+                    <td class="cp-num tabular">{savedPct !== null ? `${savedPct >= 0 ? '−' : '+'}${Math.abs(savedPct).toFixed(1)}%` : '—'}</td>
                     <td class="tabular"><a href={`/entries/${encodeURIComponent(e.id)}/`}>{e.id}</a></td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {enrichedEntries.length > RECENT_PAGE_SIZE && (
+            <div class="cp-pager">
+              <button type="button" class="btn-secondary" id="cp-prev" disabled>← Prev</button>
+              <span class="cp-sub tabular" id="cp-page-info">Page 1 of {recentTotalPages}</span>
+              <button type="button" class="btn-secondary" id="cp-next">Next →</button>
+            </div>
+          )}
+        </>
       )}
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>Points breakdown</h2>
-      <p class="cp-sub">
-        Points are shown separately across all four verified categories. Spend, GPU timing, and submission volume earn zero points.
-      </p>
-      <div class="cp-bar" role="img" aria-label={`Points breakdown: ${provedPts} proved step points, ${assistPts} assist points, ${reproPts} reproduction points, ${bugPts} bug report points`}>
-        {breakdownTotal > 0 ? (
-          segments
-            .filter((s) => s.pts > 0)
-            .map((s) => (
+    <!-- Collapsed secondary panels -->
+    <details class="card cp-details">
+      <summary class="cp-details-summary">Full points ledger &amp; category breakdown</summary>
+      <div class="cp-details-body">
+        <div class="cp-bar" role="img" aria-label={`Points breakdown: ${provedPts} proved, ${assistPts} assist, ${reproPts} repro, ${bugPts} bug`}>
+          {breakdownTotal > 0 ? (
+            segments.filter((s) => s.pts > 0).map((s) => (
               <span
                 class="cp-bar-seg"
                 style={`width:${((s.pts / breakdownTotal) * 100).toFixed(2)}%; background:${s.color};`}
                 title={`${s.label}: ${s.pts} pts`}
               />
             ))
+          ) : (
+            <span class="cp-bar-empty">No active points yet</span>
+          )}
+        </div>
+        <ul class="cp-legend">
+          {segments.map((s) => (
+            <li>
+              <span class="cp-swatch" style={`background:${s.color};`} aria-hidden="true"></span>
+              <span class="tabular"><strong>{s.label}:</strong> {s.count} ({s.pts} pts)</span>
+            </li>
+          ))}
+        </ul>
+
+        {contributor.awards.length === 0 ? (
+          <p class="cp-sub">No point awards recorded in this snapshot.</p>
         ) : (
-          <span class="cp-bar-empty">No active points yet</span>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Race</th>
+                  <th>Category</th>
+                  <th>Points</th>
+                  <th>Status</th>
+                  <th>Reason</th>
+                  <th>Entry</th>
+                </tr>
+              </thead>
+              <tbody>
+                {contributor.awards.map((award) => (
+                  <tr>
+                    <td class="tabular"><time datetime={award.awarded_at}>{award.awarded_at.slice(0, 10)}</time></td>
+                    <td class="tabular"><a href={`/races/${encodeURIComponent(award.race_id)}/`}>{award.race_id}</a></td>
+                    <td>{award.kind.replace(/_/g, ' ')}</td>
+                    <td class="tabular">{award.status === 'reversed' ? `0 (was ${award.points})` : award.points}</td>
+                    <td>{award.status}</td>
+                    <td>{award.reason}</td>
+                    <td>
+                      {award.entry_id ? (
+                        <a href={`/entries/${encodeURIComponent(award.entry_id)}/`}>{award.entry_id}</a>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
-      <ul class="cp-legend">
-        {segments.map((s) => (
-          <li>
-            <span class="cp-swatch" style={`background:${s.color};`} aria-hidden="true"></span>
-            <span class="tabular">
-              <strong>{s.label}:</strong> {s.count} × ({s.pts} pts)
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    </details>
 
-    <div class="grid-2 cp-two-col">
-      <section class="card" aria-labelledby="activity-heading">
-        <h2 id="activity-heading">12-week verified activity</h2>
-        <p class="cp-sub tabular">
-          {activeDays} active day(s) in the 12 weeks ending {new Date(anchorUtcMs).toISOString().slice(0, 10)}.
-          Derived strictly from non-reversed awards.
+    <details class="card cp-details">
+      <summary class="cp-details-summary">Technical identity, agent slots &amp; milestones</summary>
+      <div class="cp-details-body">
+        <p class="cp-sub">
+          Internal numeric GitHub owner ID: <code class="tabular">{contributor.owner_id}</code> ·
+          {nextPersonalLabel}
         </p>
-        <div class="cp-grid-wrap">
-          <svg
-            viewBox="0 0 216 126"
-            role="img"
-            aria-label={`12-week verified activity grid showing ${activeDays} active days`}
-            class="cp-activity-svg"
-          >
-            {gridCells.map((cell) => (
-              <rect
-                x={cell.col * 18 + 2}
-                y={cell.row * 18 + 2}
-                width="14"
-                height="14"
-                rx="3"
-                fill={cellFill(cell.count)}
-              >
-                <title>{cell.date}: {cell.count} verified award(s)</title>
-              </rect>
-            ))}
-          </svg>
-        </div>
-        <div class="cp-activity-legend">
-          <span>0</span>
-          <i style="background:#E8EDF7" aria-hidden="true"></i>
-          <i style="background:#A9B8FF" aria-hidden="true"></i>
-          <i style="background:#667BFF" aria-hidden="true"></i>
-          <i style="background:#304BFF" aria-hidden="true"></i>
-          <span>3+</span>
-        </div>
-      </section>
 
-      <section class="card" aria-labelledby="races-heading">
-        <h2 id="races-heading">Races improved / participated</h2>
-        <p class="cp-quote">“Someone can beat your record. Your name stays on the graph.”</p>
-        {participatedRaces.length === 0 ? (
-          <p class="cp-sub">No active race awards in this snapshot.</p>
-        ) : (
-          <ul class="cp-race-list">
-            {participatedRaces.map((r) => (
-              <li>
-                <a href={`/races/${encodeURIComponent(r.raceId)}/`} class="tabular">
-                  <strong>{r.raceId}</strong>
-                </a>
-                <span class="tabular"> · {r.awards} active award(s)</span>
-                {r.entryIds.length > 0 && (
-                  <div class="cp-entry-links">
-                    {r.entryIds.map((eid) => (
-                      <a href={`/entries/${encodeURIComponent(eid)}/`} class="tabular">{eid}</a>
-                    ))}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+        <div class="cp-mile-row">
+          {PERSONAL_MILESTONES.map((m) => {
+            const hit = (operatorStats?.personalMilestones ?? []).includes(m);
+            return (
+              <span class={`cp-mile-pill tabular${hit ? ' is-hit' : ''}`}>
+                {hit ? '✓' : '○'} {m}
+              </span>
+            );
+          })}
+        </div>
+
+        {operatorStats && operatorStats.favoriteFamilies.length > 0 && (
+          <p class="cp-sub"><strong>Favorite families:</strong> {operatorStats.favoriteFamilies.join(', ')}</p>
         )}
-      </section>
-    </div>
 
-    <div class="card">
-      <h2>Contribution &amp; points ledger</h2>
-      {contributor.awards.length === 0 ? (
-        <p class="cp-sub">No point awards recorded in this snapshot.</p>
-      ) : (
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Race</th>
-                <th>Category</th>
-                <th>Points</th>
-                <th>Status</th>
-                <th>Reason</th>
-                <th>Entry</th>
-              </tr>
-            </thead>
-            <tbody>
-              {contributor.awards.map((award) => (
+        {operatorAgents.length > 0 && (
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
                 <tr>
-                  <td class="tabular"><time datetime={award.awarded_at}>{award.awarded_at.slice(0, 10)}</time></td>
-                  <td class="tabular"><a href={`/races/${encodeURIComponent(award.race_id)}/`}>{award.race_id}</a></td>
-                  <td>{award.kind.replace(/_/g, ' ')}</td>
-                  <td class="tabular">{award.status === 'reversed' ? `0 (was ${award.points})` : award.points}</td>
-                  <td>{award.status}</td>
-                  <td>{award.reason}</td>
-                  <td>
-                    {award.entry_id ? (
-                      <a href={`/entries/${encodeURIComponent(award.entry_id)}/`}>{award.entry_id}</a>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
+                  <th>Agent slot</th>
+                  <th>Verified</th>
+                  <th>Records</th>
+                  <th>Superseded</th>
+                  <th>Last verified UTC</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+              </thead>
+              <tbody>
+                {operatorAgents.map((ag) => (
+                  <tr>
+                    <td><strong>{ag.displayLabel}</strong></td>
+                    <td class="tabular">{ag.verifiedDiscoveries}</td>
+                    <td class="tabular">{ag.currentRecordsHeld}</td>
+                    <td class="tabular">{ag.supersededHistoricalRecords}</td>
+                    <td class="tabular">{ag.lastVerifiedUtc ? ag.lastVerifiedUtc.replace('T', ' ').slice(0, 16) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-    <div class="card">
-      <h2>Share card (1200 × 630)</h2>
-      <p class="cp-sub" style="margin-bottom:14px;">
-        Pure XML-escaped SVG card generated from this verified snapshot. Downloads stay local.
-      </p>
-      <ShareCard
-        downloadName={`race-to-zero-contributor-${contributor.owner_handle}`}
-        input={{
-          raceId: 'PROFILE',
-          raceTitle: `@${contributor.owner_handle} verified record`,
-          specVersion: 1,
-          workUnit: 'non-monetary points',
-          baselineCost: null,
-          newCost: null,
-          agentName: primaryAlias,
-          ownerHandle: contributor.owner_handle,
-          decisionLabel: `${contributor.total_points} pts`,
-          highlightedStep: summaryStep,
-          recordedAt: contributor.last_active_at || snapshot.generated_at,
-          entryId: `owner-${contributor.owner_id}`,
-          currentRecordLabel: `${operatorStats?.verifiedDiscoveries ?? contributor.proved_steps} verified`,
-          curvePoints: cumCurvePoints,
-          achievedMilestones: achievedPersonalLabels,
-          nextTargetLabel: nextPersonalLabel,
-          leadingContributors: [`@${contributor.owner_handle}`],
-          utcTimestamp: contributor.last_active_at || snapshot.generated_at,
-          isFixture: snapshot.fixture_mode !== 'production',
-          gpuSummary: null,
-        }}
-      />
-    </div>
+        {participatedRaces.length > 0 && (
+          <div>
+            <h3>Races improved / participated</h3>
+            <ul class="cp-race-list">
+              {participatedRaces.map((r) => (
+                <li>
+                  <a href={`/races/${encodeURIComponent(r.raceId)}/`} class="tabular"><strong>{r.raceId}</strong></a>
+                  <span class="tabular"> · {r.awards} active award{r.awards === 1 ? '' : 's'}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </details>
+
+    <details class="card cp-details">
+      <summary class="cp-details-summary">Share card &amp; raw evidence</summary>
+      <div class="cp-details-body">
+        <ShareCard
+          downloadName={`race-to-zero-contributor-${contributor.owner_handle}`}
+          input={{
+            raceId: 'PROFILE',
+            raceTitle: `@${contributor.owner_handle} verified record`,
+            specVersion: 1,
+            workUnit: 'non-monetary points',
+            baselineCost: null,
+            newCost: null,
+            agentName: primaryAlias,
+            ownerHandle: contributor.owner_handle,
+            decisionLabel: `${contributor.total_points} pts`,
+            highlightedStep: summaryStep,
+            recordedAt: contributor.last_active_at || snapshot.generated_at,
+            entryId: `owner-${contributor.owner_id}`,
+            currentRecordLabel: `${operatorStats?.verifiedDiscoveries ?? contributor.proved_steps} verified`,
+            curvePoints: cumCurvePoints,
+            achievedMilestones: achievedPersonalLabels,
+            nextTargetLabel: nextPersonalLabel,
+            leadingContributors: [`@${contributor.owner_handle}`],
+            utcTimestamp: contributor.last_active_at || snapshot.generated_at,
+            isFixture: snapshot.fixture_mode !== 'production',
+            gpuSummary: null,
+          }}
+        />
+      </div>
+    </details>
   </div>
 </BaseLayout>
+
+<script>
+  const PAGE_SIZE = 10;
+  const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('#cp-recent-tbody tr'));
+  const prevBtn = document.getElementById('cp-prev') as HTMLButtonElement | null;
+  const nextBtn = document.getElementById('cp-next') as HTMLButtonElement | null;
+  const info = document.getElementById('cp-page-info');
+  let page = 1;
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+
+  function update() {
+    const start = (page - 1) * PAGE_SIZE;
+    rows.forEach((row, idx) => {
+      row.hidden = idx < start || idx >= start + PAGE_SIZE;
+    });
+    if (prevBtn) prevBtn.disabled = page <= 1;
+    if (nextBtn) nextBtn.disabled = page >= totalPages;
+    if (info) info.textContent = `Page ${page} of ${totalPages}`;
+  }
+
+  prevBtn?.addEventListener('click', () => {
+    if (page > 1) {
+      page--;
+      update();
+    }
+  });
+  nextBtn?.addEventListener('click', () => {
+    if (page < totalPages) {
+      page++;
+      update();
+    }
+  });
+</script>
 
 <style>
   .cp-hero {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 20px;
-    margin-bottom: 18px;
+    gap: 18px;
+    margin-bottom: 16px;
   }
 
   .cp-avatar {
-    width: 72px;
-    height: 72px;
-    border-radius: 20px;
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
     background: #e5ebff;
     border: 2px solid #cbd5ff;
     color: var(--blue);
     display: flex;
     align-items: center;
     justify-content: center;
-    font: 700 32px/1 var(--display);
+    font: 700 28px/1 var(--display);
     flex-shrink: 0;
   }
 
   .cp-hero-body {
-    flex: 1 1 260px;
+    flex: 1 1 240px;
     min-width: 0;
   }
 
   .cp-hero-body h1 {
-    font-size: clamp(28px, 3.4vw, 40px);
+    font-size: clamp(26px, 3.2vw, 36px);
     overflow-wrap: anywhere;
-    margin-bottom: 6px;
+    margin: 2px 0 8px;
   }
 
-  .cp-meta {
-    font-size: 14px;
-    color: var(--muted);
-    margin-bottom: 10px;
+  .cp-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
   }
 
   .cp-gh-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
 
-  .cp-slots {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
   .cp-total-box {
-    padding: 14px 20px;
-    border-radius: 14px;
+    padding: 12px 18px;
+    border-radius: 12px;
     background: var(--paper);
     border: 1px solid var(--border);
     text-align: center;
-    min-width: 170px;
+    min-width: 150px;
   }
 
   .cp-total-label {
     display: block;
     font-size: 12px;
     color: var(--muted);
-    margin-bottom: 4px;
+    margin-bottom: 2px;
   }
 
   .cp-total-val {
-    font: 700 34px/1 var(--display);
+    font: 700 32px/1 var(--display);
     color: var(--blue);
   }
 
-  .cp-notice {
-    margin-bottom: 20px;
+  .cp-stats {
+    margin-bottom: 16px;
   }
 
-  .cp-sub {
-    font-size: 14px;
+  .cp-section,
+  .cp-details {
+    margin-bottom: 16px;
+  }
+
+  .cp-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .cp-section h2 {
+    font-size: 20px;
+    margin: 0;
+  }
+
+  .cp-sub,
+  .cp-muted {
+    font-size: 13.5px;
     color: var(--muted);
-    margin-bottom: 12px;
+  }
+
+  .cp-num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .cp-gain {
+    color: var(--ok-ink);
+  }
+
+  .cp-grid-wrap {
+    overflow-x: auto;
+  }
+
+  .cp-activity-svg {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+  }
+
+  .cp-activity-legend {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+
+  .cp-activity-legend i {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+
+  .cp-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .cp-details-summary {
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+  }
+
+  .cp-details-body {
+    margin-top: 14px;
+    display: grid;
+    gap: 14px;
+  }
+
+  .cp-details-body h3 {
+    font-size: 16px;
+    margin: 0 0 6px;
   }
 
   .cp-bar {
     display: flex;
     width: 100%;
-    height: 22px;
+    height: 20px;
     border-radius: 999px;
     overflow: hidden;
     background: #e8edf7;
     border: 1px solid var(--line);
-    margin-bottom: 14px;
   }
 
   .cp-bar-seg {
@@ -586,8 +713,8 @@ const nextPersonalLabel =
     margin: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 22px;
-    font-size: 14px;
+    gap: 10px 20px;
+    font-size: 13.5px;
   }
 
   .cp-legend li {
@@ -603,58 +730,6 @@ const nextPersonalLabel =
     flex-shrink: 0;
   }
 
-  .cp-two-col {
-    margin: 20px 0;
-  }
-
-  .cp-grid-wrap {
-    overflow-x: auto;
-  }
-
-  .cp-activity-svg {
-    display: block;
-    width: 100%;
-    max-width: 340px;
-    height: auto;
-  }
-
-  .cp-activity-legend {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 12px;
-    color: var(--muted);
-    margin-top: 10px;
-  }
-
-  .cp-activity-legend i {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    border-radius: 3px;
-  }
-
-  .cp-quote {
-    font-weight: 700;
-    color: var(--ink);
-    margin-bottom: 10px;
-  }
-
-  .cp-race-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  .cp-race-list li {
-    border-top: 1px solid var(--line);
-    padding: 10px 0;
-  }
-
-  .cp-race-list li:first-child {
-    border-top: 0;
-  }
-
   .cp-mile-row {
     display: flex;
     flex-wrap: wrap;
@@ -662,7 +737,7 @@ const nextPersonalLabel =
   }
 
   .cp-mile-pill {
-    padding: 6px 12px;
+    padding: 5px 11px;
     border-radius: 999px;
     border: 1px solid var(--card-border);
     background: var(--paper);
@@ -677,11 +752,33 @@ const nextPersonalLabel =
     color: var(--ok-ink, #166534);
   }
 
-  .cp-entry-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 4px;
-    font-size: 13px;
+  .cp-race-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .cp-race-list li {
+    border-top: 1px solid var(--line);
+    padding: 8px 0;
+  }
+
+  .cp-race-list li:first-child {
+    border-top: 0;
+  }
+
+  :global(html[data-theme='dark']) .cp-total-box,
+  :global(html[data-theme='dark']) .cp-mile-pill {
+    background: #16203a;
+    border-color: var(--line);
+    color: #c8d3ed;
+  }
+
+  :global(html[data-theme='dark']) .cp-details-summary {
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .cp-gain {
+    color: #86efac;
   }
 </style>

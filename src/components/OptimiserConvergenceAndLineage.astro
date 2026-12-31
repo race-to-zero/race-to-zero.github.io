@@ -2,6 +2,20 @@
 // Copyright 2026 Race to Zero contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+  BOOTSTRAP_INCUMBENT_ID,
+  buildLineageTree,
+  getReproductionStatus,
+  isConfirmedRecord,
+  resolveChampions,
+  resolveEfficiencyMilestones,
+  resolveResearchCampaigns,
+  resolveRsiRaces,
+  resolveTransferSummary,
+  type LineageEdge,
+  type LineageNode,
+} from '../lib/rsi';
+
 export interface Props {
   data?: Record<string, unknown> | null;
 }
@@ -16,68 +30,339 @@ interface CurvePoint {
   mean_norm_score: number;
 }
 interface ConvergenceCurve {
-  optimiser_name: string;
+  optimiser_name?: string;
+  optimiser?: string;
   task_id: string;
-  budget_evals: number;
+  classification?: string | null;
+  advances_incumbent?: boolean;
+  budget_evals?: number;
   seeds: number[];
   mean_nauc: number;
   median_nauc: number;
-  mean_final_norm_score: number;
-  best_verified_objective: number;
-  points: CurvePoint[];
+  mean_final_norm_score?: number;
+  final_norm_score?: number;
+  best_verified_objective?: number;
+  best_objective?: number;
+  points: CurvePoint[] | Array<[number, number | null, number]>;
 }
-interface LineageNode {
-  id: string;
-  label: string;
-  level: number;
+interface EfficiencyPoint {
+  recorded_at?: string;
+  optimiser_id: string;
+  race_id?: string;
+  classification?: string | null;
+  advances_incumbent?: boolean;
+  incumbent_id?: string | null;
+  mean_nauc: number;
+  delta_vs_incumbent?: number | null;
+  nauc_per_second?: number | null;
+  owner_handle?: string | null;
+  agent_name?: string | null;
 }
-interface LineageEdge {
-  from: string;
-  to: string;
-  relation: string;
+interface GenerationEntry {
+  optimiser_id: string;
+  generation: number;
+  parent_id?: string | null;
+  discovered_by?: string | null;
+  classification?: string | null;
+  advances_incumbent?: boolean;
+  confirmation_nauc?: number | null;
+  control_confirmation_nauc?: number | null;
+  outer_evals_used?: number;
+  inner_evals_used?: number;
+  verdict?: string | null;
+  recorded_at?: string | null;
 }
+interface VerifiedEnabled {
+  entry_id: string;
+  race_id: string;
+  case_id?: string | null;
+  optimiser_id: string;
+  work_cost: number | null;
+  owner_handle?: string | null;
+  recorded_at?: string | null;
+}
+
+const races = resolveRsiRaces(d['races']);
+const champions = resolveChampions(d, races);
+const confirmedChampionCount = champions.filter((c) => !c.isBootstrap).length;
+const milestones = resolveEfficiencyMilestones(d);
+const transfer = resolveTransferSummary(d);
+const researchCampaigns = resolveResearchCampaigns(d);
+
+const discoveries = Array.isArray(d['discoveries'])
+  ? (d['discoveries'] as Record<string, unknown>[])
+  : [];
+const confirmedRecords = Array.isArray(d['confirmed_records'])
+  ? (d['confirmed_records'] as Record<string, unknown>[])
+  : discoveries.filter(isConfirmedRecord);
+const archivedCandidates = Array.isArray(d['archived_candidates'])
+  ? (d['archived_candidates'] as Record<string, unknown>[])
+  : discoveries.filter((x) => !isConfirmedRecord(x));
+
+const refBench = (d['reference_benchmarks'] as Record<string, unknown> | null | undefined) ?? null;
+const refRaces = (refBench?.['races'] as Record<string, Record<string, unknown>> | undefined) ?? {};
+const recSummary = (d['recursive_experiment_summary'] as Record<string, unknown> | null | undefined) ?? null;
+const recSummaryGens = Array.isArray(recSummary?.['generations'])
+  ? (recSummary['generations'] as Record<string, unknown>[])
+  : [];
+const recFixed = (recSummary?.['fixed_search_control'] as Record<string, unknown> | null | undefined) ?? null;
+const recRandom = (recSummary?.['random_search_control'] as Record<string, unknown> | null | undefined) ?? null;
+const recConv = (recSummary?.['conventional_baselines'] as Record<string, unknown> | null | undefined) ?? null;
+const recConvScores = (recConv?.['scores'] as Record<string, number> | undefined) ?? {};
+const recDiag = (recSummary?.['diagnostics'] as Record<string, unknown> | null | undefined) ?? null;
+const recH2H = (recSummary?.['head_to_head_summary'] as Record<string, unknown> | null | undefined) ?? null;
+const recDeltaCtrl = (recSummary?.['gen2_vs_control_confirmation'] as Record<string, unknown> | null | undefined) ?? null;
 
 const curves = Array.isArray(d['convergence_curves'])
   ? (d['convergence_curves'] as ConvergenceCurve[])
   : [];
+const effSeries = Array.isArray(d['efficiency_over_time'])
+  ? (d['efficiency_over_time'] as EfficiencyPoint[])
+  : [];
+const generations = Array.isArray(d['recursive_generations'])
+  ? (d['recursive_generations'] as GenerationEntry[]).slice().sort((a, b) => a.generation - b.generation)
+  : [];
+const verifiedEnabled = Array.isArray(d['verified_discoveries_enabled'])
+  ? (d['verified_discoveries_enabled'] as VerifiedEnabled[])
+  : [];
+
 const lineageRaw = (d['lineage'] as { nodes?: LineageNode[]; edges?: LineageEdge[] } | undefined) ?? {};
 const nodes = Array.isArray(lineageRaw.nodes) ? lineageRaw.nodes : [];
 const edges = Array.isArray(lineageRaw.edges) ? lineageRaw.edges : [];
+const treeRows = buildLineageTree(nodes, edges);
+
+const confirmedEffPoints = effSeries
+  .map((pt, idx) => ({ pt, idx }))
+  .filter(({ pt }) => pt.advances_incumbent === true && String(pt.classification ?? '') === 'confirmed_improvement');
+const archivedEffPoints = effSeries
+  .map((pt, idx) => ({ pt, idx }))
+  .filter(({ pt }) => !(pt.advances_incumbent === true && String(pt.classification ?? '') === 'confirmed_improvement'));
+
+const confirmedGenPoints = generations.filter(
+  (g) =>
+    typeof g.confirmation_nauc === 'number' &&
+    (g.advances_incumbent === true || String(g.classification ?? '') === 'confirmed_improvement' || String(g.verdict ?? '').toLowerCase() === 'confirmed_improvement'),
+);
+const archivedGenPoints = generations.filter(
+  (g) =>
+    typeof g.confirmation_nauc === 'number' &&
+    !(g.advances_incumbent === true || String(g.classification ?? '') === 'confirmed_improvement' || String(g.verdict ?? '').toLowerCase() === 'confirmed_improvement'),
+);
+const controlGenPoints = generations.filter((g) => typeof g.control_confirmation_nauc === 'number');
+
+const fmtNum = (val: unknown, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : 'Unavailable';
+const fmtSigned = (val: unknown, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? `${val >= 0 ? '+' : ''}${val.toFixed(digits)}` : 'Unavailable';
+const fmtCi = (ci: unknown, digits = 4): string =>
+  Array.isArray(ci) && ci.length === 2 && typeof ci[0] === 'number' && typeof ci[1] === 'number'
+    ? `[${ci[0].toFixed(digits)}, ${ci[1].toFixed(digits)}]`
+    : 'Unavailable';
+const fmtTransferNum = (val: number | null, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : 'Not yet measured';
+const fmtTransferSigned = (val: number | null, digits = 4): string =>
+  typeof val === 'number' && Number.isFinite(val) ? `${val >= 0 ? '+' : ''}${val.toFixed(digits)}` : 'Not yet measured';
 
 const CURVE_COLORS = ['#304BFF', '#CF2936', '#00977F', '#5C4BD9', '#C97A00'];
 const svgW = 760;
-const svgH = 230;
+const svgH = 228;
 const left = 58;
 const right = 730;
 const top = 22;
-const bottom = 186;
+const bottom = 180;
+
+const normPoints = (pts: ConvergenceCurve['points']): CurvePoint[] =>
+  (pts ?? []).map((p) =>
+    Array.isArray(p)
+      ? { eval: Number(p[0]), mean_norm_score: Number(p[2]) }
+      : { eval: Number(p.eval), mean_norm_score: Number(p.mean_norm_score) },
+  );
 
 const maxEval = Math.max(
   10,
-  ...curves.flatMap((c) => [c.budget_evals ?? 0, ...(c.points ?? []).map((p) => p.eval)]),
+  ...curves.flatMap((c) => [c.budget_evals ?? 0, ...normPoints(c.points).map((p) => p.eval)]),
 );
-
-const xPos = (ev: number) => left + ((ev / maxEval) * (right - left));
+const xPos = (ev: number) => left + (ev / maxEval) * (right - left);
 const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bottom - top);
+
+const maxGen = Math.max(
+  2,
+  ...generations.map((g) => g.generation),
+  ...recSummaryGens.map((g) => Number(g['generation'] ?? 0)),
+);
+const xGen = (g: number) => left + (maxGen > 0 ? (g / maxGen) * (right - left) : 0);
+const xEff = (idx: number) =>
+  effSeries.length <= 1 ? (left + right) / 2 : left + (idx / (effSeries.length - 1)) * (right - left);
+const diamondPts = (cx: number, cy: number, r = 5) =>
+  `${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}`;
 ---
 
-<section class="ocl-wrap" aria-label="Optimiser convergence curves and lineage">
+<section class="ocl-wrap" aria-label="RSI@home research board">
   {isNonProd && (
     <div class="ocl-warning" role="alert">
       <strong>Synthetic non-production preview:</strong> {banner ?? 'NOT REAL optimiser benchmark results.'}
     </div>
   )}
 
+  <!-- 1. Current optimiser champions (OPT-01..OPT-05) -->
   <div class="card">
     <div class="line ocl-head">
       <div>
-        <h3>Convergence curves (frozen NAUC, eval-count track)</h3>
+        <h3>1. Current optimiser champions (<code>OPT-01</code>–<code>OPT-05</code>)</h3>
         <p class="ocl-sub">
-          Separate from wall-clock track and formally proved Lean work records. Frozen bounds <code>[f_baseline, f_target]</code> prevent post-hoc gaming.
+          Active confirmed incumbent per race vs frozen bootstrap baseline (<code>{BOOTSTRAP_INCUMBENT_ID}</code>, G0). Only <code>confirmed_improvement</code> advances the champion; raw NAUC values from different confirmation salts are never directly comparable.
         </p>
       </div>
-      <span class={`badge ${curves.length > 0 ? 'badge-review' : 'badge-draft'}`}>
-        {curves.length > 0 ? `${curves.length} curve(s)` : 'Unmeasured'}
+      <span class={`badge ${confirmedChampionCount > 0 ? 'badge-open' : 'badge-draft'}`}>
+        {confirmedChampionCount > 0
+          ? `${confirmedChampionCount} / ${champions.length} confirmed`
+          : '0 confirmed · bootstrap active'}
+      </span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Race</th>
+            <th scope="col">Active champion</th>
+            <th scope="col">Status vs baseline</th>
+            <th scope="col">Confirmed delta (CI95 / CI98)</th>
+            <th scope="col">Independent reproduction</th>
+            <th scope="col">Contributor / PR</th>
+          </tr>
+        </thead>
+        <tbody>
+          {champions.map((c) => (
+            <tr>
+              <td class="tabular">
+                <code>{c.race.race_id} v{c.race.spec_version}</code>
+                <div class="ocl-cell-note">{c.race.is_proxy ? 'CPU proxy' : c.race.category}</div>
+              </td>
+              <td class="tabular">
+                <code>{c.championId}</code>
+                <div class="ocl-cell-note">G{c.generation}</div>
+              </td>
+              <td>
+                {c.isBootstrap ? (
+                  <span class="badge badge-draft">○ Bootstrap baseline</span>
+                ) : (
+                  <span class="badge badge-open">● Confirmed improvement</span>
+                )}
+              </td>
+              <td class="tabular">
+                {c.isBootstrap ? (
+                  <span class="ocl-muted-cell">No confirmed gain yet</span>
+                ) : (
+                  <div>
+                    <strong>{fmtSigned(c.deltaVsIncumbent, 4)}</strong>
+                    <div class="ocl-cell-note">
+                      vs <code>{c.incumbentCompared}</code> · {fmtCi(c.pairedDeltaCi95, 4)} / {fmtCi(c.pairedDeltaCi98, 4)}
+                    </div>
+                  </div>
+                )}
+              </td>
+              <td>
+                <span class={`badge ${c.reproduction.badgeClass}`}>
+                  <span aria-hidden="true">{c.reproduction.symbol}</span> {c.reproduction.label}
+                </span>
+              </td>
+              <td class="tabular">
+                {c.isBootstrap ? (
+                  <span class="ocl-muted-cell">Reference seed</span>
+                ) : (
+                  <span>
+                    {c.ownerHandle ? `@${c.ownerHandle}` : 'Unavailable'}
+                    {c.agentName ? ` · ${c.agentName}` : ''}
+                    {c.prNumber ? (
+                      <>
+                        {' '}
+                        <a href={`https://github.com/race-to-zero/open-algorithm-agents/pull/${c.prNumber}`}>#{c.prNumber}</a>
+                      </>
+                    ) : null}
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 2. Compute-efficiency milestones (2x, 5x, 10x) -->
+  <div class="card">
+    <div class="line ocl-head">
+      <div>
+        <h3>2. Compute-efficiency milestones (<code>2x</code>, <code>5x</code>, <code>10x</code>)</h3>
+        <p class="ocl-sub">
+          Tracks whether confirmed optimisers reach equal solution quality in 1/2, 1/5, or 1/10 of the baseline compute budget. Archived/inconclusive runs and raw bounded NAUC ratios never count toward milestones.
+        </p>
+      </div>
+      <span class={`badge ${milestones.some((m) => m.status === 'achieved') ? 'badge-open' : 'badge-draft'}`}>
+        {milestones.some((m) => m.status === 'achieved')
+          ? `${milestones.filter((m) => m.status === 'achieved').length} / 3 achieved`
+          : 'None achieved yet'}
+      </span>
+    </div>
+
+    <div class="ocl-milestones" role="list" aria-label="Compute-efficiency milestones">
+      {milestones.map((m) => (
+        <div class={`ocl-milestone-card is-${m.status}`} role="listitem">
+          <div class="ocl-milestone-top">
+            <span class="ocl-milestone-factor tabular">{m.label}</span>
+            <span class={`badge ${m.badgeClass}`}>
+              <span aria-hidden="true">{m.symbol}</span> {m.statusLabel}
+            </span>
+          </div>
+          <div class="ocl-milestone-val tabular">
+            {m.measuredFactor !== null ? `${m.measuredFactor.toFixed(2)}x measured` : 'Unmeasured'}
+          </div>
+          <p class="ocl-cell-note">
+            {m.optimiserId ? (
+              <>
+                <code>{m.optimiserId}</code>
+                {m.raceId ? ` (${m.raceId})` : ''} · {m.basis}
+              </>
+            ) : (
+              m.basis
+            )}
+          </p>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <!-- 3. Generation-by-generation performance curves (confirmed vs inconclusive/archived) -->
+  <div class="card">
+    <div class="line ocl-head">
+      <div>
+        <h3>3. Generation-by-generation performance curves</h3>
+        <p class="ocl-sub">
+          Empirical NAUC (frozen <code>[f_baseline, f_target]</code>, eval-count track vs wall-clock track) — strictly separate from Level 1 Lean 4.14.0 proofs. Confirmed improvements and inconclusive/archived candidates are plotted with distinct styles and labels.
+        </p>
+      </div>
+      <span class={`badge ${confirmedEffPoints.length > 0 || confirmedGenPoints.length > 0 ? 'badge-open' : effSeries.length > 0 || generations.length > 0 ? 'badge-timing' : 'badge-draft'}`}>
+        {confirmedEffPoints.length + confirmedGenPoints.length > 0
+          ? `${confirmedEffPoints.length + confirmedGenPoints.length} confirmed`
+          : effSeries.length > 0 || generations.length > 0
+            ? 'Archived only (0 confirmed)'
+            : 'Unmeasured'}
+      </span>
+    </div>
+
+    <div class="ocl-legend" aria-label="Chart series legend">
+      <span class="ocl-legend-item">
+        <span class="ocl-leg-mark ocl-leg-confirmed" aria-hidden="true"></span>
+        ● Confirmed improvement
+      </span>
+      <span class="ocl-legend-item">
+        <span class="ocl-leg-mark ocl-leg-archived" aria-hidden="true"></span>
+        ○ Archived / inconclusive (non-incumbent)
+      </span>
+      <span class="ocl-legend-item">
+        <span class="ocl-leg-mark ocl-leg-control" aria-hidden="true"></span>
+        ◆ Control / baseline
       </span>
     </div>
 
@@ -85,9 +370,11 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
       <svg
         viewBox={`0 0 ${svgW} ${svgH}`}
         role="img"
-        aria-label={curves.length > 0
-          ? `Optimiser convergence curves for ${curves.length} strategies over up to ${maxEval} evaluations`
-          : 'Unmeasured optimiser convergence chart frame: awaiting first verified Level 2 benchmark run'}
+        aria-label={effSeries.length > 0
+          ? `Optimiser performance curve across ${effSeries.length} evaluations (${confirmedEffPoints.length} confirmed, ${archivedEffPoints.length} archived)`
+          : generations.length > 0
+            ? `Recursive generation curve across ${generations.length} entries (${confirmedGenPoints.length} confirmed, ${archivedGenPoints.length} archived)`
+            : 'Unmeasured generation performance chart: awaiting first verified RSI@home evaluation'}
       >
         {[0, 0.5, 1.0].map((v) => (
           <g>
@@ -96,73 +383,700 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
               y1={yPos(v)}
               x2={right}
               y2={yPos(v)}
-              stroke={v === 1.0 ? '#304BFF' : '#DCE3F0'}
+              class={v === 1.0 ? 'ocl-grid-target' : 'ocl-grid-line'}
               stroke-dasharray={v === 1.0 ? '6 5' : undefined}
-              stroke-width={v === 1.0 ? 2 : 1}
+              stroke-width={v === 1.0 ? 1.8 : 1}
             />
-            <text x={left - 10} y={yPos(v) + 4} text-anchor="end" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
+            <text x={left - 10} y={yPos(v) + 4} text-anchor="end" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
               {v.toFixed(1)}
             </text>
           </g>
         ))}
-        <text x={svgW / 2} y={svgH - 8} text-anchor="middle" fill="#525E79" font-size="12" font-family="ui-monospace, monospace">
-          Objective evaluations (budget: {maxEval})
-        </text>
 
-        {curves.length === 0 ? (
+        {effSeries.length > 0 ? (
           <g>
-            <rect x="175" y="74" width="430" height="58" rx="12" fill="#FFFFFF" stroke="#C8D3ED" stroke-width="1.5" />
-            <text x="390" y="108" text-anchor="middle" fill="#101630" font-size="15" font-weight="700" font-family="Arial, sans-serif">
-              No Level 2 optimiser discoveries verified yet
+            {archivedEffPoints.length > 1 && (
+              <polyline
+                fill="none"
+                class="ocl-line-archived"
+                stroke-width="2"
+                stroke-dasharray="5 4"
+                points={archivedEffPoints.map(({ pt, idx }) => `${xEff(idx).toFixed(1)},${yPos(pt.mean_nauc).toFixed(1)}`).join(' ')}
+              />
+            )}
+            {confirmedEffPoints.length > 1 && (
+              <polyline
+                fill="none"
+                class="ocl-line-confirmed"
+                stroke-width="2.6"
+                points={confirmedEffPoints.map(({ pt, idx }) => `${xEff(idx).toFixed(1)},${yPos(pt.mean_nauc).toFixed(1)}`).join(' ')}
+              />
+            )}
+            {archivedEffPoints.map(({ pt, idx }) => (
+              <circle cx={xEff(idx)} cy={yPos(pt.mean_nauc)} r="4.5" class="ocl-pt-archived" stroke-width="2">
+                <title>{`${pt.optimiser_id} (archived / inconclusive): NAUC ${pt.mean_nauc.toFixed(4)}`}</title>
+              </circle>
+            ))}
+            {confirmedEffPoints.map(({ pt, idx }) => (
+              <circle cx={xEff(idx)} cy={yPos(pt.mean_nauc)} r="5" class="ocl-pt-confirmed" stroke-width="1.6">
+                <title>{`${pt.optimiser_id} (confirmed improvement): NAUC ${pt.mean_nauc.toFixed(4)}`}</title>
+              </circle>
+            ))}
+            <text x={svgW / 2} y={svgH - 8} text-anchor="middle" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
+              Chronological evaluations ({confirmedEffPoints.length} confirmed, {archivedEffPoints.length} archived)
+            </text>
+          </g>
+        ) : generations.length > 0 ? (
+          <g>
+            {archivedGenPoints.length > 1 && (
+              <polyline
+                fill="none"
+                class="ocl-line-archived"
+                stroke-width="2"
+                stroke-dasharray="5 4"
+                points={archivedGenPoints.map((g) => `${xGen(g.generation).toFixed(1)},${yPos(g.confirmation_nauc as number).toFixed(1)}`).join(' ')}
+              />
+            )}
+            {confirmedGenPoints.length > 1 && (
+              <polyline
+                fill="none"
+                class="ocl-line-confirmed"
+                stroke-width="2.6"
+                points={confirmedGenPoints.map((g) => `${xGen(g.generation).toFixed(1)},${yPos(g.confirmation_nauc as number).toFixed(1)}`).join(' ')}
+              />
+            )}
+            {controlGenPoints.length > 1 && (
+              <polyline
+                fill="none"
+                class="ocl-line-control"
+                stroke-width="1.8"
+                stroke-dasharray="3 4"
+                points={controlGenPoints.map((g) => `${xGen(g.generation).toFixed(1)},${yPos(g.control_confirmation_nauc as number).toFixed(1)}`).join(' ')}
+              />
+            )}
+            {archivedGenPoints.map((g) => (
+              <circle cx={xGen(g.generation)} cy={yPos(g.confirmation_nauc as number)} r="4.5" class="ocl-pt-archived" stroke-width="2">
+                <title>{`G${g.generation} ${g.optimiser_id} (archived / inconclusive): ${(g.confirmation_nauc as number).toFixed(4)}`}</title>
+              </circle>
+            ))}
+            {confirmedGenPoints.map((g) => (
+              <circle cx={xGen(g.generation)} cy={yPos(g.confirmation_nauc as number)} r="5" class="ocl-pt-confirmed" stroke-width="1.6">
+                <title>{`G${g.generation} ${g.optimiser_id} (confirmed): ${(g.confirmation_nauc as number).toFixed(4)}`}</title>
+              </circle>
+            ))}
+            {controlGenPoints.map((g) => (
+              <polygon points={diamondPts(xGen(g.generation), yPos(g.control_confirmation_nauc as number))} class="ocl-pt-control">
+                <title>{`G${g.generation} control: ${(g.control_confirmation_nauc as number).toFixed(4)}`}</title>
+              </polygon>
+            ))}
+            <text x={svgW / 2} y={svgH - 8} text-anchor="middle" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
+              Generation (0 = seed, 1+ = successive search generations)
             </text>
           </g>
         ) : (
-          curves.map((curve, idx) => {
-            const color = CURVE_COLORS[idx % CURVE_COLORS.length] ?? '#304BFF';
-            const pts = (curve.points ?? [])
-              .map((p) => `${xPos(p.eval).toFixed(1)},${yPos(p.mean_norm_score).toFixed(1)}`)
-              .join(' ');
-            const last = curve.points?.[curve.points.length - 1];
-            return (
-              <g>
-                <polyline fill="none" stroke={color} stroke-width="2.5" points={pts} />
-                {last && (
-                  <circle cx={xPos(last.eval)} cy={yPos(last.mean_norm_score)} r="4.5" fill={color} stroke="#FFFFFF" stroke-width="1.5" />
-                )}
-              </g>
-            );
-          })
+          <g>
+            <rect x="155" y="72" width="465" height="58" rx="12" class="ocl-empty-box" stroke-width="1.5" />
+            <text x="387" y="99" text-anchor="middle" class="ocl-empty-text" font-size="14" font-weight="700" font-family="Arial, sans-serif">
+              No production RSI@home evaluations recorded yet
+            </text>
+            <text x="387" y="118" text-anchor="middle" class="ocl-axis-text" font-size="11.5" font-family="ui-monospace, monospace">
+              Unmeasured — zero fabricated curves or points
+            </text>
+          </g>
         )}
       </svg>
     </div>
 
-    {curves.length > 0 && (
+    {effSeries.length > 0 && (
       <div class="table-wrap" style="margin-top:12px;">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Optimiser</th>
-              <th>Task</th>
-              <th>Mean NAUC</th>
-              <th>Median NAUC</th>
-              <th>Final score</th>
-              <th>Best objective</th>
-              <th>Seeds</th>
+              <th scope="col">Timestamp</th>
+              <th scope="col">Optimiser</th>
+              <th scope="col">Race</th>
+              <th scope="col">Result tier</th>
+              <th scope="col">Incumbent compared</th>
+              <th scope="col">Mean NAUC</th>
+              <th scope="col">Delta</th>
+              <th scope="col">NAUC / sec</th>
+              <th scope="col">Contributor</th>
             </tr>
           </thead>
           <tbody>
-            {curves.map((c, idx) => (
+            {effSeries.map((pt) => {
+              const confirmed = pt.advances_incumbent === true && String(pt.classification ?? '') === 'confirmed_improvement';
+              return (
+                <tr>
+                  <td class="tabular">{pt.recorded_at ?? 'Unavailable'}</td>
+                  <td class="tabular"><code>{pt.optimiser_id}</code></td>
+                  <td class="tabular">{pt.race_id ?? 'Unavailable'}</td>
+                  <td>
+                    <span class={`badge ${confirmed ? 'badge-open' : 'badge-timing'}`}>
+                      {confirmed ? '● Confirmed' : '○ Archived'}
+                    </span>
+                  </td>
+                  <td><code>{pt.incumbent_id ?? BOOTSTRAP_INCUMBENT_ID}</code></td>
+                  <td class="tabular">{fmtNum(pt.mean_nauc, 4)}</td>
+                  <td class="tabular">{fmtSigned(pt.delta_vs_incumbent, 4)}</td>
+                  <td class="tabular">{fmtNum(pt.nauc_per_second, 2)}</td>
+                  <td>{pt.owner_handle ? `@${pt.owner_handle}${pt.agent_name ? ` · ${pt.agent_name}` : ''}` : 'Unavailable'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    {generations.length > 0 && (
+      <div class="table-wrap" style="margin-top:12px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Gen</th>
+              <th scope="col">Optimiser</th>
+              <th scope="col">Status</th>
+              <th scope="col">Discovered by</th>
+              <th scope="col">Confirm NAUC</th>
+              <th scope="col">Control NAUC</th>
+              <th scope="col">Outer / Inner evals</th>
+              <th scope="col">Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            {generations.map((g) => {
+              const isConf =
+                g.advances_incumbent === true ||
+                String(g.classification ?? '') === 'confirmed_improvement' ||
+                String(g.verdict ?? '').toLowerCase() === 'confirmed_improvement';
+              return (
+                <tr>
+                  <td class="tabular">G{g.generation}</td>
+                  <td class="tabular"><code>{g.optimiser_id}</code></td>
+                  <td>
+                    <span class={`badge ${isConf ? 'badge-open' : 'badge-timing'}`}>
+                      {isConf ? '● Confirmed' : '○ Archived'}
+                    </span>
+                  </td>
+                  <td>{g.discovered_by ?? 'Unavailable'}</td>
+                  <td class="tabular">{fmtNum(g.confirmation_nauc, 4)}</td>
+                  <td class="tabular">{fmtNum(g.control_confirmation_nauc, 4)}</td>
+                  <td class="tabular">{g.outer_evals_used ?? 0} / {g.inner_evals_used ?? 0}</td>
+                  <td>{g.verdict ?? 'Unavailable'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    {curves.length > 0 && (
+      <div style="margin-top:14px;">
+        <h4 class="ocl-h4">Measured eval-budget convergence curves ({curves.length})</h4>
+        <div class="ocl-svg-box">
+          <svg
+            viewBox={`0 0 ${svgW} ${svgH}`}
+            role="img"
+            aria-label={`Measured evaluation convergence curves across ${curves.length} optimiser evaluations`}
+          >
+            {[0, 0.5, 1.0].map((v) => (
+              <g>
+                <line x1={left} y1={yPos(v)} x2={right} y2={yPos(v)} class="ocl-grid-line" stroke-width="1" />
+                <text x={left - 10} y={yPos(v) + 4} text-anchor="end" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
+                  {v.toFixed(1)}
+                </text>
+              </g>
+            ))}
+            {curves.map((curve, idx) => {
+              const color = CURVE_COLORS[idx % CURVE_COLORS.length] ?? '#304BFF';
+              const isConf = curve.advances_incumbent === true && String(curve.classification ?? '') === 'confirmed_improvement';
+              const npts = normPoints(curve.points);
+              const pts = npts.map((p) => `${xPos(p.eval).toFixed(1)},${yPos(p.mean_norm_score).toFixed(1)}`).join(' ');
+              const last = npts[npts.length - 1];
+              return (
+                <g>
+                  <polyline
+                    fill="none"
+                    stroke={color}
+                    stroke-width={isConf ? '2.6' : '2'}
+                    stroke-dasharray={isConf ? undefined : '5 4'}
+                    points={pts}
+                  />
+                  {last && (
+                    <circle
+                      cx={xPos(last.eval)}
+                      cy={yPos(last.mean_norm_score)}
+                      r="4.5"
+                      fill={isConf ? color : 'var(--white)'}
+                      stroke={color}
+                      stroke-width="2"
+                    />
+                  )}
+                </g>
+              );
+            })}
+            <text x={svgW / 2} y={svgH - 8} text-anchor="middle" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
+              Objective evaluations per task (budget: {maxEval})
+            </text>
+          </svg>
+        </div>
+        <div class="table-wrap" style="margin-top:10px;">
+          <table class="data-table">
+            <thead>
               <tr>
-                <td>
-                  <span class="ocl-swatch" style={`background:${CURVE_COLORS[idx % CURVE_COLORS.length]};`} aria-hidden="true"></span>
-                  <strong>{c.optimiser_name}</strong>
-                </td>
-                <td class="tabular"><code>{c.task_id}</code></td>
-                <td class="tabular">{c.mean_nauc.toFixed(3)}</td>
-                <td class="tabular">{c.median_nauc.toFixed(3)}</td>
-                <td class="tabular">{c.mean_final_norm_score.toFixed(3)}</td>
-                <td class="tabular">{c.best_verified_objective}</td>
-                <td class="tabular">{c.seeds.join(', ')}</td>
+                <th scope="col">Optimiser</th>
+                <th scope="col">Status</th>
+                <th scope="col">Task</th>
+                <th scope="col">Mean NAUC</th>
+                <th scope="col">Median NAUC</th>
+                <th scope="col">Final score</th>
+                <th scope="col">Best objective</th>
+                <th scope="col">Seeds</th>
+              </tr>
+            </thead>
+            <tbody>
+              {curves.map((c, idx) => {
+                const isConf = c.advances_incumbent === true && String(c.classification ?? '') === 'confirmed_improvement';
+                return (
+                  <tr>
+                    <td>
+                      <span class="ocl-swatch" style={`background:${CURVE_COLORS[idx % CURVE_COLORS.length]};`} aria-hidden="true"></span>
+                      <strong>{c.optimiser_name ?? c.optimiser ?? 'optimiser'}</strong>
+                    </td>
+                    <td>
+                      <span class={`badge ${isConf ? 'badge-open' : 'badge-timing'}`}>
+                        {isConf ? '● Confirmed' : '○ Archived'}
+                      </span>
+                    </td>
+                    <td class="tabular"><code>{c.task_id}</code></td>
+                    <td class="tabular">{fmtNum(c.mean_nauc, 3)}</td>
+                    <td class="tabular">{fmtNum(c.median_nauc, 3)}</td>
+                    <td class="tabular">{fmtNum(c.mean_final_norm_score ?? c.final_norm_score, 3)}</td>
+                    <td class="tabular">{c.best_verified_objective ?? c.best_objective ?? 'Unavailable'}</td>
+                    <td class="tabular">{Array.isArray(c.seeds) && c.seeds.length > 0 ? c.seeds.join(', ') : 'Unavailable'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+
+    {recSummaryGens.length > 0 && (
+      <div class="table-wrap" style="margin-top:14px;">
+        <h4 class="ocl-h4">Latest reproducible recursive experiment (non-production reference)</h4>
+        <p class="ocl-sub" style="margin:0 0 6px;">
+          Final vs fixed-Gen0 delta{' '}
+          <strong>{fmtSigned(recDeltaCtrl?.['mean_delta_nauc'], 4)}</strong>{' '}
+          (verdict: <code>{String(recSummary?.['verdict'] ?? 'inconclusive')}</code>).
+          Recursive improvement is only claimed when confirmed against matched-budget controls.
+        </p>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Stage</th>
+              <th scope="col">Label</th>
+              <th scope="col">Discovered by</th>
+              <th scope="col">Confirm NAUC</th>
+              <th scope="col">95% CI</th>
+              <th scope="col">Outer / Inner evals</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recSummaryGens.map((g) => (
+              <tr>
+                <td class="tabular">G{String(g['generation'] ?? 0)}</td>
+                <td><code>{String(g['label'] ?? 'Unavailable')}</code></td>
+                <td>{String(g['discovered_by'] ?? 'Unavailable')}</td>
+                <td class="tabular">{fmtNum(g['confirmation_nauc'], 4)}</td>
+                <td class="tabular">{fmtCi(g['confirmation_ci95'], 4)}</td>
+                <td class="tabular">{String(g['outer_evals_used'] ?? 0)} / {String(g['inner_evals_used'] ?? 0)}</td>
+              </tr>
+            ))}
+            {[recFixed, recRandom].filter(Boolean).map((ctrl) => {
+              const c = ctrl as Record<string, unknown>;
+              return (
+                <tr>
+                  <td class="tabular">Ctrl</td>
+                  <td><code>{String(c['label'] ?? 'Unavailable')}</code></td>
+                  <td>{String(c['discovered_by'] ?? 'Unavailable')}</td>
+                  <td class="tabular">{fmtNum(c['confirmation_nauc'], 4)}</td>
+                  <td class="tabular">{fmtCi(c['confirmation_ci95'], 4)}</td>
+                  <td class="tabular">{c['outer_evals_used'] ?? 'Unavailable'} / {c['inner_evals_used'] ?? 'Unavailable'}</td>
+                </tr>
+              );
+            })}
+            {Object.entries(recConvScores).map(([cname, cval]) => (
+              <tr>
+                <td class="tabular">Base</td>
+                <td><code>{cname}</code></td>
+                <td>conventional baseline</td>
+                <td class="tabular">{fmtNum(cval, 4)}</td>
+                <td class="tabular">Unavailable</td>
+                <td class="tabular">matched inner</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {recDiag && (
+          <p class="ocl-sub" style="margin:8px 0 0;">
+            <strong>Diagnostics:</strong> neutral mutation rate {typeof recDiag['neutral_mutation_rate'] === 'number' ? `${(recDiag['neutral_mutation_rate'] * 100).toFixed(1)}%` : 'Unavailable'} |
+            effective / nominal diversity {String(recDiag['effective_unique_behaviors'] ?? 'Unavailable')} / {String(recDiag['nominal_unique_strategies'] ?? 'Unavailable')} ({fmtNum(recDiag['effective_to_nominal_diversity_ratio'], 3)}) |
+            surrogate LOO Spearman {fmtNum(recDiag['surrogate_loo_spearman'], 3)} |
+            dev→confirm gap {fmtSigned(recDiag['dev_to_confirm_gap'], 4)}
+            {recH2H && typeof recH2H['n_reps'] === 'number' && recH2H['n_reps'] > 0
+              ? ` | head-to-head (${recH2H['n_reps']} reps) Final vs Gen0 ${fmtSigned(recH2H['mean_delta_final_vs_gen0'], 4)}, vs Random ${fmtSigned(recH2H['mean_delta_final_vs_random'], 4)}`
+              : ''}
+          </p>
+        )}
+      </div>
+    )}
+
+    {Object.keys(refRaces).length > 0 && (
+      <div style="margin-top:14px;">
+        <h4 class="ocl-h4">Reference benchmarks ({String(refBench?.['suite_revision'] ?? 'alpha-r3')}, non-community controls)</h4>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Race</th>
+                <th scope="col">Top optimiser</th>
+                <th scope="col">Kind</th>
+                <th scope="col">Mean NAUC</th>
+                <th scope="col">95% CI</th>
+                <th scope="col">Spread</th>
+                <th scope="col">Ceiling &gt;0.95</th>
+                <th scope="col">Budget</th>
+                <th scope="col">Track</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(refRaces).map(([rid, rdata]) => {
+                const rows = Array.isArray(rdata['results']) ? (rdata['results'] as Record<string, unknown>[]) : [];
+                const top = rows[0] ?? {};
+                const disc = (rdata['discrimination'] as Record<string, unknown> | undefined) ?? {};
+                return (
+                  <tr>
+                    <td class="tabular"><code>{rid}</code></td>
+                    <td><code>{String(top['optimiser'] ?? 'Unavailable')}</code></td>
+                    <td><code>{String(top['kind'] ?? 'Unavailable')}</code></td>
+                    <td class="tabular">{fmtNum(top['mean_nauc'], 4)}</td>
+                    <td class="tabular">{fmtCi(top['ci95'], 4)}</td>
+                    <td class="tabular">{fmtNum(disc['solver_spread'], 4)}</td>
+                    <td class="tabular">{fmtNum(disc['ceiling_rate_gt_095'], 2)}</td>
+                    <td class="tabular">{typeof rdata['budget_evals'] === 'number' ? String(rdata['budget_evals']) : 'Unavailable'}</td>
+                    <td>{rdata['is_proxy'] ? 'CPU proxy' : 'CPU exact'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+
+    <div style="margin-top:14px;">
+      <h4 class="ocl-h4">Confirmed competitive records ({confirmedRecords.length})</h4>
+      {confirmedRecords.length === 0 ? (
+        <p class="ocl-empty-note">
+          No candidate has cleared the frozen statistical acceptance policy (<code>rtz-rsi-acceptance-v1</code>: min effect size, paired 98% CI &gt; 0, task-level 95% CI &gt; 0, non-negative median task delta, bounded family regression) yet. Bootstrap incumbent remains <code>{BOOTSTRAP_INCUMBENT_ID}</code> (G0).
+        </p>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Optimiser</th>
+                <th scope="col">Race</th>
+                <th scope="col">Gen / Parent</th>
+                <th scope="col">Incumbent compared</th>
+                <th scope="col">Delta (CI95 / CI98)</th>
+                <th scope="col">p-value</th>
+                <th scope="col">Evals (inner)</th>
+                <th scope="col">Reproduction</th>
+                <th scope="col">Contributor / PR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {confirmedRecords.map((disc) => {
+                const repro = getReproductionStatus(disc);
+                return (
+                  <tr>
+                    <td class="tabular"><code>{String(disc['optimiser_id'] ?? 'Unavailable')}</code></td>
+                    <td class="tabular"><code>{String(disc['race_id'] ?? 'Unavailable')}</code></td>
+                    <td class="tabular">G{String(disc['generation'] ?? 0)} / {String(disc['parent_id'] ?? 'seed')}</td>
+                    <td class="tabular"><code>{String(disc['incumbent_id'] ?? 'Unavailable')}</code> ({fmtNum(disc['incumbent_mean_nauc'], 4)})</td>
+                    <td class="tabular">{fmtSigned(disc['delta_vs_incumbent'], 4)} ({fmtCi(disc['paired_delta_ci95'], 4)} / {fmtCi(disc['paired_delta_ci98'], 4)})</td>
+                    <td class="tabular">{fmtNum(disc['p_value_paired'], 4)}</td>
+                    <td class="tabular">{disc['total_evals_consumed'] ?? 'Unavailable'} ({disc['total_inner_evals_used'] ?? 0})</td>
+                    <td>
+                      <span class={`badge ${repro.badgeClass}`}>
+                        <span aria-hidden="true">{repro.symbol}</span> {repro.label}
+                      </span>
+                    </td>
+                    <td class="tabular">
+                      {disc['owner_handle'] ? `@${String(disc['owner_handle'])}${disc['agent_name'] ? ` · ${String(disc['agent_name'])}` : ''}` : 'Unavailable'}
+                      {disc['pr_number'] ? (
+                        <>
+                          {' '}
+                          <a href={`https://github.com/race-to-zero/open-algorithm-agents/pull/${String(disc['pr_number'])}`}>#{String(disc['pr_number'])}</a>
+                        </>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+
+    {archivedCandidates.length > 0 && (
+      <div style="margin-top:14px;">
+        <h4 class="ocl-h4">Archived research candidates — inconclusive (non-incumbent, {archivedCandidates.length})</h4>
+        <p class="ocl-sub">
+          Valid, reproducible positive runs retained for research credit and lineage. Not promoted to competitive incumbent because statistical acceptance criteria were not met.
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Optimiser</th>
+                <th scope="col">Race</th>
+                <th scope="col">Classification</th>
+                <th scope="col">Gen / Parent</th>
+                <th scope="col">Incumbent compared</th>
+                <th scope="col">Delta (paired CI95)</th>
+                <th scope="col">Evals (inner)</th>
+                <th scope="col">Reproduction</th>
+                <th scope="col">Contributor / PR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {archivedCandidates.map((disc) => {
+                const repro = getReproductionStatus(disc);
+                return (
+                  <tr>
+                    <td class="tabular"><code>{String(disc['optimiser_id'] ?? 'Unavailable')}</code></td>
+                    <td class="tabular"><code>{String(disc['race_id'] ?? 'Unavailable')}</code></td>
+                    <td><code>{String(disc['classification'] ?? 'archived_inconclusive')}</code></td>
+                    <td class="tabular">G{String(disc['generation'] ?? 0)} / {String(disc['parent_id'] ?? 'seed')}</td>
+                    <td class="tabular"><code>{String(disc['incumbent_id'] ?? BOOTSTRAP_INCUMBENT_ID)}</code> ({fmtNum(disc['incumbent_mean_nauc'], 4)})</td>
+                    <td class="tabular">{fmtSigned(disc['delta_vs_incumbent'], 4)} ({fmtCi(disc['paired_delta_ci95'], 4)})</td>
+                    <td class="tabular">{disc['total_evals_consumed'] ?? 'Unavailable'} ({disc['total_inner_evals_used'] ?? 0})</td>
+                    <td>
+                      <span class={`badge ${repro.badgeClass}`}>
+                        <span aria-hidden="true">{repro.symbol}</span> {repro.label}
+                      </span>
+                    </td>
+                    <td class="tabular">
+                      {disc['owner_handle'] ? `@${String(disc['owner_handle'])}${disc['agent_name'] ? ` · ${String(disc['agent_name'])}` : ''}` : 'Unavailable'}
+                      {disc['pr_number'] ? (
+                        <>
+                          {' '}
+                          <a href={`https://github.com/race-to-zero/open-algorithm-agents/pull/${String(disc['pr_number'])}`}>#{String(disc['pr_number'])}</a>
+                        </>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+  </div>
+
+  <!-- 4. Optimiser lineage & ancestry tree -->
+  <div class="card">
+    <div class="line ocl-head">
+      <div>
+        <h3>4. Optimiser lineage &amp; ancestry tree</h3>
+        <p class="ocl-sub">
+          Tracks parent-to-child ancestry across generations with anti-circular credit guards. Multiple agents under one GitHub owner account provide numerical reproduction only, not independent governance.
+        </p>
+      </div>
+      <span class={`badge ${treeRows.length > 0 ? 'badge-review' : 'badge-draft'}`}>
+        {treeRows.length > 0 ? `${treeRows.length} node(s)` : 'Bootstrap seed only'}
+      </span>
+    </div>
+
+    {treeRows.length === 0 ? (
+      <div class="ocl-tree-empty">
+        <div class="ocl-tree-row">
+          <span class="ocl-tree-chip">◆ G0</span>
+          <code>{BOOTSTRAP_INCUMBENT_ID}</code>
+          <span class="badge badge-draft">○ Bootstrap seed</span>
+        </div>
+        <p class="ocl-empty-note" style="margin-top:8px;">
+          No community optimiser lineage nodes have been recorded in the production archive yet. Future accepted submissions (confirmed or archived inconclusive) appear here linked to their declared <code>#@parent</code>.
+        </p>
+      </div>
+    ) : (
+      <>
+        <div class="ocl-tree" role="tree" aria-label="Optimiser ancestry tree">
+          {treeRows.map((row) => (
+            <div
+              class="ocl-tree-row"
+              role="treeitem"
+              aria-level={row.depth + 1}
+              style={`padding-left: ${10 + row.depth * 22}px;`}
+            >
+              {row.depth > 0 && <span class="ocl-tree-branch" aria-hidden="true">└─</span>}
+              <span class="ocl-tree-chip tabular">{row.symbol} G{row.node.generation ?? 0}</span>
+              <code>{row.node.id}</code>
+              <span class={`badge ${row.badgeClass}`}>{row.statusLabel}</span>
+              <span class={`badge ${row.reproduction.badgeClass}`}>{row.reproduction.symbol} {row.reproduction.label}</span>
+              {typeof row.node.nauc === 'number' && (
+                <span class="ocl-cell-note tabular">NAUC {row.node.nauc.toFixed(4)}</span>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div class="table-wrap" style="margin-top:12px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Optimiser ID</th>
+                <th scope="col">Gen</th>
+                <th scope="col">Status</th>
+                <th scope="col">NAUC</th>
+                <th scope="col">Independent reproduction</th>
+                <th scope="col">Owner</th>
+                <th scope="col">Ancestry</th>
+              </tr>
+            </thead>
+            <tbody>
+              {treeRows.map((row) => (
+                <tr>
+                  <td class="tabular"><code>{row.node.id}</code></td>
+                  <td class="tabular">G{row.node.generation ?? 0}</td>
+                  <td><span class={`badge ${row.badgeClass}`}>{row.symbol} {row.statusLabel}</span></td>
+                  <td class="tabular">{fmtNum(row.node.nauc, 4)}</td>
+                  <td>
+                    <span class={`badge ${row.reproduction.badgeClass}`}>
+                      {row.reproduction.symbol} {row.reproduction.label}
+                    </span>
+                  </td>
+                  <td>{row.node.owner_handle ? `@${row.node.owner_handle}${row.node.agent_name ? ` · ${row.node.agent_name}` : ''}` : 'Unavailable'}</td>
+                  <td>{row.incomingText}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>
+    )}
+  </div>
+
+  <!-- 5. Transfer performance on actual RtZ problems -->
+  <div class="card">
+    <div class="line ocl-head">
+      <div>
+        <h3>5. Transfer performance on actual Race to Zero problems</h3>
+        <p class="ocl-sub">
+          Checks whether optimisers evolved on synthetic or meta-optimization tasks transfer to real Race to Zero problems (such as <code>N03</code>, <code>M03</code>, <code>A01</code>, and <code>O02</code>), and cross-links any Level 1 Lean 4.14.0 records citing them.
+        </p>
+      </div>
+      <span class={`badge ${verifiedEnabled.length > 0 ? 'badge-open' : transfer.state === 'measured_reference' ? 'badge-review' : 'badge-draft'}`}>
+        {verifiedEnabled.length > 0
+          ? `${verifiedEnabled.length} Lean record(s)`
+          : transfer.state === 'measured_reference'
+            ? 'Reference transfer measured'
+            : 'Not yet measured'}
+      </span>
+    </div>
+
+    {transfer.state === 'unmeasured' ? (
+      <p class="ocl-empty-note" style="margin-bottom:12px;">
+        <strong>Not yet measured:</strong> no transfer benchmark results from evolved RSI@home optimisers onto real Race to Zero problems are recorded in this snapshot yet. No claim of recursive or cross-problem improvement is made before evidence supports it.
+      </p>
+    ) : (
+      <div style="margin-bottom:14px;">
+        <p class="ocl-sub" style="margin-bottom:8px;">
+          Reference experiment transfer summary (non-production — not a formal Level 1 record):{' '}
+          G0 mean NAUC <strong class="tabular">{fmtTransferNum(transfer.gen0MeanNauc, 4)}</strong> →
+          Final mean NAUC <strong class="tabular">{fmtTransferNum(transfer.genFinalMeanNauc, 4)}</strong>{' '}
+          (<span class="tabular">{fmtTransferSigned(transfer.deltaMeanNauc, 4)}</span>)
+          {transfer.pairedDeltaCi95 ? (
+            <>
+              {' '}· 95% CI <span class="tabular">{fmtCi(transfer.pairedDeltaCi95, 4)}</span>
+            </>
+          ) : null}
+          {transfer.pairedDeltaPairs !== null ? (
+            <>
+              {' '}· <span class="tabular">{transfer.pairedDeltaPairs}</span> pairs
+            </>
+          ) : null}
+          {transfer.budgetEvals !== null ? (
+            <>
+              {' '}· budget <span class="tabular">{transfer.budgetEvals}</span> evals
+            </>
+          ) : null}
+          .{transfer.note ? ` ${transfer.note}` : ''}
+        </p>
+        {transfer.tasks.length > 0 ? (
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">RtZ problem</th>
+                  <th scope="col">G0 baseline NAUC</th>
+                  <th scope="col">Final evolved NAUC</th>
+                  <th scope="col">Delta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transfer.tasks.map((t) => (
+                  <tr>
+                    <td class="tabular"><code>{t.taskId}</code></td>
+                    <td class="tabular">{fmtTransferNum(t.gen0Nauc, 4)}</td>
+                    <td class="tabular">{fmtTransferNum(t.genFinalNauc, 4)}</td>
+                    <td class="tabular">{fmtTransferSigned(t.delta, 4)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p class="ocl-empty-note" style="margin-bottom:0;">
+            Per-task transfer breakdown: <strong>Not yet measured</strong>.
+          </p>
+        )}
+      </div>
+    )}
+
+    <h4 class="ocl-h4">Formally verified Level 1 records enabled by evolved optimisers ({verifiedEnabled.length})</h4>
+    {verifiedEnabled.length === 0 ? (
+      <p class="ocl-empty-note">
+        No Level 1 Lean-verified records cite an accepted RSI@home evolved optimiser yet. Empirical optimiser scores never substitute for Lean proof records.
+      </p>
+    ) : (
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Entry</th>
+              <th scope="col">Race / Case</th>
+              <th scope="col">Enabled by optimiser</th>
+              <th scope="col">Verified cost</th>
+              <th scope="col">Contributor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {verifiedEnabled.map((row) => (
+              <tr>
+                <td class="tabular"><a href={`/entries/${encodeURIComponent(row.entry_id)}/`}>{row.entry_id}</a></td>
+                <td class="tabular"><a href={`/races/${encodeURIComponent(row.race_id)}/`}>{row.case_id ?? row.race_id}</a></td>
+                <td class="tabular"><code>{row.optimiser_id}</code></td>
+                <td class="tabular">{row.work_cost ?? 'Unavailable'}</td>
+                <td>{row.owner_handle ? `@${row.owner_handle}` : 'Unavailable'}</td>
               </tr>
             ))}
           </tbody>
@@ -171,50 +1085,299 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
     )}
   </div>
 
-  <div class="card">
-    <h3>Evolutionary lineage graph (bounded research archive)</h3>
-    <p class="ocl-sub">
-      Level 2 discoveries never auto-deploy to production, never modify evaluators or limits, and earn zero circular credit.
-    </p>
-    {nodes.length === 0 ? (
-      <p class="ocl-empty-note">
-        No verified optimiser lineage entries in this snapshot yet. Seed strategies remain in the reference library below.
-      </p>
+  <!-- 6. Research Campaigns (alpha-r4, non-production) — strictly separate from alpha-r3 -->
+  <div class="card ocl-research-card" aria-label="Research Campaigns alpha-r4 non-production">
+    <div class="line ocl-head">
+      <div>
+        <div class="ocl-research-eyebrow">Non-production · Strictly separate from production <code>alpha-r3</code> records</div>
+        <h3>6. Research Campaigns (<code>alpha-r4</code>, non-production)</h3>
+        <p class="ocl-sub" style="margin-bottom:0;">
+          Bounded recursive-optimisation experiments, 2×2 factorial ablations, single-coordinate controls, and compute expenditure. Negative and inconclusive verdicts are published honestly; nothing here promotes a production incumbent or counts as a Level 1 Lean proof.
+        </p>
+      </div>
+      <span class={`badge ${researchCampaigns.length > 0 ? 'badge-review' : 'badge-draft'}`}>
+        {researchCampaigns.length > 0
+          ? `${researchCampaigns.length} campaign(s) · research only`
+          : 'Not yet published'}
+      </span>
+    </div>
+
+    {researchCampaigns.length === 0 ? (
+      <div class="ocl-research-empty">
+        <strong>Not yet published / Unmeasured:</strong> no <code>alpha-r4</code> research campaign report is bundled in this snapshot. Generation trajectories, 2×2 factorial deltas &amp; 95% CIs, single-coordinate comparisons, and compute expenditure will appear here once published — zero numbers are fabricated.
+      </div>
     ) : (
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Node ID</th>
-              <th>Label</th>
-              <th>Level</th>
-              <th>Incoming edges</th>
-            </tr>
-          </thead>
-          <tbody>
-            {nodes.map((node) => {
-              const incoming = edges.filter((e) => e.to === node.id);
-              return (
-                <tr>
-                  <td class="tabular"><code>{node.id}</code></td>
-                  <td>{node.label}</td>
-                  <td class="tabular">L{node.level}</td>
-                  <td>
-                    {incoming.length === 0
-                      ? 'Root seed'
-                      : incoming.map((e) => `${e.from} (${e.relation.replace(/_/g, ' ')})`).join(', ')}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div class="ocl-campaign-list">
+        {researchCampaigns.map((camp) => {
+          const genVals = camp.generations
+            .map((g) => ({ g: g.generation, label: g.label, v: g.valMeanNauc, dev: g.candidateDevNauc }))
+            .filter((x): x is { g: number; label: string; v: number; dev: number | null } => typeof x.v === 'number');
+          const cMaxGen = Math.max(1, ...camp.generations.map((g) => g.generation));
+          const cxGen = (g: number) => left + (g / cMaxGen) * (right - left);
+          return (
+            <article class="ocl-campaign">
+              <div class="line ocl-head">
+                <div>
+                  <h4 class="ocl-h4" style="margin:0 0 4px;">
+                    {camp.title} (<code>{camp.suiteRevision}</code>)
+                  </h4>
+                  <p class="ocl-cell-note" style="margin:0;">
+                    {camp.generatedAtUtc ? `Generated ${camp.generatedAtUtc}` : 'Timestamp unavailable'}
+                    {camp.poolDisjoint !== null ? (
+                      <>
+                        {' '}· Pool split:{' '}
+                        <strong>{camp.poolDisjoint ? 'disjoint' : 'NOT disjoint'}</strong>
+                        {camp.poolCounts
+                          ? ` (${camp.poolCounts.dev ?? '?'} dev / ${camp.poolCounts.validation ?? '?'} val / ${camp.poolCounts.confirmation ?? '?'} confirm)`
+                          : ''}
+                      </>
+                    ) : null}
+                    {camp.compute?.wallSecondsTotal !== null && camp.compute?.wallSecondsTotal !== undefined
+                      ? ` · Wall ${camp.compute.wallSecondsTotal.toFixed(2)}s`
+                      : ''}
+                  </p>
+                </div>
+                <span class={`badge ${camp.verdict.badgeClass}`}>
+                  <span aria-hidden="true">{camp.verdict.symbol}</span> Verdict: {camp.verdict.label}
+                </span>
+              </div>
+
+              {camp.note && <p class="ocl-sub" style="margin:0 0 10px;">{camp.note}</p>}
+
+              <div class="ocl-campaign-block">
+                <h5 class="ocl-h5">Generation trajectory (<code>G0</code>–<code>G{cMaxGen}</code>)</h5>
+                {genVals.length > 0 ? (
+                  <div class="ocl-svg-box" style="margin-bottom:10px;">
+                    <svg
+                      viewBox={`0 0 ${svgW} ${svgH}`}
+                      role="img"
+                      aria-label={`${camp.title} validation NAUC trajectory across ${genVals.length} generations`}
+                    >
+                      {[0, 0.5, 1.0].map((v) => (
+                        <g>
+                          <line x1={left} y1={yPos(v)} x2={right} y2={yPos(v)} class="ocl-grid-line" stroke-width="1" />
+                          <text x={left - 10} y={yPos(v) + 4} text-anchor="end" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
+                            {v.toFixed(1)}
+                          </text>
+                        </g>
+                      ))}
+                      {genVals.length > 1 && (
+                        <polyline
+                          fill="none"
+                          class="ocl-line-research"
+                          stroke-width="2.4"
+                          stroke-dasharray="6 3"
+                          points={genVals.map((pt) => `${cxGen(pt.g).toFixed(1)},${yPos(pt.v).toFixed(1)}`).join(' ')}
+                        />
+                      )}
+                      {genVals.map((pt) => (
+                        <circle cx={cxGen(pt.g)} cy={yPos(pt.v)} r="4.5" class="ocl-pt-research" stroke-width="2">
+                          <title>{`${pt.label}: val NAUC ${pt.v.toFixed(4)}`}</title>
+                        </circle>
+                      ))}
+                      <text x={svgW / 2} y={svgH - 8} text-anchor="middle" class="ocl-axis-text" font-size="12" font-family="ui-monospace, monospace">
+                        Generation (validation mean NAUC · non-production research trajectory)
+                      </text>
+                    </svg>
+                  </div>
+                ) : null}
+
+                {camp.generations.length > 0 ? (
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Gen</th>
+                          <th scope="col">Decision</th>
+                          <th scope="col">Dev NAUC</th>
+                          <th scope="col">Val NAUC</th>
+                          <th scope="col">Outer / Inner evals</th>
+                          <th scope="col">Wall (s)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {camp.generations.map((g) => (
+                          <tr>
+                            <td class="tabular"><code>{g.label}</code></td>
+                            <td><code>{g.selectionDecision ?? 'Unavailable'}</code></td>
+                            <td class="tabular">{g.candidateDevNauc !== null ? g.candidateDevNauc.toFixed(4) : 'Unmeasured'}</td>
+                            <td class="tabular">{g.valMeanNauc !== null ? g.valMeanNauc.toFixed(4) : 'Unmeasured'}</td>
+                            <td class="tabular">{g.outerEvalsUsed ?? '—'} / {g.innerEvalsUsed ?? '—'}</td>
+                            <td class="tabular">{g.wallSeconds !== null ? g.wallSeconds.toFixed(3) : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p class="ocl-empty-note" style="margin:0;">Unmeasured — no generation entries attached.</p>
+                )}
+              </div>
+
+              <div class="ocl-campaign-block">
+                <h5 class="ocl-h5">2×2 factorial deltas &amp; 95% CIs</h5>
+                {camp.factorialComparisons.length > 0 ? (
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Factor / Contrast</th>
+                          <th scope="col">Mean Δ</th>
+                          <th scope="col">95% CI</th>
+                          <th scope="col">Cohen&apos;s d</th>
+                          <th scope="col">Pairs</th>
+                          <th scope="col">Verdict</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {camp.factorialComparisons.map((f) => (
+                          <tr>
+                            <td><code>{f.label}</code></td>
+                            <td class="tabular">{f.meanDelta !== null ? fmtSigned(f.meanDelta, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{f.ci95 ? fmtCi(f.ci95, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{f.cohensD !== null ? f.cohensD.toFixed(3) : '—'}</td>
+                            <td class="tabular">{f.nPairs ?? '—'}</td>
+                            <td>{f.verdict ? <code>{f.verdict}</code> : 'Unmeasured'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p class="ocl-empty-note" style="margin:0;">
+                    Not yet published / Unmeasured — no explicit 2×2 factorial delta table included in this campaign report.
+                  </p>
+                )}
+              </div>
+
+              <div class="ocl-campaign-block">
+                <h5 class="ocl-h5">Single-coordinate comparison (<code>1-coord</code>, <code>1/d</code>)</h5>
+                {camp.singleCoordConfirmations.length > 0 || camp.singleCoordComparisons.length > 0 ? (
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Control / Contrast</th>
+                          <th scope="col">Mean NAUC or Δ</th>
+                          <th scope="col">95% CI</th>
+                          <th scope="col">Cohen&apos;s d</th>
+                          <th scope="col">W/T/L</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {camp.singleCoordConfirmations.map((r) => (
+                          <tr>
+                            <td><code>{r.label}</code></td>
+                            <td class="tabular">{r.meanNauc !== null ? r.meanNauc.toFixed(4) : 'Unmeasured'}</td>
+                            <td class="tabular">{r.ci95 ? fmtCi(r.ci95, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">—</td>
+                            <td class="tabular">{r.nPairs !== null ? `${r.nPairs} pairs` : '—'}</td>
+                          </tr>
+                        ))}
+                        {camp.singleCoordComparisons.map((p) => (
+                          <tr>
+                            <td><code>{p.label}</code></td>
+                            <td class="tabular">{p.meanDelta !== null ? fmtSigned(p.meanDelta, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{p.ci95 ? fmtCi(p.ci95, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{p.cohensD !== null ? p.cohensD.toFixed(3) : '—'}</td>
+                            <td class="tabular">
+                              {p.wins !== null && p.ties !== null && p.losses !== null
+                                ? `${p.wins}/${p.ties}/${p.losses}`
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p class="ocl-empty-note" style="margin:0;">Unmeasured — no single-coordinate controls attached.</p>
+                )}
+              </div>
+
+              <div class="ocl-campaign-block">
+                <h5 class="ocl-h5">Compute expenditure</h5>
+                {camp.compute ? (
+                  <div class="ocl-compute-grid">
+                    <div class="ocl-compute-tile">
+                      <span class="ocl-cell-note">Recursive outer / inner</span>
+                      <strong class="tabular">
+                        {camp.compute.recursiveOuterEvals ?? '—'} / {camp.compute.recursiveInnerEvals ?? '—'}
+                      </strong>
+                    </div>
+                    <div class="ocl-compute-tile">
+                      <span class="ocl-cell-note">Fixed G0 outer / inner</span>
+                      <strong class="tabular">
+                        {camp.compute.fixedG0OuterEvals ?? '—'} / {camp.compute.fixedG0InnerEvals ?? '—'}
+                      </strong>
+                    </div>
+                    <div class="ocl-compute-tile">
+                      <span class="ocl-cell-note">Random outer / inner</span>
+                      <strong class="tabular">
+                        {camp.compute.randomOuterEvals ?? '—'} / {camp.compute.randomInnerEvals ?? '—'}
+                      </strong>
+                    </div>
+                    <div class="ocl-compute-tile">
+                      <span class="ocl-cell-note">Total wall time</span>
+                      <strong class="tabular">
+                        {camp.compute.wallSecondsTotal !== null ? `${camp.compute.wallSecondsTotal.toFixed(2)}s` : 'Unmeasured'}
+                      </strong>
+                    </div>
+                  </div>
+                ) : (
+                  <p class="ocl-empty-note" style="margin:0;">Unmeasured — compute expenditure not reported.</p>
+                )}
+              </div>
+
+              {camp.pairedComparisons.length > 0 && (
+                <details class="ocl-campaign-details">
+                  <summary>All paired confirmation deltas ({camp.pairedComparisons.length})</summary>
+                  <div class="table-wrap" style="margin-top:8px;">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Comparison</th>
+                          <th scope="col">Mean Δ</th>
+                          <th scope="col">95% CI</th>
+                          <th scope="col">Cohen&apos;s d</th>
+                          <th scope="col">W/T/L</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {camp.pairedComparisons.map((p) => (
+                          <tr>
+                            <td><code>{p.label}</code></td>
+                            <td class="tabular">{p.meanDelta !== null ? fmtSigned(p.meanDelta, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{p.ci95 ? fmtCi(p.ci95, 4) : 'Unmeasured'}</td>
+                            <td class="tabular">{p.cohensD !== null ? p.cohensD.toFixed(3) : '—'}</td>
+                            <td class="tabular">
+                              {p.wins !== null && p.ties !== null && p.losses !== null
+                                ? `${p.wins}/${p.ties}/${p.losses}`
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              )}
+            </article>
+          );
+        })}
       </div>
     )}
   </div>
 </section>
 
 <style>
+  .ocl-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
   .ocl-warning {
     padding: 12px 16px;
     border-radius: 12px;
@@ -222,12 +1385,12 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
     background: var(--err-bg);
     color: var(--err-ink);
     font-size: 14px;
-    margin-bottom: 14px;
   }
 
   .ocl-head {
     flex-wrap: wrap;
     align-items: flex-start;
+    gap: 10px;
     margin-bottom: 10px;
   }
 
@@ -236,15 +1399,112 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
     margin: 0 0 4px;
   }
 
+  .ocl-h4 {
+    font-size: 14px;
+    margin: 0 0 8px;
+    color: var(--ink);
+  }
+
   .ocl-sub {
     font-size: 13px;
     color: var(--muted);
-    margin-bottom: 10px;
+    margin: 0 0 10px;
+    line-height: 1.5;
+  }
+
+  .ocl-cell-note {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .ocl-muted-cell {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .ocl-milestones {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .ocl-milestone-card {
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--card-border);
+    background: var(--paper);
+    min-width: 0;
+  }
+
+  .ocl-milestone-card.is-achieved {
+    background: var(--ok-bg);
+    border-color: var(--ok-border);
+  }
+
+  .ocl-milestone-card.is-not_yet_achieved {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+  }
+
+  .ocl-milestone-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .ocl-milestone-factor {
+    font: 700 24px/1.1 var(--display);
+    color: var(--ink);
+  }
+
+  .ocl-milestone-val {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+
+  .ocl-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 0 0 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .ocl-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ocl-leg-mark {
+    display: inline-block;
+    width: 18px;
+    height: 0;
+  }
+
+  .ocl-leg-confirmed {
+    border-top: 3px solid var(--blue);
+  }
+
+  .ocl-leg-archived {
+    border-top: 2px dashed #b45309;
+  }
+
+  .ocl-leg-control {
+    border-top: 2px dashed var(--red);
   }
 
   .ocl-svg-box {
     border-radius: 12px;
     background: var(--paper);
+    border: 1px solid var(--line);
     padding: 8px;
   }
 
@@ -253,6 +1513,53 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
     width: 100%;
     height: auto;
     overflow: visible;
+  }
+
+  .ocl-grid-line {
+    stroke: #dce3f0;
+  }
+
+  .ocl-grid-target {
+    stroke: #304bff;
+  }
+
+  .ocl-axis-text {
+    fill: #525e79;
+  }
+
+  .ocl-empty-box {
+    fill: #ffffff;
+    stroke: #c8d3ed;
+  }
+
+  .ocl-empty-text {
+    fill: #101630;
+  }
+
+  .ocl-line-confirmed {
+    stroke: #304bff;
+  }
+
+  .ocl-line-archived {
+    stroke: #b45309;
+  }
+
+  .ocl-line-control {
+    stroke: #cf2936;
+  }
+
+  .ocl-pt-confirmed {
+    fill: #304bff;
+    stroke: #ffffff;
+  }
+
+  .ocl-pt-archived {
+    fill: #ffffff;
+    stroke: #b45309;
+  }
+
+  .ocl-pt-control {
+    fill: #cf2936;
   }
 
   .ocl-swatch {
@@ -264,8 +1571,210 @@ const yPos = (score: number) => bottom - Math.max(0, Math.min(1, score)) * (bott
     vertical-align: -1px;
   }
 
+  .ocl-tree,
+  .ocl-tree-empty {
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+
+  .ocl-tree-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 13.5px;
+  }
+
+  .ocl-tree-branch {
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  .ocl-tree-chip {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
   .ocl-empty-note {
     font-size: 14px;
     color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .ocl-research-card {
+    border-style: dashed;
+    border-width: 1.5px;
+    border-color: var(--card-border);
+    background: var(--paper);
+  }
+
+  .ocl-research-eyebrow {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .ocl-research-empty {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--white);
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .ocl-campaign-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .ocl-campaign {
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--white);
+    min-width: 0;
+  }
+
+  .ocl-campaign-block {
+    margin-top: 12px;
+  }
+
+  .ocl-h5 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 6px;
+  }
+
+  .ocl-line-research {
+    stroke: #5c4bd9;
+  }
+
+  .ocl-pt-research {
+    fill: var(--white);
+    stroke: #5c4bd9;
+  }
+
+  .ocl-compute-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ocl-compute-tile {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .ocl-campaign-details {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .ocl-campaign-details summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  :global(html[data-theme='dark']) .ocl-research-card {
+    border-color: #3b4b82;
+    background: #0f152b;
+  }
+
+  :global(html[data-theme='dark']) .ocl-research-empty,
+  :global(html[data-theme='dark']) .ocl-campaign {
+    border-color: #2a355c;
+    background: #141c38;
+  }
+
+  :global(html[data-theme='dark']) .ocl-compute-tile {
+    border-color: #2a355c;
+    background: #0f152b;
+  }
+
+  :global(html[data-theme='dark']) .ocl-line-research {
+    stroke: #a78bfa;
+  }
+
+  :global(html[data-theme='dark']) .ocl-pt-research {
+    fill: #141c38;
+    stroke: #a78bfa;
+  }
+
+  :global(html[data-theme='dark']) .ocl-grid-line {
+    stroke: #2a355c;
+  }
+
+  :global(html[data-theme='dark']) .ocl-grid-target {
+    stroke: #6b82ff;
+  }
+
+  :global(html[data-theme='dark']) .ocl-axis-text {
+    fill: #a5b2d4;
+  }
+
+  :global(html[data-theme='dark']) .ocl-empty-box {
+    fill: #111831;
+    stroke: #34447a;
+  }
+
+  :global(html[data-theme='dark']) .ocl-empty-text {
+    fill: #f2f5ff;
+  }
+
+  :global(html[data-theme='dark']) .ocl-line-confirmed {
+    stroke: #6b82ff;
+  }
+
+  :global(html[data-theme='dark']) .ocl-line-archived,
+  :global(html[data-theme='dark']) .ocl-leg-archived {
+    stroke: #f59e0b;
+    border-top-color: #f59e0b;
+  }
+
+  :global(html[data-theme='dark']) .ocl-pt-confirmed {
+    fill: #6b82ff;
+    stroke: #0f152b;
+  }
+
+  :global(html[data-theme='dark']) .ocl-pt-archived {
+    fill: #0f152b;
+    stroke: #f59e0b;
+  }
+
+  :global(html[data-theme='dark']) .ocl-pt-control,
+  :global(html[data-theme='dark']) .ocl-line-control {
+    fill: #f87171;
+    stroke: #f87171;
+  }
+
+  @media (max-width: 720px) {
+    .ocl-milestones {
+      grid-template-columns: 1fr;
+    }
+
+    .ocl-compute-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 </style>

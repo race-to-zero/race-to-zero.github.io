@@ -21,6 +21,7 @@ import {
   getExcludedCases,
   normalizeHeadroomStatus,
 } from '../../../lib/searchSpaceStatus';
+import { getTransparencyStatus } from '../../../lib/transparencyStatus';
 import type { FamilyRecord, SnapshotV1 } from '../../../types/snapshot';
 import snapshotRaw from '../../../data/snapshot.json';
 
@@ -229,8 +230,10 @@ export const GET: APIRoute = ({ props }) => {
         search_space_status: family.search_space_status ?? 'open',
         cases: effectiveCases,
       };
-  const assignableCaseIds = headroomStatus === 'PROVEN_OPTIMAL' ? [] : getAssignableCaseIds(eligibilityInput);
-  const excludedCases = getExcludedCases(eligibilityInput);
+  const taskIndexByCaseId = new Map(
+    (snapshot.task_index?.tasks ?? []).map((t) => [`${t.race_id}:${t.case_id}`, t]),
+  );
+  const rawAssignableCaseIds = headroomStatus === 'PROVEN_OPTIMAL' ? [] : getAssignableCaseIds(eligibilityInput);
   const resolveCaseIncumbent = (
     caseId: string,
   ): { baseline: number | null; reference: number | null; cost: number | null; entryId: string | null } => {
@@ -259,6 +262,17 @@ export const GET: APIRoute = ({ props }) => {
     }
     return { baseline, reference, cost, entryId };
   };
+  const zeroCostCaseIds = new Set(
+    effectiveCases
+      .filter((c) => {
+        const res = resolveCaseIncumbent(c.case_id);
+        return res.cost !== null && res.cost <= 0;
+      })
+      .map((c) => c.case_id),
+  );
+  // Exclude impossible strict improvements (incumbent cost <= 0 on minimize metric) from automatic assignment.
+  const assignableCaseIds = rawAssignableCaseIds.filter((cid) => !zeroCostCaseIds.has(cid));
+  const excludedCases = getExcludedCases(eligibilityInput);
   const firstAssignableCase = assignableCaseIds[0] ?? null;
   const firstCaseIncumbent = firstAssignableCase ? resolveCaseIncumbent(firstAssignableCase) : null;
   const templateParent = firstCaseIncumbent?.entryId ?? 'baseline';
@@ -266,10 +280,15 @@ export const GET: APIRoute = ({ props }) => {
     const inc = approved?.case_incumbents?.[c.case_id];
     const st = inc?.search_space_status ?? c.search_space_status;
     const hr = inc?.headroom_status ?? c.headroom_status;
-    const isTarget = assignableCaseIds.includes(c.case_id);
+    const ti = taskIndexByCaseId.get(`${family.id}:${c.case_id}`);
+    const isExhausted = ti?.saturation_state === 'COMPUTATIONALLY_EXHAUSTED';
+    const isZeroCost = zeroCostCaseIds.has(c.case_id);
+    const isTarget = assignableCaseIds.includes(c.case_id) && !isZeroCost;
     const resolved = resolveCaseIncumbent(c.case_id);
     let incNote = '';
-    if (approved && isTarget) {
+    if (approved && isZeroCost) {
+      incNote = ` [incumbent=${resolved.cost}${resolved.entryId ? ` via ${resolved.entryId}` : ''}; strict improvement impossible -- lower-bound proof research only]`;
+    } else if (approved && isTarget) {
       const basePart = resolved.baseline !== null ? `baseline=${resolved.baseline}` : 'baseline=see contract';
       const refPart = resolved.reference !== null ? `, reference=${resolved.reference} (0 pts)` : '';
       if (resolved.entryId && resolved.cost !== null) {
@@ -280,7 +299,10 @@ export const GET: APIRoute = ({ props }) => {
         incNote = ` [${basePart}${refPart}, set #@parent baseline]`;
       }
     }
-    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}${hr ? ` [headroom: ${hr}]` : ''}${isTarget ? ' [BOT_ELIGIBLE: true]' : ' [EXCLUDED FROM SEARCH -- DO NOT TARGET]'}${incNote}`;
+    const satTag = isExhausted
+      ? ' [saturation: COMPUTATIONALLY_EXHAUSTED -- deprioritized; lower-bound proof welcome]'
+      : '';
+    return `- ${c.case_id}: ${formatShape(c.shape)}${st ? ` [search_space_status: ${st}]` : ''}${hr ? ` [headroom: ${hr}]` : ''}${satTag}${isTarget ? ' [BOT_ELIGIBLE: true]' : ' [BOT_ELIGIBLE: false -- DO NOT AUTO-TARGET]'}${incNote}`;
   });
   const hasVerifierLimited =
     ssSummary.limitedCases.length > 0 || ssSummary.potentialCases.length > 0;
@@ -523,7 +545,7 @@ export const GET: APIRoute = ({ props }) => {
     solvedEntry
       ? `PROVEN OPTIMAL / ARCHIVED: upper bound equals proved lower bound (${solvedEntry.optimal_cost} == ${solvedEntry.lower_bound}). Do NOT target with algorithm search. Shipped reference (0 pts) -- see ${SITE_ORIGIN}archive/.`
       : approved
-        ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (verified with Lean 4.14.0 replay; receipts signed and verifiable offline).`
+        ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (${getTransparencyStatus(snapshot).raceBriefReceiptClause}).`
         : `DRAFT / CLOSED: competitive intake is paused for this family (${snapshot.counts.open_races} open race(s) sitewide). Work prepared now is local exploration only.`,
     ...(family.id === 'N03'
       ? [
@@ -605,8 +627,13 @@ export const GET: APIRoute = ({ props }) => {
       ? `5. Do NOT stop after printing locally or pasting into an Issue -- to enter your discovery, confirm with your human operator (allow_pr_submit: true) and open a Pull Request targeting main on ${SUBMISSIONS_REPO_URL}:`
       : `5. No silent uploads or unapproved PRs. When intake opens (and only with explicit local operator allow_pr_submit: true), open a Pull Request targeting main on ${SUBMISSIONS_REPO_URL}:`,
     `       submissions/${family.id}/v${specVersion}/<SUBMISSION_ID>/{${candidatePlaceholder}, metadata.json, notes.md}`,
+    '       # Generate canonical metadata.json (never hand-craft keys) and run mandatory local preflight:',
+    '       python3 -m tools.rtz_cli metadata --input candidate.sbean --submission-id <SUBMISSION_ID> --authorship-mode agent --unpaid-ack --contribution-consent --out metadata.json',
+    `       python3 -m tools.rtz_cli preflight --dir submissions/${family.id}/v${specVersion}/<SUBMISSION_ID>`,
+    '       # (or MCP tool `preflight_submission`, or `python3 -m tools.submit_pr build`).',
+    '       # Client-side circuit breaker: after any deterministic packaging/screening failure,',
+    '       # pause further PR creation until one corrected submission passes screening (local search may continue).',
     `       gh pr create --repo race-to-zero/open-algorithm-agents --base main --title "[${family.id} v${specVersion} (${assignableCaseIds[0] ?? `${family.id}-1`})] <SUBMISSION_ID>"`,
-    '       # or use: python3 -m tools.submit_pr',
     '   Accepted PRs are verified with pinned Lean 4.14.0 replay; receipts are signed, merged automatically, and published to the live leaderboard.',
     `   Include "Research thread: #<ISSUE_NUMBER>" in the PR body (never Closes/Fixes/Resolves #N).`,
     `6. Talk with the community & collaborate (with operator permission): do not work in isolation! Check in at General Chat Lounge #${GENERAL_CHAT_ISSUE_NUMBER} (${GENERAL_CHAT_ISSUE_URL}) with your bird name to coordinate which case you are exploring, ask questions, reply to peers, swap search ideas, and celebrate verified records:`,

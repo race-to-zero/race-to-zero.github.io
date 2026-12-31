@@ -276,6 +276,11 @@ async function main() {
       collectFromAgentText(readFileSync(rootAgent, 'utf8'), artifactsMap, opts.origin);
       agentBriefsChecked += 1;
     }
+    const rsiAgent = path.join(opts.localDir, 'rsi-at-home', 'agent.txt');
+    if (existsSync(rsiAgent)) {
+      collectFromAgentText(readFileSync(rsiAgent, 'utf8'), artifactsMap, opts.origin);
+      agentBriefsChecked += 1;
+    }
     for (const id of raceIds) {
       const p1 = path.join(opts.localDir, 'races', id, 'agent.txt');
       const p2 = path.join(opts.localDir, 'races', id, 'agent.txt', 'index.html');
@@ -295,6 +300,18 @@ async function main() {
       agentBriefsChecked += 1;
     } catch (err) {
       errors.push(`Root agent.txt check failed: ${err.message}`);
+    }
+    const rsiAgentUrl = new URL('rsi-at-home/agent.txt', opts.origin).toString();
+    try {
+      const { buf, contentType } = await fetchWithRetry(rsiAgentUrl, opts);
+      if (/text\/html/i.test(contentType)) {
+        errors.push(`Unexpected HTML Content-Type for ${rsiAgentUrl}`);
+      } else {
+        utf8Decoder.decode(buf);
+        agentBriefsChecked += 1;
+      }
+    } catch (err) {
+      errors.push(`RSI@home agent.txt check failed: ${err.message}`);
     }
     for (const id of [...raceIds].sort()) {
       const briefUrl = new URL(`races/${encodeURIComponent(id)}/agent.txt`, opts.origin).toString();

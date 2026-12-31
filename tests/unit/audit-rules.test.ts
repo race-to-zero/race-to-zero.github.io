@@ -106,24 +106,38 @@ describe('synced production snapshot integrity (open races / 10 solved archive /
     const mlOpen = activeOpen.filter((r) => r.source === 'ml_frontier');
     expect(mlOpen.length).toBeGreaterThanOrEqual(66);
     expect(snapshot.counts.ml_frontier_open_count).toBe(mlOpen.length);
-    expect(snapshot.counts.ml_frontier_total_families).toBe(100);
+    expect(snapshot.counts.ml_frontier_total_families).toBeGreaterThanOrEqual(100);
+    if (snapshot.counts.ml_frontier_roadmap_families !== undefined) {
+      expect(snapshot.counts.ml_frontier_roadmap_families).toBe(100);
+    }
     expect(snapshot.ml_frontier?.total_families).toBe(100);
     const mlStatus = snapshot.ml_frontier?.counts_by_status;
     expect(
       (mlStatus?.open ?? 0) + (mlStatus?.needs_new_verifier ?? 0) + (mlStatus?.research_draft ?? 0),
     ).toBe(100);
     expect(mlStatus?.open ?? 0).toBeGreaterThanOrEqual(68);
-    const archivedMlIds = new Set(solved.map((s) => s.race_id));
-    expect(mlOpen.map((r) => r.id).sort()).toEqual(
-      [
-        ...(snapshot.ml_frontier?.ml_frontier_open_ids ?? [
-          ...(snapshot.ml_frontier?.wave_a_open_ids ?? []),
-          ...(snapshot.ml_frontier?.wave_b_open_ids ?? []),
-        ]),
-      ]
-        .filter((id) => !archivedMlIds.has(id))
-        .sort(),
+    const activeOpenIds = new Set(activeOpen.map((r) => r.id));
+    const archivedMlIds = new Set(
+      solved.map((s) => s.race_id).filter((id) => !activeOpenIds.has(id)),
     );
+    const roadmapOpenIds = [
+      ...(snapshot.ml_frontier?.ml_frontier_open_ids ?? [
+        ...(snapshot.ml_frontier?.wave_a_open_ids ?? []),
+        ...(snapshot.ml_frontier?.wave_b_open_ids ?? []),
+      ]),
+    ]
+      .filter((id) => !archivedMlIds.has(id))
+      .sort();
+    const mlOpenIds = mlOpen.map((r) => r.id).sort();
+    // Every active Gen I roadmap race must be present; Gen II+ races (ML101+) expand beyond the 100-family roadmap.
+    for (const id of roadmapOpenIds) {
+      expect(mlOpenIds).toContain(id);
+    }
+    const roadmapSet = new Set(roadmapOpenIds);
+    const extraGen2Ids = mlOpenIds.filter((id) => !roadmapSet.has(id));
+    for (const id of extraGen2Ids) {
+      expect(id).toMatch(/^ML(10[1-9]|1[1-9][0-9]|[2-9][0-9]{2,})$/);
+    }
     let openCompetitiveCases = 0;
     let assignableCases = 0;
     let formallyOptimalCases = 0;
