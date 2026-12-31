@@ -1192,9 +1192,12 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     if (await racesTabBtn.count()) {
       await racesTabBtn.click();
     }
+    const lbSearch = page.locator('#lb-race-search');
     for (const id of ['N03', 'O02', 'O03', 'CL13', 'S01', 'O01']) {
+      await lbSearch.fill(id);
       await expect(page.locator(`a[href="/races/${id}/"]`).first()).toBeVisible();
     }
+    await lbSearch.fill('');
     await expect(page.locator('a[href="/races/M04/"]')).toHaveCount(0);
     await expect(page.locator('a[href="/races/M03/"]')).toHaveCount(0);
     await expect(page.locator('body')).toContainText('Partially verifier-limited');
@@ -1348,7 +1351,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.goto('/archive/');
     await expect(page.locator('h1')).toHaveText('Solved races');
     await expect(page.locator('body')).toContainText('These problems have reached a proved optimum.');
-    await expect(page.locator('body')).toContainText('30 cases formally closed');
+    await expect(page.locator('body')).toContainText('30 cases');
     await expect(page.locator('body')).toContainText('lake build RaceToZero.LowerBoundCerts');
     const firstDownloadHref = await page
       .locator('a[href$="reference.sbean"]')

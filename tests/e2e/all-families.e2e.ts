@@ -239,6 +239,10 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/races/');
+    const mlDisclosure2 = page.locator('#ml-frontier-disclosure');
+    if ((await mlDisclosure2.count()) > 0 && !(await mlDisclosure2.evaluate((el) => el.hasAttribute('open')))) {
+      await mlDisclosure2.locator(':scope > summary').click();
+    }
     const status = page.locator('#ml-roadmap-status');
     await page.locator('button[data-ml-status="needs_new_verifier"]').click();
     await expect(status).toContainText(`Showing ${mlNeedsVerifier} of ${mlTotalRoadmap}`);
@@ -260,6 +264,11 @@ test.describe('Open-race /join/ flows, Rule A/B enforcement, agent.txt briefs, a
     await expect(page.locator('#catalogue-list .race-card[data-id="ML001"]')).toContainText('ML001-1');
     await expect(page.locator('#catalogue-list .race-card[data-id="ML001"]')).toContainText(/calibration/i);
     await page.locator('#race-source').selectOption('ml_frontier');
+    const showAllBtn = page.locator('#page-show-all');
+    if (await showAllBtn.isVisible()) {
+      await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(Math.min(25, mlOpen.length));
+      await showAllBtn.click();
+    }
     await expect(page.locator('#catalogue-list .race-card:visible')).toHaveCount(mlOpen.length);
 
     const expectedBlock: Record<string, string> = {
