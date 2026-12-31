@@ -7,11 +7,28 @@ import ResultsCharts from '../../components/ResultsCharts.astro';
 import VerifyDrawer from '../../components/VerifyDrawer.astro';
 import PerformanceEvidenceCard from '../../components/PerformanceEvidenceCard.astro';
 import { VERIFIER_LIMITED_MESSAGE } from '../../config/site';
+import { formatAttribution } from '../../lib/attribution';
 import { buildSearchSpaceSummary, getAssignableCaseIds } from '../../lib/searchSpaceStatus';
 import rawSnapshot from '../../data/snapshot.json';
 import type { SnapshotV1 } from '../../types/snapshot';
 
 const snapshot = rawSnapshot as unknown as SnapshotV1;
+const hasData = snapshot.entries.length > 0;
+const gpuDisabledOrEmpty =
+  (snapshot.capabilities?.capabilities?.gpu_benchmarking?.status === 'disabled_by_policy' &&
+    snapshot.gpu_timings.length === 0) ||
+  snapshot.gpu_timings.length === 0;
+
+const activeOpenRaces = snapshot.open_races.filter(
+  (r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL',
+);
+
+const acceptedEntries = snapshot.entries
+  .filter((e) => e.decision === 'accepted_record' && e.status === 'verified')
+  .slice()
+  .sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at));
+const recentRecords = acceptedEntries.slice(0, 5);
+
 const verifierLimitedRaces = snapshot.open_races
   .map((r) => {
     const perCase = r.cases.map((c) => ({
@@ -39,30 +56,124 @@ const verifierLimitedRaces = snapshot.open_races
   })
   .filter((x): x is { id: string; spec_version: number; detail: string; hasOpenCases: boolean } => x !== null);
 const allListedExhausted = verifierLimitedRaces.every((r) => !r.hasOpenCases);
+const vlRaceIds = verifierLimitedRaces.map((r) => r.id);
+
+const PREFERRED_PREVIEW_IDS = ['N03', 'O02', 'CL13'];
+const emptyPreviewRaces = [
+  ...PREFERRED_PREVIEW_IDS.map((id) => activeOpenRaces.find((r) => r.id === id)).filter(
+    (r): r is NonNullable<typeof r> => Boolean(r),
+  ),
+  ...activeOpenRaces.filter((r) => !PREFERRED_PREVIEW_IDS.includes(r.id)),
+].slice(0, 3);
+const initialPreviewRace = emptyPreviewRaces[0] ?? null;
+const previewCasesJson = JSON.stringify(
+  Object.fromEntries(
+    emptyPreviewRaces.map((r) => [
+      r.id,
+      (r.cases ?? []).map((c) => c.case_id),
+    ]),
+  ),
+).replace(/</g, '\\u003c');
 ---
 
 <BaseLayout
   title="Results · Race to Zero"
-  description="Proved work savings, matched GPU timing measurements, confidence intervals, and public corrections from reviewed Race to Zero snapshots."
+  description="Proved algorithmic work reductions, separate hardware timing status, confidence intervals, and public corrections from reviewed Race to Zero snapshots."
   canonicalPath="/results/"
 >
   <div class="page-shell">
-    <div class="page-header">
-      <span class="page-eyebrow">Verified progress</span>
-      <h1>Results</h1>
-      <p class="page-lead">
-        Formal work reductions and paired GPU timings are plotted separately on matched workloads.
-        Lean-verified algebraic reference benchmarks stay strictly separated from competitive evidence below.
-      </p>
-      <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+    <header class="results-top">
+      <div class="results-top-main">
+        <h1>Results</h1>
+        <p class="results-lead">
+          Verified algorithmic work reductions — kept strictly separate from measured hardware speedups.
+        </p>
+      </div>
+      <div class="results-top-actions">
         <VerifyDrawer />
         <a class="btn-secondary" href="/archive/">Solved archive</a>
       </div>
+    </header>
+
+    {!hasData && emptyPreviewRaces.length > 0 && (
+      <div class="results-quick-bar" role="group" aria-label="Select race and case preview">
+        <div class="results-quick-field">
+          <label for="results-quick-race">Race</label>
+          <select id="results-quick-race">
+            {emptyPreviewRaces.map((r) => (
+              <option value={r.id}>
+                {r.id} v{r.spec_version} — {r.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div class="results-quick-field">
+          <label for="results-quick-case">Case</label>
+          <select id="results-quick-case">
+            {(initialPreviewRace?.cases ?? []).map((c) => (
+              <option value={c.case_id}>{c.case_id}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+    )}
+
+    <section class="results-stats" aria-label="Results snapshot summary">
+      <div class="stat-tile stat-open">
+        <span class="stat-label">Open races</span>
+        <span class="stat-value tabular">{activeOpenRaces.length}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Verified records</span>
+        <span class="stat-value tabular">{acceptedEntries.length}</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Hardware timings</span>
+        <span class="stat-value results-stat-sm">
+          {snapshot.gpu_timings.length > 0 ? `${snapshot.gpu_timings.length} runs` : 'T0 — GPU pending'}
+        </span>
+      </div>
+    </section>
+
+    <div
+      class={`results-stage${gpuDisabledOrEmpty ? ' hide-empty-gpu-controls' : ''}`}
+      data-has-data={String(hasData)}
+    >
+      <ResultsCharts snapshot={snapshot} />
     </div>
 
+    <section class="card results-holders" aria-labelledby="recent-holders-heading">
+      <h2 id="recent-holders-heading">Recent record holders</h2>
+      {recentRecords.length === 0 ? (
+        <p class="results-holders-empty">
+          No verified competitive records yet — shipped baselines hold all open cases.
+        </p>
+      ) : (
+        <ul class="results-holders-list">
+          {recentRecords.map((ev) => (
+            <li>
+              <a href={`/entries/${encodeURIComponent(ev.id)}/`}>
+                <strong>{ev.race_id}{ev.case_id ? ` / ${ev.case_id}` : ''}</strong>
+              </a>
+              <span class="tabular">{ev.work_cost !== null ? ` · cost ${ev.work_cost.toLocaleString('en-US')}` : ''}</span>
+              <span class="results-holder-meta"> · {formatAttribution(ev)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
     {verifierLimitedRaces.length > 0 && (
-      <div class="status-banner" role="note" style="margin-bottom: 16px; border-color: #eab308; background: #fffdf5;">
-        <div style="min-width: 0; overflow-wrap: anywhere;">
+      <details
+        class="vl-scope-note"
+        id="vl-scope-note"
+        data-vl-races={vlRaceIds.join(',')}
+      >
+        <summary>
+          <span>Verifier limit note ({vlRaceIds.join(', ')})</span>
+          <span class="badge badge-timing">Scoped</span>
+        </summary>
+        <div class="vl-scope-body">
           <strong>
             {verifierLimitedRaces.map((r, i) => (
               <>
@@ -73,19 +184,297 @@ const allListedExhausted = verifierLimitedRaces.every((r) => !r.hasOpenCases);
               </>
             ))}
           </strong>
-          <div style="font-size: 13.5px; margin-top: 2px;">
+          <p>
             {allListedExhausted
               ? VERIFIER_LIMITED_MESSAGE
               : "Listed verifier-limited cases have reached the current verifier's limit and are excluded from search; other open cases in those races remain open for algorithmic discovery."}
-          </div>
+          </p>
         </div>
-      </div>
+      </details>
     )}
 
-    <ResultsCharts snapshot={snapshot} />
-
-    <PerformanceEvidenceCard
-      evidence={(snapshot as unknown as { performance_evidence?: Record<string, unknown> }).performance_evidence ?? null}
-    />
+    <details class="card results-disclosure">
+      <summary>
+        <span>Hardware timing &amp; T0–T3 federated protocol</span>
+        <span class="badge badge-draft">
+          {snapshot.gpu_timings.length > 0 ? `${snapshot.gpu_timings.length} run(s)` : 'T0 — GPU pending'}
+        </span>
+      </summary>
+      <div class="results-disclosure-body">
+        <PerformanceEvidenceCard
+          evidence={(snapshot as unknown as { performance_evidence?: Record<string, unknown> }).performance_evidence ?? null}
+        />
+      </div>
+    </details>
   </div>
 </BaseLayout>
+
+<script type="application/json" id="results-preview-cases" is:inline set:html={previewCasesJson}></script>
+
+<script>
+  // Sync compact [Select race] [Select case] bar with ResultsCharts pilot preview tabs (empty snapshot mode)
+  const quickRace = document.getElementById('results-quick-race') as HTMLSelectElement | null;
+  const quickCase = document.getElementById('results-quick-case') as HTMLSelectElement | null;
+  const casesEl = document.getElementById('results-preview-cases');
+  const previewCases = casesEl?.textContent ? (JSON.parse(casesEl.textContent) as Record<string, string[]>) : {};
+
+  function syncQuickCases(raceId: string): void {
+    if (!quickCase) return;
+    const list = previewCases[raceId] ?? [];
+    quickCase.replaceChildren(
+      ...list.map((cid) => {
+        const opt = document.createElement('option');
+        opt.value = cid;
+        opt.textContent = cid;
+        return opt;
+      }),
+    );
+  }
+
+  quickRace?.addEventListener('change', () => {
+    const rid = quickRace.value;
+    syncQuickCases(rid);
+    const matchingTab = document.querySelector<HTMLButtonElement>(`[data-pilot-race="${CSS.escape(rid)}"]`);
+    matchingTab?.click();
+  });
+
+  // Scope verifier-limited note cleanly to the active race so O02 details don't clutter non-O02 views
+  const vlNote = document.getElementById('vl-scope-note') as HTMLDetailsElement | null;
+  const vlRaceSet = new Set((vlNote?.dataset.vlRaces ?? '').split(',').filter(Boolean));
+  const raceSelect = document.getElementById('results-race-select') as HTMLSelectElement | null;
+
+  function syncVlScope(): void {
+    if (!vlNote) return;
+    const activeRace = raceSelect?.value ?? quickRace?.value ?? '';
+    vlNote.open = activeRace !== '' && vlRaceSet.has(activeRace);
+  }
+
+  raceSelect?.addEventListener('change', syncVlScope);
+  quickRace?.addEventListener('change', syncVlScope);
+  syncVlScope();
+</script>
+
+<style>
+  .results-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 20px;
+    padding: 20px 0 14px;
+  }
+
+  .results-top-main {
+    min-width: 0;
+    flex: 1 1 320px;
+  }
+
+  .results-top h1 {
+    font-size: clamp(32px, 5vw, 44px);
+    letter-spacing: -0.03em;
+    margin: 0 0 6px;
+  }
+
+  .results-lead {
+    margin: 0;
+    font-size: 15.5px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  .results-top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .results-quick-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    margin-bottom: 14px;
+  }
+
+  .results-quick-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .results-quick-field label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .results-quick-field select {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 14px;
+    min-width: 0;
+  }
+
+  .results-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .results-stat-sm {
+    font-size: clamp(16px, 2.2vw, 20px);
+    line-height: 1.2;
+  }
+
+  /* Put progress graph FIRST without modifying ResultsCharts.astro */
+  .results-stage :global(.results-empty-arch),
+  .results-stage :global(.results-active) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .results-stage :global(#unmeasured-work-card) { order: 1; }
+  .results-stage :global(.empty-summary-card) { order: 2; }
+  .results-stage :global(.results-empty-arch > aside) { order: 3; }
+  .results-stage :global(.results-empty-arch > .card:not(#unmeasured-work-card):not(.empty-summary-card)) { order: 4; }
+  .results-stage :global(.practice-curves-section) { order: 5; }
+
+  .results-stage :global(.results-toolbar) { order: 1; }
+  .results-stage :global(#rising-ref-card) { order: 2; }
+  .results-stage :global(#work-chart-card) { order: 3; }
+  .results-stage :global(.race-summary-bar) { order: 4; }
+  .results-stage :global(.replay-bar) { order: 5; }
+  .results-stage :global(#gpu-disclosure),
+  .results-stage :global(#gpu-chart-card) { order: 6; }
+  .results-stage :global(#results-inspector) { order: 7; }
+  .results-stage :global(#heatmap-disclosure) { order: 8; }
+  .results-stage :global(.results-active > .card:not(#rising-ref-card):not(#work-chart-card):not(.race-summary-bar):not(#gpu-disclosure):not(#gpu-chart-card):not(#results-inspector):not(#heatmap-disclosure)) { order: 9; }
+
+  /* Hide empty GPU Device/Precision/Mode controls when no GPU timings exist */
+  .results-stage.hide-empty-gpu-controls :global(#results-device-select),
+  .results-stage.hide-empty-gpu-controls :global(label[for='results-device-select']),
+  .results-stage.hide-empty-gpu-controls :global(#results-precision-select),
+  .results-stage.hide-empty-gpu-controls :global(label[for='results-precision-select']),
+  .results-stage.hide-empty-gpu-controls :global(.results-mode-toggle) {
+    display: none;
+  }
+
+  .results-holders {
+    margin: 16px 0 14px;
+  }
+
+  .results-holders h2 {
+    font-size: 18px;
+    margin: 0 0 8px;
+  }
+
+  .results-holders-empty {
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .results-holders-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 14px;
+  }
+
+  .results-holder-meta {
+    color: var(--muted);
+  }
+
+  .vl-scope-note {
+    margin-bottom: 14px;
+    padding: 4px 16px;
+    border-radius: 12px;
+    border: 1px solid #e7c27c;
+    background: #fffdf5;
+    color: #451a03;
+  }
+
+  .vl-scope-note summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .vl-scope-body {
+    padding: 8px 0 12px;
+    border-top: 1px solid #f2dfa8;
+    font-size: 13.5px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .vl-scope-body p {
+    margin: 4px 0 0;
+  }
+
+  .results-disclosure {
+    margin-bottom: 14px;
+  }
+
+  .results-disclosure summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--display);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .results-disclosure-body {
+    margin-top: 10px;
+  }
+
+  :global(html[data-theme='dark']) .results-quick-field select {
+    background: #16203a;
+    border-color: var(--line);
+    color: #edf1ff;
+  }
+
+  :global(html[data-theme='dark']) .vl-scope-note {
+    background: #2b210d;
+    border-color: #9a6c14;
+    color: #fde68a;
+  }
+
+  :global(html[data-theme='dark']) .vl-scope-body {
+    border-top-color: #6b4e16;
+  }
+
+  :global(html[data-theme='dark']) .results-disclosure summary {
+    color: #edf1ff;
+  }
+
+  @media (max-width: 680px) {
+    .results-stats {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

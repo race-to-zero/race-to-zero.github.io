@@ -12,75 +12,91 @@ const snapshot = rawSnapshot as unknown as SnapshotV1;
 const formattedTime = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
+
+const sortedEntries = snapshot.entries
+  .slice()
+  .sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at));
+const PAGE_SIZE = 20;
+const totalPages = Math.max(1, Math.ceil(sortedEntries.length / PAGE_SIZE));
 ---
 
 <BaseLayout
   title="Entries · Race to Zero"
-  description="Reviewed competitive evidence entries with parent lineage, formal status, performance evidence tiers, Lean replay commands, and downloadable share cards."
+  description="Searchable, paginated ledger of reviewed Race to Zero evidence entries with formal verification status."
   canonicalPath="/entries/"
 >
   <div class="page-shell">
-    <div class="page-header">
-      <span class="page-eyebrow">Evidence ledger</span>
-      <h1>Entries</h1>
-      <p class="page-lead">
-        Every reviewed competitive entry links its parent, canonical plan, proof receipt,
-        independent formal status, performance evidence tier (<code>T0</code>–<code>T3</code>),
-        GPU benchmarking policy status, and any subsequent corrections.
-        A proved work reduction is never a wall-clock speedup claim.
-      </p>
+    <div class="page-header ent-header">
+      <div>
+        <span class="page-eyebrow">Evidence ledger</span>
+        <h1>Entries</h1>
+        <p class="page-lead">
+          Reviewed submissions with formal status, work cost, and replayable proofs.
+        </p>
+      </div>
+      <VerifyDrawer />
     </div>
 
     {snapshot.intake_paused && (
-      <div class="status-banner">
+      <div class="status-banner" style="margin-bottom:14px;">
         <div>
           <strong>Intake paused</strong>
           <p>{snapshot.intake_status_message}</p>
         </div>
         <span class="tabular" style="font-size:13px;">
-          Snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
+          <time datetime={snapshot.generated_at}>{formattedTime}</time>
         </span>
       </div>
     )}
 
-    {snapshot.entries.length === 0 ? (
-      <div class="card prose">
+    {sortedEntries.length === 0 ? (
+      <div class="card ent-empty">
         <h2>No verified entries yet</h2>
         <p>
           {snapshot.counts.open_races > 0
-            ? `${snapshot.counts.open_races} competitive race${snapshot.counts.open_races === 1 ? ' is' : 's are'} open; awaiting the first verified submission.`
-            : `Competitive submissions are closed in this snapshot (${snapshot.counts.open_races} open races).`}{' '}
-          Once a submission passes independent Lean replay, its permanent
-          evidence page and 1200 × 630 share card will appear here.
+            ? `${snapshot.counts.open_races} open races are awaiting the first verified submission.`
+            : 'Competitive submissions are closed in this snapshot.'}{' '}
+          Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>.
         </p>
-        <p class="tabular" style="font-size:14px; color:var(--muted);">
-          Last published snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
-        </p>
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
+        <div class="ent-empty-actions">
           <a class="btn-primary" href="/join/">Validate .sbean or JSON</a>
-          <a class="btn-secondary" href="/races/">Browse {snapshot.counts.draft_families} drafts</a>
-          <VerifyDrawer />
+          <a class="btn-secondary" href="/races/">Browse open races</a>
         </div>
       </div>
     ) : (
-      <div class="card">
+      <section class="card" aria-label="Entries ledger">
+        <div class="ent-toolbar">
+          <label class="sr-only" for="ent-search">Search entries</label>
+          <input
+            id="ent-search"
+            type="search"
+            class="ent-search"
+            placeholder="Search entry ID, race, or contributor..."
+            autocomplete="off"
+          />
+          <label class="sr-only" for="ent-filter">Filter decision</label>
+          <select id="ent-filter" class="ent-select">
+            <option value="all">All decisions</option>
+            <option value="accepted_record">Accepted record</option>
+            <option value="other">Other / withdrawn</option>
+          </select>
+          <span class="ent-count tabular" id="ent-count">{sortedEntries.length} entries</span>
+        </div>
+
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>ID</th>
+                <th>Entry</th>
                 <th>Race</th>
                 <th>Contributor</th>
-                <th>Decision</th>
-                <th>Formal status</th>
-                <th>Perf. evidence</th>
-                <th>GPU benchmarking</th>
-                <th>Work cost</th>
-                <th>Recorded</th>
+                <th class="ent-num">Cost</th>
+                <th>Status</th>
+                <th class="ent-num">Recorded</th>
               </tr>
             </thead>
-            <tbody>
-              {snapshot.entries.map((entry) => {
+            <tbody id="ent-tbody">
+              {sortedEntries.map((entry, idx) => {
                 const formalStatus = entry.formal_status ?? entry.status;
                 const statusClass =
                   formalStatus === 'withdrawn' ||
@@ -92,49 +108,176 @@ const formattedTime = snapshot.generated_at
                       ? 'badge-open'
                       : 'badge-draft';
                 const perfTier = entry.performance_evidence ?? 'T0';
-                const perfClass = perfTier === 'T0' ? 'badge-draft' : 'badge-timing';
-                const gpuPolicy = entry.gpu_benchmarking ?? 'unmeasured';
+                const attr = formatAttribution(entry);
+                const decisionGroup = entry.decision === 'accepted_record' ? 'accepted_record' : 'other';
+                const searchKey = `${entry.id} ${entry.race_id} ${entry.case_id ?? ''} ${attr} ${entry.owner_handle}`.toLowerCase();
                 return (
-                <tr>
-                  <td class="tabular">
-                    <a href={`/entries/${encodeURIComponent(entry.id)}/`}>{entry.id}</a>
-                  </td>
-                  <td class="tabular">
-                    {entry.race_id} v{entry.spec_version}
-                    {entry.case_id && (
-                      <>
-                        {' '}<span class="badge badge-review">{entry.case_id}</span>
-                      </>
-                    )}
-                  </td>
-                  <td>{formatAttribution(entry)}</td>
-                  <td>{entry.decision.replace(/_/g, ' ')}</td>
-                  <td>
-                    <span class={`badge ${statusClass}`}>{formalStatus.replace(/_/g, ' ')}</span>
-                  </td>
-                  <td>
-                    <span class={`badge ${perfClass} tabular`}>{perfTier}</span>
-                  </td>
-                  <td>
-                    <span class="badge badge-draft">
-                      {gpuPolicy === 'disabled_by_policy' ? 'Planned for a future release' : gpuPolicy}
-                    </span>
-                  </td>
-                  <td class="tabular">
-                    {entry.work_cost !== null
-                      ? entry.case_id && entry.case_baseline_cost != null
-                        ? `${entry.work_cost.toLocaleString('en-US')} / ${entry.case_baseline_cost.toLocaleString('en-US')}`
-                        : entry.work_cost.toLocaleString('en-US')
-                      : '—'}
-                  </td>
-                  <td class="tabular"><time datetime={entry.recorded_at}>{entry.recorded_at.slice(0, 10)}</time></td>
-                </tr>
+                  <tr
+                    data-ent-search={searchKey}
+                    data-ent-group={decisionGroup}
+                    hidden={idx >= PAGE_SIZE}
+                  >
+                    <td class="tabular">
+                      <a href={`/entries/${encodeURIComponent(entry.id)}/`}><strong>{entry.id}</strong></a>
+                    </td>
+                    <td class="tabular">
+                      {entry.race_id} v{entry.spec_version}
+                      {entry.case_id && <> <span class="badge badge-review">{entry.case_id}</span></>}
+                    </td>
+                    <td>{attr}</td>
+                    <td class="ent-num tabular">
+                      {entry.work_cost !== null
+                        ? entry.case_id && entry.case_baseline_cost != null
+                          ? `${entry.work_cost.toLocaleString('en-US')} / ${entry.case_baseline_cost.toLocaleString('en-US')}`
+                          : entry.work_cost.toLocaleString('en-US')
+                        : '—'}
+                    </td>
+                    <td>
+                      <span class={`badge ${statusClass}`}>{formalStatus.replace(/_/g, ' ')}</span>
+                      <span class="badge badge-draft tabular" style="margin-left:4px;">{perfTier}</span>
+                    </td>
+                    <td class="ent-num tabular"><time datetime={entry.recorded_at}>{entry.recorded_at.slice(0, 10)}</time></td>
+                  </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-      </div>
+
+        <p id="ent-no-match" class="ent-meta" hidden style="margin-top:10px;">No entries match your filter.</p>
+
+        <div class="ent-pager" id="ent-pager" hidden={totalPages <= 1}>
+          <button type="button" class="btn-secondary" id="ent-prev" disabled>← Prev</button>
+          <span class="ent-meta tabular" id="ent-page-info">Page 1 of {totalPages}</span>
+          <button type="button" class="btn-secondary" id="ent-next" disabled={totalPages <= 1}>Next →</button>
+        </div>
+      </section>
     )}
   </div>
 </BaseLayout>
+
+<script>
+  const PAGE_SIZE = 20;
+  const searchInput = document.getElementById('ent-search') as HTMLInputElement | null;
+  const filterSelect = document.getElementById('ent-filter') as HTMLSelectElement | null;
+  const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('#ent-tbody tr'));
+  const countEl = document.getElementById('ent-count');
+  const noMatch = document.getElementById('ent-no-match');
+  const pager = document.getElementById('ent-pager');
+  const prevBtn = document.getElementById('ent-prev') as HTMLButtonElement | null;
+  const nextBtn = document.getElementById('ent-next') as HTMLButtonElement | null;
+  const infoEl = document.getElementById('ent-page-info');
+  let page = 1;
+
+  function update() {
+    const q = (searchInput?.value ?? '').trim().toLowerCase();
+    const grp = filterSelect?.value ?? 'all';
+    const matched = rows.filter((r) => {
+      const matchQ = !q || (r.dataset.entSearch ?? '').includes(q);
+      const matchG = grp === 'all' || r.dataset.entGroup === grp;
+      return matchQ && matchG;
+    });
+    const totalPages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+    if (page > totalPages) page = totalPages;
+    const start = (page - 1) * PAGE_SIZE;
+    const visible = new Set(matched.slice(start, start + PAGE_SIZE));
+    rows.forEach((r) => { r.hidden = !visible.has(r); });
+    if (countEl) countEl.textContent = `${matched.length} entr${matched.length === 1 ? 'y' : 'ies'}`;
+    if (noMatch) noMatch.hidden = matched.length > 0;
+    if (pager) pager.hidden = matched.length <= PAGE_SIZE;
+    if (prevBtn) prevBtn.disabled = page <= 1;
+    if (nextBtn) nextBtn.disabled = page >= totalPages;
+    if (infoEl) infoEl.textContent = `Page ${page} of ${totalPages}`;
+  }
+
+  searchInput?.addEventListener('input', () => { page = 1; update(); });
+  filterSelect?.addEventListener('change', () => { page = 1; update(); });
+  prevBtn?.addEventListener('click', () => { if (page > 1) { page--; update(); } });
+  nextBtn?.addEventListener('click', () => { page++; update(); });
+</script>
+
+<style>
+  .ent-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .ent-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .ent-search {
+    flex: 1 1 220px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    color: var(--ink);
+    font: 14px/1.4 var(--sans);
+  }
+
+  .ent-select {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  .ent-count,
+  .ent-meta {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .ent-num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .ent-empty h2 {
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+
+  .ent-empty p {
+    color: var(--muted);
+    max-width: 42rem;
+  }
+
+  .ent-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .ent-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  :global(html[data-theme='dark']) .ent-search,
+  :global(html[data-theme='dark']) .ent-select {
+    background: #16203a;
+    border-color: var(--line);
+    color: #edf1ff;
+  }
+</style>

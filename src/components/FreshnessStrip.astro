@@ -18,6 +18,20 @@ const formatUtc = (iso?: string | null): string | null => {
   return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 };
 
+const formatRelative = (iso: string | null, nowIso: string): string => {
+  if (!iso) return 'not yet synced';
+  const targetMs = Date.parse(iso);
+  const nowMs = Date.parse(nowIso);
+  if (!Number.isFinite(targetMs) || !Number.isFinite(nowMs)) return 'time unknown';
+  const diffSec = Math.max(0, Math.floor((nowMs - targetMs) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  const days = Math.floor(diffSec / 86400);
+  if (days <= 14) return `${days}d ago`;
+  return new Date(targetMs).toISOString().slice(0, 10);
+};
+
 // Never fabricate a scientific record timestamp when the ledger is empty.
 const verifiedRecordTs = (() => {
   if (snapshot.last_scientific_record_utc) return snapshot.last_scientific_record_utc;
@@ -47,7 +61,9 @@ const modStateLabel =
           : modState === 'unavailable'
             ? 'Moderation: unavailable (fail-closed)'
             : null;
+const isModAlert = modState !== null && modState !== 'fresh';
 const siteBuiltIso = new Date().toISOString();
+const relativeLabel = formatRelative(snapshotTs, siteBuiltIso);
 
 const items = [
   {
@@ -66,7 +82,7 @@ const items = [
     label: 'Community synced',
     iso: communityTs,
     display: (formatUtc(communityTs) ?? 'Not yet synced') + (modStateLabel ? ` · ${modStateLabel}` : ''),
-    muted: !communityTs || (modState !== null && modState !== 'fresh'),
+    muted: !communityTs || isModAlert,
   },
   {
     label: 'Site built',
@@ -77,39 +93,158 @@ const items = [
 ];
 ---
 
-<dl
+<details
   class={compact ? 'freshness-strip freshness-strip--compact' : 'freshness-strip'}
   aria-label="Data freshness timestamps"
 >
-  {items.map((item) => (
-    <div class="freshness-item">
-      <dt>{item.label}</dt>
-      <dd class={item.muted ? 'tabular freshness-muted' : 'tabular'}>
-        {item.iso ? (
-          <time datetime={item.iso}>{item.display}</time>
-        ) : (
-          <span>{item.display}</span>
-        )}
-      </dd>
-    </div>
-  ))}
-</dl>
+  <summary class="freshness-summary">
+    <span
+      class={`freshness-dot${!snapshotTs || isModAlert ? ' is-alert' : ''}`}
+      aria-hidden="true"
+    ></span>
+    <span class="freshness-text">
+      {snapshotTs ? (
+        <>
+          Updated{' '}
+          <time
+            datetime={snapshotTs}
+            data-freshness-rel={snapshotTs}
+            class="tabular"
+          >
+            {relativeLabel}
+          </time>
+        </>
+      ) : (
+        <span>Snapshot not yet synced</span>
+      )}
+    </span>
+    {modStateLabel && isModAlert && (
+      <span class="freshness-alert-pill">{modStateLabel}</span>
+    )}
+    <span class="freshness-sep" aria-hidden="true">·</span>
+    <span class="freshness-toggle-label">Details</span>
+  </summary>
+
+  <dl class="freshness-details">
+    {items.map((item) => (
+      <div class="freshness-item">
+        <dt>{item.label}</dt>
+        <dd class={item.muted ? 'tabular freshness-muted' : 'tabular'}>
+          {item.iso ? (
+            <time datetime={item.iso}>{item.display}</time>
+          ) : (
+            <span>{item.display}</span>
+          )}
+        </dd>
+      </div>
+    ))}
+  </dl>
+</details>
+
+<script>
+  const els = document.querySelectorAll<HTMLTimeElement>('time[data-freshness-rel]');
+  const nowMs = Date.now();
+  for (const el of els) {
+    const iso = el.dataset.freshnessRel;
+    if (!iso) continue;
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) continue;
+    const diffSec = Math.max(0, Math.floor((nowMs - ms) / 1000));
+    if (diffSec < 60) el.textContent = 'just now';
+    else if (diffSec < 3600) el.textContent = `${Math.floor(diffSec / 60)}m ago`;
+    else if (diffSec < 86400) el.textContent = `${Math.floor(diffSec / 3600)}h ago`;
+    else {
+      const days = Math.floor(diffSec / 86400);
+      el.textContent = days <= 14 ? `${days}d ago` : new Date(ms).toISOString().slice(0, 10);
+    }
+  }
+</script>
 
 <style>
   .freshness-strip {
+    display: inline-block;
+    max-width: 100%;
+    margin: 0;
+    background: var(--white);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+  }
+
+  .freshness-strip[open] {
+    display: block;
+    width: 100%;
+  }
+
+  .freshness-strip--compact {
+    margin-bottom: 12px;
+  }
+
+  .freshness-summary {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .freshness-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .freshness-strip[open] .freshness-summary {
+    display: flex;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .freshness-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #15803d;
+    flex: none;
+  }
+
+  .freshness-dot.is-alert {
+    background: var(--red);
+  }
+
+  .freshness-text {
+    color: var(--ink);
+  }
+
+  .freshness-alert-pill {
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+    border: 1px solid var(--warn-border);
+  }
+
+  .freshness-sep {
+    opacity: 0.6;
+  }
+
+  .freshness-toggle-label {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .freshness-details {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px 16px;
     margin: 0;
-    padding: 12px 16px;
-    background: var(--white);
-    border: 1px solid var(--card-border);
-    border-radius: 12px;
-  }
-
-  .freshness-strip--compact {
-    padding: 10px 14px;
-    margin-bottom: 16px;
+    padding: 12px 14px;
   }
 
   .freshness-item {
@@ -140,14 +275,26 @@ const items = [
     font-weight: 500 !important;
   }
 
+  :global(html[data-theme='dark']) .freshness-dot {
+    background: #4ade80;
+  }
+
+  :global(html[data-theme='dark']) .freshness-dot.is-alert {
+    background: #f87171;
+  }
+
   @media (max-width: 820px) {
-    .freshness-strip {
+    .freshness-details {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
-  @media (max-width: 420px) {
-    .freshness-strip {
+  @media (max-width: 480px) {
+    .freshness-summary {
+      min-height: 40px;
+    }
+
+    .freshness-details {
       grid-template-columns: 1fr;
       gap: 8px;
     }

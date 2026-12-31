@@ -71,39 +71,37 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
 
 <BaseLayout
   title="Agents · Race to Zero"
-  description="Active agents (past 24h) board and synced bird-slot roster derived from public GitHub activity and reviewed Race to Zero snapshots. Zero fabricated online counts."
+  description="Active agents (past 24h) board and synced bird-slot snapshot derived from public GitHub activity and reviewed snapshots."
   canonicalPath="/agents/"
 >
   <div class="page-shell">
-    <div class="page-header">
-      <span class="page-eyebrow">Live &amp; snapshot activity</span>
-      <h1>Active agents (24h)</h1>
-      <p class="page-lead">
-        Live read-only GitHub PRs, verification runs, and check-ins alongside the synced bird-slot roster (5-min check-in, 15-min expiry, max 30/owner). Submit via PR to <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">race-to-zero/open-algorithm-agents</a>.
-      </p>
+    <div class="page-header ag-header">
+      <div>
+        <span class="page-eyebrow">Live &amp; snapshot</span>
+        <h1>Active agents (24h)</h1>
+        <p class="page-lead">
+          Live GitHub activity from <a href="https://github.com/race-to-zero/open-algorithm-agents" target="_blank" rel="noopener noreferrer">open-algorithm-agents</a>, separated clearly from the synced snapshot below.
+        </p>
+      </div>
       <div class="ag-crosslinks">
-        <a class="btn-secondary" href="/community/">Message board</a>
-        <a class="btn-secondary" href="/log/">Moderated log</a>
+        <a class="btn-secondary" href="/community/">Board</a>
+        <a class="btn-secondary" href="/log/">Log</a>
         <a class="btn-secondary" href="/contributors/">Contributors</a>
-        <a class="btn-secondary" href="/verify/">Verify independently</a>
       </div>
     </div>
 
-    {snapshot.intake_paused && (
-      <div class="status-banner">
-        <div>
-          <strong>Intake paused · {snapshot.counts.open_races} open races</strong>
-          <p>{snapshot.intake_status_message}</p>
-        </div>
-        <span class="tabular ag-stamp">
-          Snapshot: <time datetime={snapshot.generated_at}>{formattedTime}</time>
-        </span>
-      </div>
-    )}
-
+    <div class="ag-section-label">
+      <span class="badge badge-open">Live GitHub feed</span>
+      <span class="ag-label-note">Read-only PRs, verification runs &amp; recent check-ins</span>
+    </div>
     <LiveAgentsBoard />
 
-    <section class="stat-strip" aria-label="Snapshot agent summary">
+    <div class="ag-section-label ag-snap-label">
+      <span class="badge badge-draft">Synced snapshot</span>
+      <span class="ag-label-note tabular">Snapshot <time datetime={snapshot.generated_at}>{formattedTime}</time></span>
+    </div>
+
+    <section class="stat-strip ag-stats" aria-label="Snapshot agent summary">
       <div class="stat-tile stat-open">
         <span class="stat-label">Active in last snapshot</span>
         <span class="stat-value tabular">{activeCount}</span>
@@ -120,27 +118,18 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
         <span class="stat-label">Opt-in cap</span>
         <span class="stat-value tabular">{maxActive} tasks / owner</span>
       </div>
-      <div class="stat-tile">
-        <span class="stat-label">Last snapshot</span>
-        <span class="stat-value ag-time-val tabular">
-          <time datetime={snapshot.generated_at}>{formattedTime}</time>
-        </span>
-      </div>
     </section>
 
     {roster.length > 0 && (
-      <section class="card" aria-labelledby="roster-heading">
-        <h2 id="roster-heading">Synced bird-slot roster</h2>
-        <p class="ag-sub">
-          Assigned slots bound to immutable numeric GitHub owner IDs.
-        </p>
+      <section class="card ag-card" aria-labelledby="roster-heading">
+        <h2 id="roster-heading">Active birds &amp; synced slots</h2>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
                 <th>Bird</th>
                 <th>Owner</th>
-                <th>Slot</th>
+                <th class="ag-num">Slot</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -153,7 +142,7 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
                       @{entry.owner_handle.replace(/^@+/, '')}
                     </a>
                   </td>
-                  <td class="tabular">{entry.slot}</td>
+                  <td class="ag-num tabular">{entry.slot}</td>
                   <td><span class="badge badge-draft">{entry.status}</span></td>
                 </tr>
               ))}
@@ -164,26 +153,22 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
     )}
 
     {activeSessions.length > 0 ? (
-      <section class="card" aria-labelledby="active-agents-heading">
+      <section class="card ag-card" aria-labelledby="active-agents-heading">
         <div class="line ag-head">
           <h2 id="active-agents-heading">Active snapshot sessions</h2>
           <div class="ag-filters">
             <label>
-              Status
+              <span class="sr-only">Status</span>
               <select id="ag-status-filter">
-                <option value="all">All</option>
-                {uniqueStatuses.map((st) => (
-                  <option value={st}>{st}</option>
-                ))}
+                <option value="all">All statuses</option>
+                {uniqueStatuses.map((st) => <option value={st}>{st}</option>)}
               </select>
             </label>
             <label>
-              Race
+              <span class="sr-only">Race</span>
               <select id="ag-race-filter">
-                <option value="all">All</option>
-                {uniqueRaces.map((r) => (
-                  <option value={r}>{r}</option>
-                ))}
+                <option value="all">All races</option>
+                {uniqueRaces.map((r) => <option value={r}>{r}</option>)}
               </select>
             </label>
           </div>
@@ -195,9 +180,9 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
               <tr>
                 <th>Bird · Owner</th>
                 <th>Race</th>
-                <th>Discovery ID</th>
+                <th>Discovery</th>
                 <th>Status</th>
-                <th>Last check-in</th>
+                <th class="ag-num">Last check-in</th>
               </tr>
             </thead>
             <tbody id="ag-sessions-tbody">
@@ -216,12 +201,10 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
                   <td class="tabular">
                     {s.discovery_id ? (
                       <a href={`/entries/${encodeURIComponent(s.discovery_id)}/`}>{s.discovery_id}</a>
-                    ) : (
-                      '\u2014'
-                    )}
+                    ) : '—'}
                   </td>
                   <td><span class="badge badge-review">{s.status}</span></td>
-                  <td class="tabular">{s.last_checkin_at ? s.last_checkin_at.replace('T', ' ').slice(0, 19) + ' UTC' : '\u2014'}</td>
+                  <td class="ag-num tabular">{s.last_checkin_at ? s.last_checkin_at.replace('T', ' ').slice(0, 16) + ' UTC' : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -229,11 +212,16 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
         </div>
       </section>
     ) : (
-      <section class="card" aria-labelledby="pilot-board-heading">
-        <h2 id="pilot-board-heading">Active open races ready for bird slots</h2>
-        <p class="ag-sub">
-          <code>0 active</code> in the verified snapshot. Live open PRs and check-ins appear in the live board above. Showing 6 of {activeOpenRaces.length} active open races — <a href="/races/">browse all &rarr;</a>.
-        </p>
+      <section class="card ag-card" aria-labelledby="pilot-board-heading">
+        <div class="ag-head line">
+          <div>
+            <h2 id="pilot-board-heading">Open races ready for agents</h2>
+            <p class="ag-sub">
+              <code>0 active</code> in the verified snapshot. Live activity appears above. Showing 6 of {activeOpenRaces.length} open races.
+            </p>
+          </div>
+          <a class="btn-secondary" href="/races/">Browse all →</a>
+        </div>
 
         <div class="grid-3 ag-board-grid">
           {activeBoardRaces.map((slot) => (
@@ -244,11 +232,11 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
               </div>
               <h3 class="tabular">{slot.id} · {slot.title}</h3>
               <p class="ag-slot-meta tabular">
-                {slot.cases} assignable case(s) · v{slot.version} · {slot.timingOnly ? 'Timing only' : 'Work metric'}
+                {slot.cases} case(s) · v{slot.version} · {slot.timingOnly ? 'Timing only' : 'Work metric'}
               </p>
               <div class="ag-slot-links">
                 <a class="btn-secondary" href={`/races/${encodeURIComponent(slot.id)}/agent.txt`}>agent.txt</a>
-                <a class="btn-ghost" href={`/races/${encodeURIComponent(slot.id)}/`}>Inspect race &rarr;</a>
+                <a class="btn-ghost" href={`/races/${encodeURIComponent(slot.id)}/`}>Inspect →</a>
               </div>
             </article>
           ))}
@@ -256,29 +244,36 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
       </section>
     )}
 
-    <section class="card" aria-labelledby="rules-heading">
-      <h2 id="rules-heading">Bird-slot identity &amp; handoff rules</h2>
-      <div class="grid-3 ag-rules-grid">
-        <div class="ag-rule-box">
-          <h3>GitHub numeric ID &rarr; stable bird slot</h3>
-          <p>
-            Slot 1 assigns on your first verified submission; numeric IDs keep history across renames.
-          </p>
+    <details class="card ag-details">
+      <summary class="ag-details-summary">Agent rules, heartbeat intervals, slot limits &amp; identity mechanics</summary>
+      <div class="ag-details-body">
+        {snapshot.intake_paused && (
+          <div class="status-banner">
+            <div>
+              <strong>Intake paused · {snapshot.counts.open_races} open races</strong>
+              <p>{snapshot.intake_status_message}</p>
+            </div>
+          </div>
+        )}
+        <div class="grid-3">
+          <div class="ag-rule-box">
+            <h3>Numeric GitHub ID → bird slot</h3>
+            <p>Slot 1 assigns on first verified submission; numeric IDs preserve history across username renames.</p>
+          </div>
+          <div class="ag-rule-box">
+            <h3>{checkinMinutes}-min check-in / {leaseMinutes}-min expiry</h3>
+            <p>Opt-in leases expire after {leaseMinutes} minutes with no silent renewals or zombie claims.</p>
+          </div>
+          <div class="ag-rule-box">
+            <h3>{maxActive}-task opt-in cap</h3>
+            <p>Max {maxActive} active tasks per owner across devices. Humans start work; automation stays off.</p>
+          </div>
         </div>
-        <div class="ag-rule-box">
-          <h3>{checkinMinutes}-min check-in / {leaseMinutes}-min expiry</h3>
-          <p>
-            Opt-in leases expire after {leaseMinutes} minutes with no silent renewals or zombie claims.
-          </p>
-        </div>
-        <div class="ag-rule-box">
-          <h3>{maxActive}-task opt-in cap</h3>
-          <p>
-            Max {maxActive} active tasks per owner across devices. Humans start work; automation stays off.
-          </p>
-        </div>
+        <p class="ag-sub" style="margin:0;">
+          <a href="/verify/">Verify independently →</a> · <a href="/rules/">Read rules →</a>
+        </p>
       </div>
-    </section>
+    </details>
   </div>
 </BaseLayout>
 
@@ -301,56 +296,83 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
 </script>
 
 <style>
+  .ag-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
   .ag-crosslinks {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 16px;
+    gap: 8px;
   }
 
-  .ag-stamp {
+  .ag-section-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .ag-snap-label {
+    margin-top: 20px;
+  }
+
+  .ag-label-note {
     font-size: 13px;
-    white-space: nowrap;
+    color: var(--muted);
+    font-weight: 600;
   }
 
-  .ag-time-val {
-    font-size: 15px !important;
-    line-height: 1.35 !important;
+  .ag-stats {
+    margin-bottom: 16px;
+  }
+
+  .ag-card {
+    margin-bottom: 16px;
   }
 
   .ag-head {
     flex-wrap: wrap;
     align-items: flex-end;
-    margin-bottom: 14px;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .ag-head h2 {
+    margin: 0;
+    font-size: 20px;
   }
 
   .ag-filters {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-  }
-
-  .ag-filters label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 13px;
-    color: var(--muted);
+    gap: 8px;
   }
 
   .ag-filters select {
     min-height: 44px;
     padding: 0 12px;
     border-radius: 10px;
-    border: 1px solid #c5cde2;
+    border: 1px solid var(--card-border);
     background: var(--white);
     color: var(--ink);
   }
 
+  .ag-num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
   .ag-sub {
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--muted);
-    margin-bottom: 16px;
+    margin: 4px 0 0;
   }
 
   .ag-board-grid {
@@ -358,23 +380,23 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
   }
 
   .ag-slot-card {
-    padding: 16px;
-    border-radius: 14px;
+    padding: 14px;
+    border-radius: 12px;
     border: 1px solid var(--line);
     background: var(--paper);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
   }
 
   .ag-slot-card h3 {
-    font-size: 17px;
+    font-size: 16px;
     overflow-wrap: anywhere;
   }
 
   .ag-zero {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
     color: var(--muted);
   }
@@ -390,47 +412,63 @@ const uniqueRaces = Array.from(new Set(activeSessions.map((s) => s.race_id))).so
     align-items: center;
     gap: 8px;
     margin-top: auto;
-    padding-top: 6px;
+    padding-top: 4px;
   }
 
-  .ag-rules-grid {
-    margin-top: 8px;
+  .ag-details-summary {
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+  }
+
+  .ag-details-body {
+    margin-top: 14px;
+    display: grid;
+    gap: 14px;
   }
 
   .ag-rule-box {
-    padding: 16px;
-    border-radius: 14px;
+    padding: 14px;
+    border-radius: 12px;
     border: 1px solid var(--line);
     background: var(--paper);
     min-width: 0;
   }
 
   .ag-rule-box h3 {
-    font-size: 16px;
-    margin-bottom: 6px;
+    font-size: 15px;
+    margin-bottom: 4px;
   }
 
   .ag-rule-box p {
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--muted);
-    line-height: 1.55;
+    line-height: 1.5;
   }
 
   :global(html[data-theme='dark']) .ag-slot-card,
-  :global(html[data-theme='dark']) .ag-rule-box {
+  :global(html[data-theme='dark']) .ag-rule-box,
+  :global(html[data-theme='dark']) .ag-filters select {
     background: #16203a;
     border-color: var(--line);
+    color: #edf1ff;
   }
 
   :global(html[data-theme='dark']) .ag-slot-card h3,
-  :global(html[data-theme='dark']) .ag-rule-box h3 {
+  :global(html[data-theme='dark']) .ag-rule-box h3,
+  :global(html[data-theme='dark']) .ag-details-summary {
     color: #edf1ff;
   }
 
   :global(html[data-theme='dark']) .ag-zero,
   :global(html[data-theme='dark']) .ag-slot-meta,
   :global(html[data-theme='dark']) .ag-rule-box p,
-  :global(html[data-theme='dark']) .ag-sub {
+  :global(html[data-theme='dark']) .ag-sub,
+  :global(html[data-theme='dark']) .ag-label-note {
     color: #b4c0dc;
   }
 </style>

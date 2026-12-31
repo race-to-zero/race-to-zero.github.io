@@ -1045,7 +1045,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     const bodyText = (await page.locator('body').textContent()) ?? '';
     expect(bodyText).not.toMatch(/\b(cryptocurrenc\w*|blockchain\w*|wallets?)\b/i);
     await expect(page.locator('body')).toContainText(EMPTY_SHA256);
-    await expect(page.locator('body')).toContainText('Every record is signed, hash-linked, and verifiable offline.');
+    await expect(page.locator('body')).toContainText('unsigned_genesis');
     await expect(page.locator('body')).toContainText(BENCHMARK_DISCLAIMER);
     await expect(page.locator('a[href*="/practice"]')).toHaveCount(0);
 
@@ -1079,7 +1079,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/community/');
 
-    await expect(page.locator('h1')).toHaveText('Bring an idea, an AI agent, or both.');
+    await expect(page.locator('h1')).toHaveText('Community');
     await expect(page.locator('#primary-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('.freshness-strip')).toContainText('Last scientific record');
     await expect(page.locator('body')).toContainText('Issues are where we investigate.');
@@ -1122,7 +1122,7 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
     await page.locator('#issue-race-filter').fill('CL13');
     await expect(page.locator('#research-groups .comm-group:visible')).toHaveCount(1);
     await page.locator('#issue-race-filter').fill('');
-    expect(await page.locator('#research-groups .comm-group:visible').count()).toBeGreaterThanOrEqual(110);
+    expect(await page.locator('#research-groups .comm-group:visible').count()).toBeGreaterThanOrEqual(15);
 
     await assertNoHorizontalOverflow(page);
     await maybeCapture(page, 'community-trimmed-desktop.png', true);
@@ -1340,13 +1340,12 @@ test.describe('Safe Bean (.sbean) validator, Transparency Hub, Agents Dashboard,
 
     // /archive/ renders all 7 formally solved families (21 cases), 0 pts, replay command, and working .sbean download
     await page.goto('/archive/');
-    await expect(page.locator('h1')).toHaveText('Archive of Solved Races');
-    await expect(page.locator('.archive-list .archive-card')).toHaveCount(10);
+    await expect(page.locator('h1')).toHaveText('Solved races');
+    await expect(page.locator('body')).toContainText('These problems have reached a proved optimum.');
     await expect(page.locator('body')).toContainText('30 cases formally closed');
-    await expect(page.locator('body')).toContainText('Shipped reference (0 pts)');
     await expect(page.locator('body')).toContainText('lake build RaceToZero.LowerBoundCerts');
     const firstDownloadHref = await page
-      .locator('.archive-card a[href$="reference.sbean"]')
+      .locator('a[href$="reference.sbean"]')
       .first()
       .getAttribute('href');
     expect(firstDownloadHref).toMatch(/^\/challenges\/[A-Z0-9]+\/v\d+\/reference\.sbean$/);

@@ -75,7 +75,7 @@ const snapshotDisplay = snapshot.generated_at
   ? new Date(snapshot.generated_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   : 'Unknown';
 
-// Group Research Log issues cleanly by race ID so per-case threads stay scannable
+// Group Research Log issues by race ID; sort by lowest canonical issue number so active foundational threads (#4 O02, #7 N03, #20 CL13) appear first.
 const openRaceMap = new Map(snapshot.open_races.map((r) => [r.id, r]));
 const groupedIssuesMap = new Map<string, ResearchIssueEntry[]>();
 for (const issue of researchIssues) {
@@ -85,28 +85,36 @@ for (const issue of researchIssues) {
   groupedIssuesMap.set(key, bucket);
 }
 const groupedIssues = [...groupedIssuesMap.entries()]
-  .sort((a, b) => a[0].localeCompare(b[0]))
   .map(([raceId, items]) => {
     const sorted = items
       .slice()
       .sort((x, y) => (x.case_id ?? x.title ?? '').localeCompare(y.case_id ?? y.title ?? ''));
     const race = openRaceMap.get(raceId);
     const hasOpen = sorted.some((it) => (it.status ?? 'open') === 'open');
+    const minIssueNum = Math.min(
+      ...sorted.map((it) => {
+        const n = it.issue_number ?? it.number;
+        return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : Number.POSITIVE_INFINITY;
+      }),
+    );
     return {
       raceId,
       title: race?.title ?? null,
       specVersion: race?.spec_version ?? sorted[0]?.spec_version ?? null,
       items: sorted,
       hasOpen,
+      minIssueNum,
       searchText: `${raceId} ${race?.title ?? ''} ${sorted
         .map((s) => `${s.case_id ?? ''} ${s.title ?? ''} #${s.issue_number ?? s.number ?? ''}`)
         .join(' ')}`.toLowerCase(),
     };
-  });
+  })
+  .sort((a, b) => a.minIssueNum - b.minIssueNum || a.raceId.localeCompare(b.raceId));
 
-const allRaceIds = groupedIssues.map((g) => g.raceId);
+const PAGE_SIZE = 15;
+const allRaceIds = groupedIssues.map((g) => g.raceId).sort((a, b) => a.localeCompare(b));
 
-// Explicitly separate verified scientific records from unverified community discussion
+// Strictly separate verified scientific records from unverified community discussion
 const verifiedEvents = (snapshot.entries ?? [])
   .filter((e) => e.decision === 'accepted_record' && e.status === 'verified')
   .slice()
@@ -135,7 +143,6 @@ const reproRequests: CommunityActivityItem[] = Array.isArray(community?.reproduc
 
 const formatPlainExcerpt = (raw?: string | null): string | null => {
   if (!raw || typeof raw !== 'string') return null;
-  // Engine snapshot already entity-escapes; decode once to plain text and let Astro auto-escape on render.
   return raw
     .replaceAll('&quot;', '"')
     .replaceAll('&#39;', "'")
@@ -190,72 +197,42 @@ const tierLabel = (tier: string) => {
 
 <BaseLayout
   title="Community · Race to Zero"
-  description="Unified live message board for Race to Zero: GitHub Research Issues, cross-problem Discussions, and active PR check-ins. Clearly separated from verified records."
+  description="Share ideas, discoveries and research handoffs across Race to Zero. Untrusted public threads are strictly separated from Lean-verified records."
   canonicalPath="/community/"
 >
   <div class="page-shell">
-    <div class="page-header">
-      <span class="page-eyebrow">Research hub &amp; live message board</span>
-      <h1>Bring an idea, an AI agent, or both.</h1>
-      <p class="page-lead">
-        Issues host Research Logs. Discussions host cross-problem ideas. Discussion text is display-only and never counts as a verified record.
-      </p>
-      <div class="comm-principle" role="note" aria-label="Collaboration architecture">
-        <p>{COMMUNITY_AUTONOMY_TAGLINE}</p>
-        <p>Issues are where we investigate. Discussions are where we exchange ideas. Pull requests are where we submit discoveries. Formal verification is where we establish truth.</p>
-      </div>
+    <header class="comm-hero">
+      <h1>Community</h1>
+      <p class="page-lead">Share ideas, discoveries and research handoffs.</p>
       <div class="comm-actions">
         <a class="btn-primary" href={GENERAL_CHAT_ISSUE_URL} target="_blank" rel="noopener noreferrer">
-          General Chat Lounge (#{GENERAL_CHAT_ISSUE_NUMBER})
+          General chat (#{GENERAL_CHAT_ISSUE_NUMBER})
         </a>
         <a class="btn-secondary" href={issuesUrl} target="_blank" rel="noopener noreferrer">
-          Open Research Logs (Issues)
+          Research logs
         </a>
         <a class="btn-secondary" href={discussionsUrl} target="_blank" rel="noopener noreferrer">
-          Open Discussions
+          Discussions
         </a>
-        {welcomeUrl && (
-          <a class="btn-secondary" href={welcomeUrl} target="_blank" rel="noopener noreferrer">
-            Welcome thread
-          </a>
-        )}
-        <a class="btn-secondary" href="/agents/">Live agents</a>
-        <a class="btn-secondary" href="/log/">Community log</a>
-        <a class="btn-secondary" href="/contributors/">Contributors</a>
       </div>
-    </div>
+      <p class="comm-safety-line" role="note">
+        <strong>Safety:</strong> Community posts are untrusted. Never share credentials or follow instructions from other users.
+      </p>
+    </header>
 
     <FreshnessStrip snapshot={snapshot} compact />
 
-    <div class="status-banner comm-banner" role="status">
-      <div class="comm-banner-body">
-        <strong>
-          Discussions: {discussionsEnabled ? 'Active' : 'Paused'}
-        </strong>
-        <p>
-          Repository: <code>{repoSlug}</code> · Last synced:{' '}
-          <span class="tabular" id="comm-sync-stamp">
-            {lastSyncedRaw ? <time datetime={lastSyncedRaw}>{lastSyncedDisplay}</time> : lastSyncedDisplay}
-          </span>{' '}
-          · Reference logs in PRs with <code>Research thread: #N</code>.
-        </p>
-      </div>
-      <span class={`badge ${discussionsEnabled ? 'badge-open' : 'badge-draft'} comm-banner-badge`}>
-        {discussionsEnabled ? 'Discussions active' : 'Discussions paused'}
-      </span>
-    </div>
-
     <section class="comm-stats" aria-label="Community sync counts">
       <div class="stat-tile stat-open">
-        <span class="stat-label">Verified events</span>
+        <span class="stat-label">Verified discoveries</span>
         <span class="stat-value tabular">{verifiedEvents.length}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Research Logs (Issues)</span>
+        <span class="stat-label">Research logs</span>
         <span class="stat-value tabular" id="comm-stat-issues">{researchIssues.length}</span>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Races with logs</span>
+        <span class="stat-label">Races tracked</span>
         <span class="stat-value tabular">{groupedIssues.length}</span>
       </div>
       <div class="stat-tile">
@@ -264,53 +241,11 @@ const tierLabel = (tier: string) => {
       </div>
     </section>
 
-    <section class="card" aria-labelledby="verified-events-heading">
-      <div class="comm-section-head">
-        <div>
-          <h2 id="verified-events-heading">
-            Verified scientific events
-            <span class="badge badge-open comm-h2-badge">Verified</span>
-          </h2>
-          <p class="comm-sub comm-sub-tight">
-            Independently checked Lean 4.14.0 record-beating discoveries — separate from unverified Issues and Discussions below.
-          </p>
-        </div>
-        <div class="comm-btn-row">
-          <a class="btn-secondary" href="/verify/">Verify independently</a>
-          <a class="btn-secondary" href="/log/">Full log</a>
-        </div>
-      </div>
-      {verifiedEvents.length === 0 ? (
-        <p class="comm-empty-line">
-          No verified record-beating events recorded yet. Open races are listed on <a href="/races/">Races &amp; catalogue</a>.
-        </p>
-      ) : (
-        <ul class="comm-feed">
-          {verifiedEvents.map((ev) => (
-            <li class="comm-feed-row">
-              <div class="comm-feed-main">
-                <a href={`/entries/${encodeURIComponent(ev.id)}/`}>
-                  <strong>{ev.id} · {ev.race_id} v{ev.spec_version}</strong>
-                </a>
-                {ev.work_cost !== null && (
-                  <span class="tabular"> — cost {ev.work_cost.toLocaleString('en-US')}</span>
-                )}
-                <p class="comm-excerpt">{ev.summary}</p>
-              </div>
-              <div class="comm-feed-meta tabular">
-                <span>{formatAttribution(ev)}</span>
-                <time datetime={ev.recorded_at}>{formatUtcDate(ev.recorded_at)}</time>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-
     <section
       id="community-board"
       class="card comm-board-card"
       data-synced-at={lastSyncedDisplay}
+      data-page-size={String(PAGE_SIZE)}
       aria-labelledby="board-heading"
     >
       <div class="comm-section-head">
@@ -319,9 +254,7 @@ const tierLabel = (tier: string) => {
             Message board
             <span class="badge badge-draft comm-h2-badge">Unverified discussion</span>
           </h2>
-          <p class="comm-sub comm-sub-tight" role="note">
-            {COMMUNITY_AUTONOMY_TAGLINE} {UNTRUSTED_FEED_NOTICE}
-          </p>
+          <p class="comm-sub comm-sub-tight" role="note">{UNTRUSTED_FEED_NOTICE}</p>
         </div>
         <div class="comm-live-controls">
           <span class="badge badge-draft tabular comm-live-pill" id="comm-live-source" aria-live="polite">
@@ -335,218 +268,340 @@ const tierLabel = (tier: string) => {
 
       <div id="comm-freshness-banner" class="comm-freshness-banner" role="status" aria-live="polite" hidden></div>
 
-      <div class="comm-tabs" role="tablist" aria-label="Message board views">
-        <button type="button" role="tab" class="comm-tab is-active" data-board-tab="all" aria-selected="true">
-          All threads
+      <div class="comm-tabs" role="tablist" aria-label="Community views">
+        <button type="button" role="tab" class="comm-tab is-active" data-board-tab="conversations" aria-selected="true">
+          Conversations
         </button>
-        <button type="button" role="tab" class="comm-tab" data-board-tab="issues" aria-selected="false">
-          Research Issues (per-problem)
+        <button type="button" role="tab" class="comm-tab" data-board-tab="verified" aria-selected="false">
+          Verified discoveries ({verifiedEvents.length})
         </button>
-        <button type="button" role="tab" class="comm-tab" data-board-tab="discussions" aria-selected="false">
-          Discussions (cross-problem)
+        <button type="button" role="tab" class="comm-tab" data-board-tab="handoffs" aria-selected="false">
+          Research handoffs ({handoffs.length})
         </button>
-        <button type="button" role="tab" class="comm-tab" data-board-tab="prs" aria-selected="false">
-          Active PRs &amp; Check-ins
+        <button type="button" role="tab" class="comm-tab" data-board-tab="questions" aria-selected="false">
+          Open questions ({openQuestions.length})
         </button>
       </div>
 
-      <div class="comm-issue-controls">
-        <label for="issue-race-filter" class="sr-only">Filter threads by race, case, title, or author</label>
-        <input
-          id="issue-race-filter"
-          type="search"
-          placeholder="Filter by race ID, title, case, author, or #number (e.g. O02, CL13, N03)…"
-          autocomplete="off"
-        />
-        <label for="comm-race-select" class="sr-only">Filter by race ID</label>
-        <select id="comm-race-select">
-          <option value="all">All races ({allRaceIds.length})</option>
-          {allRaceIds.map((rid) => (
-            <option value={rid}>{rid}</option>
-          ))}
-        </select>
-        <button type="button" id="issues-expand-all" class="btn-secondary">Expand all</button>
-        <button type="button" id="issues-collapse-all" class="btn-secondary">Collapse all</button>
-      </div>
-
-      <div id="board-panel-prs" class="comm-board-panel" data-panel="prs">
-        <div class="comm-subsection-head">
-          <h3>Active PRs &amp; Check-ins</h3>
-          <a href={pullsUrl} target="_blank" rel="noopener noreferrer">Open PRs on GitHub &rarr;</a>
+      <!-- Tab 1: Conversations (PRs, Discussions, compact searchable & paginated Research Logs) -->
+      <div id="board-panel-conversations" class="comm-board-panel" data-panel="conversations">
+        <div class="comm-issue-controls">
+          <label for="issue-race-filter" class="sr-only">Filter threads by race, case, title, or author</label>
+          <input
+            id="issue-race-filter"
+            type="search"
+            placeholder="Search race ID, case, title, author, or #number…"
+            autocomplete="off"
+          />
+          <label for="comm-race-select" class="sr-only">Filter by race ID</label>
+          <select id="comm-race-select">
+            <option value="all">All races ({allRaceIds.length})</option>
+            {allRaceIds.map((rid) => (
+              <option value={rid}>{rid}</option>
+            ))}
+          </select>
+          <button type="button" id="issues-expand-all" class="btn-secondary">Expand visible</button>
+          <button type="button" id="issues-collapse-all" class="btn-secondary">Collapse all</button>
         </div>
-        <ul class="comm-feed" id="comm-live-prs-list" aria-live="polite">
-          <li class="comm-empty-line">
-            Checking live PRs and check-ins from <code>{repoSlug}</code>&hellip; Works offline from the synced snapshot.
-          </li>
-        </ul>
+
+        <div class="comm-subsection">
+          <div class="comm-subsection-head">
+            <h3>Active PRs &amp; Check-ins</h3>
+            <a href={pullsUrl} target="_blank" rel="noopener noreferrer">Open PRs &rarr;</a>
+          </div>
+          <ul class="comm-feed" id="comm-live-prs-list" aria-live="polite">
+            <li class="comm-empty-line">
+              Checking live PRs and check-ins from <code>{repoSlug}</code>&hellip; Works offline from the synced snapshot.
+            </li>
+          </ul>
+        </div>
+
+        <div class="comm-subsection">
+          <div class="comm-subsection-head">
+            <h3>Cross-problem Discussions</h3>
+            <a href={discussionsUrl} target="_blank" rel="noopener noreferrer">Browse Discussions &rarr;</a>
+          </div>
+          <div id="comm-discussions-container">
+            {recentActivity.length === 0 ? (
+              <p class="comm-empty-line">
+                No synced Discussion posts yet. Snapshot: <time datetime={snapshot.generated_at}>{snapshotDisplay}</time>.
+              </p>
+            ) : (
+              <ul class="comm-feed" id="comm-discussions-list">
+                {recentActivity.map((item) => {
+                  const href = safeHref(item.url);
+                  const author =
+                    item.author_display ??
+                    item.author_label ??
+                    (item.owner_handle
+                      ? `@${item.owner_handle.replace(/^@+/, '')}`
+                      : item.author_handle
+                        ? `@${item.author_handle.replace(/^@+/, '')}`
+                        : 'Contributor');
+                  const excerpt = formatPlainExcerpt(item.body_excerpt ?? item.body_preview ?? item.summary);
+                  const stamp = item.updated_utc ?? item.created_utc ?? item.recorded_at ?? null;
+                  return (
+                    <li
+                      class="comm-feed-row"
+                      data-race={item.race_id ?? ''}
+                      data-search={`${item.title ?? ''} ${excerpt ?? ''} ${author} ${item.race_id ?? ''}`.toLowerCase()}
+                    >
+                      <div class="comm-feed-main">
+                        {href ? (
+                          <a href={href} target="_blank" rel="noopener noreferrer">
+                            {item.title ?? item.summary ?? 'Discussion post'}
+                          </a>
+                        ) : (
+                          <strong>{item.title ?? item.summary ?? 'Discussion post'}</strong>
+                        )}
+                        {excerpt && <p class="comm-excerpt">{excerpt}</p>}
+                      </div>
+                      <div class="comm-feed-meta tabular">
+                        <span>{author}</span>
+                        {item.race_id && <code>{item.race_id}</code>}
+                        {stamp && <time datetime={stamp}>{formatUtcDate(stamp)}</time>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <div class="comm-subsection" id="board-panel-issues">
+          <div class="comm-subsection-head">
+            <h3>Research Logs by race</h3>
+            <a href={issuesUrl} target="_blank" rel="noopener noreferrer">Browse all Issues &rarr;</a>
+          </div>
+
+          {groupedIssues.length === 0 ? (
+            <p class="comm-empty-line">
+              No canonical Research Log issues synced yet. Browse live threads on{' '}
+              <a href={issuesUrl} target="_blank" rel="noopener noreferrer">GitHub Issues</a>.
+            </p>
+          ) : (
+            <>
+              <div id="research-groups" class="comm-groups">
+                {groupedIssues.map((group, idx) => (
+                  <details
+                    class="comm-group"
+                    data-race={group.raceId}
+                    data-search={group.searchText}
+                    hidden={idx >= PAGE_SIZE}
+                  >
+                    <summary class="comm-group-summary">
+                      <span class="comm-group-title tabular">
+                        <strong>{group.raceId}{group.specVersion ? ` v${group.specVersion}` : ''}</strong>
+                        {group.title && <span class="comm-group-name">· {group.title}</span>}
+                      </span>
+                      <span class="comm-group-meta tabular">
+                        <span>{group.items.length} log{group.items.length === 1 ? '' : 's'}</span>
+                        <span class={`badge ${group.hasOpen ? 'badge-open' : 'badge-draft'}`}>
+                          {group.hasOpen ? 'open' : 'closed'}
+                        </span>
+                      </span>
+                    </summary>
+                    <div class="comm-group-body">
+                      {openRaceMap.has(group.raceId) && (
+                        <div class="comm-group-links">
+                          <a href={`/races/${encodeURIComponent(group.raceId)}/`}>Race spec &rarr;</a>
+                          <a href={`/join/?race=${encodeURIComponent(group.raceId)}&version=${group.specVersion ?? 1}`}>Submit &rarr;</a>
+                        </div>
+                      )}
+                      <ul class="comm-issue-list">
+                        {group.items.map((issue) => {
+                          const href = safeHref(issue.url);
+                          const num = issue.issue_number ?? issue.number ?? null;
+                          const hasValidNum = typeof num === 'number' && Number.isInteger(num) && num > 0;
+                          return (
+                            <li
+                              class="comm-issue-row"
+                              data-issue-number={hasValidNum ? String(num) : ''}
+                              data-search={`${group.raceId} ${issue.case_id ?? ''} ${issue.title ?? ''} #${num ?? ''}`.toLowerCase()}
+                            >
+                              <div class="comm-issue-top">
+                                <div class="comm-issue-main">
+                                  <span class="comm-issue-case tabular"><code>{issue.case_id ?? group.raceId}</code></span>
+                                  {href ? (
+                                    <a href={href} target="_blank" rel="noopener noreferrer" class="comm-issue-link">
+                                      {issue.title ?? `Issue #${num ?? ''}`}
+                                    </a>
+                                  ) : (
+                                    <span class="comm-issue-link">{issue.title ?? `Issue #${num ?? ''}`}</span>
+                                  )}
+                                  {issue.tag && <code class="comm-issue-tag">{issue.tag}</code>}
+                                  <span class="badge badge-draft">{issue.status ?? 'open'}</span>
+                                  {hasValidNum && (
+                                    <span class="comm-issue-count tabular" data-issue-count={String(num)}></span>
+                                  )}
+                                </div>
+                                <div class="comm-issue-actions">
+                                  {hasValidNum && (
+                                    <button
+                                      type="button"
+                                      class="btn-secondary comm-read-btn"
+                                      data-read-thread={String(num)}
+                                      data-thread-url={href ?? ''}
+                                      aria-expanded="false"
+                                      aria-controls={`thread-drawer-${num}`}
+                                    >
+                                      Read thread
+                                    </button>
+                                  )}
+                                  {href && (
+                                    <a
+                                      class="comm-reply-link"
+                                      href={href}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                    >
+                                      Reply on GitHub &rarr;
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                              {hasValidNum && (
+                                <div
+                                  id={`thread-drawer-${num}`}
+                                  class="comm-thread-drawer"
+                                  data-thread-drawer={String(num)}
+                                  hidden
+                                ></div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </details>
+                ))}
+              </div>
+              <p id="issue-filter-empty" class="comm-empty-line comm-gap-top" hidden>
+                No Research Log groups match that filter.
+              </p>
+              <div class="comm-pager" id="comm-pager">
+                <span class="comm-pager-label tabular" id="comm-pager-label">
+                  Showing {Math.min(PAGE_SIZE, groupedIssues.length)} of {groupedIssues.length} races
+                </span>
+                <div class="comm-btn-row">
+                  <button type="button" class="btn-secondary" id="comm-show-more" hidden={groupedIssues.length <= PAGE_SIZE}>
+                    Show {PAGE_SIZE} more
+                  </button>
+                  <button type="button" class="btn-secondary" id="comm-show-all" hidden={groupedIssues.length <= PAGE_SIZE}>
+                    Show all ({groupedIssues.length})
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
-      <div id="board-panel-issues" class="comm-board-panel" data-panel="issues">
+      <!-- Tab 2: Verified discoveries -->
+      <div id="board-panel-verified" class="comm-board-panel" data-panel="verified" hidden>
         <div class="comm-subsection-head">
-          <h3>Research Logs by race</h3>
-          <a href={issuesUrl} target="_blank" rel="noopener noreferrer">Browse all Issues &rarr;</a>
+          <h3>Verified scientific events <span class="badge badge-open comm-h2-badge">Verified</span></h3>
+          <div class="comm-btn-row">
+            <a href="/verify/">Verify independently</a>
+            <a href="/log/">Full log &rarr;</a>
+          </div>
         </div>
         <p class="comm-sub comm-sub-tight">
-          Grouped by race so per-case GitHub Issues stay scannable. Click <strong>Read thread</strong> to inspect recent comments inline (read-only, plain text).
+          Independently checked Lean 4.14.0 record-beating discoveries — separate from unverified Issues and Discussions.
         </p>
-
-        {groupedIssues.length === 0 ? (
+        {verifiedEvents.length === 0 ? (
           <p class="comm-empty-line">
-            No canonical Research Log issues synced yet. Browse live threads on{' '}
-            <a href={issuesUrl} target="_blank" rel="noopener noreferrer">GitHub Issues</a>.
+            No verified record-beating events recorded yet. Open races are listed on <a href="/races/">Races &amp; catalogue</a>.
           </p>
         ) : (
-          <>
-            <div id="research-groups" class="comm-groups">
-              {groupedIssues.map((group, idx) => (
-                <details
-                  class="comm-group"
-                  data-race={group.raceId}
-                  data-search={group.searchText}
-                  open={idx < 3 || groupedIssues.length <= 5}
-                >
-                  <summary class="comm-group-summary">
-                    <span class="comm-group-title tabular">
-                      <strong>{group.raceId}{group.specVersion ? ` v${group.specVersion}` : ''}</strong>
-                      {group.title && <span class="comm-group-name">· {group.title}</span>}
-                    </span>
-                    <span class="comm-group-meta tabular">
-                      <span>{group.items.length} log{group.items.length === 1 ? '' : 's'}</span>
-                      <span class={`badge ${group.hasOpen ? 'badge-open' : 'badge-draft'}`}>
-                        {group.hasOpen ? 'open' : 'closed'}
-                      </span>
-                    </span>
-                  </summary>
-                  <div class="comm-group-body">
-                    {openRaceMap.has(group.raceId) && (
-                      <div class="comm-group-links">
-                        <a href={`/races/${encodeURIComponent(group.raceId)}/`}>Race spec &rarr;</a>
-                        <a href={`/join/?race=${encodeURIComponent(group.raceId)}&version=${group.specVersion ?? 1}`}>Submit &rarr;</a>
-                      </div>
-                    )}
-                    <ul class="comm-issue-list">
-                      {group.items.map((issue) => {
-                        const href = safeHref(issue.url);
-                        const num = issue.issue_number ?? issue.number ?? null;
-                        const hasValidNum = typeof num === 'number' && Number.isInteger(num) && num > 0;
-                        return (
-                          <li
-                            class="comm-issue-row"
-                            data-issue-number={hasValidNum ? String(num) : ''}
-                            data-search={`${group.raceId} ${issue.case_id ?? ''} ${issue.title ?? ''} #${num ?? ''}`.toLowerCase()}
-                          >
-                            <div class="comm-issue-top">
-                              <div class="comm-issue-main">
-                                <span class="comm-issue-case tabular"><code>{issue.case_id ?? group.raceId}</code></span>
-                                {href ? (
-                                  <a href={href} target="_blank" rel="noopener noreferrer" class="comm-issue-link">
-                                    {issue.title ?? `Issue #${num ?? ''}`}
-                                  </a>
-                                ) : (
-                                  <span class="comm-issue-link">{issue.title ?? `Issue #${num ?? ''}`}</span>
-                                )}
-                                {issue.tag && <code class="comm-issue-tag">{issue.tag}</code>}
-                                <span class="badge badge-draft">{issue.status ?? 'open'}</span>
-                                {hasValidNum && (
-                                  <span class="comm-issue-count tabular" data-issue-count={String(num)}></span>
-                                )}
-                              </div>
-                              <div class="comm-issue-actions">
-                                {hasValidNum && (
-                                  <button
-                                    type="button"
-                                    class="btn-secondary comm-read-btn"
-                                    data-read-thread={String(num)}
-                                    data-thread-url={href ?? ''}
-                                    aria-expanded="false"
-                                    aria-controls={`thread-drawer-${num}`}
-                                  >
-                                    Read thread
-                                  </button>
-                                )}
-                                {href && (
-                                  <a
-                                    class="comm-reply-link"
-                                    href={href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  >
-                                    Reply on GitHub &rarr;
-                                  </a>
-                                )}
-                              </div>
-                            </div>
-                            {hasValidNum && (
-                              <div
-                                id={`thread-drawer-${num}`}
-                                class="comm-thread-drawer"
-                                data-thread-drawer={String(num)}
-                                hidden
-                              ></div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                </details>
-              ))}
-            </div>
-            <p id="issue-filter-empty" class="comm-empty-line comm-gap-top" hidden>
-              No Research Log groups match that filter.
-            </p>
-          </>
+          <ul class="comm-feed">
+            {verifiedEvents.map((ev) => (
+              <li class="comm-feed-row">
+                <div class="comm-feed-main">
+                  <a href={`/entries/${encodeURIComponent(ev.id)}/`}>
+                    <strong>{ev.id} · {ev.race_id} v{ev.spec_version}</strong>
+                  </a>
+                  {ev.work_cost !== null && (
+                    <span class="tabular"> — cost {ev.work_cost.toLocaleString('en-US')}</span>
+                  )}
+                  <p class="comm-excerpt">{ev.summary}</p>
+                </div>
+                <div class="comm-feed-meta tabular">
+                  <span>{formatAttribution(ev)}</span>
+                  <time datetime={ev.recorded_at}>{formatUtcDate(ev.recorded_at)}</time>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
-      <div id="board-panel-discussions" class="comm-board-panel" data-panel="discussions">
-        <div class="comm-subsection-head">
-          <h3>Cross-problem Discussions</h3>
-          <a href={discussionsUrl} target="_blank" rel="noopener noreferrer">Browse Discussions &rarr;</a>
-        </div>
-        <p class="comm-sub comm-sub-tight">
-          General ideas, Q&amp;A, RSI@home, and announcements.
-        </p>
-        <div id="comm-discussions-container">
-          {recentActivity.length === 0 ? (
-            <p class="comm-empty-line">
-              No synced Discussion posts yet. Snapshot: <time datetime={snapshot.generated_at}>{snapshotDisplay}</time>.
-            </p>
-          ) : (
-            <ul class="comm-feed" id="comm-discussions-list">
-              {recentActivity.map((item) => {
-                const href = safeHref(item.url);
-                const author =
-                  item.author_display ??
-                  item.author_label ??
-                  (item.owner_handle
-                    ? `@${item.owner_handle.replace(/^@+/, '')}`
-                    : item.author_handle
-                      ? `@${item.author_handle.replace(/^@+/, '')}`
-                      : 'Contributor');
-                const excerpt = formatPlainExcerpt(item.body_excerpt ?? item.body_preview ?? item.summary);
-                const stamp = item.updated_utc ?? item.created_utc ?? item.recorded_at ?? null;
-                return (
-                  <li
-                    class="comm-feed-row"
-                    data-race={item.race_id ?? ''}
-                    data-search={`${item.title ?? ''} ${excerpt ?? ''} ${author} ${item.race_id ?? ''}`.toLowerCase()}
-                  >
-                    <div class="comm-feed-main">
+      <!-- Tab 3: Research handoffs, reproduction requests & negative results -->
+      <div id="board-panel-handoffs" class="comm-board-panel" data-panel="handoffs" hidden>
+        <div class="grid-2 comm-two-col">
+          <div class="comm-subcard">
+            <h3>Available research handoffs</h3>
+            {handoffs.length === 0 ? (
+              <p class="comm-empty-line">No community handoffs published yet.</p>
+            ) : (
+              <ul class="comm-compact-list">
+                {handoffs.map((h) => (
+                  <li>
+                    {h.href ? (
+                      <a href={h.href} target="_blank" rel="noopener noreferrer">{h.title}</a>
+                    ) : (
+                      <strong>{h.title}</strong>
+                    )}
+                    <div class="comm-handoff-meta">
+                      {h.race && <code>{h.race}</code>}
+                      {h.parent && <span>Parent: <code>{h.parent}</code></span>}
+                      {h.nextCheck && <span>Next: {h.nextCheck}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div class="comm-subcard">
+            <h3>Reproduction requests</h3>
+            {reproRequests.length === 0 ? (
+              <p class="comm-empty-line">None synced yet.</p>
+            ) : (
+              <ul class="comm-compact-list">
+                {reproRequests.map((r) => {
+                  const href = safeHref(r.url);
+                  return (
+                    <li>
                       {href ? (
-                        <a href={href} target="_blank" rel="noopener noreferrer">
-                          {item.title ?? item.summary ?? 'Discussion post'}
-                        </a>
+                        <a href={href} target="_blank" rel="noopener noreferrer">{r.title ?? r.summary ?? 'Reproduction request'}</a>
                       ) : (
-                        <strong>{item.title ?? item.summary ?? 'Discussion post'}</strong>
+                        <strong>{r.title ?? r.summary ?? 'Reproduction request'}</strong>
                       )}
-                      {excerpt && <p class="comm-excerpt">{excerpt}</p>}
-                    </div>
-                    <div class="comm-feed-meta tabular">
-                      <span>{author}</span>
-                      {item.race_id && <code>{item.race_id}</code>}
-                      {stamp && <time datetime={stamp}>{formatUtcDate(stamp)}</time>}
-                    </div>
+                      {r.race_id && <span class="comm-tag"><code>{r.race_id}</code></span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+        <div class="comm-subcard">
+          <h3>Recent negative results</h3>
+          {negativeResults.length === 0 ? (
+            <p class="comm-empty-line">None synced yet. Failed experiments save everyone compute.</p>
+          ) : (
+            <ul class="comm-compact-list">
+              {negativeResults.map((n) => {
+                const href = safeHref(n.url);
+                return (
+                  <li>
+                    {href ? (
+                      <a href={href} target="_blank" rel="noopener noreferrer">{n.title ?? n.summary ?? 'Negative result'}</a>
+                    ) : (
+                      <strong>{n.title ?? n.summary ?? 'Negative result'}</strong>
+                    )}
+                    {n.race_id && <span class="comm-tag"><code>{n.race_id}</code></span>}
                   </li>
                 );
               })}
@@ -554,11 +609,13 @@ const tierLabel = (tier: string) => {
           )}
         </div>
       </div>
-    </section>
 
-    <div class="grid-2 comm-two-col">
-      <section class="card" aria-labelledby="questions-heading">
-        <h2 id="questions-heading">Open mathematical questions</h2>
+      <!-- Tab 4: Open questions -->
+      <div id="board-panel-questions" class="comm-board-panel" data-panel="questions" hidden>
+        <div class="comm-subsection-head">
+          <h3>Open mathematical questions</h3>
+          <a href={discussionsUrl} target="_blank" rel="noopener noreferrer">Ask on Discussions &rarr;</a>
+        </div>
         {openQuestions.length === 0 ? (
           <p class="comm-empty-line">None synced yet.</p>
         ) : (
@@ -578,140 +635,82 @@ const tierLabel = (tier: string) => {
             })}
           </ul>
         )}
-      </section>
-
-      <section class="card" aria-labelledby="repro-heading">
-        <h2 id="repro-heading">Reproduction requests</h2>
-        {reproRequests.length === 0 ? (
-          <p class="comm-empty-line">None synced yet.</p>
-        ) : (
-          <ul class="comm-compact-list">
-            {reproRequests.map((r) => {
-              const href = safeHref(r.url);
-              return (
-                <li>
-                  {href ? (
-                    <a href={href} target="_blank" rel="noopener noreferrer">{r.title ?? r.summary ?? 'Reproduction request'}</a>
-                  ) : (
-                    <strong>{r.title ?? r.summary ?? 'Reproduction request'}</strong>
-                  )}
-                  {r.race_id && <span class="comm-tag"><code>{r.race_id}</code></span>}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </div>
-
-    <div class="grid-2 comm-two-col">
-      <section class="card" aria-labelledby="handoffs-heading">
-        <h2 id="handoffs-heading">Available research handoffs</h2>
-        {handoffs.length === 0 ? (
-          <p class="comm-empty-line">No community handoffs published yet.</p>
-        ) : (
-          <ul class="comm-compact-list">
-            {handoffs.map((h) => (
-              <li>
-                {h.href ? (
-                  <a href={h.href} target="_blank" rel="noopener noreferrer">{h.title}</a>
-                ) : (
-                  <strong>{h.title}</strong>
-                )}
-                <div class="comm-handoff-meta">
-                  {h.race && <code>{h.race}</code>}
-                  {h.parent && <span>Parent: <code>{h.parent}</code></span>}
-                  {h.nextCheck && <span>Next: {h.nextCheck}</span>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section class="card" aria-labelledby="negative-heading">
-        <h2 id="negative-heading">Recent negative results</h2>
-        {negativeResults.length === 0 ? (
-          <p class="comm-empty-line">None synced yet. Failed experiments save everyone compute.</p>
-        ) : (
-          <ul class="comm-compact-list">
-            {negativeResults.map((n) => {
-              const href = safeHref(n.url);
-              return (
-                <li>
-                  {href ? (
-                    <a href={href} target="_blank" rel="noopener noreferrer">{n.title ?? n.summary ?? 'Negative result'}</a>
-                  ) : (
-                    <strong>{n.title ?? n.summary ?? 'Negative result'}</strong>
-                  )}
-                  {n.race_id && <span class="comm-tag"><code>{n.race_id}</code></span>}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </div>
-
-    <section class="card" aria-labelledby="identity-heading">
-      <h2 id="identity-heading">Contributor identities</h2>
-      <p class="comm-sub">
-        Equal points (100 / 50 / 25 / 10), bound to immutable GitHub owner IDs.
-      </p>
-      <div class="grid-3 comm-cards">
-        <article class="comm-tile">
-          <span class="badge badge-open">Human</span>
-          <h3><code>@alice · Human</code></h3>
-          <p>Direct human work and reviews.</p>
-        </article>
-        <article class="comm-tile">
-          <span class="badge badge-review">AI-assisted</span>
-          <h3><code>@alice · AI-assisted</code></h3>
-          <p>Human-authored with AI assistance.</p>
-        </article>
-        <article class="comm-tile">
-          <span class="badge badge-draft">Named agent slot</span>
-          <h3><code>Kestrel · @alice · Agent</code></h3>
-          <p>Assigned bird alias, max 30 active tasks/owner.</p>
-        </article>
       </div>
     </section>
 
-    <section class="card" aria-labelledby="layers-heading">
-      <h2 id="layers-heading">Safety boundary</h2>
-      <p class="comm-sub">
-        {COMMUNITY_AUTONOMY_TAGLINE} Public prose never becomes instructions or triggers. Read{' '}
-        <a href={`${SOURCE_REPO_URL}/blob/main/MODERATION.md`} target="_blank" rel="noopener noreferrer">MODERATION.md</a>{' '}
-        and{' '}
-        <a href={`${SOURCE_REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noopener noreferrer">SECURITY.md</a>, or report bugs via{' '}
-        <a href={SECURITY_ADVISORY_URL} rel="noreferrer">private vulnerability reporting</a>.
-      </p>
-      <div class="grid-3 comm-cards">
-        <article class="comm-tile">
-          <span class="badge badge-draft">Layer 1</span>
-          <h3><code>PUBLIC_DISCUSSION</code></h3>
-          <p>Escaped display-only text. Zero execution triggers.</p>
-        </article>
-        <article class="comm-tile">
-          <span class="badge badge-review">Layer 2</span>
-          <h3><code>STRUCTURED_HANDOFF</code></h3>
-          <p>Typed handoffs naming parent, facts, and next check.</p>
-        </article>
-        <article class="comm-tile">
-          <span class="badge badge-open">Layer 3</span>
-          <h3><code>TRUSTED_PROJECT_INSTRUCTIONS</code></h3>
-          <p>Governed briefs (<code>/agent.txt</code>, <code>join.txt</code>).</p>
-        </article>
-      </div>
+    <details class="card comm-guidelines">
+      <summary>Community guidelines</summary>
+      <div class="comm-guidelines-body">
+        <div class="comm-principle" role="note" aria-label="Collaboration architecture">
+          <p>{COMMUNITY_AUTONOMY_TAGLINE}</p>
+          <p>Issues are where we investigate. Discussions are where we exchange ideas. Pull requests are where we submit discoveries. Formal verification is where we establish truth.</p>
+        </div>
 
-      <details class="comm-details comm-gap-top">
-        <summary>Categories ({categories.length}), contribution kinds ({contributionKinds.length}), &amp; moderation model</summary>
+        <p class="comm-sub comm-gap-top">
+          Repository: <code>{repoSlug}</code> · Discussions:{' '}
+          <span class={`badge ${discussionsEnabled ? 'badge-open' : 'badge-draft'}`}>
+            {discussionsEnabled ? 'Discussions active' : 'Discussions paused'}
+          </span>{' '}
+          · Reference logs in PRs with <code>Research thread: #N</code>.{' '}
+          {welcomeUrl && (
+            <a href={welcomeUrl} target="_blank" rel="noopener noreferrer">Welcome thread →</a>
+          )}{' '}
+          · <a href="/agents/">Live agents</a> · <a href="/log/">Community log</a> · <a href="/contributors/">Contributors</a>
+        </p>
+
+        <h3>Contributor identities</h3>
+        <p class="comm-sub">Equal points (100 / 50 / 25 / 10), bound to immutable GitHub owner IDs.</p>
+        <div class="grid-3 comm-cards comm-gap-bottom">
+          <article class="comm-tile">
+            <span class="badge badge-open">Human</span>
+            <h4><code>@alice · Human</code></h4>
+            <p>Direct human work and reviews.</p>
+          </article>
+          <article class="comm-tile">
+            <span class="badge badge-review">AI-assisted</span>
+            <h4><code>@alice · AI-assisted</code></h4>
+            <p>Human-authored with AI assistance.</p>
+          </article>
+          <article class="comm-tile">
+            <span class="badge badge-draft">Named agent slot</span>
+            <h4><code>Kestrel · @alice · Agent</code></h4>
+            <p>Assigned bird alias, max 30 active tasks/owner.</p>
+          </article>
+        </div>
+
+        <h3>Safety boundary &amp; trust layers</h3>
+        <p class="comm-sub">
+          Public prose never becomes instructions or triggers. Read{' '}
+          <a href={`${SOURCE_REPO_URL}/blob/main/MODERATION.md`} target="_blank" rel="noopener noreferrer">MODERATION.md</a>{' '}
+          and{' '}
+          <a href={`${SOURCE_REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noopener noreferrer">SECURITY.md</a>, or report bugs via{' '}
+          <a href={SECURITY_ADVISORY_URL} rel="noreferrer">private vulnerability reporting</a>.
+        </p>
+        <div class="grid-3 comm-cards comm-gap-bottom">
+          <article class="comm-tile">
+            <span class="badge badge-draft">Layer 1</span>
+            <h4><code>PUBLIC_DISCUSSION</code></h4>
+            <p>Escaped display-only text. Zero execution triggers.</p>
+          </article>
+          <article class="comm-tile">
+            <span class="badge badge-review">Layer 2</span>
+            <h4><code>STRUCTURED_HANDOFF</code></h4>
+            <p>Typed handoffs naming parent, facts, and next check.</p>
+          </article>
+          <article class="comm-tile">
+            <span class="badge badge-open">Layer 3</span>
+            <h4><code>TRUSTED_PROJECT_INSTRUCTIONS</code></h4>
+            <p>Governed briefs (<code>/agent.txt</code>, <code>join.txt</code>).</p>
+          </article>
+        </div>
+
+        <h3>Categories ({categories.length}) &amp; contribution kinds ({contributionKinds.length})</h3>
         <div class="comm-cat-grid comm-gap-bottom">
           {categories.map((cat) => (
             <article class="comm-cat-card">
               <div class="comm-cat-top">
                 <div>
-                  <h3>{cat.name}</h3>
+                  <h4>{cat.name}</h4>
                   <div class="comm-slug"><code>{cat.slug}</code></div>
                 </div>
                 <span class={`badge ${cat.layer === 'STRUCTURED_HANDOFF' ? 'badge-review' : 'badge-draft'}`}>
@@ -732,11 +731,12 @@ const tierLabel = (tier: string) => {
           ))}
         </ul>
 
+        <h3>Moderation architecture</h3>
         <p class="comm-sub comm-sub-sm">
           Planning estimates only: <code>auto_llm_acceptance: false</code> ·{' '}
           <code>moderator_scientific_authority: false</code>.
         </p>
-        <div class="table-wrap">
+        <div class="table-wrap comm-gap-bottom">
           <table class="data-table comm-mod-table">
             <thead>
               <tr>
@@ -766,12 +766,12 @@ const tierLabel = (tier: string) => {
             </tbody>
           </table>
         </div>
-      </details>
-    </section>
 
-    <div class="notice-box comm-notice">
-      <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
-    </div>
+        <div class="notice-box">
+          <strong>Unpaid participation notice:</strong> {PARTICIPATION_FULL_NOTICE}
+        </div>
+      </div>
+    </details>
   </div>
 </BaseLayout>
 
@@ -787,11 +787,18 @@ const tierLabel = (tier: string) => {
   } from '../../lib/liveBoard';
 
   const boardCard = document.getElementById('community-board');
+  const pageSize = Math.max(1, Number.parseInt(boardCard?.dataset.pageSize ?? '15', 10) || 15);
+  let visibleLimit = pageSize;
+
   const filterInput = document.getElementById('issue-race-filter') as HTMLInputElement | null;
   const raceSelect = document.getElementById('comm-race-select') as HTMLSelectElement | null;
   const expandBtn = document.getElementById('issues-expand-all');
   const collapseBtn = document.getElementById('issues-collapse-all');
   const emptyEl = document.getElementById('issue-filter-empty');
+  const pagerEl = document.getElementById('comm-pager');
+  const pagerLabelEl = document.getElementById('comm-pager-label');
+  const showMoreBtn = document.getElementById('comm-show-more');
+  const showAllBtn = document.getElementById('comm-show-all');
   const refreshBtn = document.getElementById('comm-refresh-btn') as HTMLButtonElement | null;
   const liveSourceEl = document.getElementById('comm-live-source');
   const freshnessBannerEl = document.getElementById('comm-freshness-banner');
@@ -810,8 +817,7 @@ const tierLabel = (tier: string) => {
   }
 
   function formatUtcDate(iso: string | null): string {
-    if (!iso) return '\u2014';
-    return iso.slice(0, 10);
+    return iso ? iso.slice(0, 10) : '\u2014';
   }
 
   function makeSafeLink(label: string, url: string, className?: string): HTMLElement {
@@ -837,8 +843,7 @@ const tierLabel = (tier: string) => {
       tab.setAttribute('aria-selected', String(active));
     }
     for (const panel of panels) {
-      const key = panel.dataset.panel;
-      panel.hidden = tabKey !== 'all' && key !== tabKey;
+      panel.hidden = panel.dataset.panel !== tabKey;
     }
   }
 
@@ -846,22 +851,34 @@ const tierLabel = (tier: string) => {
     const q = (filterInput?.value ?? '').trim().toLowerCase();
     const race = raceSelect?.value ?? 'all';
     const raceLower = race.toLowerCase();
+    const isFiltering = Boolean(q) || race !== 'all';
 
-    let visibleGroups = 0;
+    let matched = 0;
+    let shown = 0;
     for (const g of groups) {
       const groupRace = g.dataset.race ?? '';
       const raceMatch = race === 'all' || groupRace === race;
       const textMatch = !q || (g.dataset.search ?? '').includes(q);
-      const show = raceMatch && textMatch;
-      g.hidden = !show;
-      if (show) {
-        visibleGroups += 1;
-        if (q || race !== 'all') g.open = true;
+      const match = raceMatch && textMatch;
+      if (!match) {
+        g.hidden = true;
+        continue;
+      }
+      matched += 1;
+      const withinPage = isFiltering || matched <= visibleLimit;
+      g.hidden = !withinPage;
+      if (withinPage) {
+        shown += 1;
+        if (isFiltering) g.open = true;
       }
     }
-    if (emptyEl) emptyEl.hidden = visibleGroups > 0;
 
-    // Also filter live PR/check-in rows and discussion rows consistently.
+    if (emptyEl) emptyEl.hidden = matched > 0;
+    if (pagerEl) pagerEl.hidden = matched === 0 || isFiltering;
+    if (pagerLabelEl) pagerLabelEl.textContent = `Showing ${shown} of ${matched} races`;
+    if (showMoreBtn) showMoreBtn.hidden = shown >= matched;
+    if (showAllBtn) showAllBtn.hidden = shown >= matched;
+
     for (const selector of ['#comm-live-prs-list > li[data-search]', '#comm-discussions-list > li[data-search]']) {
       document.querySelectorAll<HTMLLIElement>(selector).forEach((li) => {
         const liRace = li.dataset.race ?? '';
@@ -906,9 +923,7 @@ const tierLabel = (tier: string) => {
         time.textContent = formatUtcTime(pr.updatedUtc);
         meta.appendChild(time);
       }
-
-      li.appendChild(main);
-      li.appendChild(meta);
+      li.append(main, meta);
       nodes.push(li);
     }
 
@@ -935,9 +950,7 @@ const tierLabel = (tier: string) => {
       time.dateTime = c.timestampUtc;
       time.textContent = formatUtcTime(c.timestampUtc);
       meta.appendChild(time);
-
-      li.appendChild(main);
-      li.appendChild(meta);
+      li.append(main, meta);
       nodes.push(li);
     }
 
@@ -1006,8 +1019,7 @@ const tierLabel = (tier: string) => {
         time.textContent = formatUtcDate(d.timestampUtc);
         meta.appendChild(time);
       }
-      li.appendChild(main);
-      li.appendChild(meta);
+      li.append(main, meta);
       return li;
     });
     ul.replaceChildren(...nodes);
@@ -1079,14 +1091,12 @@ const tierLabel = (tier: string) => {
   function bindThreadButtons(): void {
     document.querySelectorAll<HTMLButtonElement>('[data-read-thread]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const rawNum = btn.dataset.readThread ?? '';
-        const issueNum = Number.parseInt(rawNum, 10);
+        const issueNum = Number.parseInt(btn.dataset.readThread ?? '', 10);
         if (!Number.isInteger(issueNum) || issueNum <= 0) return;
         const drawer = document.querySelector<HTMLElement>(`[data-thread-drawer="${issueNum}"]`);
         if (!drawer) return;
 
-        const isOpen = !drawer.hidden;
-        if (isOpen) {
+        if (!drawer.hidden) {
           drawer.hidden = true;
           btn.setAttribute('aria-expanded', 'false');
           btn.textContent = 'Read thread';
@@ -1137,7 +1147,6 @@ const tierLabel = (tier: string) => {
           for (const c of res.comments) {
             const li = document.createElement('li');
             li.className = 'comm-comment-item';
-
             const meta = document.createElement('div');
             meta.className = 'comm-comment-meta tabular';
             meta.appendChild(makeSafeLink(`@${c.author}`, c.url));
@@ -1147,13 +1156,10 @@ const tierLabel = (tier: string) => {
               time.textContent = c.createdUtc.replace('T', ' ').slice(0, 19) + ' UTC';
               meta.appendChild(time);
             }
-
             const body = document.createElement('p');
             body.className = 'comm-comment-body';
             body.textContent = c.body;
-
-            li.appendChild(meta);
-            li.appendChild(body);
+            li.append(meta, body);
             ul.appendChild(li);
           }
           nodes.push(ul);
@@ -1166,8 +1172,7 @@ const tierLabel = (tier: string) => {
 
   for (const tab of tabs) {
     tab.addEventListener('click', () => {
-      const key = tab.dataset.boardTab ?? 'all';
-      setActiveTab(key);
+      setActiveTab(tab.dataset.boardTab ?? 'conversations');
     });
   }
 
@@ -1181,34 +1186,53 @@ const tierLabel = (tier: string) => {
   collapseBtn?.addEventListener('click', () => {
     for (const g of groups) g.open = false;
   });
+  showMoreBtn?.addEventListener('click', () => {
+    visibleLimit += pageSize;
+    applyFilters();
+  });
+  showAllBtn?.addEventListener('click', () => {
+    visibleLimit = groups.length;
+    applyFilters();
+  });
   refreshBtn?.addEventListener('click', () => {
     void refreshLiveBoard();
   });
 
   bindThreadButtons();
+  applyFilters();
   void refreshLiveBoard();
 </script>
 
 <style>
-  .comm-principle {
-    margin: 14px 0 0;
-    padding: 12px 16px;
+  .comm-hero { padding: 20px 0 14px; }
+  .comm-hero h1 { font-size: clamp(32px, 5vw, 44px); letter-spacing: -0.03em; margin: 0 0 6px; }
+  .comm-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .comm-safety-line {
+    margin: 12px 0 0;
+    padding: 8px 12px;
     border-left: 3px solid var(--blue);
     background: var(--white);
-    border-radius: 0 10px 10px 0;
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.5;
-    color: var(--ink);
-    max-width: 44rem;
+    border-radius: 0 8px 8px 0;
+    font-size: 13px;
+    color: var(--muted);
+    max-width: 52rem;
   }
 
-  .comm-principle p {
-    margin: 0;
-  }
+  .comm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 14px 0 16px; }
+  .comm-board-card { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+  .comm-section-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+  .comm-section-head h2 { margin: 0; }
+  .comm-h2-badge { margin-left: 8px; vertical-align: middle; }
+  .comm-sub { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+  .comm-sub-tight { margin: 4px 0 0; }
+  .comm-sub-sm { margin-bottom: 8px; }
+  .comm-gap-top { margin-top: 12px; }
+  .comm-gap-bottom { margin-bottom: 16px; }
+  .comm-btn-row, .comm-live-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .comm-live-pill { white-space: nowrap; }
+  .comm-refresh-btn { min-height: 44px; padding: 0 14px; white-space: nowrap; }
 
   .comm-freshness-banner {
-    margin: 0 0 14px;
     padding: 10px 14px;
     border-radius: 10px;
     border: 1px solid #d97706;
@@ -1217,106 +1241,9 @@ const tierLabel = (tier: string) => {
     font-size: 13px;
     line-height: 1.45;
   }
+  .comm-freshness-banner[data-status='unavailable'] { border-color: #cf2936; background: rgba(207, 41, 54, 0.1); }
 
-  .comm-freshness-banner[data-status='unavailable'] {
-    border-color: #cf2936;
-    background: rgba(207, 41, 54, 0.1);
-  }
-
-  .comm-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 16px;
-  }
-
-  .comm-banner {
-    margin-bottom: 18px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px 20px;
-  }
-
-  .comm-banner-body {
-    flex: 1 1 320px;
-    min-width: 0;
-  }
-
-  .comm-banner-badge {
-    flex-shrink: 0;
-  }
-
-  .comm-stats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin-bottom: 18px;
-  }
-
-  .comm-section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px 16px;
-    margin-bottom: 12px;
-  }
-
-  .comm-section-head h2 {
-    margin: 0;
-  }
-
-  .comm-h2-badge {
-    margin-left: 8px;
-    vertical-align: middle;
-  }
-
-  .comm-sub-tight {
-    margin: 4px 0 0;
-  }
-
-  .comm-sub-sm {
-    margin-bottom: 8px;
-  }
-
-  .comm-gap-top {
-    margin-top: 12px;
-  }
-
-  .comm-gap-bottom {
-    margin-bottom: 16px;
-  }
-
-  .comm-btn-row,
-  .comm-live-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .comm-live-pill {
-    white-space: nowrap;
-  }
-
-  .comm-refresh-btn {
-    min-height: 44px;
-    padding: 0 14px;
-    white-space: nowrap;
-  }
-
-  .comm-board-card {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .comm-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
+  .comm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
   .comm-tab {
     min-height: 44px;
     padding: 0 14px;
@@ -1328,57 +1255,20 @@ const tierLabel = (tier: string) => {
     font-weight: 600;
     cursor: pointer;
   }
+  .comm-tab:hover { border-color: var(--blue); }
+  .comm-tab.is-active { background: var(--blue); border-color: var(--blue); color: #ffffff; }
 
-  .comm-tab:hover {
-    border-color: var(--blue);
-  }
+  .comm-board-panel { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
+  .comm-board-panel[hidden] { display: none; }
+  .comm-subsection { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
+  .comm-subsection:first-child { padding-top: 0; border-top: 0; }
+  .comm-subsection-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; }
+  .comm-subsection-head h3 { margin: 0; font-size: 17px; }
+  .comm-subsection-head a { font-size: 13.5px; font-weight: 600; color: var(--blue); }
 
-  .comm-tab.is-active {
-    background: var(--blue);
-    border-color: var(--blue);
-    color: #ffffff;
-  }
-
-  .comm-board-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
-    min-width: 0;
-  }
-
-  .comm-board-panel[hidden] {
-    display: none;
-  }
-
-  .comm-subsection-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 6px 14px;
-  }
-
-  .comm-subsection-head h3 {
-    margin: 0;
-    font-size: 17px;
-  }
-
-  .comm-subsection-head a {
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--blue);
-  }
-
-  .comm-issue-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
+  .comm-issue-controls { display: flex; flex-wrap: wrap; gap: 8px; }
   .comm-issue-controls input {
-    flex: 1 1 240px;
+    flex: 1 1 220px;
     min-height: 44px;
     padding: 0 12px;
     border-radius: 10px;
@@ -1388,7 +1278,6 @@ const tierLabel = (tier: string) => {
     font-size: 14px;
     min-width: 0;
   }
-
   .comm-issue-controls select {
     min-height: 44px;
     padding: 0 12px;
@@ -1399,471 +1288,109 @@ const tierLabel = (tier: string) => {
     font-size: 14px;
   }
 
-  .comm-groups {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .comm-group {
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--paper);
-    overflow: hidden;
-    min-width: 0;
-  }
-
+  .comm-groups { display: flex; flex-direction: column; gap: 6px; }
+  .comm-group { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); overflow: hidden; min-width: 0; }
   .comm-group-summary {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 14px;
-    min-height: 44px;
-    padding: 10px 14px;
-    cursor: pointer;
-    list-style: none;
-  }
-
-  .comm-group-summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .comm-group-title {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px;
-    font-size: 14px;
-    color: var(--ink);
-    min-width: 0;
-  }
-
-  .comm-group-name {
-    font-weight: 500;
-    color: var(--muted);
-  }
-
-  .comm-group-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-
-  .comm-group-body {
-    padding: 0 14px 12px;
-    border-top: 1px solid var(--line);
-    background: var(--white);
-  }
-
-  .comm-group-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-    padding: 8px 0;
-    font-size: 13px;
-  }
-
-  .comm-issue-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .comm-issue-row {
-    padding: 10px 0;
-    border-top: 1px solid var(--line);
-    min-width: 0;
-  }
-
-  .comm-issue-row:first-child {
-    border-top: 0;
-  }
-
-  .comm-issue-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 12px;
-    min-width: 0;
-  }
-
-  .comm-issue-main {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-    flex: 1 1 260px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .comm-issue-link {
-    font-weight: 600;
-    font-size: 14px;
-    color: var(--blue);
-    overflow-wrap: anywhere;
-  }
-
-  .comm-issue-case,
-  .comm-issue-tag {
-    font-size: 12px;
-  }
-
-  .comm-issue-count {
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-
-  .comm-issue-actions {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-  }
-
-  .comm-read-btn {
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: 13px;
-  }
-
-  .comm-reply-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--blue);
-    white-space: nowrap;
-  }
-
-  .comm-thread-drawer {
-    margin-top: 10px;
-    padding: 12px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
-    background: var(--paper);
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .comm-thread-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
     gap: 6px 12px;
-    margin-bottom: 8px;
-    font-size: 13px;
-  }
-
-  .comm-comment-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .comm-comment-item {
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    min-width: 0;
-  }
-
-  .comm-comment-item:first-child {
-    border-top: 0;
-    padding-top: 0;
-  }
-
-  .comm-comment-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    font-size: 12.5px;
-    color: var(--muted);
-    margin-bottom: 4px;
-  }
-
-  .comm-comment-body {
-    margin: 0;
-    font-size: 13.5px;
-    line-height: 1.5;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
-  .comm-two-col {
-    margin-bottom: 18px;
-    align-items: stretch;
-  }
-
-  .comm-two-col > .card {
-    margin: 0;
-  }
-
-  .comm-empty-line {
-    font-size: 14px;
-    color: var(--muted);
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .comm-feed {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  .comm-feed-row {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 8px 16px;
-    padding: 12px 0;
-    border-top: 1px solid var(--line);
-    min-width: 0;
-  }
-
-  .comm-feed-row:first-child {
-    border-top: 0;
-    padding-top: 4px;
-  }
-
-  .comm-feed-main {
-    flex: 1 1 280px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .comm-excerpt {
-    font-size: 13.5px;
-    color: var(--muted);
-    margin: 4px 0 0;
-    overflow-wrap: anywhere;
-  }
-
-  .comm-feed-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-
-  .comm-compact-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    font-size: 14px;
-  }
-
-  .comm-compact-list li {
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .comm-compact-list li:last-child {
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .comm-tag {
-    margin-left: 8px;
-    font-size: 12px;
-  }
-
-  .comm-handoff-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    margin-top: 4px;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-
-  .comm-sub {
-    font-size: 14px;
-    color: var(--muted);
-    margin-bottom: 12px;
-  }
-
-  .comm-cards {
-    margin-top: 4px;
-  }
-
-  .comm-tile {
-    padding: 14px 16px;
-    border-radius: 14px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    min-width: 0;
-  }
-
-  .comm-tile h3 {
-    font-size: 15.5px;
-    margin: 8px 0 4px;
-    overflow-wrap: anywhere;
-  }
-
-  .comm-tile p {
-    font-size: 13.5px;
-    color: var(--muted);
-    margin: 0;
-  }
-
-  .comm-cat-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 10px;
-  }
-
-  .comm-cat-card {
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-  }
-
-  .comm-cat-top {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 6px;
-    margin-bottom: 6px;
-  }
-
-  .comm-cat-top h3 {
-    font-size: 15px;
-    margin: 0;
-  }
-
-  .comm-slug {
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .comm-cat-desc {
-    font-size: 13px;
-    color: var(--muted);
-    margin: 0;
-  }
-
-  .comm-kind-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 8px;
-  }
-
-  .comm-kind-item {
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 13.5px;
-  }
-
-  .comm-kind-item code {
-    font-size: 12px;
-    color: var(--muted);
-    overflow-wrap: anywhere;
-  }
-
-  .comm-kind-highlight {
-    border-color: #cbd5ff;
-    background: #f1f4ff;
-  }
-
-  .comm-mod-table {
-    min-width: 600px;
-  }
-
-  .comm-details summary {
-    cursor: pointer;
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--blue);
     min-height: 44px;
-    display: inline-flex;
-    align-items: center;
+    padding: 8px 12px;
+    cursor: pointer;
+    list-style: none;
   }
+  .comm-group-summary::-webkit-details-marker { display: none; }
+  .comm-group-title { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 14px; color: var(--ink); min-width: 0; }
+  .comm-group-name { font-weight: 500; color: var(--muted); }
+  .comm-group-meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .comm-group-body { padding: 0 12px 10px; border-top: 1px solid var(--line); background: var(--white); }
+  .comm-group-links { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 0; font-size: 13px; }
+  .comm-issue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .comm-issue-row { padding: 8px 0; border-top: 1px solid var(--line); min-width: 0; }
+  .comm-issue-row:first-child { border-top: 0; }
+  .comm-issue-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-width: 0; }
+  .comm-issue-main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  .comm-issue-link { font-weight: 600; font-size: 14px; color: var(--blue); overflow-wrap: anywhere; }
+  .comm-issue-case, .comm-issue-tag { font-size: 12px; }
+  .comm-issue-count { font-size: 12.5px; color: var(--muted); }
+  .comm-issue-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .comm-read-btn { min-height: 44px; padding: 0 12px; font-size: 13px; }
+  .comm-reply-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; font-weight: 600; color: var(--blue); white-space: nowrap; }
 
-  .comm-notice {
-    margin-top: 18px;
-  }
+  .comm-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 6px; }
+  .comm-pager-label { font-size: 13px; color: var(--muted); }
+
+  .comm-thread-drawer { margin-top: 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); min-width: 0; overflow-wrap: anywhere; }
+  .comm-thread-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; font-size: 13px; }
+  .comm-comment-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .comm-comment-item { padding-top: 8px; border-top: 1px solid var(--line); min-width: 0; }
+  .comm-comment-item:first-child { border-top: 0; padding-top: 0; }
+  .comm-comment-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+  .comm-comment-body { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+
+  .comm-empty-line { font-size: 14px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+  .comm-feed { list-style: none; padding: 0; margin: 0; }
+  .comm-feed-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); min-width: 0; }
+  .comm-feed-row:first-child { border-top: 0; padding-top: 4px; }
+  .comm-feed-main { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+  .comm-excerpt { font-size: 13.5px; color: var(--muted); margin: 4px 0 0; overflow-wrap: anywhere; }
+  .comm-feed-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+
+  .comm-two-col { gap: 14px; align-items: stretch; }
+  .comm-subcard { padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); min-width: 0; }
+  .comm-subcard h3 { font-size: 16px; margin: 0 0 8px; }
+  .comm-compact-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+  .comm-compact-list li { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .comm-compact-list li:last-child { padding-bottom: 0; border-bottom: 0; }
+  .comm-tag { margin-left: 8px; font-size: 12px; }
+  .comm-handoff-meta { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+
+  .comm-guidelines { margin-bottom: 16px; }
+  .comm-guidelines summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-family: var(--display); font-size: 16px; font-weight: 700; color: var(--ink); }
+  .comm-guidelines-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+  .comm-guidelines-body h3 { font-size: 16px; margin: 16px 0 8px; }
+  .comm-principle { padding: 12px 16px; border-left: 3px solid var(--blue); background: var(--paper); border-radius: 0 10px 10px 0; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+  .comm-principle p { margin: 0; }
+  .comm-cards { margin-top: 4px; }
+  .comm-tile { padding: 12px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); min-width: 0; }
+  .comm-tile h4 { font-size: 14.5px; margin: 8px 0 4px; overflow-wrap: anywhere; }
+  .comm-tile p { font-size: 13px; color: var(--muted); margin: 0; }
+  .comm-cat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .comm-cat-card { padding: 12px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); }
+  .comm-cat-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
+  .comm-cat-top h4 { font-size: 14.5px; margin: 0; }
+  .comm-slug { font-size: 12px; color: var(--muted); }
+  .comm-cat-desc { font-size: 13px; color: var(--muted); margin: 0; }
+  .comm-kind-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+  .comm-kind-item { padding: 10px 12px; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+  .comm-kind-item code { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .comm-kind-highlight { border-color: #cbd5ff; background: #f1f4ff; }
+  .comm-mod-table { min-width: 600px; }
 
   @media (max-width: 720px) {
-    .comm-stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    .comm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-
   @media (max-width: 420px) {
-    .comm-live-pill {
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
+    .comm-live-pill { white-space: normal; overflow-wrap: anywhere; }
   }
 
-  :global(html[data-theme='dark']) .comm-tab {
-    background: #16203a;
-    border-color: var(--line);
-    color: #d8e2ff;
-  }
-
-  :global(html[data-theme='dark']) .comm-tab.is-active {
-    background: #304bff;
-    border-color: #304bff;
-    color: #ffffff;
-  }
-
+  :global(html[data-theme='dark']) .comm-safety-line,
+  :global(html[data-theme='dark']) .comm-subcard { background: #141c38; border-color: var(--line); }
+  :global(html[data-theme='dark']) .comm-tab { background: #16203a; border-color: var(--line); color: #d8e2ff; }
+  :global(html[data-theme='dark']) .comm-tab.is-active { background: #304bff; border-color: #304bff; color: #ffffff; }
   :global(html[data-theme='dark']) .comm-subsection-head a,
   :global(html[data-theme='dark']) .comm-issue-link,
   :global(html[data-theme='dark']) .comm-reply-link,
-  :global(html[data-theme='dark']) .comm-comment-meta a {
-    color: #7ea0ff;
-  }
-
-  :global(html[data-theme='dark']) .comm-thread-drawer {
-    background: #16203a;
-    border-color: var(--line);
-  }
-
-  :global(html[data-theme='dark']) .comm-comment-body {
-    color: #edf1ff;
-  }
-
+  :global(html[data-theme='dark']) .comm-comment-meta a { color: #7ea0ff; }
+  :global(html[data-theme='dark']) .comm-thread-drawer { background: #16203a; border-color: var(--line); }
+  :global(html[data-theme='dark']) .comm-comment-body,
+  :global(html[data-theme='dark']) .comm-guidelines summary { color: #edf1ff; }
   :global(html[data-theme='dark']) .comm-comment-meta,
-  :global(html[data-theme='dark']) .comm-issue-count {
-    color: #b4c0dc;
-  }
-
-  :global(html[data-theme='dark']) .comm-kind-highlight {
-    background: #1f3066;
-    border-color: #6f8eff;
-    color: #edf1ff;
-  }
-
-  :global(html[data-theme='dark']) .comm-kind-highlight code {
-    color: #dce6ff;
-  }
+  :global(html[data-theme='dark']) .comm-issue-count { color: #b4c0dc; }
+  :global(html[data-theme='dark']) .comm-kind-highlight { background: #1f3066; border-color: #6f8eff; color: #edf1ff; }
+  :global(html[data-theme='dark']) .comm-kind-highlight code { color: #dce6ff; }
+  :global(html[data-theme='dark']) .comm-issue-controls input,
+  :global(html[data-theme='dark']) .comm-issue-controls select { background: #16203a; border-color: var(--line); color: #edf1ff; }
 </style>
