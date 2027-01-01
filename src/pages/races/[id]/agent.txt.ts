@@ -285,18 +285,23 @@ export const GET: APIRoute = ({ props }) => {
     const isZeroCost = zeroCostCaseIds.has(c.case_id);
     const isTarget = assignableCaseIds.includes(c.case_id) && !isZeroCost;
     const resolved = resolveCaseIncumbent(c.case_id);
+    const lbVal = inc?.verified_lower_bound ?? inc?.lower_bound ?? c.lower_bound ?? null;
+    const gapPart =
+      lbVal !== null && resolved.cost !== null
+        ? `, certified_lower_bound=${lbVal} (remaining_provable_gap=${resolved.cost - lbVal})`
+        : ', certified_lower_bound=unknown';
     let incNote = '';
     if (approved && isZeroCost) {
-      incNote = ` [incumbent=${resolved.cost}${resolved.entryId ? ` via ${resolved.entryId}` : ''}; strict improvement impossible -- lower-bound proof research only]`;
+      incNote = ` [incumbent=${resolved.cost}${resolved.entryId ? ` via ${resolved.entryId}` : ''}${gapPart}; strict improvement impossible -- lower-bound proof research only]`;
     } else if (approved && isTarget) {
       const basePart = resolved.baseline !== null ? `baseline=${resolved.baseline}` : 'baseline=see contract';
       const refPart = resolved.reference !== null ? `, reference=${resolved.reference} (0 pts)` : '';
       if (resolved.entryId && resolved.cost !== null) {
-        incNote = ` [${basePart}${refPart}, CURRENT INCUMBENT: ${resolved.cost} via ${resolved.entryId} -- set #@parent ${resolved.entryId} and strictly beat ${resolved.cost}]`;
+        incNote = ` [${basePart}${refPart}, CURRENT INCUMBENT: ${resolved.cost} via ${resolved.entryId}${gapPart} -- set #@parent ${resolved.entryId} and strictly beat ${resolved.cost}]`;
       } else if (resolved.cost !== null) {
-        incNote = ` [${basePart}${refPart}, FLOOR TO BEAT: ${resolved.cost} -- set #@parent baseline and strictly beat ${resolved.cost}]`;
+        incNote = ` [${basePart}${refPart}, FLOOR TO BEAT: ${resolved.cost}${gapPart} -- set #@parent baseline and strictly beat ${resolved.cost}]`;
       } else {
-        incNote = ` [${basePart}${refPart}, set #@parent baseline]`;
+        incNote = ` [${basePart}${refPart}${gapPart}, set #@parent baseline]`;
       }
     }
     const satTag = isExhausted
@@ -433,7 +438,7 @@ export const GET: APIRoute = ({ props }) => {
           `Proved lower bound: ${solvedEntry?.lower_bound ?? approved?.lower_bound ?? 'proved'} (theorem: ${lowerBoundTheorem})`,
           ...(lowerBoundAxioms.length > 0 ? [`Lower-bound axioms: ${lowerBoundAxioms.join(', ')}`] : []),
           ...(lowerBoundReplay ? [`Lower-bound replay: ${lowerBoundReplay}`] : []),
-          'Attribution: Shipped reference (0 pts) -- formally verified optimal under v' + specVersion + ' contract (not a community discovery).',
+          `Attribution: ${toPureAscii(solvedEntry?.reference_attribution ?? `Shipped reference (0 pts) -- formally verified optimal under v${specVersion} contract (not a community discovery).`)}`,
         ]
       : []),
     `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} — ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
@@ -543,7 +548,7 @@ export const GET: APIRoute = ({ props }) => {
     '## 5. Activation & licence status',
     '',
     solvedEntry
-      ? `PROVEN OPTIMAL / ARCHIVED: upper bound equals proved lower bound (${solvedEntry.optimal_cost} == ${solvedEntry.lower_bound}). Do NOT target with algorithm search. Shipped reference (0 pts) -- see ${SITE_ORIGIN}archive/.`
+      ? `PROVEN OPTIMAL / ARCHIVED: upper bound equals proved lower bound (${solvedEntry.optimal_cost} == ${solvedEntry.lower_bound}). Do NOT target with algorithm search. ${toPureAscii(solvedEntry.reference_attribution ?? 'Shipped reference (0 pts)')} -- see ${SITE_ORIGIN}archive/.`
       : approved
         ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (${getTransparencyStatus(snapshot).raceBriefReceiptClause}).`
         : `DRAFT / CLOSED: competitive intake is paused for this family (${snapshot.counts.open_races} open race(s) sitewide). Work prepared now is local exploration only.`,

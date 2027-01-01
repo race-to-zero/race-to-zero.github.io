@@ -96,17 +96,26 @@ export interface AuthorshipSummary {
 }
 
 export interface SaturationSummary {
+  assignable_cases?: number;
   open_search_ready?: number;
   search_plateau?: number;
   lower_bound_pending?: number;
   verifier_limited?: number;
   formally_optimal?: number;
+  unexplored?: number;
+  unexplored_no_record?: number;
   unattempted?: number;
+  active_search?: number;
+  headroom_demonstrated?: number;
+  headroom_unknown?: number;
+  unique_verified_discoveries?: number;
+  by_state?: Record<string, number>;
 }
 
 export interface InventoryHealth {
   tier_counts?: Record<string, number>;
   active_open?: number;
+  assignable_cases?: number;
   staged_successors?: number;
   status?: string;
 }
@@ -322,6 +331,7 @@ export interface GeneralisationEntry {
 
 export interface CaseIncumbentSummary {
   cost: number;
+  incumbent_cost?: number;
   baseline_cost: number;
   reference_cost?: number | null;
   savings_pct: number;
@@ -333,6 +343,12 @@ export interface CaseIncumbentSummary {
   headroom_status?: HeadroomStatus | string | null;
   headroom_note?: string | null;
   lower_bound?: number | null;
+  verified_lower_bound?: number | null;
+  remaining_provable_gap?: number | null;
+  optimality_gap_pct?: number | null;
+  historical_improvement_vs_baseline?: number | null;
+  historical_improvement_vs_reference?: number | null;
+  remaining_headroom_status?: 'proven_optimal' | 'bounded_gap' | 'unbounded_open' | string | null;
   lower_bound_status?: LowerBoundStatus | string | null;
   lower_bound_theorem?: string | null;
   difficulty_tier?: number | null;
@@ -771,7 +787,16 @@ export interface TaskIndexEntry {
   case_count?: number;
   saturation_state?: SaturationState;
   headroom_status?: string;
+  headroom_note?: string | null;
   headroom_score?: number;
+  baseline_cost?: number | null;
+  reference_cost?: number | null;
+  incumbent_cost?: number | null;
+  verified_lower_bound?: number | null;
+  remaining_provable_gap?: number | null;
+  optimality_gap_pct?: number | null;
+  historical_improvement_vs_reference?: number | null;
+  remaining_headroom_status?: string | null;
   bot_eligible?: boolean;
   agent_txt_path?: string;
 }

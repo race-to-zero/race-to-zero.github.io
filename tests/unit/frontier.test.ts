@@ -296,10 +296,23 @@ describe('leaderboards, empty states, policy flags & attribution', () => {
     expect(isAutonomousPromotionDisabled(snapshot)).toBe(true);
   });
 
-  it('keeps case-level proved lower bounds scoped (H08-1, O03-1) without closing parent races', () => {
+  it('keeps case-level proved lower bounds scoped (H08-1, O03-1, etc.) without closing parent races', () => {
     const part = partitionFrontierRaces(snapshot);
     const caseIds = part.provenOptimalCases.map((c) => c.caseId).sort();
-    expect(caseIds).toEqual(['H08-1', 'O03-1']);
+    const expectedPartialOptimal = snapshot.open_races
+      .filter((r) => (r.lifecycle_state ?? 'open') === 'open' && r.headroom_status !== 'PROVEN_OPTIMAL')
+      .flatMap((r) =>
+        (r.cases ?? [])
+          .filter((c) => {
+            const inc = r.case_incumbents?.[c.case_id];
+            return (inc?.headroom_status ?? c.headroom_status) === 'PROVEN_OPTIMAL';
+          })
+          .map((c) => c.case_id),
+      )
+      .sort();
+    expect(expectedPartialOptimal).toContain('H08-1');
+    expect(expectedPartialOptimal).toContain('O03-1');
+    expect(caseIds).toEqual(expectedPartialOptimal);
     for (const row of part.provenOptimalCases) {
       expect(row.scopeNote).toContain('parent race remains open');
     }
