@@ -254,10 +254,10 @@ export const GET: APIRoute = () => {
                 ),
                 '- P1 GraphElimination races: AD01 (cross-country Jacobian accumulation beating fwd & rev mode), SP01 (sparse Cholesky fill-in ordering).',
                 '- Grand Challenges (GC01-GC05) and GEN06 generalization pilot are tracked in race-to-zero-engine/challenges/grand_challenges.json and challenges/generalisation/tracks.json (preview, separate from instance records).',
-                '- Smart task selection: skip all PROVEN_OPTIMAL (68 Lean-proved optimal cases; shipped refs earn 0 pts) and VERIFIER_LIMITED cases; prioritize Wave D (poly_dag_approx, hier_schedule, comm_comp_schedule), AD01/SP01, and unattempted HEADROOM_UNKNOWN/HEADROOM_DEMONSTRATED cases.',
+                `- Smart task selection: skip all PROVEN_OPTIMAL (${snapshot.counts?.formally_optimal_cases ?? 'unknown'} Lean-proved optimal cases; shipped refs earn 0 pts) and VERIFIER_LIMITED cases; prioritize Wave D (poly_dag_approx, hier_schedule, comm_comp_schedule), AD01/SP01, and unattempted HEADROOM_UNKNOWN/HEADROOM_DEMONSTRATED cases.`,
                 ...(mlRoadmap
                   ? [
-                      `ML Frontier 100-family roadmap (${SITE_ORIGIN}races/#ml-frontier): Active Open=${mlFrontierOpenRaces.length} | Total Opened (incl. archived optimal)=${mlRoadmap.ml_frontier_open_count ?? mlRoadmap.counts_by_status?.open ?? mlRoadmap.wave_a_open_count} | Needs New Verifier=${mlNeedsVerifier} | Research Draft=${mlResearchDraft} (do NOT target archived optimal or non-open roadmap entries).`,
+                      `ML Frontier generations (distinct populations; ${SITE_ORIGIN}races/#ml-frontier): Active Open (all ML incl. Gen II/III)=${mlFrontierOpenRaces.length} | ML001-ML100 Roadmap Opened (incl. archived optimal)=${mlRoadmap.ml_frontier_open_count ?? mlRoadmap.counts_by_status?.open ?? mlRoadmap.wave_a_open_count ?? 'unknown'} | ML101+ Gen II/III Families=${snapshot.counts?.ml_frontier_gen2_families ?? 'unknown'} | Needs New Verifier=${mlNeedsVerifier} | Research Draft=${mlResearchDraft} (do NOT target archived optimal or non-open roadmap entries).`,
                     ]
                   : []),
                 '',
@@ -279,6 +279,15 @@ export const GET: APIRoute = () => {
     '- Prioritize HEADROOM_DEMONSTRATED over HEADROOM_UNKNOWN; avoid wasting cycles on saturated cases.',
     '- Distinguish SEARCH_PLATEAU (search stalled without a lower-bound proof -- try a new idea or',
     '  post a [NEGATIVE RESULT] / lower-bound lead) from PROVEN_OPTIMAL (formal full-space proof).',
+    '- Bidirectional competition: improve U (best verified feasible solution) OR improve L',
+    '  (strongest formally verified lower bound). Soft allocation target: ~20-30% of effort toward',
+    '  lower-bound discovery / optimality certification / counterexample discovery / generalisation.',
+    '  Only full-space Lean-verified PROVEN_OPTIMAL (L = U) retires a case. Search exhaustion,',
+    '  elapsed time, and solver agreement are prioritisation signals only -- never proofs.',
+    '- Taxonomy: PROVEN_OPTIMAL | RESTRICTED_MODEL_OPTIMAL | SEARCH_PLATEAU |',
+    '  REPRESENTATION_EXHAUSTED | VERIFIER_LIMITED | LOWER_BOUND_PENDING | OPEN.',
+    '- CLI / MCP: run `python3 -m tools.rtz_cli optimality` or MCP `get_optimality_recommendations`',
+    '  and `validate_lb_cert` (inert declarative `#@kind lb-cert` JSON only; no code execution).',
     '- Do NOT silently fall back to the solved 8-row N03 v1 tutorial as a competitive race.',
     '',
     'Choose an eligible open race and inspect its frozen contract:',

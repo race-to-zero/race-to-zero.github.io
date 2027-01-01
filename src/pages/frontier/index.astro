@@ -696,8 +696,11 @@ const verifiedRecordCount = partition.recentBreakthroughs.length;
       </summary>
       <div class="disclosure-body disclosure-stack">
         <p class="frontier-sub">
-          18 newly opened competitive families (54 cases) built on four expressive pure-core Lean 4.14.0
-          verifier families alongside 68 Lean-proved <code>PROVEN_OPTIMAL</code> cases (60 newly certified; shipped references earn 0 pts).
+          Open competitive families verified by pure-core Lean 4.14.0 checker families alongside{' '}
+          {fmtNum(snapshot.counts?.formally_optimal_cases ?? partition.provenOptimalCases.length)} Lean-proved{' '}
+          <code>PROVEN_OPTIMAL</code> cases (shipped references earn 0 pts).{' '}
+          Bidirectional competition tracks both best feasible upper bound (U) and strongest formally verified lower bound (L);
+          only full-space <code>PROVEN_OPTIMAL</code> (L = U) automatically retires a case.
           Difficulty ratings are derived strictly from explicit ratings, numeric tiers, or ML Frontier roadmap tiers;
           races without published metadata remain labelled <strong>Unclassified</strong>.
         </p>
