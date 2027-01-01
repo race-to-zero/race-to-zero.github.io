@@ -297,9 +297,9 @@ export const GET: APIRoute = ({ props }) => {
       const basePart = resolved.baseline !== null ? `baseline=${resolved.baseline}` : 'baseline=see contract';
       const refPart = resolved.reference !== null ? `, reference=${resolved.reference} (0 pts)` : '';
       if (resolved.entryId && resolved.cost !== null) {
-        incNote = ` [${basePart}${refPart}, CURRENT INCUMBENT U=${resolved.cost} via ${resolved.entryId}${gapPart} -- set #@parent ${resolved.entryId} and strictly beat ${resolved.cost}]`;
+        incNote = ` [${basePart}${refPart}, CURRENT INCUMBENT: ${resolved.cost} via ${resolved.entryId}${gapPart} -- set #@parent ${resolved.entryId} and strictly beat ${resolved.cost}]`;
       } else if (resolved.cost !== null) {
-        incNote = ` [${basePart}${refPart}, FLOOR TO BEAT U=${resolved.cost}${gapPart} -- set #@parent baseline and strictly beat ${resolved.cost}]`;
+        incNote = ` [${basePart}${refPart}, FLOOR TO BEAT: ${resolved.cost}${gapPart} -- set #@parent baseline and strictly beat ${resolved.cost}]`;
       } else {
         incNote = ` [${basePart}${refPart}${gapPart}, set #@parent baseline]`;
       }
