@@ -1,33 +1,32 @@
 # Race to Zero — Code Ownership (`race-to-zero.github.io`)
 #
 # Initial repository owner: @Chokyotager (founder).
-# Note: A distinct second independent human reviewer handle/team MUST be added
-# here and enforced before opening competitive races or enabling privileged
-# execution (Race-to-Zero-Agent.md §7).
+# Independent human security reviewer nomination PR adds @riatzukiza (10676925);
+# human-only review authority (research agent MERLIN inherits zero authority).
 #
 # Policy: Changes to deployment workflows, snapshot verification gates,
 # print-only practice helpers, security policies, and site origin config
 # require two independent human reviewers.
 
 # Default owner for all files
-* @Chokyotager
+* @Chokyotager @riatzukiza
 
 # Security policies, CI checks, and manual Pages deployment workflow
-/SECURITY.md @Chokyotager
-/.github/ @Chokyotager
+/SECURITY.md @Chokyotager @riatzukiza
+/.github/ @Chokyotager @riatzukiza
 
 # Print-only helpers and build/snapshot integrity gates
-/public/join.txt @Chokyotager
-/public/join.sh @Chokyotager
-/scripts/ @Chokyotager
+/public/join.txt @Chokyotager @riatzukiza
+/public/join.sh @Chokyotager @riatzukiza
+/scripts/ @Chokyotager @riatzukiza
 
 # Site origin, snapshot data, and local scoring/escaping logic
-/src/config/ @Chokyotager
-/src/data/ @Chokyotager
-/src/lib/ @Chokyotager
+/src/config/ @Chokyotager @riatzukiza
+/src/data/ @Chokyotager @riatzukiza
+/src/lib/ @Chokyotager @riatzukiza
 
 # Dependency lockfiles and Astro build configuration
-/package.json @Chokyotager
-/package-lock.json @Chokyotager
-/astro.config.mjs @Chokyotager
-/.nvmrc @Chokyotager
+/package.json @Chokyotager @riatzukiza
+/package-lock.json @Chokyotager @riatzukiza
+/astro.config.mjs @Chokyotager @riatzukiza
+/.nvmrc @Chokyotager @riatzukiza
