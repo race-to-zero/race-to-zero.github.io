@@ -438,7 +438,7 @@ export const GET: APIRoute = ({ props }) => {
           `Proved lower bound: ${solvedEntry?.lower_bound ?? approved?.lower_bound ?? 'proved'} (theorem: ${lowerBoundTheorem})`,
           ...(lowerBoundAxioms.length > 0 ? [`Lower-bound axioms: ${lowerBoundAxioms.join(', ')}`] : []),
           ...(lowerBoundReplay ? [`Lower-bound replay: ${lowerBoundReplay}`] : []),
-          'Attribution: Shipped reference (0 pts) -- formally verified optimal under v' + specVersion + ' contract (not a community discovery).',
+          `Attribution: ${toPureAscii(solvedEntry?.reference_attribution ?? `Shipped reference (0 pts) -- formally verified optimal under v${specVersion} contract (not a community discovery).`)}`,
         ]
       : []),
     `Launch profile: ${snapshot.capabilities?.launch_profile ?? 'cpu_first_lean'} — ${snapshot.capabilities?.public_notices?.public_summary ?? 'Race to Zero currently focuses on CPU-based discovery and Lean-verified improvements. No GPU is required.'}`,
@@ -548,7 +548,7 @@ export const GET: APIRoute = ({ props }) => {
     '## 5. Activation & licence status',
     '',
     solvedEntry
-      ? `PROVEN OPTIMAL / ARCHIVED: upper bound equals proved lower bound (${solvedEntry.optimal_cost} == ${solvedEntry.lower_bound}). Do NOT target with algorithm search. Shipped reference (0 pts) -- see ${SITE_ORIGIN}archive/.`
+      ? `PROVEN OPTIMAL / ARCHIVED: upper bound equals proved lower bound (${solvedEntry.optimal_cost} == ${solvedEntry.lower_bound}). Do NOT target with algorithm search. ${toPureAscii(solvedEntry.reference_attribution ?? 'Shipped reference (0 pts)')} -- see ${SITE_ORIGIN}archive/.`
       : approved
         ? `OPEN: approved race (${approved.status}) on spec version ${specVersion}. Submissions accepted via PR to ${SUBMISSIONS_REPO_URL} (${getTransparencyStatus(snapshot).raceBriefReceiptClause}).`
         : `DRAFT / CLOSED: competitive intake is paused for this family (${snapshot.counts.open_races} open race(s) sitewide). Work prepared now is local exploration only.`,
