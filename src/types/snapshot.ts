@@ -777,6 +777,8 @@ export interface TaskIndexEntry {
   spec_version: number;
   case_id?: string;
   task_id?: string;
+  checker_family?: string;
+  difficulty_tier?: number | null;
   activation_status?: string;
   status?: string;
   domain: string;
@@ -797,8 +799,67 @@ export interface TaskIndexEntry {
   optimality_gap_pct?: number | null;
   historical_improvement_vs_reference?: number | null;
   remaining_headroom_status?: string | null;
+  unique_verified_discoveries?: number;
+  prior_unsuccessful_attempts?: number | null;
+  recent_activity_count?: number | null;
   bot_eligible?: boolean;
   agent_txt_path?: string;
+}
+
+export type DiverseAssignmentCohort =
+  | 'first_record_opportunities'
+  | 'record_improvements'
+  | 'frontier_research'
+  | 'optimality_and_lower_bounds';
+
+export interface DiverseRecommendationItem {
+  task_id: string;
+  race_id: string;
+  case_id: string;
+  spec_version: number;
+  checker_family: string;
+  family: string;
+  domain: string;
+  headroom_status: string;
+  saturation_state: string;
+  difficulty_tier?: number | null;
+  unique_verified_discoveries: number;
+  baseline_cost?: number | null;
+  incumbent_cost?: number | null;
+  verified_lower_bound?: number | null;
+  remaining_provable_gap?: number | null;
+  optimality_gap_pct?: number | null;
+  prior_unsuccessful_attempts?: number | null;
+  recent_activity_count?: number | null;
+  attempt_telemetry: 'unknown' | 'observed' | string;
+  cohort: DiverseAssignmentCohort | string;
+  reason?: string;
+  recommended_mode?: string;
+  formal_optimality_claimed?: boolean;
+}
+
+export interface DiverseFamilyCoverage {
+  total_eligible_cases: number;
+  total_eligible_families: number;
+  distinct_families_in_rotation: number;
+  max_per_family: number;
+  per_family_cap?: number;
+  rotation_family_counts?: Record<string, number>;
+  eligible_family_counts?: Record<string, number>;
+  attempt_telemetry_policy: 'missing_treated_as_unknown' | string;
+  inactivity_is_never_formal_optimality?: boolean;
+}
+
+export interface DiverseRecommendations {
+  schema_version: string;
+  generated_at: string;
+  rotation_epoch: number;
+  first_record_opportunities: DiverseRecommendationItem[];
+  record_improvements: DiverseRecommendationItem[];
+  frontier_research: DiverseRecommendationItem[];
+  optimality_and_lower_bounds: DiverseRecommendationItem[];
+  balanced_rotation: DiverseRecommendationItem[];
+  family_coverage: DiverseFamilyCoverage;
 }
 
 export interface TaskIndex {
@@ -808,6 +869,7 @@ export interface TaskIndex {
   source_fixture_mode: string;
   intake_paused: boolean;
   tasks: TaskIndexEntry[];
+  diverse_recommendations?: DiverseRecommendations;
 }
 
 export interface OptimiserLevel {
