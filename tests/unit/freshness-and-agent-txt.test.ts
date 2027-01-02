@@ -138,15 +138,15 @@ describe('agent.txt unattempted ML Frontier guidance & purity', () => {
 
     // Zero adjacent repeats from the same checker family (far stricter than <10 consecutive).
     for (let i = 1; i < rec0.balanced_rotation.length; i += 1) {
-      expect(rec0.balanced_rotation[i].checker_family).not.toBe(
-        rec0.balanced_rotation[i - 1].checker_family,
+      expect(rec0.balanced_rotation[i]?.checker_family).not.toBe(
+        rec0.balanced_rotation[i - 1]?.checker_family,
       );
     }
 
     // Rendered lines stay pure ASCII and never list 10+ consecutive cases from one family.
     const lines = formatDiverseRecommendationsForAgentTxt(baseSnap);
     const balancedLine = lines.find((l) => l.startsWith('- Balanced rotation')) ?? '';
-    const families = Array.from(balancedLine.matchAll(/\[([^|\]]+)\s*\|/g)).map((m) => m[1].trim());
+    const families = Array.from(balancedLine.matchAll(/\[([^|\]]+)\s*\|/g)).map((m) => (m[1] ?? '').trim());
     expect(families.length).toBeGreaterThanOrEqual(12);
     expect(new Set(families).size).toBeGreaterThanOrEqual(6);
     let maxRun = 1;

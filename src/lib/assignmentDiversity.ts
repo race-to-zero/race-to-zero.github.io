@@ -55,7 +55,7 @@ function parseTier(val: unknown, diffLabel?: unknown): number | null {
   if (typeof val === 'number' && Number.isInteger(val)) return val;
   if (typeof val === 'string') {
     const m = /tier\s*(\d+)/i.exec(val);
-    if (m) return Number.parseInt(m[1], 10);
+    if (m && m[1] !== undefined) return Number.parseInt(m[1], 10);
     const up = val.trim().toUpperCase().replace(/-/g, '_');
     const map: Record<string, number> = {
       INTRODUCTORY: 1,
@@ -65,7 +65,8 @@ function parseTier(val: unknown, diffLabel?: unknown): number | null {
       FRONTIER: 5,
       OPEN_RESEARCH: 5,
     };
-    if (up in map) return map[up];
+    const mapped = map[up];
+    if (mapped !== undefined) return mapped;
     if (/^\d+$/.test(val.trim())) return Number.parseInt(val.trim(), 10);
   }
   if (typeof diffLabel === 'string') {
@@ -78,7 +79,8 @@ function parseTier(val: unknown, diffLabel?: unknown): number | null {
       FRONTIER: 5,
       OPEN_RESEARCH: 5,
     };
-    if (up in map) return map[up];
+    const mapped = map[up];
+    if (mapped !== undefined) return mapped;
   }
   return null;
 }
@@ -123,9 +125,10 @@ function interleaveByFamily<T extends { checker_family: string; race_id: string;
   while (out.length < limit) {
     let added = false;
     for (const f of orderedFams) {
-      const bucket = byFam.get(f)!;
-      if (round < bucket.length) {
-        out.push(bucket[round]);
+      const bucket = byFam.get(f);
+      const item = bucket?.[round];
+      if (item !== undefined) {
+        out.push(item);
         added = true;
         if (out.length >= limit) break;
       }
@@ -323,13 +326,15 @@ export function resolveDiverseRecommendations(
   let cursor = 0;
 
   while (balanced.length < rotationSize) {
-    const qOrder = [
-      ...COHORT_ORDER.map((_, off) => COHORT_ORDER[(cursor + off) % COHORT_ORDER.length]),
+    const qOrder: string[] = [
+      ...COHORT_ORDER.map((_, off) => COHORT_ORDER[(cursor + off) % COHORT_ORDER.length] ?? '_fallback'),
       '_fallback',
     ];
     const avail: Array<{ q: string; item: DiverseRecommendationItem }> = [];
     for (const q of qOrder) {
-      for (const item of queues[q]) {
+      const list = queues[q];
+      if (!list) continue;
+      for (const item of list) {
         const key = `${item.race_id}::${item.case_id}`;
         if (used.has(key)) continue;
         if ((rotFamCounts.get(item.checker_family) ?? 0) >= perFamilyCap) continue;
@@ -337,7 +342,7 @@ export function resolveDiverseRecommendations(
       }
     }
     if (avail.length === 0) break;
-    const poolNow =
+    const poolNow: Array<{ q: string; item: DiverseRecommendationItem }> =
       numFams >= 2 && prevFam !== null ? avail.filter((x) => x.item.checker_family !== prevFam) : avail;
     if (poolNow.length === 0) break;
 
@@ -346,7 +351,8 @@ export function resolveDiverseRecommendations(
       const cnt = rotFamCounts.get(row.item.checker_family) ?? 0;
       if (cnt < minCnt) minCnt = cnt;
     }
-    const chosen = poolNow.find((row) => (rotFamCounts.get(row.item.checker_family) ?? 0) === minCnt)!;
+    const chosen = poolNow.find((row) => (rotFamCounts.get(row.item.checker_family) ?? 0) === minCnt);
+    if (!chosen) break;
     used.add(`${chosen.item.race_id}::${chosen.item.case_id}`);
     rotFamCounts.set(chosen.item.checker_family, (rotFamCounts.get(chosen.item.checker_family) ?? 0) + 1);
     prevFam = chosen.item.checker_family;
