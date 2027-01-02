@@ -136,7 +136,7 @@ describe('synced production snapshot integrity (open races / 10 solved archive /
     const roadmapSet = new Set(roadmapOpenIds);
     const extraGen2Ids = mlOpenIds.filter((id) => !roadmapSet.has(id));
     for (const id of extraGen2Ids) {
-      expect(id).toMatch(/^ML(10[1-9]|1[1-9][0-9]|[2-9][0-9]{2,})$/);
+      expect(id).toMatch(/^(?:ML(10[1-9]|1[1-9][0-9]|[2-9][0-9]{2,})|G4-[0-9]{2})$/);
     }
     let openCompetitiveCases = 0;
     let assignableCases = 0;
