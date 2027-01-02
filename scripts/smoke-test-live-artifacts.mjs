@@ -313,31 +313,44 @@ async function main() {
     } catch (err) {
       errors.push(`RSI@home agent.txt check failed: ${err.message}`);
     }
-    for (const id of [...raceIds].sort()) {
+    async function runBoundedPool(items, concurrency, fn) {
+      let nextIdx = 0;
+      const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+        while (true) {
+          const idx = nextIdx++;
+          if (idx >= items.length) break;
+          await fn(items[idx]);
+        }
+      });
+      await Promise.all(workers);
+    }
+
+    await runBoundedPool([...raceIds].sort(), 16, async (id) => {
       const briefUrl = new URL(`races/${encodeURIComponent(id)}/agent.txt`, opts.origin).toString();
       try {
         const { buf, contentType } = await fetchWithRetry(briefUrl, opts);
         if (/text\/html/i.test(contentType)) {
           errors.push(`Unexpected HTML Content-Type for ${briefUrl}`);
-          continue;
+          return;
         }
         collectFromAgentText(utf8Decoder.decode(buf), artifactsMap, opts.origin);
         agentBriefsChecked += 1;
       } catch (err) {
         errors.push(`Brief check failed for ${briefUrl}: ${err.message}`);
       }
-    }
+    });
   }
 
   let checkedCount = 0;
-  for (const [relPath, expectedSha] of [...artifactsMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    const pathErr = validateChallengePath(relPath);
-    if (pathErr) {
-      errors.push(pathErr);
-      continue;
-    }
-    checkedCount += 1;
-    if (opts.localDir) {
+  const sortedArtifacts = [...artifactsMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  if (opts.localDir) {
+    for (const [relPath, expectedSha] of sortedArtifacts) {
+      const pathErr = validateChallengePath(relPath);
+      if (pathErr) {
+        errors.push(pathErr);
+        continue;
+      }
+      checkedCount += 1;
       const full = path.join(opts.localDir, relPath);
       if (!existsSync(full)) {
         errors.push(`Missing artifact in dist/: ${relPath}`);
@@ -350,16 +363,32 @@ async function main() {
       }
       const err = validateArtifactBytes(relPath, readFileSync(full), expectedSha);
       if (err) errors.push(err);
-    } else {
-      const url = new URL(relPath, opts.origin).toString();
-      try {
-        const { buf, contentType } = await fetchWithRetry(url, opts);
-        const err = validateArtifactBytes(relPath, buf, expectedSha, contentType);
-        if (err) errors.push(err);
-      } catch (err) {
-        errors.push(`Artifact fetch failed for ${url}: ${err.message}`);
-      }
     }
+  } else {
+    let nextIdx = 0;
+    const concurrency = 16;
+    const workers = Array.from({ length: Math.min(concurrency, sortedArtifacts.length) }, async () => {
+      while (true) {
+        const idx = nextIdx++;
+        if (idx >= sortedArtifacts.length) break;
+        const [relPath, expectedSha] = sortedArtifacts[idx];
+        const pathErr = validateChallengePath(relPath);
+        if (pathErr) {
+          errors.push(pathErr);
+          continue;
+        }
+        checkedCount += 1;
+        const url = new URL(relPath, opts.origin).toString();
+        try {
+          const { buf, contentType } = await fetchWithRetry(url, opts);
+          const err = validateArtifactBytes(relPath, buf, expectedSha, contentType);
+          if (err) errors.push(err);
+        } catch (err) {
+          errors.push(`Artifact fetch failed for ${url}: ${err.message}`);
+        }
+      }
+    });
+    await Promise.all(workers);
   }
 
   const report = {
